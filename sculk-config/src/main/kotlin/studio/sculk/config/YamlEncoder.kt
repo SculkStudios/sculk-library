@@ -9,6 +9,7 @@ import kotlinx.serialization.descriptors.StructureKind
 import kotlinx.serialization.encoding.AbstractEncoder
 import kotlinx.serialization.encoding.CompositeEncoder
 import kotlinx.serialization.modules.SerializersModule
+import org.snakeyaml.engine.v2.api.LoadSettings
 import org.snakeyaml.engine.v2.comments.CommentLine
 import org.snakeyaml.engine.v2.comments.CommentType
 import org.snakeyaml.engine.v2.common.FlowStyle
@@ -32,6 +33,18 @@ internal object YamlEncoding {
 
     fun scalar(text: String, tag: Tag = Tag.STR): ScalarNode = ScalarNode(tag, text, ScalarStyle.PLAIN)
 
+    /**
+     * [value] as text that reads as the same text in the tree and in the printed file: quoted when, written plain, it
+     * would read as something else, such as null, a number or a boolean.
+     */
+    fun text(value: String): ScalarNode {
+        val style = if (readsAsText(value)) ScalarStyle.PLAIN else ScalarStyle.SINGLE_QUOTED
+        return ScalarNode(Tag.STR, value, style)
+    }
+
+    private fun readsAsText(value: String): Boolean =
+        !NodeDecoder.isNullWord(value) && value.lowercase() !in YAML_1_1_BOOLEANS && RESOLVER.resolve(value, true) == Tag.STR
+
     fun comments(lines: List<String>, blankLineFirst: Boolean = false): List<CommentLine> = buildList {
         if (blankLineFirst) add(CommentLine(Optional.empty(), Optional.empty(), "", CommentType.BLANK_LINE))
         lines.flatMap { it.lines() }.forEach { add(CommentLine(Optional.empty(), Optional.empty(), " $it", CommentType.BLOCK)) }
@@ -45,6 +58,11 @@ internal object YamlEncoding {
     fun map(tuples: MutableList<NodeTuple>): MappingNode = MappingNode(Tag.MAP, tuples, FlowStyle.BLOCK).apply { setProperty(MAP, true) }
 
     private const val MAP = "sculk.map"
+
+    private val RESOLVER = LoadSettings.builder().build().schema.scalarResolver
+
+    // YAML 1.2 reads these as text, but other readers of the file, Bukkit's YAML 1.1 among them, read them as booleans.
+    private val YAML_1_1_BOOLEANS = setOf("y", "n", "yes", "no", "on", "off")
 }
 
 /** Encodes one value and hands the resulting node to [put]. */
@@ -57,7 +75,7 @@ internal open class NodeEncoder(final override val serializersModule: Serializer
         Durations.writer(serializer, serializersModule).serialize(this, value)
     }
 
-    override fun encodeString(value: String) = place(YamlEncoding.scalar(Placeholders.escape(value)))
+    override fun encodeString(value: String) = place(YamlEncoding.text(Placeholders.escape(value)))
 
     override fun encodeBoolean(value: Boolean) = place(YamlEncoding.scalar(value.toString(), Tag.BOOL))
 

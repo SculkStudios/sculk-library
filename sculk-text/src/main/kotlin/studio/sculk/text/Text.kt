@@ -71,8 +71,10 @@ public class Text private constructor(
 
     /**
      * Renders [template] with [values] as placeholders: `render("<primary>Hi <name>", "name" to player.name)`.
-     * A [ComponentLike] value is inserted as built; null renders as nothing; anything else is its
-     * string form, unparsed. A value named like a theme style takes that name for this render, so
+     * A [ComponentLike] value is inserted as built; null renders as nothing; a [TextAction] or a
+     * [TextHover] is a tag that puts its click or hover on the text it encloses, as in
+     * `render("Vote <link>here</link>", "link" to TextActions.openUrl(url).getOrThrow())`; anything
+     * else is its string form, unparsed. A value named like a theme style takes that name for this render, so
      * `render("<value>", "value" to x)` shows x and the style is not applied. A name that is not
      * lower-case letters, digits, `_` or `-` throws [IllegalArgumentException].
      */
@@ -129,6 +131,7 @@ public class Text private constructor(
     @SculkExperimental
     public fun withGlyphs(glyphs: Glyphs): Text = Text(theme, miniMessage, cacheSize, glyphs.resolver())
 
+    @OptIn(SculkExperimental::class)
     internal fun resolverOf(values: List<Pair<String, Any?>>): TagResolver {
         if (values.isEmpty()) return TagResolver.empty()
         return TagResolver.resolver(
@@ -136,6 +139,8 @@ public class Text private constructor(
                 TagNames.requireValid(name, "Placeholder")
                 when (value) {
                     is ComponentLike -> Placeholder.component(name, value)
+                    is TextAction -> TagResolver.resolver(name, Tag.styling(value.event))
+                    is TextHover -> TagResolver.resolver(name, Tag.styling(value.event))
                     null -> Placeholder.component(name, Component.empty())
                     else -> Placeholder.unparsed(name, value.toString())
                 }

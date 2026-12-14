@@ -196,6 +196,9 @@ internal abstract class NodeDecoder(protected val context: DecodeContext) : Abst
 
         fun isNull(node: Node): Boolean = node is ScalarNode && (node.tag == Tag.NULL || (node.isPlain && node.value in NULLS))
 
+        /** Whether [text], written plain, reads as null. */
+        fun isNullWord(text: String): Boolean = text in NULLS
+
         fun normalise(text: String): String = text.lowercase().replace("-", "").replace("_", "")
 
         fun describe(node: Node): String = when (node) {

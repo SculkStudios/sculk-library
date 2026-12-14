@@ -130,10 +130,14 @@ public class ConfigFile<T : Any> internal constructor(
     public fun check(changes: Map<String, String>): SculkResult<T> = edited(changes)
 
     private fun edited(changes: Map<String, String>): SculkResult<T> {
-        val known = fields().mapTo(HashSet()) { it.path }
+        val known = fields().associateBy { it.path }
         val unknown = changes.keys.firstOrNull { it !in known }
         if (unknown != null) return InvalidConfig(path.name, unknown, null, "a setting of this configuration", unknown)
-        return ConfigLoader.edit(path, serializer, options, current, changes)
+        // A non-nullable text setting is always literal text, so empty text or `null` stays text instead of clearing it.
+        val text = changes.keys.filterTo(HashSet()) { key ->
+            known[key]?.let { it.kind == ConfigField.Kind.TEXT && !it.nullable } == true
+        }
+        return ConfigLoader.edit(path, serializer, options, current, changes, text)
     }
 
     /** Runs [listener] with the new value after every successful reload or save. */
@@ -290,6 +294,19 @@ public object SculkConfig {
     @SculkExperimental
     public fun <T : Any> plan(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>.() -> Unit = {}): SculkResult<ConfigPlan> =
         ConfigLoader.plan(path, serializer, ConfigOptions<T>(path.name).apply(options))
+
+    /**
+     * The values of the YAML file at [path], read without a type and never written: sections as `Map<String, Any?>` in
+     * file order, lists as `List`, and each value as `String`, `Long`, `Double`, `Boolean` or null, as [ConfigSection]
+     * reads them. Text is exactly as written, `${NAME}` placeholders unresolved. Use it to read a file another plugin or
+     * an older version wrote, before deciding how to import or upgrade it.
+     *
+     * Fails with [InvalidConfig] for text that is not YAML or whose top level is not a section of text keys, and with
+     * [studio.sculk.SculkFailure.OperationFailed] when the file cannot be read, as when it does not exist. Blocks on file
+     * I/O: never call it on a tick thread.
+     */
+    @SculkExperimental
+    public fun read(path: Path): SculkResult<Map<String, Any?>> = ConfigLoader.values(path)
 
     /** [plan] for a reified type. */
     @SculkExperimental

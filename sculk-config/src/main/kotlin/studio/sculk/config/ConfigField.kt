@@ -32,6 +32,8 @@ public class ConfigField internal constructor(
     /** Whether the file sets this through an environment placeholder, which [current] then holds; edit it in the file. */
     @property:SculkExperimental
     public val fromEnvironment: Boolean,
+    // Whether the property takes null, so an editor's `null` or empty text clears it rather than setting that text.
+    internal val nullable: Boolean,
 ) {
     public val comment: List<String> = comment.toList()
 
@@ -115,6 +117,7 @@ internal object ConfigFields {
                 secret,
                 current,
                 fromEnvironment,
+                declared.isNullable,
             )
         }
     }

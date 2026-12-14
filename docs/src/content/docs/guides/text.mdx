@@ -79,6 +79,40 @@ val template = LegacyText.mixedToTemplate(
 // <green><player> voted on <click:open_url:'https://example.com'><site></click>!</green>
 ```
 
+A click whose whole URL is one of those placeholders, `<click:open_url:'{url}'>vote</click>`, becomes
+`<url>vote</url>`, so the URL goes in as a link value when the message is rendered, as the next section
+shows. Any other click, including a URL that only contains a placeholder, is kept as written.
+
+## Links and hovers from values
+
+A value never enters a tag's arguments: `<click:open_url:'<url>'>` would leave `<url>` as text. A
+click or hover built from a value goes in as a value of its own instead, and wraps the text it
+applies to. `TextActions.openUrl` checks the URL first (only `http` and `https` with a host, no
+spaces, line breaks or control characters) and fails with `InvalidInput` for anything else, so a
+URL from a configuration file can be passed straight in. `TextHover.text` takes a component that is
+already built, so hover text from a value is shown as written.
+
+```kotlin
+import net.kyori.adventure.text.Component
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.getOrElse
+import studio.sculk.text.TextActions
+import studio.sculk.text.TextHover
+
+@OptIn(SculkExperimental::class)
+fun voteLine(siteName: String, siteUrl: String): Component {
+    val link = TextActions.openUrl(siteUrl).getOrElse { return Component.text(siteName) }
+    val tip = TextHover.text(Component.text("Opens $siteUrl"))
+    return Text.DEFAULT.render("<tip><link>Vote on <site></link></tip>", "link" to link, "tip" to tip, "site" to siteName)
+}
+```
+
+A `TextAction` or `TextHover` value works wherever values do: `render`, `mm`, `send` and
+translations. The text between its tags is still a template, and the values inside it stay unparsed,
+so a site name of `<red>` prints as `<red>`. `TextActions.run`, `suggest` and `copy` build the other
+clicks the same way.
+
+
 ## Quick messages
 
 For a one-off message, `mm` renders a template with the default theme and `send` renders and sends

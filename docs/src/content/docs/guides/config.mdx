@@ -98,10 +98,13 @@ of the two it means, and Bukkit habits such as `config.getString(...)` stop comp
   listeners in the scope's home context unless you pass another.
 - **Saves without overwriting the operator.** `save(value)` and `update(changes)` run every check a
   load runs, keep comments, order and unknown keys, and write atomically. If the file changed on
-  disk since it was last read, they fail with `ConfigConflict` and write nothing. `reload`, `save`
-  and `update` block on file I/O, so never call them on a tick thread. `check(changes)`
-  (experimental) runs the checks `update` would and returns the value it would save, writing nothing
-  and reading no file, for an editor that checks each value as it is entered.
+  disk since it was last read, they fail with `ConfigConflict` and write nothing. Text is quoted
+  wherever YAML would read it as something else, so empty text, `null`, `no` or `123` written from
+  code reads back as that text, and a list written again keeps each item's comments by position.
+  In `update`, `null` or empty text clears a nullable text setting. `reload`, `save` and `update`
+  block on file I/O, so never call them on a tick thread. `check(changes)` (experimental) runs the
+  checks `update` would and returns the value it would save, writing nothing and reading no file, for
+  an editor that checks each value as it is entered.
 - **Migrations.** `version` and `migration(from) { rename; remove; set; transform }` upgrade old
   files while keeping comments; the original is backed up first. `rename` moves a key between any
   two dotted paths, creating sections on the way and removing the ones it leaves empty:
@@ -210,6 +213,30 @@ config.yml would change:
 Comments are attached to keys. A moved key takes its own comments along. The comments above the
 file's first key, up to the last blank line before it, are the file's header, and stay at the top.
 
+### Reading a file before you upgrade it
+
+An importer often has to look at an old file before it decides anything: which plugin wrote it,
+which keys hold secrets to back up, whether it needs a migration at all. The experimental
+`SculkConfig.read(path)` returns the file's values without a type and never writes: sections as
+`Map<String, Any?>` in file order, lists as `List`, and each value as `String`, `Long`, `Double`,
+`Boolean` or null, the same kinds `transform` receives. Text is exactly as written, so `${NAME}`
+placeholders stay unresolved. Text that is not YAML, or a file whose top level is not a section of
+keys, fails with `InvalidConfig`; a file that cannot be read, a missing one included, fails with
+`OperationFailed`.
+
+```kotlin
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.getOrThrow
+
+@OptIn(SculkExperimental::class)
+fun usesSsl(): Boolean {
+    val legacy = SculkConfig.read(path).getOrThrow()
+    val remote = legacy["remote"] as? Map<*, *> ?: return false
+    return remote["use-ssl"] == true
+}
+```
+
+
 ### Backups and layout
 
 A load that changes the file writes it whole, in Sculk's own layout: block lists indented under their
@@ -226,6 +253,11 @@ copied to `config.yml.v<version>.bak`, the version the file was at:
 
 A file Sculk wrote and nobody reformatted is not backed up when a key is added, and a file that needs
 no change is never written. A later backup at the same version replaces the earlier one.
+
+A backup keeps the original's permissions, and so does the file itself each time Sculk rewrites it: a
+file an operator made readable by its owner only, because it holds a token or a key, stays that way,
+and so does its `.bak`. This holds wherever the file system has POSIX permissions; on Windows a
+rewritten file takes the permissions its folder gives new files.
 
 ## Reload command
 

@@ -9,6 +9,7 @@ import studio.sculk.Secret
 import studio.sculk.data.ColumnType
 import studio.sculk.data.DatabaseConfig
 import studio.sculk.data.DatabaseEngine
+import studio.sculk.data.DatabaseTls
 import studio.sculk.getOrThrow
 import java.nio.file.Path
 import java.sql.SQLException
@@ -101,5 +102,24 @@ class PostgresTest {
         assertEquals(null, PostgresDialect.columnDefault(ColumnType.TEXT, key = false, "a\\b"))
         assertEquals(null, PostgresDialect.columnDefault(ColumnType.TEXT, key = false, "line\nbreak"))
         assertEquals(null, PostgresDialect.columnDefault(ColumnType.REAL, key = false, Float.POSITIVE_INFINITY))
+    }
+
+    @Test
+    fun `each tls choice sets the PostgreSQL driver's own sslmode and the default leaves the driver's`() {
+        val expected = mapOf(
+            DatabaseTls.DEFAULT to null,
+            DatabaseTls.DISABLED to "disable",
+            DatabaseTls.PREFERRED to "prefer",
+            DatabaseTls.REQUIRED to "require",
+            DatabaseTls.VERIFY_CA to "verify-ca",
+            DatabaseTls.VERIFY_FULL to "verify-full",
+        )
+        for ((tls, mode) in expected) {
+            val config = DatabaseConfig(engine = DatabaseEngine.POSTGRESQL, host = "db", database = "game", tls = tls)
+
+            val settings = Postgres.prepare(config.toSettings(Path.of("plugins/Game"), Postgres).getOrThrow())
+
+            assertEquals(mode, settings.properties["sslmode"], tls.name)
+        }
     }
 }

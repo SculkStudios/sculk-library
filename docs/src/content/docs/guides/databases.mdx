@@ -144,29 +144,66 @@ val database = settings.value.database
 
 ```yaml title="config.yml"
 database:
-  # sqlite, mysql, mariadb or postgresql
+  # Where the plugin keeps its data: sqlite, mysql, mariadb or postgresql. SQLite needs no database server.
   engine: sqlite
-  # SQLite only, inside the plugin's folder
+  # SQLite only: the database file, inside the plugin's folder.
   file: data.db
+  # MySQL, MariaDB and PostgreSQL: the host name or address of the database server.
   host: localhost
-  # the engine's default
+  # The server's port, or null for the engine's default: 3306 for MySQL and MariaDB, 5432 for PostgreSQL.
   port: null
+  # The name of the database on the server.
   database: minecraft
+  # The account the plugin signs in with.
   username: minecraft
+  # That account's password. Write ${DB_PASSWORD} to read it from an environment variable instead.
   password: ''
+  # Whether the connection to the server is encrypted: default, disabled, preferred, required, verify-ca or verify-full.
+  # default keeps the driver's own choice; required encrypts without checking the server's certificate;
+  # verify-ca also checks the certificate, and verify-full checks that it names the host. SQLite ignores it.
+  tls: default
+  # The connections the plugin keeps open to the server. SQLite always uses one.
   pool:
+    # The most connections open at once, and so the most queries running at once.
     size: 10
+    # How long a query waits for a free connection before it fails.
     connection-timeout: 30s
+    # How long a connection may sit unused before it is closed.
     idle-timeout: 10m
+    # How long a connection is kept before it is replaced. Keep it below the server's own idle limit, such as wait_timeout.
     max-lifetime: 30m
+    # How long one query may run before it is cancelled and fails.
     query-timeout: 1m
 ```
+
+Every key is generated with its comment, so the file explains itself to the server owner. A comment
+the owner writes over a key replaces it and is kept.
 
 - The password is a `Secret`: an error reading the file never shows it, and printing the config or
   the settings shows it redacted.
 - An engine none of the drivers serves fails with `MissingIntegration`. A host, port or database name
   the engine refuses, a pool value the pool refuses, or a `file` that leads out of the plugin's
   folder fails with `InvalidInput`.
+
+#### Encrypted connections
+
+`tls` sets each driver's own TLS property. `default` sets nothing, as before the key existed: MySQL
+and PostgreSQL encrypt when the server offers TLS, and MariaDB Connector/J 4 requires a verified TLS
+connection. The other values map as follows; SQLite ignores the key.
+
+| `tls` | MySQL `sslMode` | MariaDB `sslMode` | PostgreSQL `sslmode` |
+| --- | --- | --- | --- |
+| `disabled` | `DISABLED` | `disable` | `disable` |
+| `preferred` | `PREFERRED` | `allow` | `prefer` |
+| `required` | `REQUIRED` | `trust` | `require` |
+| `verify-ca` | `VERIFY_CA` | `verify-ca` | `verify-ca` |
+| `verify-full` | `VERIFY_IDENTITY` | `verify-full` | `verify-full` |
+
+`verify-ca` and `verify-full` check the server's certificate against the trust store the driver
+reads, the JVM's by default; a self-signed certificate needs the driver's own trust store or
+root-certificate property, set through the settings' `properties`. A property the plugin sets
+afterwards with `DatabaseSettings.with` replaces the one `tls` chose.
+
 
 ## Define an entity
 

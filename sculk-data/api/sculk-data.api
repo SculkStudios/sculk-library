@@ -92,8 +92,8 @@ public final class studio/sculk/data/Database$DefaultImpls {
 public final class studio/sculk/data/DatabaseConfig {
 	public static final field Companion Lstudio/sculk/data/DatabaseConfig$Companion;
 	public fun <init> ()V
-	public synthetic fun <init> (Lstudio/sculk/data/DatabaseEngine;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/data/PoolConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Lstudio/sculk/data/DatabaseEngine;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/data/PoolConfig;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lstudio/sculk/data/DatabaseEngine;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/data/DatabaseTls;Lstudio/sculk/data/PoolConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lstudio/sculk/data/DatabaseEngine;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/data/DatabaseTls;Lstudio/sculk/data/PoolConfig;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun fileIn (Ljava/nio/file/Path;)Lstudio/sculk/SculkResult;
 	public final fun getDatabase ()Ljava/lang/String;
 	public final fun getEngine ()Lstudio/sculk/data/DatabaseEngine;
@@ -102,6 +102,7 @@ public final class studio/sculk/data/DatabaseConfig {
 	public final fun getPassword-0bIejog ()Ljava/lang/String;
 	public final fun getPool ()Lstudio/sculk/data/PoolConfig;
 	public final fun getPort ()Ljava/lang/Integer;
+	public final fun getTls ()Lstudio/sculk/data/DatabaseTls;
 	public final fun getUsername ()Ljava/lang/String;
 	public final fun toSettings (Ljava/nio/file/Path;[Lstudio/sculk/data/DatabaseDriver;Ljava/lang/String;)Lstudio/sculk/SculkResult;
 	public static synthetic fun toSettings$default (Lstudio/sculk/data/DatabaseConfig;Ljava/nio/file/Path;[Lstudio/sculk/data/DatabaseDriver;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
@@ -282,6 +283,23 @@ public final class studio/sculk/data/DatabaseStats {
 	public final fun getWaiting ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/data/DatabaseTls : java/lang/Enum {
+	public static final field Companion Lstudio/sculk/data/DatabaseTls$Companion;
+	public static final field DEFAULT Lstudio/sculk/data/DatabaseTls;
+	public static final field DISABLED Lstudio/sculk/data/DatabaseTls;
+	public static final field PREFERRED Lstudio/sculk/data/DatabaseTls;
+	public static final field REQUIRED Lstudio/sculk/data/DatabaseTls;
+	public static final field VERIFY_CA Lstudio/sculk/data/DatabaseTls;
+	public static final field VERIFY_FULL Lstudio/sculk/data/DatabaseTls;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/data/DatabaseTls;
+	public static fun values ()[Lstudio/sculk/data/DatabaseTls;
+}
+
+public final class studio/sculk/data/DatabaseTls$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
 }
 
 public abstract interface class studio/sculk/data/Dialect {

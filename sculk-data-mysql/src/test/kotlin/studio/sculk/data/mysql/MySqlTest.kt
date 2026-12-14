@@ -7,7 +7,11 @@ import org.junit.jupiter.api.Test
 import studio.sculk.SculkFailure
 import studio.sculk.Secret
 import studio.sculk.data.ColumnType
+import studio.sculk.data.DatabaseConfig
+import studio.sculk.data.DatabaseEngine
+import studio.sculk.data.DatabaseTls
 import studio.sculk.getOrThrow
+import java.nio.file.Path
 import java.sql.SQLException
 
 class MySqlTest {
@@ -112,5 +116,24 @@ class MySqlTest {
         assertEquals(null, MySqlDialect.columnDefault(ColumnType.TEXT, key = false, "it's"))
         assertEquals(null, MySqlDialect.columnDefault(ColumnType.TEXT, key = true, "a\\b"))
         assertEquals(null, MySqlDialect.columnDefault(ColumnType.DOUBLE, key = false, Double.NaN))
+    }
+
+    @Test
+    fun `each tls choice sets Connector J's own sslMode and the default leaves the driver's`() {
+        val expected = mapOf(
+            DatabaseTls.DEFAULT to null,
+            DatabaseTls.DISABLED to "DISABLED",
+            DatabaseTls.PREFERRED to "PREFERRED",
+            DatabaseTls.REQUIRED to "REQUIRED",
+            DatabaseTls.VERIFY_CA to "VERIFY_CA",
+            DatabaseTls.VERIFY_FULL to "VERIFY_IDENTITY",
+        )
+        for ((tls, mode) in expected) {
+            val config = DatabaseConfig(engine = DatabaseEngine.MYSQL, host = "db", database = "game", tls = tls)
+
+            val settings = MySql.prepare(config.toSettings(Path.of("plugins/Game"), MySql).getOrThrow())
+
+            assertEquals(mode, settings.properties["sslMode"], tls.name)
+        }
     }
 }

@@ -20,6 +20,8 @@ import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
+import java.nio.file.attribute.PosixFilePermission
+import java.nio.file.attribute.PosixFilePermissions
 import kotlin.io.path.exists
 import kotlin.io.path.name
 import kotlin.io.path.readText
@@ -71,17 +73,24 @@ internal object ConfigLoader {
         }
     }
 
-    /** [current] with each path in [changes] set to its literal text, decoded and checked as a load would; nothing is written. */
+    /**
+     * [current] with each path in [changes] set to its literal text, decoded and checked as a load would; nothing is written.
+     * A path in [text] is always text, so `null` or empty text there is that text rather than null.
+     */
     fun <T : Any> edit(
         path: Path,
         serializer: KSerializer<T>,
         options: ConfigOptions<T>,
         current: T,
         changes: Map<String, String>,
+        text: Set<String>,
     ): SculkResult<T> = guarded(path, "edit") {
         val tree = YamlEncoding.encode(serializer, current, options.module) as MappingNode
-        // Security boundary: edited text comes from players, so a placeholder in it must never read the environment.
-        changes.forEach { (key, text) -> YamlTree.set(tree, key, YamlEncoding.scalar(Placeholders.escape(text))) }
+        changes.forEach { (key, value) ->
+            // Security boundary: edited text comes from players, so a placeholder in it must never read the environment.
+            val escaped = Placeholders.escape(value)
+            YamlTree.set(tree, key, if (key in text) YamlEncoding.text(escaped) else YamlEncoding.scalar(escaped))
+        }
         decode(tree, serializer, options, DecodeContext(path.name, options.environment, options.module))
     }
 
@@ -136,10 +145,25 @@ internal object ConfigLoader {
         val upgraded = upgraded(path, path.readText(), serializer, options, context)
         if (!upgraded.rewrites) return Loaded(upgraded.value, upgraded.original)
         if (upgraded.backsUp(options.version)) {
-            Files.copy(path, path.resolveSibling("${path.name}.v${upgraded.fileVersion}.bak"), StandardCopyOption.REPLACE_EXISTING)
+            // Security boundary: the file may hold secrets, so its copy is no more readable than it is.
+            val backup = path.resolveSibling("${path.name}.v${upgraded.fileVersion}.bak")
+            Files.copy(path, backup, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES)
         }
         write(path, upgraded.text)
         return Loaded(upgraded.value, upgraded.text)
+    }
+
+    /** The plain values of [path], as [Sections] reads them with text as written; nothing is written. */
+    fun values(path: Path): SculkResult<Map<String, Any?>> = guarded(path, "read") {
+        val tree = YamlTree.parse(path.readText())
+        val values = try {
+            Sections.read(tree) { it }
+        } catch (_: IllegalArgumentException) {
+            throw ConfigDecodingException(
+                InvalidConfig(path.name, "", null, "sections whose keys are text", "a key that is a list or a section"),
+            )
+        }
+        (values as Map<*, *>).entries.associateTo(LinkedHashMap()) { (key, value) -> key as String to value }
     }
 
     /** What [read] would do to [path], worked out on its text without writing anything. */
@@ -283,12 +307,20 @@ internal object ConfigLoader {
      * Replaces [path] with [text] durably: the new contents reach the disk before the old file is
      * replaced through [replace], so a crash leaves one or the other. Only a file no rename can
      * replace is rewritten in place, without that guarantee; any other failure leaves it untouched.
+     * Where the file system has POSIX permissions, the new file keeps the old one's.
      */
     fun write(path: Path, text: String, replace: (from: Path, to: Path) -> Unit = ::replaceAtomically) {
         path.toAbsolutePath().parent?.let(Files::createDirectories)
         val temporary = path.resolveSibling(".${path.name}.tmp")
+        val permissions = permissionsOf(path)
         try {
+            if (permissions != null) {
+                // Security boundary: the file may hold secrets, so its contents are never readable by more than they were.
+                Files.deleteIfExists(temporary)
+                Files.createFile(temporary, PosixFilePermissions.asFileAttribute(OWNER_ONLY))
+            }
             writeDurably(temporary, text)
+            permissions?.let { Files.setPosixFilePermissions(temporary, it) }
             try {
                 replace(temporary, path)
             } catch (refused: FileSystemException) {
@@ -298,6 +330,15 @@ internal object ConfigLoader {
         } finally {
             Files.deleteIfExists(temporary)
         }
+    }
+
+    // Null for a new file, which takes the defaults of new files, and where the file system has no POSIX permissions.
+    private fun permissionsOf(path: Path): Set<PosixFilePermission>? = try {
+        Files.getPosixFilePermissions(path)
+    } catch (_: UnsupportedOperationException) {
+        null
+    } catch (_: NoSuchFileException) {
+        null
     }
 
     private fun replaceAtomically(from: Path, to: Path) {
@@ -318,6 +359,8 @@ internal object ConfigLoader {
             channel.force(true)
         }
     }
+
+    private val OWNER_ONLY = setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE)
 
     private const val VERSION_COMMENT = "Used by the plugin to upgrade this file. Do not change it."
 }
