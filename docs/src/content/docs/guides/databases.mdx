@@ -322,6 +322,65 @@ or lock is held between pages, the block may suspend and use the database, and t
 what the first does. A row added behind the position while it walks is not seen. A failed page ends the
 walk and is returned.
 
+## Indexes and unique columns
+
+Declare a table's indexes when you open its repository. A unique index makes the engine refuse a second
+row with the same values, which no check in your own code can do across two servers sharing one
+database. A plain index makes filters and sorts on its leading properties fast.
+
+```kotlin
+import studio.sculk.data.GeneratedKey
+
+@Serializable
+data class Vote(
+    @Id @GeneratedKey val id: Long = 0,
+    val player: String,
+    val site: String,
+    val day: Long,
+    val votedAt: Long,
+)
+```
+
+```kotlin
+val voteRepository = database.repository<Vote, Long>("votes") {
+    // One vote per player, site and day, however many servers record it.
+    unique("player", "site", "day")
+    // Leaderboards sort by it.
+    index("votedAt")
+}.getOrThrow()
+```
+
+```kotlin
+import studio.sculk.data.DatabaseFailure
+
+/** Records [vote]; false when that player already voted on that site that day. */
+suspend fun record(vote: Vote): Boolean {
+    val added = voteRepository.insertAndGetKey(vote)
+    if (added is DatabaseFailure.ConstraintViolated) return false
+    added.getOrThrow()
+    return true
+}
+```
+
+An insert, upsert or update that would repeat a unique index's values fails with `ConstraintViolated`
+and changes nothing, on every engine and on `FakeDatabase`. A row with null in any of the indexed
+properties never conflicts, as in SQL. Properties are named as columns are, by their serial names; a
+name the entity lacks, an index over the key alone, or the same properties declared twice throw
+`IllegalArgumentException` before anything is sent. `tableIndexes { }` builds the same list for the
+`repository(entity, id, table, indexes)` overload.
+
+- Each index the table lacks is created, named `votes_player_site_day_key` (unique) or
+  `votes_votedAt_idx`; one already there is left alone, and an index you stop declaring is never
+  dropped. Sculk looks the name up before creating it, so MySQL, which has no
+  `CREATE INDEX IF NOT EXISTS`, never sees that clause, and two servers starting at once both succeed.
+- A unique index added to a table whose rows already repeat fails the `repository` call with
+  `ConstraintViolated`. Remove the duplicates in SQL, then restart.
+- MySQL and MariaDB keep an indexed text column as `VARCHAR(255)`, so indexed text holds at most 255
+  characters on every engine and a longer value fails with `InvalidInput`, as a text key does. An index
+  holds at most 16 properties, three of them text. On MySQL and MariaDB, a text column the table already
+  had before you indexed it is `TEXT`, which they may refuse to index: convert it to `VARCHAR(255)` in
+  SQL first.
+
 ## Generated keys
 
 Mark an `Int` or `Long` key `@GeneratedKey` and the engine numbers new rows. `insertAndGetKey` adds
@@ -508,6 +567,7 @@ changes nothing else. Nothing is ever dropped, renamed or retyped.
   the old column. Rename the column in SQL, then restart.
 - A changed type, a `NOT NULL` column the entity no longer writes, a nullable property on a
   `NOT NULL` column and a different primary key are warned about and left alone.
+- A declared index the table lacks is created; see [Indexes and unique columns](#indexes-and-unique-columns).
 
 ### Versioned scripts
 
@@ -571,14 +631,14 @@ plugin when plugins share a database.
 
 | Failure | When |
 | --- | --- |
-| `DatabaseFailure.ConstraintViolated` | a key is taken, or another constraint is broken |
+| `DatabaseFailure.ConstraintViolated` | a key is taken, a unique index's values repeat, or another constraint is broken |
 | `DatabaseFailure.Conflict` | a deadlock or serialization failure rolled the transaction back; running it again usually succeeds |
 | `DatabaseFailure.QueryFailed` | the engine refused a statement, a commit or a schema change, or a write in a read-only transaction |
 | `DatabaseFailure.MigrationRefused` | the history table disagrees with the scripts; nothing ran |
 | `DatabaseFailure.ConnectionFailed` | `open` could not connect |
 | `SculkFailure.Closed` | the database or its scope closed |
 | `SculkFailure.Timeout` | no connection came free within `connectionTimeout`, or another server held the migration lock for two minutes |
-| `SculkFailure.InvalidInput` | a stored row the entity cannot read, or a text key over 255 characters |
+| `SculkFailure.InvalidInput` | a stored row the entity cannot read, or a text key or indexed text over 255 characters |
 | `SculkFailure.MissingIntegration` | the driver is not installed |
 
 An entity that cannot be stored, an unknown property in `findBy` or a query, a value of the wrong
@@ -605,8 +665,9 @@ fun `a transfer moves coins between accounts`() = runTest {
 }
 ```
 
-Queries match, sort and page as on the engines, and generated keys count up the same way; Sculk's CI
-runs the same queries on the fake and on all four engines and compares the rows.
+Queries match, sort and page as on the engines, unique indexes refuse repeated values, and generated
+keys count up the same way; Sculk's CI runs the same queries on the fake and on all four engines and
+compares the rows.
 
 The fake runs transactions one at a time and throws if a repository call arrives from outside the
 open transaction, because it has no isolation to model. It has no SQL: `migrate` checks versions and

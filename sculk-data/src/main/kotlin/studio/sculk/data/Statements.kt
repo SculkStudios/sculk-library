@@ -41,14 +41,16 @@ internal class Statements(private val dialect: Dialect, private val schema: Enti
 
     /** Added columns are nullable: rows already in the table have no value for them. */
     fun addColumn(column: Column): String =
-        "ALTER TABLE $table ADD COLUMN ${dialect.quote(column.name)} ${dialect.columnType(column.type, key = false)}"
+        "ALTER TABLE $table ADD COLUMN ${dialect.quote(column.name)} ${dialect.columnType(column.type, key = column in schema.indexedText)}"
+
+    fun createIndex(index: SchemaIndex): String = dialect.createIndex(schema.table, index.name, index.columns.map { it.name }, index.unique)
 
     // SQLite lets a non-INTEGER primary key hold NULL unless the column says NOT NULL.
     private fun definition(column: Column): String {
         val name = dialect.quote(column.name)
         if (column === schema.key && schema.generatedKey) return "$name ${dialect.generatedKey(column.type)}"
         return buildString {
-            append(name).append(' ').append(dialect.columnType(column.type, key = column === schema.key))
+            append(name).append(' ').append(dialect.columnType(column.type, key = column === schema.key || column in schema.indexedText))
             if (!column.nullable) append(" NOT NULL")
             if (column === schema.key) append(" PRIMARY KEY")
         }

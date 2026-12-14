@@ -53,8 +53,8 @@ public interface Dialect {
     public fun quote(identifier: String): String
 
     /**
-     * The declared type of a column of [type]. [key] is true for the primary key column, which some
-     * engines cannot index as unbounded text.
+     * The declared type of a column of [type]. [key] is true for the primary key column and for a
+     * column in a declared index, which some engines cannot index as unbounded text.
      */
     public fun columnType(type: ColumnType, key: Boolean): String
 
@@ -78,6 +78,15 @@ public interface Dialect {
      * [java.sql.Statement.getGeneratedKeys].
      */
     public fun returning(key: String): String?
+
+    /**
+     * A statement creating the index [name] on [columns] of [table], unique when [unique]. It runs
+     * only once no index of that name was found, and a failure is checked against the table again, so
+     * it needs no `IF NOT EXISTS`, which MySQL lacks.
+     */
+    public fun createIndex(table: String, name: String, columns: List<String>, unique: Boolean): String =
+        "CREATE ${if (unique) "UNIQUE " else ""}INDEX ${quote(name)} ON ${quote(table)} " +
+            "(${columns.joinToString(", ", transform = ::quote)})"
 
     /**
      * A clause bounding a select: one `?` for the row count when [limit], then one for the rows

@@ -298,8 +298,9 @@ hold the detail and the test evidence.
 | `sculk-network-valkey` | Valkey pub/sub transport, which reaches servers with no players online | network, valkey | Lettuce (compileOnly) | yes | done |
 
 - `sculk-data`: the pool and bounded dispatcher, repositories from descriptors, generated keys, the
-  query DSL compiled to prepared statements, transactions, additive migration, and versioned scripts
-  with history, checksums and an engine lock. `FakeDatabase` models all of it but script SQL.
+  query DSL compiled to prepared statements, declared unique and plain indexes, transactions, additive
+  migration, and versioned scripts with history, checksums and an engine lock. `FakeDatabase` models all
+  of it but script SQL.
 - `sculk-data-*`: dialects for repositories, generated keys, queries, limits, text order, transactions
   and both migrations, run against real SQLite, MySQL 8.4, MariaDB 11.8 and PostgreSQL 18 and compared
   with the fake by `verifyDatabases`.

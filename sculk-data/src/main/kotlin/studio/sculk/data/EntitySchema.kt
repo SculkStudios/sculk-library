@@ -9,15 +9,23 @@ import kotlinx.serialization.descriptors.StructureKind
 /** One property of an entity and the column that stores it; [index] is both the element index and the column position. */
 internal class Column(val name: String, val index: Int, val type: ColumnType, val nullable: Boolean, val optional: Boolean)
 
-/** The table an entity maps to, derived from its descriptor alone. */
+/** The table an entity maps to, derived from its descriptor, and the indexes its repository declares. */
 internal class EntitySchema<T>(
     val serializer: KSerializer<T>,
     val table: String,
     val columns: List<Column>,
     val key: Column,
     val generatedKey: Boolean,
+    val indexes: List<SchemaIndex> = emptyList(),
 ) {
+    /** Text columns in any index, which MySQL and MariaDB keep as `VARCHAR(255)` so they can be indexed. */
+    val indexedText: Set<Column> = indexes.flatMap { it.columns }.filter { it.type == ColumnType.TEXT }.toSet()
+
     fun column(property: String): Column? = columns.firstOrNull { it.name == property }
+
+    /** This schema with [declared] indexes. Throws [IllegalArgumentException] as [SchemaIndex.of] does. */
+    fun withIndexes(declared: List<TableIndex>): EntitySchema<T> =
+        if (declared.isEmpty()) this else EntitySchema(serializer, table, columns, key, generatedKey, SchemaIndex.of(this, declared))
 
     /** The column of [property], checked to store values of [type]. Throws [IllegalArgumentException] otherwise. */
     fun column(property: String, type: ColumnType): Column {

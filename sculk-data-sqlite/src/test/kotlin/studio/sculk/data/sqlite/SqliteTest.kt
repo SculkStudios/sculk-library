@@ -99,4 +99,16 @@ class SqliteTest {
         assertTrue(SqliteDialect.isConstraintViolation(SQLException("generic", null, 19)))
         assertFalse(SqliteDialect.isConstraintViolation(SQLException("busy", null, 5)))
     }
+
+    @Test
+    fun `an index statement quotes its names and needs no IF NOT EXISTS`() {
+        assertEquals(
+            "CREATE UNIQUE INDEX \"votes_player_site_key\" ON \"votes\" (\"player\", \"site\")",
+            SqliteDialect.createIndex("votes", "votes_player_site_key", listOf("player", "site"), unique = true),
+        )
+        assertEquals(
+            "CREATE INDEX \"votes_votedAt_idx\" ON \"votes\" (\"votedAt\")",
+            SqliteDialect.createIndex("votes", "votes_votedAt_idx", listOf("votedAt"), unique = false),
+        )
+    }
 }

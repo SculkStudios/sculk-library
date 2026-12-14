@@ -17,6 +17,8 @@ import studio.sculk.data.decode
 import studio.sculk.data.decodeValue
 import studio.sculk.data.encode
 import studio.sculk.data.encodeValue
+import studio.sculk.data.indexedAssignmentFailure
+import studio.sculk.data.indexedTextFailure
 import studio.sculk.data.textKeyFailure
 import java.sql.SQLIntegrityConstraintViolationException
 
@@ -78,6 +80,7 @@ internal class FakeRepository<T : Any, K : Any>(
     override suspend fun insertAndGetKey(entity: T): SculkResult<K> {
         check(schema.generatedKey) { "$table.${schema.key.name} is not marked @GeneratedKey, so the engine does not assign it." }
         val encoded = schema.encode(entity)
+        indexedTextFailure(schema, encoded)?.let { return it }
         return database.access("insert into $table", write = true) {
             rows.write { stored ->
                 val next = rows.nextKey(stored.keys)
@@ -110,6 +113,7 @@ internal class FakeRepository<T : Any, K : Any>(
     override suspend fun update(where: Condition, vararg assignments: Assignment): SculkResult<Int> {
         QueryRules.check(schema, where)
         val columns = QueryRules.check(schema, assignments.toList())
+        indexedAssignmentFailure(schema, assignments.toList())?.let { return it }
         return database.access("update $table", write = true) {
             rows.write { stored ->
                 val matched = stored.filterValues { evaluator.matches(it, where) }
@@ -159,7 +163,7 @@ internal class FakeRepository<T : Any, K : Any>(
         put: (LinkedHashMap<Any, Row>, Any, Row) -> Unit,
     ): SculkResult<Unit> {
         val encoded = entities.map(schema::encode)
-        encoded.firstNotNullOfOrNull { textKeyFailure(schema, it[schema.key.index]) }?.let { return it }
+        encoded.firstNotNullOfOrNull { textKeyFailure(schema, it[schema.key.index]) ?: indexedTextFailure(schema, it) }?.let { return it }
         return database.access(operation, write = true) {
             rows.write { stored -> encoded.forEach { row -> put(stored, keyOf(row[schema.key.index]), row) } }
         }
