@@ -228,6 +228,41 @@ suspend fun loadSettings() {
 }
 ```
 
+## Config editor and questions in chests (experimental)
+
+```kotlin
+import studio.sculk.config.ConfigFile
+import studio.sculk.config.admin.ConfigAdmin
+import studio.sculk.config.admin.ConfigAdminSurface
+import studio.sculk.dialog.Dialogs
+import studio.sculk.inventory.Menus
+import studio.sculk.permission.PermissionCheck
+import studio.sculk.prompt.PromptSurface
+import studio.sculk.prompt.Prompts
+import studio.sculk.prompt.confirm
+
+suspend fun editInGame(settings: ConfigFile<*>) {
+    // Once, in start(): confirm and choose in chests, text in an anvil.
+    val prompts = Prompts(
+        sculk,
+        surfaces = listOf(PromptSurface.MENU, PromptSurface.ANVIL, PromptSurface.DIALOG, PromptSurface.CHAT),
+    )
+    val admin = ConfigAdmin(
+        sculk,
+        Dialogs(sculk),
+        Menus(sculk),
+        surfaces = listOf(ConfigAdminSurface.MENU),
+        permission = PermissionCheck.node("myplugin.config.edit"),
+        prompts = prompts,
+    )
+    // A paged chest with Save and Discard; every change checked as a load would.
+    admin.open(player, settings)
+    val sure = prompts.confirm(player, "<danger>Reset the shop?")
+}
+```
+
+See [In-game config editor](/guides/config-admin/) and [Prompts](/guides/prompts/#chest-menus-first).
+
 ## Results
 
 ```kotlin

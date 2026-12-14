@@ -40,7 +40,7 @@ of them, and the [lobby example](/start/examples/) uses the 6.2 modules together
 | Placeholders for HUDs, PlaceholderAPI and MiniPlaceholders | `sculk-placeholders` | `PlaceholderRegistry` | `placeholders.global("server:online") { count }` | [Placeholders](/guides/placeholders/) |
 | Chat formatting and channels | `sculk-chat` | `Chat`, `ChatChannel` | `Chat(sculk, …)` | [Chat](/guides/chat/) |
 | A config file with comments and checks | `sculk-config` | `SculkConfig.load` | `SculkConfig.load<Settings>(path).getOrThrow()` | [Configs](/guides/config/) |
-| Edit the config in game | `sculk-config-admin` | `ConfigAdmin` | `ConfigAdmin(sculk, Dialogs(sculk), Menus(sculk))` | [Config editor](/guides/config-admin/) |
+| Edit the config in game, in a chest menu | `sculk-config-admin` | `ConfigAdmin`, `ConfigAdminSurface` | `ConfigAdmin(sculk, Dialogs(sculk), Menus(sculk), surfaces = listOf(ConfigAdminSurface.MENU))` | [Config editor](/guides/config-admin/) |
 
 ## Player UI: menus, scoreboards, boss bars, holograms
 
@@ -48,7 +48,7 @@ of them, and the [lobby example](/start/examples/) uses the 6.2 modules together
 | --- | --- | --- | --- | --- |
 | A GUI or menu, paged | `sculk-inventory` | `menu`, `Menus` | `Menus(sculk).show(player, menu, state)` | [GUIs and menus](/guides/menus/) |
 | A form or confirmation dialog | `sculk-dialogs` | `Dialogs` | `Dialogs(sculk).show(player, dialog)` | [Dialogs](/guides/dialogs/) |
-| Ask a player for text or a number | `sculk-prompts` | `Prompts` | `Prompts(sculk).text(player, "Name your town")` | [Prompts](/guides/prompts/) |
+| Ask a player for text, a yes or no, or a choice, in a chest menu where it fits | `sculk-prompts` | `Prompts`, `PromptSurface` | `Prompts(sculk).text(player, "Name your town")` | [Prompts](/guides/prompts/) |
 | A scoreboard sidebar, tab list, nametags, per-player boss bars | `sculk-presentation` | `Huds`, `hud` | `Huds(sculk, placeholders).show(player, layout)` | [Scoreboards and HUD](/guides/hud/) |
 | Sidebars and nametags on Folia | `sculk-presentation-packets` | a packet backend | `Huds(sculk, placeholders)` draws through packets | [Packet-backed surfaces](/guides/hud/#packet-backed-surfaces) |
 | One boss bar many players share | `sculk-presentation` | `BossBars` | `BossBars(sculk).show("<primary>Event")` | [A boss bar for everyone](/guides/hud/#a-boss-bar-for-everyone-and-short-action-bar-messages) |
