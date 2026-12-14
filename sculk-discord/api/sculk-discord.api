@@ -314,6 +314,10 @@ public abstract interface class studio/sculk/discord/DiscordBot : studio/sculk/S
 	public abstract fun onContextMenu (Ljava/lang/String;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
 	public abstract fun onModal (Ljava/lang/String;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
 	public abstract fun onSelect (Ljava/lang/String;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkHandle;
+	public static fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/discord/DiscordBackend;)Ljava/util/concurrent/CompletableFuture;
+	public static fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/discord/DiscordBackend;I)Ljava/util/concurrent/CompletableFuture;
+	public static fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/discord/DiscordBackend;ILstudio/sculk/discord/DiscordMessage;)Ljava/util/concurrent/CompletableFuture;
+	public static fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/discord/DiscordBackend;ILstudio/sculk/discord/DiscordMessage;Lstudio/sculk/FailureReporter;)Ljava/util/concurrent/CompletableFuture;
 	public abstract fun registerCommands-w8U8ph0 (Ljava/util/List;Lstudio/sculk/discord/Snowflake;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun registerCommands-w8U8ph0$default (Lstudio/sculk/discord/DiscordBot;Ljava/util/List;Lstudio/sculk/discord/Snowflake;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun send-kf15yWc (JLstudio/sculk/discord/DiscordMessage;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -323,6 +327,11 @@ public final class studio/sculk/discord/DiscordBot$Companion {
 	public static final field DEFAULT_MAX_CONCURRENT_HANDLERS I
 	public final fun open (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/discord/DiscordBackend;ILstudio/sculk/discord/DiscordMessage;Lstudio/sculk/FailureReporter;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun open$default (Lstudio/sculk/discord/DiscordBot$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/discord/DiscordBackend;ILstudio/sculk/discord/DiscordMessage;Lstudio/sculk/FailureReporter;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/discord/DiscordBackend;)Ljava/util/concurrent/CompletableFuture;
+	public final fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/discord/DiscordBackend;I)Ljava/util/concurrent/CompletableFuture;
+	public final fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/discord/DiscordBackend;ILstudio/sculk/discord/DiscordMessage;)Ljava/util/concurrent/CompletableFuture;
+	public final fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/discord/DiscordBackend;ILstudio/sculk/discord/DiscordMessage;Lstudio/sculk/FailureReporter;)Ljava/util/concurrent/CompletableFuture;
+	public static synthetic fun openAsync$default (Lstudio/sculk/discord/DiscordBot$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/discord/DiscordBackend;ILstudio/sculk/discord/DiscordMessage;Lstudio/sculk/FailureReporter;ILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
 }
 
 public final class studio/sculk/discord/DiscordBot$DefaultImpls {

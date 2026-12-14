@@ -55,7 +55,7 @@ public sealed class Surface(public val update: Update, internal val showWhen: ((
     public class ActionBar(public val text: String, update: Update = Update.OnChange, showWhen: ((Player) -> Boolean)? = null) :
         Surface(update, showWhen)
 
-    /** A boss bar; [id] tells a HUD's bars apart. [progress], from 0 to 1, is read on each render. */
+    /** A boss bar; [id] tells a HUD's bars apart. [progress], from 0 to 1, is read on each render, on the player's thread. */
     @SculkStable
     public class Bar(
         public val id: String,

@@ -83,6 +83,8 @@ public object Explosions {
      * [breakBlocks], caused by [source] when not null, so protection plugins and death messages name
      * it. Returns false when a plugin cancelled it. Throws [IllegalArgumentException] for a location
      * without a world or a [power] that is negative or not finite.
+     * Call from a coroutine on any thread: the explosion runs on the region that owns [at], and the caller
+     * resumes in its own context.
      */
     public suspend fun explode(
         at: Location,

@@ -126,7 +126,17 @@ public class Npcs internal constructor(
      * [IllegalArgumentException] for a location without a world and [IllegalStateException] when
      * [scope] or the runtime is already closed.
      */
-    public suspend fun spawn(location: Location, spec: NpcSpec, scope: ResourceScope = runtime.scope.resources): SculkResult<Npc> {
+    public suspend fun spawn(location: Location, spec: NpcSpec, scope: ResourceScope = runtime.scope.resources): SculkResult<Npc> =
+        spawnAt(location, spec, scope)
+
+    // Its location is `at`, not `location`: with the same names, a call naming every argument would match both overloads.
+
+    /** Spawns [spec] at [at], owned by [scope], exactly as the location-first [spawn] does, in the order `Entities.spawn` takes. */
+    @SculkExperimental
+    public suspend fun spawn(spec: NpcSpec, at: Location, scope: ResourceScope = runtime.scope.resources): SculkResult<Npc> =
+        spawnAt(at, spec, scope)
+
+    private suspend fun spawnAt(location: Location, spec: NpcSpec, scope: ResourceScope): SculkResult<Npc> {
         val drawer = drawings?.takeIf { it.replacesMannequins || !hasMannequins }
         if (drawer == null) {
             unsupported()?.let { return it }

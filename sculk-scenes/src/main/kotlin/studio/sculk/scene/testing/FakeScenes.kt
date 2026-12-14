@@ -4,9 +4,11 @@ import net.kyori.adventure.audience.Audience
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import org.bukkit.entity.Player
+import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.effect.Track
+import studio.sculk.execution.SculkScope
 import studio.sculk.failureOrNull
 import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.scene.Anchor
@@ -49,11 +51,19 @@ public class FakeScenes(
 
     override val open: Collection<Scene> get() = all.filter { it.isOpen }
 
-    override fun spawn(spec: SceneSpec, anchor: Anchor, visibility: Visibility): SculkResult<Scene> {
+    override fun spawn(spec: SceneSpec, anchor: Anchor, visibility: Visibility): SculkResult<Scene> = create(spec, anchor, visibility, null)
+
+    override fun spawn(spec: SceneSpec, anchor: Anchor, visibility: Visibility, scope: SculkScope): SculkResult<Scene> {
+        check(!scope.isClosed) { "Cannot spawn a scene into closed scope '${scope.name}'." }
+        return create(spec, anchor, visibility, scope)
+    }
+
+    private fun create(spec: SceneSpec, anchor: Anchor, visibility: Visibility, owner: SculkScope?): SculkResult<Scene> {
         val viewers = Viewers.of(visibility)
         SceneRules.check(spec, viewers, perViewerForEveryone).failureOrNull()?.let { return it }
         val scene = FakeScene(spec, anchor, viewers, placeholders, text, perViewerForEveryone)
         all += scene
+        if (owner != null) scene.owner = owner.resources.ownedHandle(scene::close)
         return SculkResult.success(scene)
     }
 }
@@ -78,6 +88,8 @@ public class FakeScene internal constructor(
 
     @Volatile override var isOpen: Boolean = true
         private set
+
+    @Volatile internal var owner: SculkHandle? = null
 
     /** How many times [refresh] was called. */
     @Volatile public var refreshes: Int = 0
@@ -162,6 +174,7 @@ public class FakeScene internal constructor(
     override fun close() {
         isOpen = false
         started.forEach { it.close() }
+        owner?.close()
     }
 
     /**

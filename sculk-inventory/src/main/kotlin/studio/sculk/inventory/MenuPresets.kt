@@ -105,9 +105,9 @@ public suspend fun Menus.confirm(
 
 /**
  * Asks [player] to pick one of [options], each shown as [icon] of it, in a chest menu of pages titled [title],
- * as [confirm] asks, with [values] in the title and item names. Returns the option clicked, or [Answer.Cancelled]
- * for the same reasons. Throws
- * [IllegalArgumentException] for no options or a [PickMenu.rows] outside 2 to 6.
+ * from a coroutine on any thread as [confirm] asks, with [values] in the title and item names. Returns the
+ * option clicked, or [Answer.Cancelled] for the same reasons. Throws [IllegalArgumentException] for no options
+ * or a [PickMenu.rows] outside 2 to 6.
  *
  * ```kotlin
  * val kit = menus.pickOne(player, "<primary>Choose a kit", kits, { it.icon })
@@ -143,8 +143,8 @@ public suspend fun <T> Menus.pickOne(
 
 /**
  * Asks [player] for a whole number in [range] with minus and plus buttons, starting at [initial], in a chest
- * menu titled [title], as [confirm] asks. Returns the amount shown when the done button is clicked, or
- * [Answer.Cancelled] for the same reasons. Throws [IllegalArgumentException] for an empty [range], an
+ * menu titled [title], from a coroutine on any thread as [confirm] asks. Returns the amount shown when the done
+ * button is clicked, or [Answer.Cancelled] for the same reasons. Throws [IllegalArgumentException] for an empty [range], an
  * [initial] outside it or steps that are not one to three positive numbers.
  *
  * ```kotlin

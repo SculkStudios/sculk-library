@@ -134,6 +134,24 @@ transfer never stops between its two halves. So take the money first, from `Exec
 then enter the player's context to hand over what they bought. If that context reports the player
 `Gone`, refund them with `deposit`.
 
+`purchase` does exactly that. It withdraws the price from `ExecutionContext.Async`, runs the delivery
+on the player's own thread, and deposits the price back when the player is gone before it runs or the
+delivery throws:
+
+```kotlin
+val economy = economy(sculk).getOrThrow()
+sculk.scope.launch {
+    val bought = economy.purchase(player, price) { player.inventory.addItem(ItemStack(Material.DIAMOND_SWORD)) }
+    if (bought is PurchaseFailure && !bought.refunded) sculk.log.error(bought.message, bought.cause)
+}
+```
+
+A refused withdrawal comes back as the provider's failure, and nothing is delivered. A delivery that
+did not happen comes back as a `PurchaseFailure`, whose `refund` says whether the money went back; a
+refund the provider refused leaves the player charged, so log it. The delivery block does not
+suspend, so it either runs whole or not at all. Once it has started nothing is refunded, even if the
+calling coroutine is cancelled.
+
 ## PlaceholderAPI
 
 `placeholderApi(sculk)` works both ways. `export(registry, namespace)` serves a namespace of Sculk

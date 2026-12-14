@@ -236,7 +236,10 @@ public class Dialogs internal constructor(
         return SculkResult.ok()
     }
 
-    /** Closes whatever dialog [player] has open; a press of it that arrives later runs nothing. */
+    /**
+     * Closes whatever dialog [player] has open, from any thread: it closes on [player]'s own thread, and a
+     * press of it that arrives later runs nothing.
+     */
     public fun close(player: Player) {
         showings.forget(player.uniqueId, Answer.Reason.CLOSED)
         trails.forget(player.uniqueId)

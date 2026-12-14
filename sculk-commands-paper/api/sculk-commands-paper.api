@@ -129,8 +129,11 @@ public final class studio/sculk/command/paper/PaperCommands : studio/sculk/comma
 	public final fun getLabelCase ()Lstudio/sculk/command/LabelCase;
 	public final fun getMessages ()Lstudio/sculk/command/CommandMessages;
 	public final fun getText ()Lstudio/sculk/text/Text;
+	public final fun register (Ljava/util/List;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/SculkHandle;
 	public final fun register (Lstudio/sculk/command/CommandSpec;)V
+	public final fun register (Lstudio/sculk/command/CommandSpec;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/SculkHandle;
 	public final fun register ([Lstudio/sculk/command/CommandSpec;)V
+	public static synthetic fun register$default (Lstudio/sculk/command/paper/PaperCommands;Ljava/util/List;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
 }
 
 public final class studio/sculk/command/paper/PaperCommandsKt {

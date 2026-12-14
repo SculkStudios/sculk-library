@@ -5,6 +5,8 @@ public final class studio/sculk/resourcepack/ktor/EmbeddedPackHost : studio/scul
 	public final fun getPort ()I
 	public final fun getPublicUrl ()Ljava/net/URI;
 	public final fun getPublished ()Ljava/util/List;
+	public static final fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/resourcepack/ktor/PackHostSettings;)Ljava/util/concurrent/CompletableFuture;
+	public static final fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/resourcepack/ktor/PackHostSettings;Lstudio/sculk/web/WebEngine;)Ljava/util/concurrent/CompletableFuture;
 	public fun publish (Ljava/lang/String;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun toString ()Ljava/lang/String;
 	public final fun unpublish (Ljava/lang/String;)Z
@@ -13,6 +15,9 @@ public final class studio/sculk/resourcepack/ktor/EmbeddedPackHost : studio/scul
 public final class studio/sculk/resourcepack/ktor/EmbeddedPackHost$Companion {
 	public final fun open (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/resourcepack/ktor/PackHostSettings;Lstudio/sculk/web/WebEngine;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun open$default (Lstudio/sculk/resourcepack/ktor/EmbeddedPackHost$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/resourcepack/ktor/PackHostSettings;Lstudio/sculk/web/WebEngine;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/resourcepack/ktor/PackHostSettings;)Ljava/util/concurrent/CompletableFuture;
+	public final fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/resourcepack/ktor/PackHostSettings;Lstudio/sculk/web/WebEngine;)Ljava/util/concurrent/CompletableFuture;
+	public static synthetic fun openAsync$default (Lstudio/sculk/resourcepack/ktor/EmbeddedPackHost$Companion;Lstudio/sculk/execution/SculkScope;Lstudio/sculk/resourcepack/ktor/PackHostSettings;Lstudio/sculk/web/WebEngine;ILjava/lang/Object;)Ljava/util/concurrent/CompletableFuture;
 }
 
 public final class studio/sculk/resourcepack/ktor/PackHostSettings {

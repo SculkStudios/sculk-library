@@ -395,11 +395,14 @@ public final class studio/sculk/scene/SceneSpecKt {
 public abstract interface class studio/sculk/scene/Scenes {
 	public abstract fun getOpen ()Ljava/util/Collection;
 	public abstract fun spawn (Lstudio/sculk/scene/SceneSpec;Lstudio/sculk/scene/Anchor;Lstudio/sculk/scene/Visibility;)Lstudio/sculk/SculkResult;
+	public abstract fun spawn (Lstudio/sculk/scene/SceneSpec;Lstudio/sculk/scene/Anchor;Lstudio/sculk/scene/Visibility;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/SculkResult;
 	public static synthetic fun spawn$default (Lstudio/sculk/scene/Scenes;Lstudio/sculk/scene/SceneSpec;Lstudio/sculk/scene/Anchor;Lstudio/sculk/scene/Visibility;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public static synthetic fun spawn$default (Lstudio/sculk/scene/Scenes;Lstudio/sculk/scene/SceneSpec;Lstudio/sculk/scene/Anchor;Lstudio/sculk/scene/Visibility;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/scene/Scenes$DefaultImpls {
 	public static synthetic fun spawn$default (Lstudio/sculk/scene/Scenes;Lstudio/sculk/scene/SceneSpec;Lstudio/sculk/scene/Anchor;Lstudio/sculk/scene/Visibility;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public static synthetic fun spawn$default (Lstudio/sculk/scene/Scenes;Lstudio/sculk/scene/SceneSpec;Lstudio/sculk/scene/Anchor;Lstudio/sculk/scene/Visibility;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/scene/ScenesKt {
@@ -527,6 +530,11 @@ public abstract interface class studio/sculk/scene/ViewerTexts {
 	public abstract fun attach (Ljava/util/UUID;ILkotlin/jvm/functions/Function1;)Lstudio/sculk/scene/ViewerText;
 }
 
+public final class studio/sculk/scene/ViewerTextsKt {
+	public static final fun send (Lstudio/sculk/scene/ViewerText;Ljava/util/UUID;Ljava/lang/String;Ljava/util/Map;Lstudio/sculk/text/Text;)V
+	public static synthetic fun send$default (Lstudio/sculk/scene/ViewerText;Ljava/util/UUID;Ljava/lang/String;Ljava/util/Map;Lstudio/sculk/text/Text;ILjava/lang/Object;)V
+}
+
 public abstract class studio/sculk/scene/Visibility {
 	public static final field Companion Lstudio/sculk/scene/Visibility$Companion;
 }
@@ -590,5 +598,6 @@ public final class studio/sculk/scene/testing/FakeScenes : studio/sculk/scene/Sc
 	public fun getOpen ()Ljava/util/Collection;
 	public final fun getSpawned ()Ljava/util/List;
 	public fun spawn (Lstudio/sculk/scene/SceneSpec;Lstudio/sculk/scene/Anchor;Lstudio/sculk/scene/Visibility;)Lstudio/sculk/SculkResult;
+	public fun spawn (Lstudio/sculk/scene/SceneSpec;Lstudio/sculk/scene/Anchor;Lstudio/sculk/scene/Visibility;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/SculkResult;
 }
 

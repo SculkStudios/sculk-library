@@ -20,6 +20,9 @@ import kotlin.time.Duration.Companion.seconds
  *
  * A handler that throws is reported with the event type and never stops the others. Every
  * handler is owned by the scope it was registered from and ends with it.
+ *
+ * Code that takes a `SculkEvents` or `AwaitableEvents` is tested with a [LocalEventBus], firing the
+ * events the code listens for.
  */
 @SculkStable
 public interface SculkEvents {

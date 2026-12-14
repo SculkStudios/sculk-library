@@ -34,6 +34,7 @@ import studio.sculk.command.didYouMean
 import studio.sculk.event.EventPriority
 import studio.sculk.event.listen
 import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.SculkScope
 import studio.sculk.map
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.service.find
@@ -184,6 +185,27 @@ public class PaperCommands internal constructor(
     /** Adds every spec in [specs] as [register] adds one: only while the plugin enables, and a later call throws. */
     public fun register(vararg specs: CommandSpec) {
         specs.forEach(::register)
+    }
+
+    /**
+     * Adds [spec] as [register] does, owned by [scope]. Closing the handle, or the scope, removes the
+     * command; once the server has built its command tree that reloads the data packs, as closing
+     * [add]'s handle does, except while the plugin disables or the server stops, when Paper's own
+     * tree is dropped anyway.
+     */
+    @SculkExperimental
+    public fun register(spec: CommandSpec, scope: SculkScope): SculkHandle = register(listOf(spec), scope)
+
+    /** Adds every spec in [specs] as [register] adds one, owned by [scope]; closing the handle removes them all. */
+    @SculkExperimental
+    public fun register(specs: List<CommandSpec>, scope: SculkScope = runtime.scope): SculkHandle {
+        val batch = specs.toList()
+        batch.forEach(::register)
+        return scope.resources.ownedHandle {
+            this.specs.removeAll(batch.toSet())
+            val live = published && runtime.plugin.isEnabled && !runtime.scope.isClosed && !Bukkit.getServer().isStopping
+            if (live) runtime.scope.launch(runtime.scope.execution.dispatcher(ExecutionContext.Global)) { reloadTree() }
+        }
     }
 
     private val suggestionRunner = SuggestionRunner(

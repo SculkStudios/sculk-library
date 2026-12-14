@@ -3,11 +3,13 @@ public final class studio/sculk/valkey/ValkeyConnection : studio/sculk/SculkHand
 	public fun close ()V
 	public final fun getSettings ()Lstudio/sculk/valkey/ValkeySettings;
 	public final fun isClosed ()Z
+	public static final fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/valkey/ValkeySettings;)Ljava/util/concurrent/CompletableFuture;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class studio/sculk/valkey/ValkeyConnection$Companion {
 	public final fun open (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/valkey/ValkeySettings;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/valkey/ValkeySettings;)Ljava/util/concurrent/CompletableFuture;
 }
 
 public final class studio/sculk/valkey/ValkeySettings {

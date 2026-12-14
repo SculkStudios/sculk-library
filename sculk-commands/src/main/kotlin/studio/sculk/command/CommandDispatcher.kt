@@ -2,8 +2,11 @@ package studio.sculk.command
 
 import net.kyori.adventure.text.Component
 import studio.sculk.SculkFailure
+import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
+import studio.sculk.execution.SculkScope
 import studio.sculk.text.Text
 import studio.sculk.time.SculkClock
 import java.util.Locale
@@ -53,6 +56,23 @@ public class CommandDispatcher(
             val previous = byLabel.putIfAbsent(label, spec)
             check(previous == null || previous === spec) { "/$label is already registered by /${previous?.name}." }
         }
+    }
+
+    /**
+     * Adds [spec] as [register] does, owned by [scope]: closing the handle, or the scope, removes its
+     * name and aliases again. A label taken by another command throws, and nothing is added.
+     */
+    @SculkExperimental
+    public fun register(spec: CommandSpec, scope: SculkScope): SculkHandle {
+        val labels = listOf(spec.name) + spec.aliases
+        val added = labels.filter { byLabel[it] !== spec }
+        try {
+            register(spec)
+        } catch (taken: IllegalStateException) {
+            added.forEach { byLabel.remove(it, spec) }
+            throw taken
+        }
+        return scope.resources.ownedHandle { labels.forEach { byLabel.remove(it, spec) } }
     }
 
     /** Parses and runs [input] for [source], answering the sender as a server would, and returns the outcome. */

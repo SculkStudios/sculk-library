@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import studio.sculk.SculkFailure
 import studio.sculk.capability.Capability
+import studio.sculk.getOrThrow
 import studio.sculk.npc.testing.FakeNpcDrawings
 import studio.sculk.paper.PaperCapabilities
 import studio.sculk.testkit.FakeRuntime
@@ -92,6 +93,23 @@ class NpcsTest {
         assertFalse(npc.isSpawned)
         assertTrue(drawings.drawings.single().isClosed)
         assertTrue(npcs.spawned.isEmpty())
+        runtime.close()
+    }
+
+    @OptIn(studio.sculk.annotation.SculkExperimental::class)
+    @Test
+    fun `a spec-first spawn draws the same NPC, named in any order`() {
+        val runtime = FakeRuntime { resolve(PaperCapabilities.MANNEQUINS, Capability.Unavailable("added in Minecraft 1.21.9")) }
+        runtime.start()
+        val drawings = FakeNpcDrawings()
+        val npcs = Npcs(runtime, quiet(Plugin::class.java), Text.DEFAULT, drawings) { error("no mannequin adapter on this server") }
+        val scope = runtime.scope.resources.child("drawn")
+        val at = Location(quiet(org.bukkit.World::class.java), 1.0, 64.0, 2.0)
+        val npc = runtime.executor.run { npcs.spawn(npc { name("Guide") }, at, scope) }.getOrThrow()
+        val named = runtime.executor.run { npcs.spawn(at = at, spec = npc { name("Smith") }) }.getOrThrow()
+        assertEquals(listOf(npc.id, named.id), drawings.drawn.map { it.id })
+        scope.close()
+        assertEquals(listOf(named), npcs.spawned.toList())
         runtime.close()
     }
 

@@ -158,7 +158,7 @@ public class Menus internal constructor(
     public val open: Collection<MenuSession<*>> get() = sessions.toList()
 
     /**
-     * Opens [prompt] in an anvil for [player] on their next tick, in place of what they have open. Safe to
+     * Opens [prompt] in an anvil for [player] on their next tick, from any thread, in place of what they have open. Safe to
      * call from a menu click handler: the open never happens inside the click event. Throws
      * [IllegalArgumentException] when [prompt] has no `onAnswer`; [ask] returns the answer instead.
      */
@@ -168,7 +168,7 @@ public class Menus internal constructor(
     }
 
     /**
-     * Opens [prompt] on a sign only [player] sees, on their next tick, in place of a sign prompt they had,
+     * Opens [prompt] on a sign only [player] sees, on their next tick, from any thread, in place of a sign prompt they had,
      * which is cancelled. The real block under the sign is shown again once the prompt ends. Fails with
      * [SculkFailure.UnsupportedCapability] on Paper 1.21.4, which has no client-only sign editor. Throws
      * [IllegalArgumentException] when [prompt] has no `onAnswer`; [ask] returns the lines instead.
@@ -228,7 +228,7 @@ public class Menus internal constructor(
         }
     }
 
-    /** Opens [menu]'s trading screen for [player] on their next tick, in place of what they have open. */
+    /** Opens [menu]'s trading screen for [player] on their next tick, from any thread, in place of what they have open. */
     public fun trade(player: Player, menu: TradeMenu) {
         nextTick(player) { views.trade(player, menu) }
     }
@@ -474,7 +474,7 @@ public class MenuSession<S : Any> internal constructor(
         }
     }
 
-    /** Rebuilds every item, for placeholders whose values changed while the state did not. */
+    /** Rebuilds every item on the player's thread, called from any thread, for placeholders whose values changed while the state did not. */
     public fun refresh() {
         onPlayer(later = false) {
             if (!isOpen) return@onPlayer
@@ -511,7 +511,7 @@ public class MenuSession<S : Any> internal constructor(
         return taken
     }
 
-    /** Closes the menu on the player's next tick. */
+    /** Closes the menu on the player's next tick, called from any thread. */
     public fun close() {
         leaving = true
         onPlayer(later = true) { if (isOpen) player.closeInventory() }
