@@ -208,6 +208,37 @@ public abstract class SculkExtension @Inject constructor(objects: ObjectFactory)
         minimize.set(true)
         minimizeKeeps.addAll(*keepWhole)
     }
+
+    /** How the plugin's own classes are obfuscated; nothing is until [obfuscate] is called. */
+    @SculkExperimental
+    public val obfuscation: ObfuscationSpec = objects.newInstance(ObfuscationSpec::class.java)
+
+    /** The plugin's own checks of its finished jar, and the probe `sculkProbe` runs from it. */
+    @SculkExperimental
+    public val doctor: DoctorSpec = objects.newInstance(DoctorSpec::class.java)
+
+    /**
+     * Renames the plugin's own classes with ProGuard after shading, under every packaging, configured by [action]; see
+     * [ObfuscationSpec]. The jar `build` writes is obfuscated, the shaded jar before it gets the `unobfuscated`
+     * classifier, and the run tasks start that one. Libraries, Sculk and Kotlin are never renamed.
+     */
+    @SculkExperimental
+    public fun obfuscate(action: Action<ObfuscationSpec>) {
+        obfuscation.enabled.set(true)
+        action.execute(obfuscation)
+    }
+
+    /** Renames the plugin's own classes with ProGuard after shading, with Sculk's keep rules only. */
+    @SculkExperimental
+    public fun obfuscate() {
+        obfuscation.enabled.set(true)
+    }
+
+    /** Configures the plugin's own checks of its finished jar and its probe. */
+    @SculkExperimental
+    public fun doctor(action: Action<DoctorSpec>) {
+        action.execute(doctor)
+    }
 }
 
 /**
