@@ -175,6 +175,38 @@ value by default: a nickname of `<click:run_command:'/op Eve'>Eve` reaches them 
 Pass `ExportEscaping.NONE` only for a namespace whose values no player writes and whose readers never
 parse MiniMessage: with escaping on, a plugin that shows the raw string shows the backslashes too.
 
+### Keeping PlaceholderAPI names
+
+A plugin moving to Sculk keeps the names servers already put in their scoreboards, holograms and
+menus. A placeholder's name is matched whole, underscores and digits included, so
+`daisyvotes:top_monthly_1_name` is `%daisyvotes_top_monthly_1_name%` as it stands. Rather than
+register one placeholder per rank, period and field, register one with arguments and map the old
+names onto it with `PlaceholderAlias`:
+
+```kotlin
+val period = PlaceholderArgument.choice("period", listOf("daily", "monthly", "all_time").associateWith { it })
+val rank = PlaceholderArgument.integer("rank", 1, 10)
+val field = PlaceholderArgument.choice("field", listOf("name", "votes").associateWith { it })
+placeholders.global("daisyvotes:top", arguments = listOf(period, rank, field)) {
+    topEntry(get(period), get(rank), get(field))
+}
+
+papi.export(
+    placeholders,
+    "daisyvotes",
+    aliases = listOf(
+        PlaceholderAlias("top_all_time_{rank}_{field}", "top:all_time:{rank}:{field}"),
+        PlaceholderAlias("top_{period}_{rank}_{field}", "top:{period}:{rank}:{field}"),
+    ),
+).getOrThrow()
+```
+
+`%daisyvotes_top_monthly_1_name%` now reads `daisyvotes:top` with `monthly`, `1` and `name`, and so
+does the Sculk form `%daisyvotes_top:monthly:1:name%`. Each `{hole}` matches one or more characters
+other than `_` and `:`, so a value with an underscore, `all_time` here, gets its own alias written
+out, listed before the general one. A registered name always wins; then the aliases are tried in
+order, and a name none answers is left for PlaceholderAPI to show as written.
+
 ## MiniPlaceholders
 
 `miniPlaceholders()` exports a namespace of Sculk placeholders as a MiniPlaceholders expansion:

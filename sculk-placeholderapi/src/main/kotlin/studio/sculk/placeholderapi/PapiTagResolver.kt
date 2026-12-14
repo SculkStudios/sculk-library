@@ -64,6 +64,7 @@ internal class PlaceholderExport(
     private val registry: PlaceholderRegistry,
     val namespace: String,
     private val escaping: ExportEscaping,
+    private val aliases: List<PlaceholderAlias>,
     private val report: (SculkPlaceholder<*>, Throwable) -> Unit,
 ) {
     private val known = ConcurrentHashMap<String, SculkPlaceholder<*>>()
@@ -85,7 +86,10 @@ internal class PlaceholderExport(
         return answer(placeholder) { show(placeholder, placeholder.value(viewer, target, arguments)) }
     }
 
-    private fun find(params: String): Pair<SculkPlaceholder<*>, List<String>>? {
+    private fun find(params: String): Pair<SculkPlaceholder<*>, List<String>>? =
+        named(params) ?: aliases.firstNotNullOfOrNull { alias -> alias.rewrite(params)?.let(::named) }
+
+    private fun named(params: String): Pair<SculkPlaceholder<*>, List<String>>? {
         val parts = params.split(':')
         val tag = "${namespace}_${parts.first()}"
         val placeholder = known[tag]?.takeUnless { it.isClosed }

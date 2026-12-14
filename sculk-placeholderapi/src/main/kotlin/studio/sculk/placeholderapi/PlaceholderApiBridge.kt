@@ -45,6 +45,11 @@ public interface PlaceholderApiBridge {
      * shows as written there. Choose [ExportEscaping.NONE] only for a namespace whose values no player
      * writes and whose readers never parse MiniMessage.
      *
+     * A name is matched whole, so a placeholder named `top_monthly_1_name` is `%shop_top_monthly_1_name%`,
+     * underscores and digits included. [aliases] keep a migrating plugin's older names, such as the indexed
+     * `%daisyvotes_top_monthly_1_name%`, answered by one placeholder with arguments; see
+     * [PlaceholderAlias]. A registered name is tried first, then each alias in order.
+     *
      * The expansion lasts until the handle or the runtime's scope closes. Exporting a namespace
      * another expansion already holds fails with [SculkFailure.InvalidInput].
      */
@@ -52,6 +57,7 @@ public interface PlaceholderApiBridge {
         registry: PlaceholderRegistry,
         namespace: String,
         escaping: ExportEscaping = ExportEscaping.MINIMESSAGE,
+        aliases: List<PlaceholderAlias> = emptyList(),
     ): SculkResult<SculkHandle>
 
     /** [TAG] for [player], or for no player when null: `<papi:'server_online'>`. */
