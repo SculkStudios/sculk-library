@@ -1,7 +1,7 @@
 import javax.xml.parsers.DocumentBuilderFactory
 
-// The Valkey transport and the shared cache on a real Valkey server. Docker runs it through
-// Testcontainers, so this is a task of its own rather than part of build. Never published.
+// The Valkey transport, the shared cache and the leaderboard store on a real Valkey server. Docker runs it
+// through Testcontainers, so this is a task of its own rather than part of build. Never published.
 
 plugins {
     id("sculk.jvm")
@@ -17,6 +17,8 @@ dependencies {
     "valkeyTestImplementation"(project(":sculk-network-valkey"))
     "valkeyTestImplementation"(project(":sculk-cache-valkey"))
     "valkeyTestImplementation"(testFixtures(project(":sculk-cache")))
+    "valkeyTestImplementation"(project(":sculk-leaderboards-valkey"))
+    "valkeyTestImplementation"(testFixtures(project(":sculk-leaderboards")))
     "valkeyTestImplementation"(project(":sculk-testkit"))
     "valkeyTestImplementation"(libs.lettuce)
     "valkeyTestImplementation"(libs.testcontainers.core)
@@ -31,8 +33,8 @@ kotlin {
 
 tasks.register<Test>("verifyValkey") {
     // A class that ran nothing, or skipped anything, fails the suite, so a silent Docker problem cannot pass.
-    val suites = listOf("ValkeyTransportTest", "ValkeyCacheContractTest", "ValkeyCacheSharingTest")
-    description = "Runs the Valkey transport and the shared cache against a real Valkey; fails if any suite was skipped."
+    val suites = listOf("ValkeyTransportTest", "ValkeyCacheContractTest", "ValkeyCacheSharingTest", "ValkeyLeaderboardContractTest")
+    description = "Runs the Valkey transport, the shared cache and the leaderboard store against a real Valkey; fails if any suite was skipped."
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     testClassesDirs = valkeyTest.output.classesDirs
     classpath = valkeyTest.runtimeClasspath
