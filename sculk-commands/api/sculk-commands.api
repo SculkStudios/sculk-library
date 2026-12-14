@@ -228,6 +228,7 @@ public final class studio/sculk/command/CommandDispatcher : studio/sculk/command
 	public final fun getMessages ()Lstudio/sculk/command/CommandMessages;
 	public final fun getText ()Lstudio/sculk/text/Text;
 	public final fun register (Lstudio/sculk/command/CommandSpec;)V
+	public final fun register (Lstudio/sculk/command/CommandSpec;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/SculkHandle;
 	public final fun suggest (Lstudio/sculk/command/CommandSource;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun suggestions (Lstudio/sculk/command/CommandSource;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun usage (Lstudio/sculk/command/CommandSpec;Lstudio/sculk/command/CommandSource;)Ljava/util/List;

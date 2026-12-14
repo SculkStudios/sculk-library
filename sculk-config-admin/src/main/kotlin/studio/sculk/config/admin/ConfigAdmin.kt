@@ -52,7 +52,7 @@ public class ConfigAdmin private constructor(
     private val permission: PermissionCheck?,
     private val editable: (ConfigField) -> Boolean,
 ) {
-    /** An editor that checks no permission: call [open] only for players allowed to edit [runtime]'s plugin's configuration. */
+    /** An editor that checks no permission: call [show] only for players allowed to edit [runtime]'s plugin's configuration. */
     public constructor(runtime: PaperRuntime, dialogs: Dialogs, menus: Menus, text: Text = Text.DEFAULT) :
         this(runtime, dialogs, menus, text, null, { true })
 
@@ -73,11 +73,12 @@ public class ConfigAdmin private constructor(
     private val clicks = Any()
 
     /**
-     * Opens the editor for [file] to [player], from any thread. [title] is a trusted MiniMessage
+     * Shows the editor for [file] to [player], from any thread. [title] is a trusted MiniMessage
      * template, as every dialog and menu title is; by default the file's name, shown as written.
      * Fails when the editor has a permission the player lacks, or nothing to edit.
      */
-    public fun open(
+    @SculkExperimental
+    public fun show(
         player: Player,
         file: ConfigFile<*>,
         title: String = MiniMessage.miniMessage().escapeTags(file.path.fileName.toString()),
@@ -87,6 +88,13 @@ public class ConfigAdmin private constructor(
         if (fields.isEmpty()) return SculkFailure.InvalidInput(file.path.toString(), "a configuration with editable settings", "none")
         return dialogs.show(player, form(file, fields, title))
     }
+
+    /** Same as [show]. */
+    public fun open(
+        player: Player,
+        file: ConfigFile<*>,
+        title: String = MiniMessage.miniMessage().escapeTags(file.path.fileName.toString()),
+    ): SculkResult<Unit> = show(player, file, title)
 
     // A setting read from the environment is left to the file: editing it here would replace the placeholder.
     private fun form(file: ConfigFile<*>, fields: List<ConfigField>, title: String) = dialog("<primary>$title") {
