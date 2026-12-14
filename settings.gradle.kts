@@ -248,6 +248,7 @@ include(
     ":integration-tests:valkey",
     ":integration-tests:velocity",
     ":integration-tests:velocity-backend",
+    ":integration-tests:velocity-runtime",
 )
 
 // Build tooling that is not itself a Gradle plugin.

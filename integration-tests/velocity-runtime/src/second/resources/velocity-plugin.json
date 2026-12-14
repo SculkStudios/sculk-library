@@ -1,0 +1,10 @@
+{
+  "id": "sculk-runtime-second",
+  "name": "SculkRuntimeSecond",
+  "version": "${version}",
+  "main": "studio.sculk.itest.runtime.second.SecondRuntimePlugin",
+  "dependencies": [
+    { "id": "sculk", "optional": false },
+    { "id": "sculk-runtime-first", "optional": false }
+  ]
+}

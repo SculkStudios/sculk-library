@@ -1,0 +1,7 @@
+{
+  "id": "sculk-runtime-first",
+  "name": "SculkRuntimeFirst",
+  "version": "${version}",
+  "main": "studio.sculk.itest.runtime.first.FirstRuntimePlugin",
+  "dependencies": [{ "id": "sculk", "optional": false }]
+}
