@@ -40,7 +40,7 @@ abstract class LeaderboardEngineContract : LeaderboardStoreContract() {
     /** The member column's type in the plugin's own table: PostgreSQL keeps players in a `uuid` column. */
     protected open val memberType: String = "VARCHAR(36)"
 
-    private suspend fun database(): Database = database ?: Database.open(scope, settings()).getOrThrow().also { database = it }
+    protected suspend fun database(): Database = database ?: Database.open(scope, settings()).getOrThrow().also { database = it }
 
     override suspend fun store(): LeaderboardStore = LeaderboardStore.sql(database(), table).getOrThrow()
 
@@ -146,6 +146,24 @@ class PostgresLeaderboardTest : LeaderboardEngineContract() {
         port = container.getMappedPort(POSTGRES_PORT),
         maximumPoolSize = 4,
     ).getOrThrow()
+
+    @Test
+    fun `a query store reads the member type from its own schema, not a same-named table in another`() = real {
+        val id = UUID(0, 7)
+        database().connection { connection ->
+            connection.createStatement().use { statement ->
+                // Sorts before public, where a lookup across every schema would find it first.
+                statement.execute("CREATE SCHEMA aaa_shadow")
+                statement.execute("CREATE TABLE aaa_shadow.votes_shadowed (uuid INTEGER PRIMARY KEY, votes INTEGER)")
+                statement.execute("CREATE TABLE votes_shadowed (uuid UUID PRIMARY KEY, votes INTEGER)")
+                statement.execute("INSERT INTO votes_shadowed VALUES ('$id', 3)")
+            }
+        }.getOrThrow()
+
+        val store = LeaderboardStore.query(database(), "votes_shadowed", "uuid", "votes").getOrThrow()
+
+        assertEquals(3.0, store.score("votes", "all", id.toString()).getOrThrow())
+    }
 
     companion object {
         private val container = PostgreSQLContainer(Images.POSTGRES)

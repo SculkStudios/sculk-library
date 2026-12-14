@@ -121,7 +121,10 @@ public interface LeaderboardStore {
          * and clearing old periods is left to the plugin, which owns the rows. Names are quoted and so
          * matched exactly, as `sculk-data` repositories create them. Rank, top and around are indexed
          * reads when the table has an index on the period column if any, then [score], [time] and
-         * [member]. Works on SQLite, MySQL, MariaDB and PostgreSQL. Fails with the database's failure
+         * [member]. Equal scores and times rank by [member] in its column's collation, which keeps those
+         * reads on the index. Each member must have one row per period, which a primary key or unique
+         * index on the period column if any and [member] ensures; on a case-insensitive collation,
+         * MySQL's default, it also keeps two keys differing only in case from sharing a rank. Works on SQLite, MySQL, MariaDB and PostgreSQL. Fails with the database's failure
          * when the table or a column is missing, and with
          * [studio.sculk.SculkFailure.UnsupportedCapability] on another engine. Throws
          * [IllegalArgumentException] when a name is not a plain SQL identifier.
