@@ -1,3 +1,8 @@
+public final class studio/sculk/execution/BlockingCallKt {
+	public static final fun withBlockingCall-WPwdCS8 (Ljava/lang/String;JLstudio/sculk/FailureReporter;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun withBlockingCall-WPwdCS8$default (Ljava/lang/String;JLstudio/sculk/FailureReporter;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
 public final class studio/sculk/execution/EntityGoneException : java/util/concurrent/CancellationException, kotlinx/coroutines/CopyableThrowable {
 	public fun <init> (Lstudio/sculk/execution/EntityRef;)V
 	public synthetic fun createCopy ()Ljava/lang/Throwable;
