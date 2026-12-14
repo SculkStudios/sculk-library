@@ -292,7 +292,7 @@ hold the detail and the test evidence.
 | `sculk-data-sqlite` / `-mysql` / `-mariadb` / `-postgres` | Driver binding and dialect | data | driver (compileOnly) | yes | done |
 | `sculk-cache` | Cache contract, TTL, negative caching, stampede protection, invalidation (ADR-0037) | core, coroutines | — | yes | done |
 | `sculk-cache-caffeine` | Local backend | cache | Caffeine | yes | done |
-| `sculk-valkey` | One Valkey client a plugin configures once, shared by the cache and network modules | coroutines | Lettuce (compileOnly) | yes | done |
+| `sculk-valkey` | One Valkey client a plugin configures once, shared by the cache and network modules; atomic key commands and cross-server locks | coroutines | Lettuce (compileOnly) | yes | done |
 | `sculk-cache-valkey` | Shared backend with pub/sub invalidation (ADR-0041) | cache, valkey | Lettuce (compileOnly) | yes | done |
 | `sculk-network` | Typed messages, RPC, frame security, transport SPI, and the plugin-messaging transport (ADR-0041) | core, coroutines, platform-api | kotlinx-serialization-cbor | yes | done |
 | `sculk-network-valkey` | Valkey pub/sub transport, which reaches servers with no players online | network, valkey | Lettuce (compileOnly) | yes | done |
@@ -308,8 +308,10 @@ hold the detail and the test evidence.
   load's result out.
 - `sculk-cache-caffeine`: `Cache.openCaffeine` passes the same contract tests as `Cache.open`.
 - `sculk-valkey`: `ValkeySettings` (password as a `Secret`, TLS, database, timeouts, queue limit) and
-  `ValkeyConnection.open`. No Lettuce type is in its API but the internal `client`. Tested against a
-  refused port; the Valkey suite exercises it.
+  `ValkeyConnection.open`; `ValkeyKeys` (find, set, set-if-absent, compare-and-delete, expire, increment
+  under a plugin prefix) and `ValkeyLocks` (leased, renewed, token-checked release) over it, with
+  `FakeValkey` in its `testing` package. No Lettuce type is in its API but the internal `client`. Unit
+  tests use the fake on virtual time; the Valkey suite runs the commands and locks on a real Valkey.
 - `sculk-cache-valkey`: `ValkeyCaches.open` and `cache(name, ...)` keep a copy per server, replicated
   through Valkey with pub/sub invalidation and a bootstrap for late servers. Passes the shared contract
   tests against a real Valkey.
