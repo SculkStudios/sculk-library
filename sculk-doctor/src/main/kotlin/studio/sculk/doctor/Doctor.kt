@@ -170,7 +170,7 @@ public class Doctor(
      */
     public fun scheduleStartupRun() {
         if (!options.runAtStartup) return
-        val launch = {
+        runtime.lifecycle.whenReached(LifecyclePhase.READY) {
             runtime.scope.launch {
                 val report = run()
                 withContext(runtime.scope.execution.dispatcher(ExecutionContext.Async)) {
@@ -178,9 +178,7 @@ public class Doctor(
                 }.let { written -> if (written is SculkFailure) runtime.log.warn("Sculk Doctor: ${written.describe()}") }
                 log(report)
             }
-            Unit
         }
-        if (runtime.lifecycle.hasReached(LifecyclePhase.READY)) launch() else runtime.lifecycle.on(LifecyclePhase.READY, launch)
     }
 
     private fun log(report: DoctorReport) {

@@ -44,6 +44,28 @@ fun registerPhases(sculk: PaperRuntime, saveAll: () -> Unit) {
 }
 ```
 
+Code that may run before or after a phase, such as a service created on demand, uses
+`whenReached(phase) { }` instead: it runs the action at once when the phase has already been entered and
+registers it otherwise, under one lock, so it can never miss the phase or throw. Checking `hasReached` and
+then calling `on` races with the thread that advances the lifecycle, which on Folia is another thread. A
+coroutine waits with `await(phase)` from `studio.sculk.execution`; when shutdown begins before a startup
+phase it was waiting for, the coroutine ends as cancelled.
+
+```kotlin
+import studio.sculk.execution.await
+import studio.sculk.lifecycle.LifecyclePhase
+import studio.sculk.paper.PaperRuntime
+
+fun announceWhenReady(sculk: PaperRuntime) {
+    sculk.lifecycle.whenReached(LifecyclePhase.READY) { sculk.log.info("Ready.") }
+}
+
+suspend fun loadAfterStartup(sculk: PaperRuntime, load: suspend () -> Unit) {
+    sculk.lifecycle.await(LifecyclePhase.READY)
+    load()
+}
+```
+
 Every due action runs even when one throws; the first failure is rethrown afterwards with the
 rest attached as suppressed. Entering `STOPPING` discards startup actions that never ran, so a
 plugin that failed during startup does not register commands while it shuts down.

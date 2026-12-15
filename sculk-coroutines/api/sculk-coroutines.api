@@ -123,6 +123,10 @@ public final class studio/sculk/execution/ExecutionContext$Region$Companion {
 	public final fun ofBlock-MxKH4-4 (Ljava/lang/String;II)Lstudio/sculk/execution/ExecutionContext$Region;
 }
 
+public final class studio/sculk/execution/LifecycleAwaitKt {
+	public static final fun await (Lstudio/sculk/lifecycle/Lifecycle;Lstudio/sculk/lifecycle/LifecyclePhase;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class studio/sculk/execution/RegionBatchKt {
 	public static final fun regionBatch (Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }

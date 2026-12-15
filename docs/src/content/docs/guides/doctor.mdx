@@ -37,7 +37,8 @@ override suspend fun start() {
 
 That is all a plugin needs. Once every plugin has enabled, the Doctor runs once, writes `doctor.json` to the
 plugin's data folder and logs a summary: one line when nothing is wrong or there are only warnings, every
-finding at error level when any is an error. `/sculk doctor` runs it again, writes the file again and shows
+finding at error level when any is an error. `scheduleStartupRun` may be called before or after the runtime
+is ready; it runs once either way. `/sculk doctor` runs it again, writes the file again and shows
 the report to the sender:
 
 ```text long-lines

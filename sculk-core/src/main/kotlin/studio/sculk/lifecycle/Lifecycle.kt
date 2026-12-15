@@ -1,5 +1,6 @@
 package studio.sculk.lifecycle
 
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.closeAll
 
@@ -62,6 +63,25 @@ public class Lifecycle(initial: LifecyclePhase? = null) {
     }
 
     /**
+     * Runs [action] once [target] has been entered: at once on the calling thread when it already has,
+     * otherwise when it is, as [on] does. Deciding and registering happen under one lock, so an
+     * [advance] on another thread can never fall between them. An action for a startup phase never
+     * runs once [LifecyclePhase.STOPPING] has been entered, as [advance] discards those.
+     */
+    @SculkExperimental
+    public fun whenReached(target: LifecyclePhase, action: () -> Unit) {
+        val runNow = synchronized(lock) {
+            val now = current
+            if (now == null || target > now) {
+                actions.getOrPut(target) { mutableListOf() } += action
+                return
+            }
+            !target.isStartup || now.isStartup
+        }
+        if (runNow) action()
+    }
+
+    /**
      * Enters [target]. Every due action runs even when one throws; the first failure is rethrown
      * afterwards with the rest suppressed. Going backwards is a wiring bug and throws.
      */
@@ -78,6 +98,9 @@ public class Lifecycle(initial: LifecyclePhase? = null) {
         closeAll(due.map { action -> AutoCloseable { action() } })
     }
 
-    /** True once [target] or a later phase has been entered. */
+    /**
+     * True once [target] or a later phase has been entered. To act on a phase, use [whenReached]: checking
+     * here and then calling [on] races with an [advance] on another thread.
+     */
     public fun hasReached(target: LifecyclePhase): Boolean = phase?.let { it >= target } ?: false
 }

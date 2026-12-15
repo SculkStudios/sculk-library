@@ -375,6 +375,7 @@ public final class studio/sculk/lifecycle/Lifecycle {
 	public final fun getPhase ()Lstudio/sculk/lifecycle/LifecyclePhase;
 	public final fun hasReached (Lstudio/sculk/lifecycle/LifecyclePhase;)Z
 	public final fun on (Lstudio/sculk/lifecycle/LifecyclePhase;Lkotlin/jvm/functions/Function0;)V
+	public final fun whenReached (Lstudio/sculk/lifecycle/LifecyclePhase;Lkotlin/jvm/functions/Function0;)V
 }
 
 public final class studio/sculk/lifecycle/LifecyclePhase : java/lang/Enum {
