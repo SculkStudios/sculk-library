@@ -67,6 +67,23 @@ public interface ActionBars {
         scope: SculkScope? = null,
     ): SculkHandle
 
+    /**
+     * Shows [template] in [player]'s action bar for the whole of [duration] once its turn comes: after every message
+     * queued for [player] before it, and while no message of [priority] or above shows. Messages that features queue
+     * this way follow one another instead of hiding each other; one [show] puts above a queued message still covers
+     * it. Closing the handle, the player leaving or [scope] closing, the plugin's when null, takes it out of the queue
+     * or down. From any thread, with [values] as placeholders never parsed as markup.
+     */
+    @SculkExperimental
+    public fun queue(
+        player: Player,
+        template: String,
+        duration: Duration = DEFAULT_DURATION,
+        priority: Int = 0,
+        values: Map<String, Any?> = emptyMap(),
+        scope: SculkScope? = null,
+    ): SculkHandle
+
     @SculkExperimental
     public companion object {
         /** How long [show] shows a message unless told otherwise: about as long as the client keeps one. */
@@ -105,6 +122,28 @@ internal class PaperActionBars(
         tasks.onEntity(player, delayTicks = ticks, settled = handle::close) {}
         return handle
     }
+
+    override fun queue(
+        player: Player,
+        template: String,
+        duration: Duration,
+        priority: Int,
+        values: Map<String, Any?>,
+        scope: SculkScope?,
+    ): SculkHandle {
+        val ticks = duration.toTicks().coerceAtLeast(1)
+        val hold = ActionBarLane.Hold(priority, Component.empty())
+        val release = { lanes.release(player, hold, redraw = true) }
+        val handle = (scope ?: runtime.scope).resources.ownedHandle { tasks.onEntity(player, refused = release, action = release) }
+        tasks.onEntity(player, refused = handle::close) {
+            if (hold.released) return@onEntity
+            val resolver = TagResolver.resolver(text.placeholders(values), placeholders?.resolver(player) ?: TagResolver.empty())
+            hold.text = text.render(template, resolver)
+            // Its time starts when it does; the timer lets the scope go of it once it has shown.
+            lanes.queue(player, hold, dropped = handle::close) { tasks.onEntity(player, delayTicks = ticks, settled = handle::close) {} }
+        }
+        return handle
+    }
 }
 
 /** The lanes of [runtime]: one per runtime, shared by its HUDs, messages and warmups. */
@@ -119,7 +158,9 @@ internal class ActionBarLanes(events: SculkEvents, private val tasks: OwnerTasks
     private val lanes = ConcurrentHashMap<UUID, ActionBarLane>()
 
     init {
-        events.listen<PlayerQuitEvent>(EventPriority.MONITOR) { lanes.remove(it.player.uniqueId) }
+        events.listen<PlayerQuitEvent>(EventPriority.MONITOR) { event ->
+            lanes.remove(event.player.uniqueId)?.drop()?.forEach { it.onDrop?.invoke() }
+        }
     }
 
     private fun lane(player: Player): ActionBarLane = lanes.computeIfAbsent(player.uniqueId) { ActionBarLane(player::sendActionBar) }
@@ -134,6 +175,15 @@ internal class ActionBarLanes(events: SculkEvents, private val tasks: OwnerTasks
         val lane = lane(player)
         lane.hold(hold)
         keepAlive(player, lane)
+    }
+
+    /** Puts [hold] on [player]'s action bar once its turn comes; see [ActionBarLane.queue]. */
+    fun queue(player: Player, hold: ActionBarLane.Hold, dropped: () -> Unit, start: () -> Unit) {
+        val lane = lane(player)
+        lane.queue(hold, dropped) {
+            start()
+            keepAlive(player, lane)
+        }
     }
 
     fun update(player: Player, hold: ActionBarLane.Hold, text: Component) {
@@ -174,10 +224,15 @@ internal class ActionBarLane(private val send: (Component) -> Unit) {
         internal var order = 0L
 
         @Volatile var released = false
+
+        // For a queued hold: run when its turn comes, and when its player leaves before then.
+        internal var onStart: (() -> Unit)? = null
+        internal var onDrop: (() -> Unit)? = null
     }
 
     private var hud: Component? = null
     private val holds = ArrayList<Hold>(2)
+    private val queued = ArrayDeque<Hold>()
     private var counter = 0L
     private var sentSinceCheck = false
     private var keepingAlive = false
@@ -202,11 +257,31 @@ internal class ActionBarLane(private val send: (Component) -> Unit) {
         if (!hold.released && top() === hold) emit(text)
     }
 
+    /**
+     * Holds [hold] once its turn comes: after the holds queued before it, and while nothing of its priority or
+     * above is held. [start] runs, under this lane's lock, as it begins to show; [dropped] when the lane is dropped first.
+     */
+    @Synchronized
+    fun queue(hold: Hold, dropped: () -> Unit, start: () -> Unit) {
+        if (hold.released) return
+        hold.onStart = start
+        hold.onDrop = dropped
+        queued.addLast(hold)
+        startQueued()
+    }
+
+    /** Forgets the holds still waiting, as their player left, and returns them for their [Hold.onDrop]. */
+    @Synchronized
+    fun drop(): List<Hold> = queued.toList().also { queued.clear() }
+
     @Synchronized
     fun release(hold: Hold, redraw: Boolean) {
         hold.released = true
+        if (queued.remove(hold)) return
         val wasTop = top() === hold
-        if (!holds.remove(hold) || !wasTop) return
+        if (!holds.remove(hold)) return
+        // A queued hold that starts now is the top one and draws itself.
+        if (startQueued() || !wasTop) return
         val next = top()
         when {
             next != null -> emit(next.text)
@@ -238,6 +313,16 @@ internal class ActionBarLane(private val send: (Component) -> Unit) {
     @Synchronized
     fun stopKeepAlive() {
         keepingAlive = false
+    }
+
+    // True when the head of the queue started; it shows while nothing of its priority or above is held.
+    private fun startQueued(): Boolean {
+        val next = queued.firstOrNull() ?: return false
+        if (holds.any { it.priority >= next.priority }) return false
+        queued.removeFirst()
+        hold(next)
+        next.onStart?.invoke()
+        return true
     }
 
     private fun emit(text: Component) {

@@ -7,16 +7,19 @@ import net.kyori.adventure.text.Component
 import org.bukkit.entity.Player
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.SculkScope
+import studio.sculk.execution.toTicks
 import studio.sculk.presentation.BarViewers
 import studio.sculk.presentation.BossBars
 import studio.sculk.presentation.SharedBossBar
 import studio.sculk.text.Text
 import java.util.UUID
+import kotlin.time.Duration
 
 /**
  * A [BossBars] for tests without a server. Players are online once [join] says so; [join], [changeWorld]
  * and [quit] keep every bar's viewers in step as the server's events would, and [BarViewers.Matching]
- * is asked of the player there. Titles render with [text]; nothing is drawn. Thread-safe.
+ * is asked of the player there. Titles render with [text]; nothing is drawn. It keeps its own clock in ticks, which
+ * [advance] moves to close bars whose [SharedBossBar.expireAfter] ran out. Thread-safe.
  *
  * ```kotlin
  * val bars = FakeBossBars()
@@ -36,6 +39,21 @@ public class FakeBossBars(private val text: Text = Text.DEFAULT) : BossBars {
 
     /** The players online here. */
     public val players: List<Player> get() = synchronized(lock) { online.values.toList() }
+
+    private var now = 0L
+
+    /** The ticks the clock has advanced. */
+    public val ticks: Long get() = synchronized(lock) { now }
+
+    /** Moves the clock on by [ticks], closing every bar whose time ran out on the way. */
+    public fun advance(ticks: Int) {
+        require(ticks >= 0) { "the clock only moves forward" }
+        val at = synchronized(lock) {
+            now += ticks
+            now
+        }
+        bars.forEach { it.expireBy(at) }
+    }
 
     /** [player] joins: every open bar that wants them shows to them. */
     public fun join(player: Player) {
@@ -101,6 +119,19 @@ public class FakeSharedBossBar internal constructor(
         private set
 
     override val viewers: Set<UUID> get() = synchronized(this) { shown.toSet() }
+
+    // The tick of [FakeBossBars.ticks] at which [expireAfter] closes it; null while it has no expiry.
+    private var closesAt: Long? = null
+
+    override fun expireAfter(duration: Duration) {
+        val at = owner.ticks + duration.toTicks().coerceAtLeast(1)
+        synchronized(this) { if (isOpen) closesAt = at }
+    }
+
+    internal fun expireBy(tick: Long) {
+        val due = synchronized(this) { closesAt?.let { it <= tick } == true }
+        if (due) close()
+    }
 
     override fun title(template: String, values: Map<String, Any?>) {
         title = text.render(template, text.placeholders(values))
