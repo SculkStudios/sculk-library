@@ -1,9 +1,18 @@
 package studio.sculk.web
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import studio.sculk.FailureReporter
+import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
@@ -37,8 +46,11 @@ public class WebDispatcher internal constructor(
     private val routeLimiters: Map<Route, RateLimiter> = routes.all
         .mapNotNull { route -> route.rateLimit?.let { route to RateLimiter(it, settings.clock) } }
         .toMap()
-    private val checks = ConcurrentHashMap<String, suspend () -> SculkResult<Unit>>()
+    private val checks = ConcurrentHashMap<String, HealthCheck>()
     private val inFlight = AtomicInteger()
+    private val healthWaiters = AtomicInteger()
+    private val healthScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + execution)
+    private var healthRun: Deferred<List<Pair<String, Boolean>>>? = null
 
     /**
      * The response to [request]. For a `HEAD` request the engine sends the status, the headers and the
@@ -127,10 +139,23 @@ public class WebDispatcher internal constructor(
                 }
             }
         } catch (cancelled: CancellationException) {
-            produced.get()?.sent()
+            discard(produced.get())
             throw cancelled
-        } ?: return problem(503, "Service Unavailable")
+        }
+        if (outcome == null) {
+            discard(produced.get())
+            return problem(503, "Service Unavailable")
+        }
         return conditional(method, incoming, outcome)
+    }
+
+    private fun discard(response: WebResponse?) {
+        try {
+            response?.sent()
+        } catch (error: Exception) {
+            if (error is InterruptedException) Thread.currentThread().interrupt()
+            report.report(SculkFailure.OperationFailed("release a discarded web response", error))
+        }
     }
 
     private suspend fun run(route: Route, request: WebRequest): WebResponse =
@@ -146,7 +171,14 @@ public class WebDispatcher internal constructor(
             val request = WebRequest(HttpMethod.GET, target.path, incoming.headers, client, route, target.query, emptyMap(), EMPTY)
             if (!auth.allows(request)) return unauthorized(auth)
         }
-        val results = checks.entries.sortedBy { it.key }.map { (name, check) -> name to runCheck(name, check) }
+        val results = try {
+            if (healthWaiters.incrementAndGet() > settings.limits.maxConcurrentRequests) {
+                return problem(503, "Service Unavailable").withHeader("Retry-After", "1")
+            }
+            healthResults().await()
+        } finally {
+            healthWaiters.decrementAndGet()
+        }
         val up = results.all { it.second }
         // Check names match CHECK_NAME, so they are valid JSON strings as they stand.
         val checks = results.joinToString(",") { (name, ok) -> "\"$name\":\"${state(ok)}\"" }
@@ -156,18 +188,42 @@ public class WebDispatcher internal constructor(
 
     private fun state(up: Boolean): String = if (up) "up" else "down"
 
-    private suspend fun runCheck(name: String, check: suspend () -> SculkResult<Unit>): Boolean =
-        SculkResult.catching("run the health check '$name'") {
-            withContext(Dispatchers.IO + execution) { withTimeoutOrNull(CHECK_TIMEOUT) { check() } } is SculkResult.Success
-        }.getOrElse { failure ->
-            report.report(failure)
-            false
+    // A caller leaving stops only its own wait. Overlapping callers share the entire run, never a completed one.
+    private fun healthResults(): Deferred<List<Pair<String, Boolean>>> = synchronized(checks) {
+        healthRun?.takeUnless { it.isCompleted } ?: healthScope.async {
+            checks.entries.sortedBy { it.key }.map { (name, check) -> name to check.probe() }
+        }.also { healthRun = it }
+    }
+
+    private inner class HealthCheck(private val name: String, private val check: suspend () -> SculkResult<Unit>) {
+        private var worker: Job? = null
+
+        suspend fun probe(): Boolean {
+            // A check ignoring cancellation keeps its one worker, but cannot hold the timeout or start another.
+            if (worker?.isCompleted == false) return false
+            val running = healthScope.async(Dispatchers.IO) { check() }
+            worker = running
+            return try {
+                withTimeoutOrNull(CHECK_TIMEOUT) { running.await() } is SculkResult.Success
+            } catch (error: Exception) {
+                currentCoroutineContext().ensureActive()
+                report.report(SculkFailure.OperationFailed("run the health check '$name'", error))
+                false
+            } finally {
+                running.cancel()
+            }
         }
+    }
+
+    internal fun stopHealthChecks() {
+        healthScope.cancel()
+    }
 
     internal fun addHealthCheck(name: String, check: suspend () -> SculkResult<Unit>): SculkHandle {
         require(CHECK_NAME.matches(name)) { "A health check name is 1 to 64 of a-z, 0-9, '_', '.' or '-', not '$name'." }
-        check(checks.putIfAbsent(name, check) == null) { "A health check named $name exists." }
-        return SculkHandle.once { checks.remove(name, check) }
+        val registered = HealthCheck(name, check)
+        check(checks.putIfAbsent(name, registered) == null) { "A health check named $name exists." }
+        return SculkHandle.once { checks.remove(name, registered) }
     }
 
     private fun clientAddress(request: IncomingRequest): String {

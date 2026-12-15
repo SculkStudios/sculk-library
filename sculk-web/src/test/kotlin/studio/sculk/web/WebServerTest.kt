@@ -1,8 +1,13 @@
 package studio.sculk.web
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -30,6 +35,7 @@ import java.nio.file.Path
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -228,6 +234,57 @@ class WebServerTest {
     }
 
     @Test
+    fun `a response a handler answers after its timeout still runs its whenSent action`() = runTest {
+        val sent = AtomicInteger()
+        start(WebSettings(port = 0, limits = WebLimits(requestTimeout = 100.milliseconds))) {
+            get("/held") {
+                try {
+                    awaitCancellation()
+                } catch (_: CancellationException) {
+                    WebResponse.text("late").whenSent { sent.incrementAndGet() }
+                }
+            }
+        }
+        assertEquals(503, engine.get("/held").status)
+        assertEquals(1, sent.get())
+    }
+
+    @Test
+    fun `a failing release action cannot replace a timeout`() = runTest {
+        start(WebSettings(port = 0, limits = WebLimits(requestTimeout = 100.milliseconds))) {
+            get("/held") {
+                try {
+                    awaitCancellation()
+                } catch (_: CancellationException) {
+                    WebResponse.text("late").whenSent { error("release after timeout") }
+                }
+            }
+        }
+        assertEquals(503, engine.get("/held").status)
+        assertEquals("release after timeout", failures.single().cause?.message)
+    }
+
+    @Test
+    fun `a failing release action cannot mask caller cancellation`() = runTest {
+        val entered = CompletableDeferred<Unit>()
+        start {
+            get("/cancel") {
+                entered.complete(Unit)
+                try {
+                    awaitCancellation()
+                } catch (_: CancellationException) {
+                    WebResponse.text("late").whenSent { error("release after cancellation") }
+                }
+            }
+        }
+        val request = async { engine.get("/cancel") }
+        entered.await()
+        request.cancelAndJoin()
+        assertTrue(request.isCancelled)
+        assertEquals("release after cancellation", failures.single().cause?.message)
+    }
+
+    @Test
     fun `a handler that throws answers 500 without detail and reports the error to the scope`() = runTest {
         start { get("/boom") { error("secret internals at line 42") } }
         val response = engine.get("/boom")
@@ -260,6 +317,119 @@ class WebServerTest {
         assertThrows<IllegalStateException> { server.addHealthCheck("database") { SculkResult.ok() } }
         cache.close()
         assertEquals(200, engine.get("/health").status)
+    }
+
+    @Test
+    fun `a burst of health requests shares its check runs`() = runTest {
+        val server = start {}
+        val runs = AtomicInteger()
+        val gate = CompletableDeferred<Unit>()
+        server.addHealthCheck("database") {
+            runs.incrementAndGet()
+            gate.await()
+            SculkResult.ok()
+        }
+        val answers = List(50) { async(start = CoroutineStart.UNDISPATCHED) { engine.get("/health").status } }
+        gate.complete(Unit)
+
+        assertEquals(List(50) { 200 }, answers.awaitAll())
+        assertEquals(1, runs.get())
+    }
+
+    @Test
+    fun `cancelling the first health request leaves the current check running for its other callers`() = runTest {
+        val server = start {}
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val runs = AtomicInteger()
+        val earlier = AtomicInteger()
+        server.addHealthCheck("cache") {
+            earlier.incrementAndGet()
+            SculkResult.ok()
+        }
+        server.addHealthCheck("database") {
+            runs.incrementAndGet()
+            entered.complete(Unit)
+            release.await()
+            SculkResult.ok()
+        }
+        val starter = async { engine.get("/health") }
+        entered.await()
+        val waiter = async(start = CoroutineStart.UNDISPATCHED) { engine.get("/health") }
+        starter.cancelAndJoin()
+        release.complete(Unit)
+        assertEquals(200, waiter.await().status)
+        assertEquals(1, runs.get())
+        assertEquals(1, earlier.get())
+    }
+
+    @Test
+    fun `a cancelled dependency makes its health check down without cancelling the probe`() = runTest {
+        val server = start {}
+        val cancelled = CompletableDeferred<Unit>().apply { cancel() }
+        server.addHealthCheck("database") {
+            cancelled.await()
+            SculkResult.ok()
+        }
+        server.addHealthCheck("storage") { SculkResult.ok() }
+        val answer = engine.get("/health")
+        assertEquals(503, answer.status)
+        assertEquals("""{"status":"down","checks":{"database":"down","storage":"up"}}""", answer.text())
+        assertEquals(1, failures.size)
+    }
+
+    @Test
+    fun `a check ignoring cancellation cannot keep probes waiting or accumulate workers`() = runTest {
+        val server = start(WebSettings(port = 0, limits = WebLimits(maxConcurrentRequests = 1))) {}
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val runs = AtomicInteger()
+        val registration = server.addHealthCheck("database") {
+            runs.incrementAndGet()
+            entered.complete(Unit)
+            withContext(NonCancellable) { release.await() }
+            SculkResult.ok()
+        }
+        val first = async { engine.get("/health") }
+        try {
+            entered.await()
+            withContext(Dispatchers.Default) {
+                withTimeout(10.seconds) {
+                    val overflow = engine.get("/health")
+                    assertEquals(503, overflow.status)
+                    assertEquals("1", overflow.header("Retry-After"))
+                    assertEquals(503, first.await().status)
+                    assertEquals(503, engine.get("/health").status)
+                    assertEquals(1, runs.get())
+                    registration.close()
+                    assertEquals(200, engine.get("/health").status)
+                }
+            }
+        } finally {
+            release.complete(Unit)
+            server.close()
+        }
+    }
+
+    @Test
+    fun `stopping a server cancels its outstanding shared health check`() = runTest {
+        val server = start {}
+        val entered = CompletableDeferred<Unit>()
+        val stopped = CompletableDeferred<Unit>()
+        server.addHealthCheck("database") {
+            try {
+                entered.complete(Unit)
+                awaitCancellation()
+            } finally {
+                stopped.complete(Unit)
+            }
+        }
+        val request = async { engine.get("/health") }
+        entered.await()
+        server.close()
+        stopped.await()
+        request.join()
+        assertTrue(request.isCancelled)
     }
 
     @Test

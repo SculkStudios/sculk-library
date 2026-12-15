@@ -46,7 +46,8 @@ public interface WebServer : SculkHandle {
      * answers 200 with `{"status":"up",...}` when every check succeeds and 503 when any fails, throws
      * or takes longer than five seconds. Only names and up or down are shown, never a failure's
      * message. A second check with the same name throws [IllegalStateException]. Closing the
-     * returned handle removes the check.
+     * returned handle removes the check. Concurrent health requests share one run, even if the
+     * first caller disconnects. A timed-out check stays down until its worker finishes.
      */
     public fun addHealthCheck(name: String, check: suspend () -> SculkResult<Unit>): SculkHandle
 
@@ -119,6 +120,7 @@ private class RunningServer(
             if (isClosed) return
             isClosed = true
         }
+        dispatcher.stopHealthChecks()
         running.close()
     }
 
