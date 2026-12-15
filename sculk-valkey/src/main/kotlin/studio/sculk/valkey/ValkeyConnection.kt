@@ -1,17 +1,22 @@
 package studio.sculk.valkey
 
 import io.lettuce.core.ClientOptions
+import io.lettuce.core.RedisChannelHandler
 import io.lettuce.core.RedisClient
+import io.lettuce.core.RedisConnectionStateListener
 import io.lettuce.core.RedisURI
 import io.lettuce.core.SocketOptions
 import io.lettuce.core.TimeoutOptions
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.future.future
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import studio.sculk.FailureReporter
 import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
@@ -19,6 +24,7 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.execution.SculkScope
 import studio.sculk.integration.IntegrationLoader
+import java.net.SocketAddress
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.TimeUnit
@@ -37,11 +43,35 @@ public class ValkeyConnection private constructor(
     /** What this connection was opened with. */
     public val settings: ValkeySettings,
     private val lettuce: RedisClient,
+    failures: FailureReporter,
 ) : SculkHandle {
     private val closed = AtomicBoolean()
+    private val watch = ConnectionWatch(CoroutineScope(SupervisorJob() + Dispatchers.Default), failures)
 
     /** Whether [close] ran, directly or with the scope. */
     public val isClosed: Boolean get() = closed.get()
+
+    /**
+     * Whether every connection opened on this client is up, as their sockets last said:
+     * [ValkeyStatus.DISCONNECTED] from the moment one drops until Lettuce has reconnected it.
+     * A server that stops answering without closing the socket reads [ValkeyStatus.CONNECTED] until
+     * its commands time out.
+     */
+    public val status: ValkeyStatus
+        get() = when {
+            isClosed -> ValkeyStatus.CLOSED
+            watch.isDown() -> ValkeyStatus.DISCONNECTED
+            else -> ValkeyStatus.CONNECTED
+        }
+
+    /**
+     * Runs [listener] each time [status] turns back to [ValkeyStatus.CONNECTED] after a drop, such as
+     * to send again what the outage held back. It runs off the game threads, on
+     * `Dispatchers.Default`, and never at the first connection; what it throws is reported to the
+     * failures of the scope this connection was opened in. Closing the returned handle, or this
+     * connection, removes it.
+     */
+    public fun onReconnect(listener: suspend () -> Unit): SculkHandle = watch.listen(listener)
 
     /**
      * The Lettuce client, for Sculk's own Valkey modules. A plugin that wants commands of its own may use
@@ -60,7 +90,10 @@ public class ValkeyConnection private constructor(
 
     // Shutting Netty down can take seconds; a scope may close on a tick thread, so it is not waited for.
     override fun close() {
-        if (closed.compareAndSet(false, true)) lettuce.shutdownAsync(0, SHUTDOWN_SECONDS, TimeUnit.SECONDS)
+        if (closed.compareAndSet(false, true)) {
+            watch.close()
+            lettuce.shutdownAsync(0, SHUTDOWN_SECONDS, TimeUnit.SECONDS)
+        }
     }
 
     override fun toString(): String = "ValkeyConnection(${settings.host}:${settings.port}${if (isClosed) ", closed" else ""})"
@@ -87,10 +120,11 @@ public class ValkeyConnection private constructor(
                 )
             }
             val client = LettuceClients.create(settings)
-            val connection = ValkeyConnection(settings, client)
+            val connection = ValkeyConnection(settings, client, scope.failures)
             return try {
                 // Lettuce connects synchronously; non-cancellable so a cancelled open still closes what it made.
                 withContext(Dispatchers.IO + NonCancellable) { client.connect().close() }
+                LettuceClients.watch(client, connection.watch)
                 SculkResult.success(scope.resources.own(connection))
             } catch (error: Exception) {
                 connection.close()
@@ -109,6 +143,19 @@ public class ValkeyConnection private constructor(
 // Every Lettuce type is touched only here and after the presence check, so a missing Lettuce is a failure, not a crash.
 internal object LettuceClients {
     fun create(settings: ValkeySettings): RedisClient = RedisClient.create(uri(settings)).apply { options = options(settings) }
+
+    // Lettuce fires these on the connection's event loop, once per socket that opens or closes.
+    fun watch(client: RedisClient, watch: ConnectionWatch) {
+        client.addListener(
+            object : RedisConnectionStateListener {
+                override fun onRedisConnected(connection: RedisChannelHandler<*, *>, address: SocketAddress) = watch.connected(connection)
+
+                override fun onRedisDisconnected(connection: RedisChannelHandler<*, *>) {
+                    watch.disconnected(connection, connection::isClosed)
+                }
+            },
+        )
+    }
 
     private fun uri(settings: ValkeySettings): RedisURI = RedisURI.builder()
         .withHost(settings.host)

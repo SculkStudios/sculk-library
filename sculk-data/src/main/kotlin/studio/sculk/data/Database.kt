@@ -9,6 +9,7 @@ import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.SculkScope
+import studio.sculk.map
 import java.sql.Connection
 import java.util.concurrent.CompletableFuture
 import java.util.function.Function
@@ -140,6 +141,42 @@ public interface Database : SculkHandle {
      */
     public suspend fun inspect(table: String): SculkResult<TableShape?> =
         SculkFailure.UnsupportedCapability("table inspection", "$this does not inspect tables")
+
+    /**
+     * Whether a table named [table] exists, matched as [inspect] matches it. Reads only metadata.
+     *
+     * Throws [IllegalArgumentException] when [table] is blank. Fails with [DatabaseFailure] when the
+     * metadata cannot be read.
+     */
+    public suspend fun tableExists(table: String): SculkResult<Boolean> = inspect(table).map { it != null }
+
+    /**
+     * How many rows [table] holds, any table, whether a repository maps it or not. Inside [transaction]
+     * it counts what the transaction sees.
+     *
+     * Throws [IllegalArgumentException] when [table] is not a plain identifier, as [quote] does. Fails
+     * with [DatabaseFailure.QueryFailed] when there is no such table.
+     */
+    public suspend fun rowCount(table: String): SculkResult<Long> =
+        SculkFailure.UnsupportedCapability("row counts", "$this does not count the rows of a table by name")
+
+    /**
+     * Renames each table of [renames], from its first name to its second, in order, all or none: on
+     * SQLite and PostgreSQL in one transaction, on MySQL and MariaDB in one `RENAME TABLE`. A chain,
+     * such as `"a" to "spare", "b" to "a", "spare" to "b"`, swaps two tables. Rows, columns and indexes
+     * move with each table. An index named as [TableIndex] names it after the old table is renamed after
+     * the new one, so a repository opened on the old name can create its own; on SQLite and PostgreSQL,
+     * where every index name of a schema is unique, it could not otherwise. A repository opened before
+     * names the old table; open it again.
+     *
+     * Fails with [studio.sculk.SculkFailure.InvalidInput], renaming nothing, when a table to rename does
+     * not exist or a new name is taken when its turn comes, and with [DatabaseFailure] when the engine
+     * refuses. Throws [IllegalArgumentException] for no renames, a name that is not a plain identifier,
+     * or a table renamed to its own name; and [IllegalStateException] inside [transaction] on MySQL and
+     * MariaDB, whose schema changes commit the transaction.
+     */
+    public suspend fun renameTables(vararg renames: Pair<String, String>): SculkResult<Unit> =
+        SculkFailure.UnsupportedCapability("table renames", "$this does not rename tables")
 
     /**
      * Runs [block] in one transaction: every repository of this database called inside it, from any

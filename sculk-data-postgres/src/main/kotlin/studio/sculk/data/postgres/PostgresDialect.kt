@@ -38,6 +38,8 @@ internal object PostgresDialect : Dialect {
     override fun upsert(table: String, columns: List<String>, key: String): String =
         DriverSupport.onConflictUpsert(this, table, columns, key)
 
+    override fun insertIfAbsent(table: String, columns: List<String>): String = DriverSupport.onConflictIgnore(this, table, columns)
+
     override fun returning(key: String): String = "RETURNING ${quote(key)}"
 
     override fun updateReturning(columns: List<String>): String = "RETURNING ${columns.joinToString(", ", transform = ::quote)}"

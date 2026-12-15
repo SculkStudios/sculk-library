@@ -25,6 +25,39 @@ internal class JdbcRepository<T : Any, K : Any>(
 
     override suspend fun upsert(entity: T): SculkResult<Unit> = write("upsert into $table", statements.upsert, listOf(entity))
 
+    override suspend fun insertIfAbsent(entity: T): SculkResult<Boolean> {
+        val row = schema.encode(entity)
+        (checkKey(row[schema.key.index]) ?: indexedTextFailure(schema, row))?.let { return it }
+        val skipping = statements.insertIfAbsent
+        return database.withConnection("insert into $table", write = true) { connection ->
+            if (skipping != null) {
+                connection.bounded(skipping).use { statement ->
+                    bindRow(statement, row)
+                    statement.executeUpdate() > 0
+                }
+            } else {
+                insertUnlessDuplicate(connection, row)
+            }
+        }
+    }
+
+    // PostgreSQL aborts a transaction on any failed statement, so the insert runs behind a savepoint the duplicate rolls back to.
+    private fun insertUnlessDuplicate(connection: Connection, row: Row): Boolean {
+        val savepoint = if (connection.autoCommit) null else connection.setSavepoint()
+        try {
+            connection.bounded(statements.insert).use { statement ->
+                bindRow(statement, row)
+                statement.executeUpdate()
+            }
+        } catch (error: SQLException) {
+            if (!dialect.isDuplicateKey(error)) throw error
+            savepoint?.let(connection::rollback)
+            return false
+        }
+        savepoint?.let(connection::releaseSavepoint)
+        return true
+    }
+
     override suspend fun insertAll(entities: Collection<T>): SculkResult<Unit> = write("insert into $table", statements.insert, entities)
 
     override suspend fun upsertAll(entities: Collection<T>): SculkResult<Unit> = write("upsert into $table", statements.upsert, entities)
@@ -114,6 +147,18 @@ internal class JdbcRepository<T : Any, K : Any>(
             connection.bounded(sql.text).use { statement ->
                 sql.bind(statement)
                 select(statement)
+            }
+        }
+    }
+
+    override suspend fun aggregate(aggregation: Aggregation): SculkResult<List<AggregateRow>> {
+        val sql = compiler.aggregate(aggregation)
+        return database.withConnection("aggregate $table") { connection ->
+            connection.bounded(sql.text).use { statement ->
+                sql.bind(statement)
+                statement.executeQuery().use { result ->
+                    buildList { while (result.next()) add(aggregation.row(aggregation.read(result))) }
+                }
             }
         }
     }

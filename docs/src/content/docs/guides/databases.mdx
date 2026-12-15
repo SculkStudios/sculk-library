@@ -413,6 +413,73 @@ exactly one of them sees 50.
 - Inside `database.transaction { }` it joins the transaction, and a rollback undoes the change.
 - Rows come back in no particular order. `FakeDatabase` returns the same rows.
 
+### Add a row only once
+
+`insert` fails with `DatabaseFailure.ConstraintViolated` when the key is taken, and inside a
+transaction that failure rolls the transaction back. `insertIfAbsent` adds the row only when no row
+holds its key, or its values of a unique index, and returns whether it did:
+
+```kotlin
+// True for exactly one of any number of servers racing to add this player.
+val added: Boolean = voters.insertIfAbsent(Voter(uuid)).getOrThrow()
+```
+
+A `false` is not a failure: inside `database.transaction { }` the transaction carries on and
+commits. SQLite and PostgreSQL run it as one `INSERT ... ON CONFLICT DO NOTHING`. MySQL and MariaDB
+run a plain insert and read their duplicate-key error, and only that error, as `false`, so a check
+constraint a migration added still fails the call.
+
+### Counts, totals and rankings
+
+`aggregate` computes counts, sums, minimums and maximums in the engine, over every row or per group
+of rows sharing some properties, in one statement:
+
+```kotlin
+import studio.sculk.data.Aggregate
+import studio.sculk.data.AggregateRow
+import studio.sculk.data.Aggregation
+
+val player = field(Vote::player)
+val votedAt = field(Vote::votedAt)
+val votes = Aggregate.count()
+val last = votedAt.max()
+
+val top: List<AggregateRow> = voteRepository
+    .aggregate(
+        Aggregation.of(votes, last)
+            .where(votedAt ge since)
+            .groupBy(player)
+            .orderBy(votes.descending(), last.ascending())
+            .limit(10),
+    )
+    .getOrThrow()
+top.forEach { row -> logger.info("${row[player]}: ${row[votes]} votes, the last at ${row[last]}") }
+```
+
+| Aggregate | Gives |
+| --- | --- |
+| `Aggregate.count()` | How many rows a group has, as a `Long`. |
+| `field.sum()` | The total of an `Int` or `Long` property as a `Long`, of a `Float` or `Double` one as a `Double`; zero when every value is null. Overflow fails the statement. |
+| `field.max()`, `field.min()` | The largest or smallest value, of the property's own type; null when every value is null. Text compares by code point. Not for booleans. |
+
+Read a row with the very fields and aggregates the aggregation was built with; one it does not hold
+throws `IllegalArgumentException`. Rows with a null grouped property form one group, and text groups by
+exact value, case and trailing spaces included, on every engine. `orderBy` sorts by a grouped property
+or a computed value, nulls first ascending, and `limit` and `offset` page the groups. For one value
+over the whole table, or the rows matching a condition, pass the aggregate alone:
+
+```kotlin
+import studio.sculk.data.Aggregate
+import studio.sculk.data.aggregate
+
+val recent: Long = voteRepository
+    .aggregate(Aggregate.count(), field(Vote::votedAt) ge since)
+    .getOrThrow()
+```
+
+A count or a sum over no rows is zero, and a `max` or `min` null. `FakeDatabase` computes the same
+results.
+
 ### Large tables
 
 `select` reads every matching row into one list. For a table too large for that, `forEachPage` hands
@@ -624,7 +691,7 @@ if (outcome.getOrNull() == true) player.sendMessage("Bought.")
 | `isolation` | `READ_COMMITTED`, `REPEATABLE_READ` or `SERIALIZABLE`; `null` keeps the engine's default. An engine without the level runs a stronger one: SQLite is always serializable. |
 | `readOnly` | Every write in the transaction fails with `DatabaseFailure.QueryFailed`. |
 | `timeout` | Bounds the whole call, retries and their waits included. The block is cancelled and rolled back, and the call fails with `SculkFailure.Timeout`. A statement already running is bounded by `queryTimeout` instead; a commit that started always finishes. |
-| `retry` | Runs the whole transaction again after a `DatabaseFailure.Conflict`, at most `maxAttempts` runs, with a random wait before each that doubles up to `maxBackoff`. |
+| `retry` | Runs the whole transaction again after a `DatabaseFailure.Conflict`, at most `maxAttempts` runs, with a random wait before each that doubles up to `maxBackoff`. With `onConstraint = true` it also runs again after a `DatabaseFailure.ConstraintViolated`. |
 
 A conflict is a deadlock or a serialization failure: the engine rolled the transaction back so
 another could finish. Each engine names it its own way, so the dialect recognises it: SQLState
@@ -640,6 +707,48 @@ MariaDB, and a busy or locked file on SQLite. No other failure is retried.
 
 A transaction inside another joins it and keeps the outer one's options; a conflict inside it fails
 the outer transaction, which retries only if the outer options say so.
+
+## Pay later
+
+A reward earned while its player is offline, or while their inventory is full, has to wait.
+`PendingGrants` keeps such rewards in a table until they can be paid, and never pays one twice:
+
+```kotlin
+import studio.sculk.data.Redemption
+import studio.sculk.data.pendingGrants
+
+val grants = database.pendingGrants("pending_rewards", rewardCodec).getOrThrow()
+
+// Earned: queued, inside the transaction that recorded the vote if there is one.
+grants.enqueue(uuid, "vote:minecraft-mp", Reward("diamond", 3)).getOrThrow()
+
+// Later, when the player is online:
+for (grant in grants.pending(uuid).getOrThrow().grants) {
+    when (grants.redeem(grant) { reward -> player.give(reward) }.getOrThrow()) {
+        is Redemption.Delivered -> player.sendMessage("You received ${grant.value.amount} ${grant.value.item}.")
+        Redemption.Taken -> Unit // another server paid it first
+    }
+}
+```
+
+- **Never twice.** `redeem` first deletes the row, and only the call whose delete removed it delivers.
+  Of any number of servers redeeming one grant at once, exactly one delivers it. `take(id)` is that
+  delete on its own, for code that pays in its own way.
+- **A failed delivery is put back.** When the delivery fails or throws, the grant goes back under its
+  own id and `redeem` returns the failure. `requeue` does this by hand; requeueing one grant twice
+  queues it once.
+- **On a crash.** A grant is out of the queue once taken, so a server that stops between the delete
+  and the delivery loses that grant rather than paying it twice. When the delivery is a write to the
+  same database, such as a balance, call `redeem` inside `database.transaction { }`: the delete and
+  the write then commit together, and the grant is paid exactly once whenever the server stops.
+- **Rows that do not decode stay.** A payload `GrantCodec` cannot read, such as a reward a later
+  version removed, is listed in `undecodable` and is never paid or deleted. `audit()` reads the whole
+  queue, a page at a time, and lists them without changing anything.
+
+`GrantCodec.of(Json, serializer<Reward>())` stores a serializable value in any kotlinx string format.
+The table is created with an index over the owner and the time each grant was queued.
+`PendingGrants(repository, codec)` takes a repository you opened yourself; declare
+`PendingGrants.INDEXES` on it. With `FakeDatabase` it behaves the same.
 
 ## Raw SQL
 
@@ -863,6 +972,29 @@ val moderators = imported
 other way; the result must be a plain identifier. `RepositoryOptions(indexes = tableIndexes { ... })`
 declares indexes alongside the mode. A `FakeDatabase` table always has the shape of the first
 repository opened on it, so test a legacy table on SQLite.
+
+### Tables by name
+
+`tableExists` and `rowCount` read any table by name, whether a repository maps it or not.
+`renameTables` renames tables all or none: in one transaction on SQLite and PostgreSQL, in one
+`RENAME TABLE` on MySQL and MariaDB. Renames run in order, so a chain swaps two tables:
+
+```kotlin
+if (database.tableExists("accounts_v1").getOrThrow()) {
+    val rows = database.rowCount("accounts_v1").getOrThrow()
+    logger.info("Archiving $rows rows of the old accounts table.")
+    database.renameTables("accounts_v1" to "accounts_v1_archive").getOrThrow()
+}
+// Puts a table built beside the live one in its place, and keeps the old one.
+database.renameTables("accounts" to "accounts_old", "accounts_new" to "accounts").getOrThrow()
+```
+
+Rows, columns and indexes move with each table. An index Sculk named after the old table is renamed
+after the new one, so a repository opened on the old name creates its own indexes; on SQLite and
+PostgreSQL, where index names are shared by the whole schema, it could not otherwise. A missing table
+or a taken name fails with `SculkFailure.InvalidInput` and renames nothing. Open repositories again
+after a rename: one opened before still names the old table. MySQL and MariaDB commit a schema change
+at once, so there `renameTables` throws `IllegalStateException` inside a transaction.
 
 ### Versioned scripts
 

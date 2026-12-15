@@ -28,6 +28,8 @@ import studio.sculk.valkey.ValkeyKeys
 import studio.sculk.valkey.ValkeySettings
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
 
 // The page's shared types, as its first example declares them.
@@ -59,3 +61,7 @@ internal val logger: java.util.logging.Logger get() = unreachable()
 internal suspend fun reward(player: String): Unit = unreachable()
 
 internal suspend fun startDailyEvent(): Unit = unreachable()
+
+/** The players on this server, as the join and quit events of "Where players are" keep them, and one of them. */
+internal val online: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
+internal val steve: UUID get() = unreachable()

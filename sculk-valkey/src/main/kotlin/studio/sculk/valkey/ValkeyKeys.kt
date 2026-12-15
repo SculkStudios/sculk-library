@@ -47,10 +47,11 @@ public interface ValkeyKeys : SculkHandle {
     /**
      * Sets [key] to [value] only when it is not set, for [ttl] or until deleted when [ttl] is null,
      * and returns whether it did (`SET NX PX`). Of every caller on every server racing for one key,
-     * exactly one gets true; the rest get false and change nothing. [ttl] has no default, so a claim
-     * that never expires is a visible choice.
+     * exactly one gets true; the rest get false and change nothing. A caller whose answer was lost, such
+     * as on a [SculkFailure.Timeout], cannot tell from a later false whether its own write landed;
+     * [ValkeyClaims] can.
      */
-    public suspend fun setIfAbsent(key: String, value: String, ttl: Duration?): SculkResult<Boolean>
+    public suspend fun setIfAbsent(key: String, value: String, ttl: Duration? = null): SculkResult<Boolean>
 
     /** Deletes [key]; true when it was set. */
     public suspend fun delete(key: String): SculkResult<Boolean>

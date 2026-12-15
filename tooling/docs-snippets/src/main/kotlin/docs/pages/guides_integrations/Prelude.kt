@@ -98,3 +98,19 @@ internal val pointsTable: PointsTable get() = unreachable()
 
 /** A field of the entry at [rank] of a vote leaderboard for [period]. */
 internal fun topEntry(period: String, rank: Int, field: String): String = unreachable()
+
+/** The vote shop of "Purchases with your own steps": its ledger, one of its entries and the reward engine. */
+class ShopEntry(val reward: String)
+
+internal interface ShopLedger {
+    suspend fun chargeAndRecord(buyer: UUID, entry: ShopEntry): SculkResult<Long>
+
+    suspend fun refund(receipt: Long): SculkResult<Unit>
+}
+
+internal interface RewardEngine {
+    suspend fun deliver(player: UUID, reward: String): SculkResult<Unit>
+}
+
+internal val shop: ShopLedger get() = unreachable()
+internal val rewardEngine: RewardEngine get() = unreachable()

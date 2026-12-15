@@ -61,7 +61,13 @@ public class TransactionOptions(
 /**
  * Runs a transaction again, up to [maxAttempts] runs in all, when it fails with
  * [DatabaseFailure.Conflict]: a deadlock or a serialization failure, which each engine names by its
- * own SQLState or error code ([Dialect.isConflict]). No other failure is retried.
+ * own SQLState or error code ([Dialect.isConflict]); and, when [onConstraint], when it fails with
+ * [DatabaseFailure.ConstraintViolated]. No other failure is retried.
+ *
+ * [onConstraint] fits a block that reads a row and inserts it when it is missing: two servers that
+ * both find it missing both insert, one of them fails on the taken key, and its next run finds the row
+ * the other committed and changes it instead. A block that can break a constraint for good, such as
+ * one inserting a key the caller chose, fails the same way [maxAttempts] times.
  *
  * Each retry runs the whole block again from the start, after the rollback, so the block must be
  * safe to run more than once: everything it does in the database is rolled back, but anything else it
@@ -79,7 +85,13 @@ public class TransactionRetry(
     public val maxAttempts: Int,
     public val initialBackoff: Duration = 20.milliseconds,
     public val maxBackoff: Duration = 1.seconds,
+    public val onConstraint: Boolean = false,
 ) {
+    // Keeps the 6.2 constructor for code compiled against it.
+    @Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+    public constructor(maxAttempts: Int, initialBackoff: Duration = 20.milliseconds, maxBackoff: Duration = 1.seconds) :
+        this(maxAttempts, initialBackoff, maxBackoff, onConstraint = false)
+
     init {
         require(maxAttempts in 1..MAX_ATTEMPTS) { "maxAttempts is 1 to $MAX_ATTEMPTS, not $maxAttempts." }
         require(!initialBackoff.isNegative() && initialBackoff.isFinite()) {
@@ -90,12 +102,16 @@ public class TransactionRetry(
         }
     }
 
+    internal fun retries(result: SculkResult<*>): Boolean =
+        result is DatabaseFailure.Conflict || (onConstraint && result is DatabaseFailure.ConstraintViolated)
+
     internal fun backoff(failedRuns: Int): Duration {
         val ceiling = initialBackoff.inWholeMilliseconds.shl((failedRuns - 1).coerceIn(0, 20)).coerceAtMost(maxBackoff.inWholeMilliseconds)
         return Random.nextLong(0, ceiling + 1).milliseconds
     }
 
-    override fun toString(): String = "TransactionRetry(maxAttempts=$maxAttempts, initialBackoff=$initialBackoff, maxBackoff=$maxBackoff)"
+    override fun toString(): String =
+        "TransactionRetry(maxAttempts=$maxAttempts, initialBackoff=$initialBackoff, maxBackoff=$maxBackoff, onConstraint=$onConstraint)"
 
     @SculkExperimental
     public companion object {
@@ -123,7 +139,7 @@ internal object TransactionRuns {
         while (true) {
             runs++
             val result = attempt(deadline)
-            if (result !is DatabaseFailure.Conflict || runs >= options.retry.maxAttempts) return result
+            if (!options.retry.retries(result) || runs >= options.retry.maxAttempts) return result
             val pause = options.retry.backoff(runs)
             if (deadline != null && (deadline - pause).hasPassedNow()) return timeout(database, options)
             delay(pause)

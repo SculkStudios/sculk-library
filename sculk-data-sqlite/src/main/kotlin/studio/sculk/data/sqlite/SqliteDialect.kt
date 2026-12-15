@@ -1,5 +1,7 @@
 package studio.sculk.data.sqlite
 
+import org.sqlite.SQLiteErrorCode
+import org.sqlite.SQLiteException
 import studio.sculk.data.ColumnType
 import studio.sculk.data.Dialect
 import studio.sculk.data.DriverSupport
@@ -39,6 +41,18 @@ internal object SqliteDialect : Dialect {
 
     override fun upsert(table: String, columns: List<String>, key: String): String =
         DriverSupport.onConflictUpsert(this, table, columns, key)
+
+    override fun insertIfAbsent(table: String, columns: List<String>): String = DriverSupport.onConflictIgnore(this, table, columns)
+
+    // sqlite-jdbc keeps the primary code in errorCode; only the extended result code tells a repeated key from other constraints.
+    override fun isDuplicateKey(error: SQLException): Boolean = when ((error as? SQLiteException)?.resultCode) {
+        SQLiteErrorCode.SQLITE_CONSTRAINT_PRIMARYKEY, SQLiteErrorCode.SQLITE_CONSTRAINT_UNIQUE -> true
+        else -> false
+    }
+
+    // SQLite cannot rename an index; inside the rename's transaction it is dropped and built again under the new name.
+    override fun renameIndex(table: String, from: String, to: String, columns: List<String>, unique: Boolean): List<String> =
+        listOf("DROP INDEX ${quote(from)}", createIndex(table, to, columns, unique))
 
     override fun returning(key: String): String = "RETURNING ${quote(key)}"
 

@@ -12,6 +12,7 @@ public final class studio/sculk/economy/InsufficientFunds : studio/sculk/SculkFa
 }
 
 public final class studio/sculk/economy/PurchaseKt {
+	public static final fun purchase (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun purchase (Lstudio/sculk/economy/Balance;Ljava/util/UUID;Lstudio/sculk/execution/EntityRef;Ljava/lang/Object;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
