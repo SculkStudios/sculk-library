@@ -208,6 +208,8 @@ public class CommandExecutor internal constructor(
     // The declaration this executor came from; a node that inherits an optional child's executor shares it.
     internal val origin: Any,
     errorHandlers: List<ErrorHandler<*>> = emptyList(),
+    // What the optional arguments left out require of the sender, when this executor is inherited from one of them.
+    internal val requirement: Requirement = Requirement.NONE,
 ) {
     public val middleware: List<CommandMiddleware> = middleware.toList()
 
@@ -226,11 +228,13 @@ public class CommandExecutor internal constructor(
     /**
      * Runs the middleware and the body for [context]'s sender in the calling coroutine and reports
      * the outcome. A sender no body accepts gets [CommandResult.WrongSender] before any middleware
-     * runs; [CommandContext.fail] and exceptions become results; cancellation propagates. An
+     * runs, and one who may not use the optional argument they left out [CommandResult.UnknownCommand],
+     * as if the input could not end there; [CommandContext.fail] and exceptions become results; cancellation propagates. An
      * exception that one of [errorHandlers], or else of [registry], handles becomes
      * [CommandResult.Handled]; a handler that throws in turn leaves [CommandResult.Error].
      */
     public suspend fun run(context: CommandContext, registry: CommandErrors? = null): CommandResult {
+        if (!requirement.test(context.source)) return CommandResult.UnknownCommand(context.input, context.input.length)
         val kind = context.source.kind
         val handler = handlers.firstOrNull { it.kinds?.contains(kind) == true }
             ?: handlers.firstOrNull { it.kinds == null }

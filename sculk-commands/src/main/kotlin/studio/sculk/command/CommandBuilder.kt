@@ -510,8 +510,10 @@ internal class Draft private constructor(val name: String, val aliases: List<Str
     fun freeze(): CommandNode {
         checkOptionalChain()
         val frozenChildren = children.map { it.freeze() }
-        val runs = executor ?: inheritedFromOptionalChild()
-        val compiled = runs?.let { CommandExecutor(it.builder.middlewareChain(), it.handlers, it, it.builder.errorChain()) }
+        val runs = executor?.let { it to Requirement.NONE } ?: inheritedFromOptionalChild()
+        val compiled = runs?.let { (from, needs) ->
+            CommandExecutor(from.builder.middlewareChain(), from.handlers, from, from.builder.errorChain(), needs)
+        }
         return if (argument == null) {
             CommandNode.Literal(name, aliases, frozenChildren, compiled, requirement, description)
         } else {
@@ -527,11 +529,15 @@ internal class Draft private constructor(val name: String, val aliases: List<Str
         }
     }
 
-    /** A node runs the executor of an optional argument after it, as if the sender stopped here. */
-    private fun inheritedFromOptionalChild(): PendingExecutor? {
+    /**
+     * A node runs the executor of an optional argument after it, as if the sender stopped here. It comes with what the
+     * arguments left out require: the platform checks a node only when the input reaches it.
+     */
+    private fun inheritedFromOptionalChild(): Pair<PendingExecutor, Requirement>? {
         val next = children.singleOrNull { it.argument != null } ?: return null
         if (next.argument?.optional != true) return null
-        return next.executor ?: next.inheritedFromOptionalChild()
+        next.executor?.let { return it to next.requirement }
+        return next.inheritedFromOptionalChild()?.let { (from, needs) -> from to next.requirement.and(needs) }
     }
 
     private fun checkOptionalChain() {

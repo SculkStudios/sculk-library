@@ -135,6 +135,31 @@ class CommandPermissionTest {
         }
     }
 
+    @OptIn(SculkExperimental::class)
+    @Test
+    fun `leaving out an optional argument never skips the permission of the block that declares it`() = runTest {
+        var healed = 0
+        val spec = command("heal") {
+            val target = word("player")
+            after(target) {
+                permission = "heal.others"
+                val amount = integer("amount").optional()
+                val reason = word("reason").optional()
+                executes { healed += (this[amount] ?: 20) + (this[reason]?.length ?: 0) }
+            }
+        }
+        for (form in listOf(spec, spec.gated(CommandGate().apply { open() }))) {
+            val dispatcher = CommandDispatcher().apply { register(form) }
+            val user = FakeCommandSource("User")
+            healed = 0
+            assertTrue(dispatcher.execute(user, "heal Steve") is CommandResult.UnknownCommand)
+            assertEquals(0, healed)
+            user.grant("heal.others")
+            assertEquals(CommandResult.Success, dispatcher.execute(user, "heal Steve"))
+            assertEquals(20, healed)
+        }
+    }
+
     private object StaffPermissions : PermissionGroup("staff") {
         val kick = permission("kick", "Kick a player")
         val mute = permission("mute", "Mute a player")

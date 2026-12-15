@@ -105,6 +105,12 @@ internal class GatedTree(private val gate: CommandGate) {
     }
 
     private fun executor(executor: CommandExecutor): CommandExecutor = executors.getOrPut(executor) {
-        CommandExecutor(listOf(GateMiddleware(gate)) + executor.middleware, executor.handlers, executor.origin, executor.errorHandlers)
+        CommandExecutor(
+            listOf(GateMiddleware(gate)) + executor.middleware,
+            executor.handlers,
+            executor.origin,
+            executor.errorHandlers,
+            executor.requirement,
+        )
     }
 }
