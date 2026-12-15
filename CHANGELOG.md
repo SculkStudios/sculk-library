@@ -186,7 +186,10 @@ Changed.
   `MenuItemConfig`, `ConfigAdmin` and `ConfigAdminMenuConfig` gained constructor parameters and `Finding` gained
   `subject` and `kind`, each with a default, so named calls compile unchanged. The old three-argument `FakeMenu`
   constructor now takes a scope. `ActionBars` and `SharedBossBar` gained members, so a class of your own
-  implementing either must add them; tests should use the published fakes. `PlaceholderApiBridge.export` gained
+  implementing either must add them; tests should use the published fakes. `Repository` gained `updateAndGet`,
+  `insertIfAbsent` and `aggregate`, which a repository of your own must add; tests should use `FakeDatabase`.
+  `UpdateChecker` gained `lastFailure` with a default, so a checker that delegates to another and declares its own
+  `lastFailure` must mark it `override`. `PlaceholderApiBridge.export` gained
   `unknown` and `noAudience`; code compiled against 6.2 still links, through a hidden overload, and an
   implementation of the bridge must add them. The internal `Redaction` is replaced by the public `Redactor`.
 
