@@ -881,6 +881,7 @@ abstract class EngineContract {
         assertEquals(listOf(2L, 1L, 1L, 1L), ranked.map { it[rows] })
         assertEquals(listOf(17L, 4L, 30L, 1L), ranked.map { it[total] })
         assertEquals(listOf<Long?>(10, 4, 30, 1), ranked.map { it[largest] })
+        assertEquals(4L, entries.aggregate(account.countDistinct()).getOrThrow())
         assertEquals("steve ", entries.aggregate(account.max()).getOrThrow())
         assertEquals(0L, entries.aggregate(amount.sum(), account eq "nobody").getOrThrow())
         assertNull(entries.aggregate(amount.min(), account eq "nobody").getOrThrow())

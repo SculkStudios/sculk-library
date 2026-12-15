@@ -77,6 +77,9 @@ public class Field<V>(public val property: String, private val serializer: KSeri
     /** Sorts by the property, largest first and nulls after every value. */
     public fun descending(): Order = Order(property, type, descending = true)
 
+    /** How many different non-null values of this property each group has, or zero when it has none. */
+    public fun countDistinct(): Aggregate<Long> = Aggregate(AggregateFunction.COUNT_DISTINCT, this, ColumnType.BIGINT)
+
     /**
      * The largest value of the property among the rows [Repository.aggregate] reads, compared as [gt]
      * compares; null when there is none or every one is null.

@@ -58,6 +58,8 @@ internal class FakeQuery(private val schema: EntitySchema<*>) {
         return when (value.function) {
             AggregateFunction.COUNT -> present.size.toLong()
 
+            AggregateFunction.COUNT_DISTINCT -> present.distinct().size.toLong()
+
             AggregateFunction.MIN -> present.minWithOrNull { a, b -> order(a, b) }
 
             AggregateFunction.MAX -> present.maxWithOrNull { a, b -> order(a, b) }

@@ -23,6 +23,17 @@ class QueryCompilerTest {
     private fun Sql.values(): List<Any?> = parameters.map { it.value }
 
     @Test
+    fun `a distinct count uses a quoted column and keeps the filter parameterised`() {
+        val sql = compiler.aggregate(Aggregation.of(note.countDistinct()).where(group gt 2))
+
+        assertEquals(
+            """SELECT COUNT(DISTINCT "note") AS "sculk_aggregate_1" FROM "order" WHERE "group" > ?""",
+            sql.text,
+        )
+        assertEquals(listOf(2), sql.values())
+    }
+
+    @Test
     fun `conditions compile to quoted identifiers and one parameter per value`() {
         val sql = compiler.select(Query.where(((group gt 3) and (note like "a%")) or (rank isIn listOf(Rank.MEMBER, Rank.MODERATOR))))
 

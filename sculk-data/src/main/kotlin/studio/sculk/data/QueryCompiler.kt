@@ -156,6 +156,7 @@ internal class QueryCompiler(private val dialect: Dialect, private val schema: E
         val name = column(field.property)
         return when (value.function) {
             AggregateFunction.COUNT -> "COUNT($name)"
+            AggregateFunction.COUNT_DISTINCT -> "COUNT(DISTINCT $name)"
             AggregateFunction.SUM -> "COALESCE(SUM($name), 0)"
             AggregateFunction.MIN -> "MIN(${dialect.ordered(name, field.type)})"
             AggregateFunction.MAX -> "MAX(${dialect.ordered(name, field.type)})"

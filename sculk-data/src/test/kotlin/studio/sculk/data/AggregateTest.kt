@@ -56,6 +56,21 @@ class AggregateTest {
     }
 
     @Test
+    fun `distinct counts ignore nulls and count each stored value once per group`() = both { database ->
+        val ledger = database.ledger()
+        assertEquals(3L, ledger.aggregate(account.countDistinct()).getOrThrow())
+        assertEquals(0L, ledger.aggregate(account.countDistinct(), id gt 100).getOrThrow())
+        val tallies = database.repository<Tally, String>("tallies").getOrThrow()
+        tallies.insertAll(listOf(Tally("a", 1, streak = 2), Tally("b", 4), Tally("c", 1, streak = 2), Tally("d", 1))).getOrThrow()
+        val distinct = streak.countDistinct()
+        val rows = tallies.aggregate(Aggregation.of(distinct).groupBy(votes).orderBy(distinct.descending())).getOrThrow()
+        assertEquals(listOf(1L, 0L), rows.map { it[distinct] })
+        assertThrows<IllegalArgumentException> { ledger.aggregate(distinct) }
+        assertThrows<IllegalArgumentException> { ledger.aggregate(field<Long>("account").countDistinct()) }
+        assertThrows<IllegalArgumentException> { ledger.select(Query.all().orderBy(distinct.ascending())) }
+    }
+
+    @Test
     fun `groups count, sum and take the largest and smallest of each group, sorted by what they computed`() = both { database ->
         val ledger = database.ledger()
         val entries = Aggregate.count()

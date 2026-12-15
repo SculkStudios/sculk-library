@@ -450,6 +450,7 @@ public final class studio/sculk/data/Dialect$DefaultImpls {
 public final class studio/sculk/data/Field {
 	public fun <init> (Ljava/lang/String;Lkotlinx/serialization/KSerializer;)V
 	public final fun ascending ()Lstudio/sculk/data/Order;
+	public final fun countDistinct ()Lstudio/sculk/data/Aggregate;
 	public final fun descending ()Lstudio/sculk/data/Order;
 	public final fun eq (Ljava/lang/Object;)Lstudio/sculk/data/Condition;
 	public final fun ge (Ljava/lang/Object;)Lstudio/sculk/data/Condition;
