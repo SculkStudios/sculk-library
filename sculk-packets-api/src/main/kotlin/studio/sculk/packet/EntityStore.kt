@@ -35,9 +35,10 @@ internal class EntityStore(private val engine: PacketEngine, private val owner: 
             VirtualEntityImpl(engine, this, engine.source.nextEntityId(world), UUID.randomUUID(), entityType, world, position, values)
         synchronized(lifecycle) {
             checkOpen()
-            entities[entity.world to entity.entityId] = entity
             index(entity, position)
             engine.claim(entity)
+            // Last: whoever finds it here may close it at once, which must find the two above to undo.
+            entities[entity.world to entity.entityId] = entity
         }
         viewers.forEach(entity::show)
         return entity
