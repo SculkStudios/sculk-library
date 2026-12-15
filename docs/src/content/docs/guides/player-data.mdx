@@ -318,8 +318,8 @@ failure while closing names the players whose changes were lost.
 | `PlayerStore.files<Profile>(folder)` | `<uuid>.json` per player | A small server with no database |
 
 The SQL store's profile is JSON in a text column, so a profile of any shape fits, but SQL cannot query
-inside it, and a profile may be at most 64 KiB (MySQL's `TEXT`), on every engine alike. Keep large or
-growing data, such as a purchase history, in a table of its own.
+inside it. The encoded JSON may contain at most 65,535 UTF-8 bytes (MySQL's `TEXT` limit) on every
+engine. Keep large or growing data, such as a purchase history, in a table of its own.
 
 The row store maps a flat profile to columns, as [repositories](/guides/databases/#use-a-repository)
 do. Its profile carries its own key, so the default must set it, and the store refuses to save a profile
