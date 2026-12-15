@@ -20,6 +20,7 @@ import studio.sculk.prompt.TextQuestion
 import studio.sculk.task.Answer
 import studio.sculk.task.AnswerOnce
 import studio.sculk.text.Text
+import studio.sculk.text.TypedText
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -111,7 +112,7 @@ internal class BedrockFormSurface(
                 initial = typed,
             )
             typed = when (val answer = ask<String>(player, forms) { id, done -> forms.text(id, form, done) }) {
-                is Answer.Given -> answer.value
+                is Answer.Given -> if (answer.value == question.initial) answer.value else TypedText.clean(answer.value)
                 is Answer.Cancelled -> return answer
             }
             problem = question.problem(typed) ?: return Answer.Given(typed)

@@ -6,8 +6,10 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.text.Amounts
 import java.lang.reflect.Proxy
 import java.math.BigDecimal
+import java.math.RoundingMode
 
 @OptIn(SculkExperimental::class)
 class AmountInputTest {
@@ -28,6 +30,32 @@ class AmountInputTest {
         assertEquals(BigDecimal("1500"), answer("1.5k").amount("price"))
         assertEquals(BigDecimal("250"), answer("250").amount("price"))
         assertEquals(BigDecimal("1000000"), answer("1M").amount("price"))
+    }
+
+    @Test
+    fun `an untouched field gives back the amount it started with, however compact form would round it`() {
+        listOf("1999", "1500", "1234567.89", "-1999", "0.001", "0", "1000000").map(::BigDecimal).forEach { amount ->
+            val sell = dialog("Sell") {
+                amount("price", "Price", min = amount, initial = amount)
+                button("Sell")
+            }
+            val shown = (sell.inputs.single() as DialogInput.Amount).initialText
+            val read = DialogResponse(player, sell, mapOf("price" to shown), sell.buttons.first()).amount("price")
+            assertEquals(0, read?.compareTo(amount), "$amount shown as $shown")
+        }
+        assertEquals("1.5k", DialogInput.Amount("price", "Price", initial = BigDecimal("1500")).initialText)
+        assertEquals("1999", DialogInput.Amount("price", "Price", initial = BigDecimal("1999")).initialText)
+    }
+
+    @Test
+    fun `an initial amount the field cannot hold exactly is refused where it is declared`() {
+        listOf("1E-70", "1E+200", "1E-2000000000", "1E+2000000000").map(::BigDecimal).forEach { amount ->
+            assertThrows<IllegalArgumentException>("$amount") { DialogInput.Amount("price", "Price", initial = amount) }
+        }
+        val wordy = Amounts(suffixes = listOf("k".repeat(70)))
+        assertEquals("1500", DialogInput.Amount("price", "Price", initial = BigDecimal("1500"), amounts = wordy).initialText)
+        val strict = Amounts(rounding = RoundingMode.UNNECESSARY)
+        assertEquals("1999", DialogInput.Amount("price", "Price", initial = BigDecimal("1999"), amounts = strict).initialText)
     }
 
     @Test
