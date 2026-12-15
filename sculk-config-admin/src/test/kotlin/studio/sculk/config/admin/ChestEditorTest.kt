@@ -175,6 +175,21 @@ class ChestEditorTest {
     }
 
     @Test
+    fun `a second click on save while the first is being written saves nothing more`() = runTest {
+        val shop = editor()
+        shop.menu.click(shop.slotOf("open"))
+        shop.holdSaves = true
+        shop.menu.click(saveSlot)
+        shop.menu.click(saveSlot)
+        assertEquals(1, shop.held.size, "one write for one draft")
+        assertEquals("Saving; try again in a moment.", shop.messages.single())
+        shop.held.single().invoke()
+        assertEquals(false, shop.config.value.open)
+        assertEquals(1, shop.saved.size)
+        assertEquals(listOf("Saving; try again in a moment.", "Saved 1 change(s)."), shop.messages)
+    }
+
+    @Test
     fun `staff who lose the permission while the editor is open save nothing and keep their changes`() = runTest {
         val shop = editor()
         shop.menu.click(shop.slotOf("open"))

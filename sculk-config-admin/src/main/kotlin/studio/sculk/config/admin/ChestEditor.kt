@@ -812,6 +812,7 @@ internal class ChestEditor(
         }
 
     private fun save(click: MenuClick<EditorState>) {
+        if (draft.saving) return text.tell(click.player, messages.saving)
         val edits = draft.changes()
         val guards = draft.guardEdits()
         val version = draft.version
