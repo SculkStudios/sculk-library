@@ -13,6 +13,7 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.inventory.InventoryClickEvent
+import org.bukkit.event.player.PlayerDropItemEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.inventory.ItemStack
@@ -46,7 +47,9 @@ import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.Sculk
 import studio.sculk.task.Answer
 import java.io.File
+import java.util.UUID
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -109,6 +112,8 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
         }
     }
     private val leftWith = LinkedBlockingQueue<String>()
+    private val droppedBy = ConcurrentHashMap<String, Int>()
+    private val droppedItems = ConcurrentHashMap.newKeySet<UUID>()
 
     // A deposit menu that draws every tick, counts each change and retitles on a phase another thread flips:
     // clicks race ticks, redraws and reopens of the window.
@@ -152,10 +157,22 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
         joined.complete(event.player)
     }
 
-    // Paper closes the view before the quit event and saves the player after it: what they hold here is kept.
+    // Paper closes the view before the quit event and saves the player after it: what they hold here is kept,
+    // and what the close dropped at their feet has been reported already.
     @EventHandler(priority = EventPriority.MONITOR)
     fun onQuit(event: PlayerQuitEvent) {
-        if (event.player.name in DEPOSITORS) leftWith.put("${event.player.name} ${count(event.player, Material.EMERALD)}")
+        val name = event.player.name
+        if (name in DEPOSITORS) leftWith.put("$name ${count(event.player, Material.EMERALD)} ${droppedBy.remove(name) ?: 0}")
+    }
+
+    // A view closed by the disconnect itself, not by the player's tick first, drops the cursor at the player's feet
+    // (AbstractContainerMenu.removed once hasDisconnected), as Paper does for any container.
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    fun onDrop(event: PlayerDropItemEvent) {
+        val stack = event.itemDrop.itemStack
+        if (event.player.name !in DEPOSITORS || stack.type != Material.EMERALD) return
+        droppedBy.merge(event.player.name, stack.amount, Int::plus)
+        droppedItems += event.itemDrop.uniqueId
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -668,7 +685,7 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
             }
             other.close()
             val left = leftWith.poll(15, TimeUnit.SECONDS)
-            (left == "SculkDepositor 30") to "the depositor left holding $left emeralds"
+            (left == "SculkDepositor 30 0") to "the depositor left holding and dropping $left emeralds"
         }
         results.verdict("input-clicks-racing-ticks-redraws-and-reopens-conserve-every-item") {
             stockEmeralds(player)
@@ -725,9 +742,14 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
             other.burst(40, "CLICK", "12", "RIGHT")
             other.burst(40, "CLICK", "54", "LEFT")
             other.close()
-            val left = leftWith.poll(15, TimeUnit.SECONDS)
-            val near = dropped(player)
-            (left == "SculkRusher 30" && near.isEmpty()) to "the rusher left holding $left, dropped near the test player $near"
+            // Whether the player's tick or the disconnect closes the view first is a race: the first puts the cursor
+            // back in the inventory, the second drops it at the rusher's feet. Either way all 30 are accounted for.
+            val left = leftWith.poll(15, TimeUnit.SECONDS)?.split(' ')
+            val held = left?.getOrNull(1)?.toIntOrNull()
+            val atFeet = left?.getOrNull(2)?.toIntOrNull()
+            val near = dropped(player, except = droppedItems)
+            (held != null && atFeet != null && held + atFeet == 30 && near.isEmpty()) to
+                "the rusher left holding $held and dropped $atFeet at their feet, dropped near the test player $near"
         }
     }
 
@@ -839,8 +861,9 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
     private fun total(player: Player, session: MenuSession<*>, input: MenuInput = deposit): Int =
         onPlayerThread(player) { count(player, Material.EMERALD) + session.items(input).sumOf { it.amount } }
 
-    private fun dropped(player: Player): List<String> = onPlayerThread(player) {
-        player.getNearbyEntities(8.0, 8.0, 8.0).filterIsInstance<Item>().map { "${it.itemStack.type} x${it.itemStack.amount}" }
+    private fun dropped(player: Player, except: Set<UUID> = emptySet()): List<String> = onPlayerThread(player) {
+        player.getNearbyEntities(8.0, 8.0, 8.0).filterIsInstance<Item>().filter { it.uniqueId !in except }
+            .map { "${it.itemStack.type} x${it.itemStack.amount}" }
     }
 
     // The client's cursor goes back to its inventory when a window closes, which the server may see a moment later.
