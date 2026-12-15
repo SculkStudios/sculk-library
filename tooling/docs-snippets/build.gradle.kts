@@ -109,10 +109,13 @@ abstract class ExtractDocSnippets : DefaultTask() {
             .filter { frontmatter(it.readText()).lines().any { line -> line.trim() == "compiled: true" } }
             .flatMap { file -> blocksOf(file.relativeTo(root).invariantSeparatorsPath.removeSuffix(".mdx"), file.readText()) }
             .toList() + alwaysCompiled.files.sortedBy { it.name }.flatMap { file -> blocksOf(file.nameWithoutExtension, file.readText()) }
-        // Every page has its context package, so the star import resolves on a page that needs no context.
+        // Every page has its context package, so the star import resolves on a page that needs no context. The package
+        // needs a class file: an incremental compile that recompiles only changed blocks finds the unchanged packages
+        // among the classes of the last compile, and a file with nothing but a package line leaves none.
         blocks.map { it.page }.distinct().forEach { page ->
             val pkg = pageContext(page)
-            out.resolve(pkg.replace('.', '/')).apply { mkdirs() }.resolve("Page.kt").writeText("package $pkg\n")
+            out.resolve(pkg.replace('.', '/')).apply { mkdirs() }.resolve("Page.kt")
+                .writeText("package $pkg\n\nprivate const val PAGE = \"$page\"\n")
         }
         var written = 0
         blocks.filter { it.group == null }.groupBy { it.page }.forEach { (page, onPage) ->
