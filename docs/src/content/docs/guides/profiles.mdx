@@ -66,6 +66,19 @@ Behind a proxy or in offline mode, the server's UUIDs are the ones it gives its 
 know. The index answers for those players; a Mojang lookup answers with the account's online UUID.
 </Aside>
 
+### Offline-mode UUIDs
+
+An offline-mode server gives each player the name-based UUID of `OfflinePlayer:<name>`, and
+`Profiles.offlineId(name)` computes it the same way, without a lookup: for finding the record of a
+player who has not joined since, or for a vote from a list that only sends a name. Case counts, so
+`Steve` and `steve` are two players, as on the server. `Profiles.isOfflineId(id)` tells such an id
+from a premium account's random one, though not whose name it came from. Both are experimental.
+
+```kotlin
+val id = Profiles.offlineId("Steve")
+check(Profiles.isOfflineId(id))
+```
+
 ## Heads and skins
 
 `SkinTextures` holds the signed `textures` value and its signature, as a player head or an NPC skin wants them:

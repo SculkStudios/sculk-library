@@ -601,6 +601,17 @@ not a valid key is an `InvalidInput` failure. `items.create(ref, amount)` builds
 them, `items.ref(stack)` names the item a stack is, and `items.matches(stack, ref)` tests one; a
 vanilla reference never matches a custom item of the same type.
 
+To check ids from configuration before a player is owed one, at startup or in a doctor check,
+`items.probe(ids)` makes one of each and returns an `ItemProbe`: `broken` maps each id that does not
+parse, that nothing knows, or whose stack the server cannot build to the failure saying why, and
+`untried` holds the ids of a plugin that has not loaded its items yet, named in `loading`, so probe
+again after its `onLoad`. It runs on any thread, as `create` does, and is experimental.
+
+```kotlin
+val probe = items.probe(listOf("diamond", "nexo:ruby", "shop:sculk_blade"))
+probe.broken.forEach { (id, failure) -> logger.warning("Reward item $id: ${failure.describe()}") }
+```
+
 `sculk-items` ships `FakeCustomItemSource` in `studio.sculk.item.testing` for tests: it holds the
 ids you `define`, shows none until you call `load()`, and builds stacks with a factory you pass in,
 since stacks need a server.

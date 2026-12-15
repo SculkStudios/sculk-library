@@ -146,6 +146,7 @@ public final class studio/sculk/SculkResultKt {
 	public static final fun onFailure (Lstudio/sculk/SculkResult;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
 	public static final fun onSuccess (Lstudio/sculk/SculkResult;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
 	public static final fun recover (Lstudio/sculk/SculkResult;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
+	public static final fun toFuture (Lstudio/sculk/SculkResult;)Ljava/util/concurrent/CompletableFuture;
 }
 
 public final class studio/sculk/Secret {
@@ -524,6 +525,11 @@ public abstract interface class studio/sculk/time/SculkClock {
 
 public final class studio/sculk/time/SculkClock$Companion {
 	public final fun getSYSTEM ()Lstudio/sculk/time/SculkClock;
+}
+
+public final class studio/sculk/time/SculkClockKt {
+	public static final fun asJavaClock (Lstudio/sculk/time/SculkClock;Ljava/time/ZoneId;)Ljava/time/Clock;
+	public static synthetic fun asJavaClock$default (Lstudio/sculk/time/SculkClock;Ljava/time/ZoneId;ILjava/lang/Object;)Ljava/time/Clock;
 }
 
 public final class studio/sculk/version/MinecraftVersion : java/lang/Comparable {

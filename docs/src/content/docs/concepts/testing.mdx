@@ -142,7 +142,9 @@ class DebouncerTest {
 
 `FakeClock(start)` is a `SculkClock` that moves only when the test moves it, with `advance(5.seconds)`
 and `advanceTicks(ticks)` at 50 ms per tick. Pass it wherever Sculk takes a clock: `Throttler`,
-`cron`, `FakeRuntime`.
+`cron`, `FakeRuntime`. Code that takes a `java.time.Clock` gets one with `clock.asJavaClock(zone)`,
+from `studio.sculk.time`, which works for any `SculkClock` and follows the fake as it moves; the zone
+defaults to UTC. It is experimental.
 
 ```kotlin
 import org.junit.jupiter.api.Assertions.assertEquals
