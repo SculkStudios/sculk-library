@@ -241,6 +241,45 @@ class NetworkTest {
     }
 
     @Test
+    fun `a second login of a joined player waiting for their profile does not extend that wait`() = real {
+        val a = server("a", profiles("a")) { Profile() }
+        val b = server("b", profiles("b"), loadTimeout = 1.seconds) { Profile() }
+        a.join(steve)
+        val login = b.claimLogin(steve).getOrThrow()
+        val refused = CompletableDeferred<SculkFailure>()
+        val joined = System.nanoTime()
+        assertTrue(b.attach(Any(), steve) { refused.complete(it) })
+
+        // Refused by another plugin's login gate, say, after its preload.
+        b.claimLogin(steve).getOrThrow().close()
+
+        assertInstanceOf(SculkFailure.Timeout::class.java, withTimeout(5.seconds) { refused.await() })
+        val tookMillis = (System.nanoTime() - joined) / 1_000_000
+        assertTrue(tookMillis in 900..3_000, "refused $tookMillis ms after the join")
+        login.close()
+    }
+
+    @Test
+    fun `a joined player who leaves while waiting gives the wait back to the login still open`() = real {
+        val a = server("a", profiles("a")) { Profile() }
+        val b = server("b", profiles("b"), loadTimeout = 1.seconds) { Profile() }
+        val onA = a.join(steve)
+        a.update(steve) { it.copy(coins = 5) }
+        val login = b.claimLogin(steve).getOrThrow()
+        val first = Any()
+        assertTrue(b.attach(first, steve) { failures += it })
+        b.detach(first)
+
+        delay(1_500.milliseconds)
+        assertTrue(b.attach(Any(), steve) { failures += it })
+        a.quit(onA)
+
+        assertEquals(5, withTimeout(3.seconds) { b.load(steve) }.getOrThrow().coins)
+        login.close()
+        assertTrue(failures.isEmpty(), failures.toString())
+    }
+
+    @Test
     fun `a joined player waiting on a server that died loads once its lease runs out`() = real {
         // A server that took the player and stopped, without renewing or letting go.
         val dead = PlayerLeases.open(profiles("dead"), PlayerHandoff("dead", lease = 3.seconds), port = 25565).getOrThrow()

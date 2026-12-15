@@ -36,7 +36,7 @@ import kotlin.time.Duration.Companion.seconds
 /** One player's profile as last changed; [version] counts changes, and an [unloaded] snapshot is never changed again. */
 internal class Snapshot<T : Any>(val value: T, val version: Long, val unloaded: Boolean = false)
 
-/** One player's profile in memory. [holders] and [idleSince] change only inside the map's `compute` for [id]. */
+/** One player's profile in memory. [holders], [idleSince] and [joins] change only inside the map's `compute` for [id]. */
 internal class Entry<T : Any>(val id: UUID) {
     /** Completes once the load ended: with null when [state] holds the profile, or with why it failed. */
     val ready = CompletableDeferred<SculkFailure?>()
@@ -58,6 +58,14 @@ internal class Entry<T : Any>(val id: UUID) {
      * while a login holds it and its player has not joined, since that server lets go only once they did.
      */
     @Volatile var deadline = Long.MAX_VALUE
+
+    /** When the wait of each player who joined before their profile arrived gives up; changes only inside the map's `compute`. */
+    val joins = ArrayList<Long>()
+
+    /** Sets [deadline] to the earliest of [joins], which a login still before its join never extends. */
+    fun followJoins() {
+        deadline = joins.firstOrNull() ?: Long.MAX_VALUE
+    }
 
     /** Set inside the map's `compute` once nothing holds an entry still waiting for its lease, so the wait stops. */
     @Volatile var abandoned = false
@@ -207,7 +215,7 @@ public class PlayerSessions<T : Any>(
             if (loaded) {
                 entry.ready.await()?.let { return it }
                 if (holdLoaded(entry)) return SculkResult.success(Claim(entry))
-            } else if (holdPending(entry, Long.MAX_VALUE)) {
+            } else if (holdPending(entry, join = null)) {
                 return SculkResult.success(Claim(entry))
             }
             // Loaded and unloaded again, or ended, between the load and this claim: claim it again.
@@ -246,16 +254,18 @@ public class PlayerSessions<T : Any>(
     }
 
     /**
-     * Adds a holder to [entry] while it waits for another server's lease, a wait that then gives up at
-     * [deadline]; false once it loaded, failed or left the map, or when it is not waiting for a lease.
+     * Adds a holder to [entry] while it waits for another server's lease: a player who joined, whose wait
+     * gives up at [join], or a login, which waits for its join. False once the entry loaded, failed or left
+     * the map, or when it is not waiting for a lease.
      */
-    private fun holdPending(entry: Entry<T>, deadline: Long): Boolean {
+    private fun holdPending(entry: Entry<T>, join: Long?): Boolean {
         var held = false
         entries.computeIfPresent(entry.id) { _, current ->
             if (current === entry && current.handingOver.isCompleted && !current.ready.isCompleted) {
                 current.holders++
                 current.abandoned = false
-                current.deadline = deadline
+                if (join != null) current.joins += join
+                current.followJoins()
                 held = true
             }
             current
@@ -268,7 +278,7 @@ public class PlayerSessions<T : Any>(
      * profile of theirs is in memory, so the binding must disconnect them. No I/O; any thread.
      *
      * In network mode a player whose profile is still on its way from the server they left, after
-     * [claimLogin], is let in: the wait for it gives up [PlayerDataSettings.loadTimeout] from now, and
+     * [claimLogin], is let in: the wait for it gives up within [PlayerDataSettings.loadTimeout] from now, and
      * when it does, or the load fails, [refused] runs once, on a background thread, if they are still
      * attached, so the binding disconnects them.
      */
@@ -295,8 +305,8 @@ public class PlayerSessions<T : Any>(
     private fun holdArriving(playerId: UUID): Claim? {
         if (leases == null || closed) return null
         val entry = entries[playerId] ?: return null
-        if (!holdPending(entry, clock.monotonicNanos() + settings.loadTimeout.inWholeNanoseconds)) return null
-        return Claim(entry)
+        val join = clock.monotonicNanos() + settings.loadTimeout.inWholeNanoseconds
+        return if (holdPending(entry, join)) Claim(entry, join) else null
     }
 
     /** [session] of [player] has its profile: runs every ready handler for it, unless the player left. */
@@ -484,14 +494,15 @@ public class PlayerSessions<T : Any>(
 
     override fun toString(): String = "PlayerData($name)"
 
-    private inner class Claim(val entry: Entry<T>) : SculkHandle {
+    /** Holds [entry] until closed; [join] is when the wait of a player who joined before it arrived gives up. */
+    private inner class Claim(val entry: Entry<T>, private val join: Long? = null) : SculkHandle {
         private val released = AtomicBoolean()
 
         // A held entry is loaded and never unloaded, so its state is present.
         fun current(): Snapshot<T> = checkNotNull(entry.state.get())
 
         override fun close() {
-            if (released.compareAndSet(false, true)) release(entry)
+            if (released.compareAndSet(false, true)) release(entry, join)
         }
     }
 
@@ -505,15 +516,19 @@ public class PlayerSessions<T : Any>(
             }
             entry
         }
-        return held?.let(::Claim)
+        return held?.let { Claim(it) }
     }
 
-    private fun release(entry: Entry<T>) {
+    private fun release(entry: Entry<T>, join: Long?) {
         var last = false
         var waiting = false
         entries.computeIfPresent(entry.id) { _, current ->
             if (current === entry) {
                 current.holders--
+                if (join != null) {
+                    current.joins.remove(join)
+                    current.followJoins()
+                }
                 if (current.holders == 0) {
                     current.idleSince = clock.monotonicNanos()
                     last = true
