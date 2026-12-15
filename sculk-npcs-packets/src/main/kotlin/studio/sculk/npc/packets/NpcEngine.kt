@@ -74,7 +74,9 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
     private val entities = packets.entities(scope)
     private val drawn = ConcurrentHashMap<UUID, DrawnBody>()
     private val profileNames: MutableSet<String> = ConcurrentHashMap.newKeySet()
-    private val mannequins = ConcurrentHashMap<Int, MannequinNames>()
+
+    // Lists, replaced whole: from 26.2 entity ids count per world, so an id may name a mannequin in each of two worlds.
+    private val mannequins = ConcurrentHashMap<Int, List<MannequinNames>>()
 
     // Drawn NPCs by world and 64-block cell, and what each viewer is shown, so a viewer's tick reads only the NPCs near
     // them and their own, never every NPC on the server.
@@ -170,7 +172,7 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
     fun left(viewer: UUID) {
         seen.remove(viewer)?.forEach { it.forget(viewer) }
         due.remove(viewer)
-        mannequins.values.forEach { it.forget(viewer) }
+        mannequins.values.forEach { named -> named.forEach { it.forget(viewer) } }
     }
 
     private fun shownTo(viewer: UUID, npc: DrawnBody) {
@@ -185,7 +187,7 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
         check(!closed) { "These packet NPCs are closed." }
         ensureGuard()
         val names = MannequinNames(id, entityId, world, shared)
-        mannequins[entityId] = names
+        mannequins.compute(entityId) { _, others -> others.orEmpty() + names }
         return names
     }
 
@@ -196,10 +198,9 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
             if (metadataGuard != null) return
             val named = { _: UUID, entityId: Int -> mannequins.containsKey(entityId) }
             metadataGuard = packets.guardEntities(PacketType.ENTITY_METADATA, named, PacketPriority.HIGHEST, GuardFailure.PASS) { event ->
-                val names = mannequins[event.packet.entityId] ?: return@guardEntities
                 if (!event.packet.values.has(EntityField.CUSTOM_NAME)) return@guardEntities
-                // From 26.2 entity ids count per world, so an id alone may be another world's entity.
-                if (host.world(event.viewer) != names.world) return@guardEntities
+                val world = host.world(event.viewer) ?: return@guardEntities
+                val names = mannequins[event.packet.entityId]?.firstOrNull { it.world == world } ?: return@guardEntities
                 event.packet =
                     EntityMetadata(event.packet.entityId, event.packet.values.with(EntityField.CUSTOM_NAME, names.nameFor(event.viewer)))
             }
@@ -209,7 +210,7 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
     fun close() {
         closed = true
         drawn.values.toList().forEach(DrawnBody::close)
-        mannequins.values.toList().forEach(MannequinNames::close)
+        mannequins.values.flatten().forEach(MannequinNames::close)
         metadataGuard?.close()
     }
 
@@ -374,6 +375,11 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
         private fun named(viewer: UUID, name: Component?) {
             pending.remove(viewer)
             if (ended) return
+            // Gone to another world, where this id may be any entity; the name renders again when they are back.
+            if (host.world(viewer) != world) {
+                names.remove(viewer)
+                return
+            }
             names[viewer] = Named(name)
             val values = EntityValues.of {
                 set(EntityField.CUSTOM_NAME, name ?: Component.empty())
@@ -393,7 +399,7 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
 
         fun close() {
             ended = true
-            mannequins.remove(entityId, this)
+            mannequins.computeIfPresent(entityId) { _, named -> (named - this).ifEmpty { null } }
         }
     }
 

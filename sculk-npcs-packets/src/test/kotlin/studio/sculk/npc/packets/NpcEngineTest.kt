@@ -45,12 +45,16 @@ class NpcEngineTest {
     private val alex = FakeEntity("Player Alex")
     private val clicks = CopyOnWriteArrayList<String>()
     private val rendered = CopyOnWriteArrayList<UUID>()
+    private val worlds = HashMap<UUID, WorldKey>()
+    private val waiting = CopyOnWriteArrayList<() -> Unit>()
+    private var renderLater = false
     private val host = object : NpcHost {
-        override fun world(viewer: UUID): WorldKey = world
+        override fun world(viewer: UUID): WorldKey = worlds[viewer] ?: world
 
         override fun renderName(viewer: UUID, npc: UUID, then: (Component?) -> Unit) {
             rendered += viewer
-            then(Component.text("Hi ${if (viewer == steve.id) "Steve" else "Alex"}"))
+            val name = Component.text("Hi ${if (viewer == steve.id) "Steve" else "Alex"}")
+            if (renderLater) waiting += { then(name) } else then(name)
         }
 
         override fun click(viewer: UUID, npc: UUID, button: NpcClick.Button) {
@@ -293,5 +297,30 @@ class NpcEngineTest {
         assertEquals(1, rendered.count { it == steve.id }, "a name renders once per viewer")
         val other = EntityMetadata(7, EntityValues.of { set(EntityField.CUSTOM_NAME, Component.text("Zombie")) })
         assertEquals(other, packets.serverSends(alex.id, other))
+    }
+
+    @Test
+    fun `two worlds' mannequins with one id are each named for the viewers in their own world, and one ends alone`() {
+        val fromServer = EntityMetadata(42, EntityValues.of { set(EntityField.CUSTOM_NAME, Component.text("Shared")) })
+        fun nameFor(viewer: UUID) = (packets.serverSends(viewer, fromServer) as EntityMetadata).values.value(EntityField.CUSTOM_NAME)
+        engine.nameMannequin(UUID.randomUUID(), 42, world, Component.text("Shared"))
+        val other = engine.nameMannequin(UUID.randomUUID(), 42, nether, Component.text("Shared"))
+        worlds[alex.id] = nether
+        assertEquals(Component.text("Hi Steve"), nameFor(steve.id))
+        assertEquals(Component.text("Hi Alex"), nameFor(alex.id))
+        other.close()
+        assertEquals(Component.text("Shared"), nameFor(alex.id))
+        assertEquals(Component.text("Hi Steve"), nameFor(steve.id))
+    }
+
+    @Test
+    fun `a mannequin's name rendered after its viewer changed worlds is not sent to them`() {
+        renderLater = true
+        engine.nameMannequin(UUID.randomUUID(), 42, world, Component.text("Shared"))
+        packets.serverSends(steve.id, EntityMetadata(42, EntityValues.of { set(EntityField.CUSTOM_NAME, Component.text("Shared")) }))
+        received(steve.id)
+        worlds[steve.id] = nether
+        waiting.single()()
+        assertTrue(received(steve.id).isEmpty())
     }
 }
