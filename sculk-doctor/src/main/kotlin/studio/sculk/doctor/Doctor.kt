@@ -171,11 +171,12 @@ public class Doctor(
     }
 
     /**
-     * `/<name> doctor`: runs the Doctor, writes `doctor.json` and shows the report to the sender. Only
-     * senders with [permission] see or run it; on Paper an unregistered node is granted to operators only.
-     * Register it with the platform's command registrar while the plugin enables. A plugin that should not
-     * be diagnosed until a later step of its start, such as a licence check, registers
-     * `command().gated(gate)`: until the gate opens it runs no check and writes nothing.
+     * `/<name> doctor`: runs the Doctor, writes `doctor.json` and shows the report to the sender, also
+     * when the file cannot be written, which the log then says. Only senders with [permission] see or run it;
+     * on Paper an unregistered node is granted to operators only. Register it with the platform's command
+     * registrar while the plugin enables. A plugin that should not be diagnosed until a later step of its
+     * start, such as a licence check, registers `command().gated(gate)`: until the gate opens it runs no
+     * check and writes nothing.
      */
     public fun command(name: String = DEFAULT_COMMAND, vararg aliases: String, permission: String = PERMISSION): CommandSpec =
         commandSpec(name, *aliases) { addBranch(this, permission) }
@@ -192,7 +193,7 @@ public class Doctor(
             description = "Checks this plugin's server for problems Sculk knows about."
             executes {
                 val report = doctor.run()
-                withContext(runtime.scope.execution.dispatcher(ExecutionContext.Async)) { doctor.writeJson(report) }
+                doctor.save(report)
                 reply(report.render(doctor.text))
             }
             literal("live") {
@@ -212,12 +213,16 @@ public class Doctor(
         runtime.lifecycle.whenReached(LifecyclePhase.READY) {
             runtime.scope.launch {
                 val report = run()
-                withContext(runtime.scope.execution.dispatcher(ExecutionContext.Async)) {
-                    writeJson(report)
-                }.let { written -> if (written is SculkFailure) runtime.log.warn("Sculk Doctor: ${written.describe()}") }
+                save(report)
                 log(report)
             }
         }
+    }
+
+    /** Writes `doctor.json` off the calling thread; a write that failed is one warning in the log, never a lost report. */
+    private suspend fun save(report: DoctorReport) {
+        val written = withContext(runtime.scope.execution.dispatcher(ExecutionContext.Async)) { writeJson(report) }
+        if (written is SculkFailure) runtime.log.warn("Sculk Doctor: ${written.describe()}")
     }
 
     private fun log(report: DoctorReport) {
