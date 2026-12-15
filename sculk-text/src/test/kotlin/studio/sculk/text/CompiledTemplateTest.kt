@@ -66,6 +66,47 @@ class CompiledTemplateTest {
     }
 
     @Test
+    fun `plain text values are spliced in exactly as a full parse compacts them, whatever their content`() {
+        val contents = listOf("Steve", "1250", " padded ", "a b", "<red>not markup", "x", "\n", "  ", "", "􀀀", "glyph")
+        val spliced = templates + listOf(
+            "<name><coins>",
+            "<primary><name></primary><primary><coins>",
+            "<name> <coins> <name>",
+            "􀀀 <name>",
+            "<name>",
+            "<muted>[<secondary><name></secondary>] <value><coins>",
+            "<bold><name></bold><bold><coins></bold>",
+        )
+        for (template in spliced) {
+            for ((round, content) in contents.withIndex()) {
+                val other = contents[(round + 3) % contents.size]
+                val resolver = TagResolver.resolver(
+                    Placeholder.unparsed("name", content),
+                    Placeholder.component("coins", Component.text(other)),
+                    Placeholder.component("tick", Component.text(round)),
+                )
+                assertRendersAlike(parsed.render(template, resolver), compiled.render(template, resolver), "$template with '$content'")
+            }
+        }
+    }
+
+    @Test
+    fun `a value that is not plain text after plain ones is still compacted as a full parse compacts it`() {
+        val template = "<primary>Hi <name>, <coins> coins"
+        val values = listOf<Component>(
+            Component.text("Alex"),
+            Component.text("Alex", NamedTextColor.RED),
+            Component.text("Alex").append(Component.text("!")),
+            Component.translatable("block.minecraft.stone"),
+            Component.text("Alex"),
+        )
+        for (value in values) {
+            val resolver = TagResolver.resolver(Placeholder.component("name", value), Placeholder.unparsed("coins", "12"))
+            assertRendersAlike(parsed.render(template, resolver), compiled.render(template, resolver), value.toString())
+        }
+    }
+
+    @Test
     fun `a template whose tags a later resolver claims differently is parsed in full for it`() {
         val template = "<primary>Hi <name>, <coins>"
         val first = values(coins = 1, name = "Alex", tick = 0)
