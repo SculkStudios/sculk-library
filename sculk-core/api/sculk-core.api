@@ -367,6 +367,14 @@ public final class studio/sculk/diagnostics/TaskSnapshot {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/io/AtomicFiles {
+	public static final field INSTANCE Lstudio/sculk/io/AtomicFiles;
+	public final fun replace (Ljava/nio/file/Path;Ljava/lang/String;Z)Lstudio/sculk/SculkResult;
+	public final fun replace (Ljava/nio/file/Path;[BZ)Lstudio/sculk/SculkResult;
+	public static synthetic fun replace$default (Lstudio/sculk/io/AtomicFiles;Ljava/nio/file/Path;Ljava/lang/String;ZILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public static synthetic fun replace$default (Lstudio/sculk/io/AtomicFiles;Ljava/nio/file/Path;[BZILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
 public final class studio/sculk/lifecycle/Lifecycle {
 	public fun <init> ()V
 	public fun <init> (Lstudio/sculk/lifecycle/LifecyclePhase;)V

@@ -233,6 +233,13 @@ class RuntimeChecksTest {
     }
 
     @Test
+    fun `a logged warning that quotes a secret is reported with the secret masked`() {
+        val facts = healthy.copy(loggedWarnings = listOf("[Shop] Bad webhook https://discord.com/api/webhooks/1/token-here"))
+        val found = only(facts, "SD109").single()
+        assertEquals("The server logged: [Shop] Bad webhook <redacted>", found.message)
+    }
+
+    @Test
     fun `logged warnings are reported up to five, then summarised`() {
         val facts = healthy.copy(loggedWarnings = (1..7).map { "line $it" })
         val found = only(facts, "SD109")

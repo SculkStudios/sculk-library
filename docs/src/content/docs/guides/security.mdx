@@ -100,4 +100,7 @@ click counts only within the viewer's interaction range, checked on the viewer's
 - Web servers and the resource-pack host bind `127.0.0.1` unless you name a host.
 - Network messages between servers are signed and checked before decoding. Give the network its own
   secret, never Velocity's `forwarding.secret`. See [networking](/guides/networking/).
-- Configuration values typed `Secret` print as `<redacted>`.
+- Configuration values typed `Secret` print as `<redacted>`, and a new config file that holds one is
+  created owner-only (`rw-------`) on Linux and macOS. Write other secret files with
+  `AtomicFiles.replace(path, text, ownerOnly = true)`. See [configs](/guides/config/).
+- `doctor.json` masks webhook URLs, passwords in URLs and tokens, so it can be shared.
