@@ -19,7 +19,7 @@ import java.util.IdentityHashMap
  * on the main board and copied onto each board Sculk gave a player for a sidebar, so the cost grows
  * with the player count, not its square. Text is the target's, the same for every viewer.
  */
-internal class NameBoards(private val tasks: OwnerTasks) {
+internal class NameBoards(private val tasks: OwnerTasks, val main: () -> Scoreboard = { Bukkit.getScoreboardManager().mainScoreboard }) {
     // Touched only inside writes: the main thread on Paper, the global tick on Canvas.
     private val nametags = HashMap<String, Shown.Nametag>()
     private val belowNames = HashMap<String, Component>()
@@ -99,15 +99,13 @@ internal class NameBoards(private val tasks: OwnerTasks) {
     }
 
     private fun everyBoard(action: (Scoreboard) -> Unit) {
-        action(Bukkit.getScoreboardManager().mainScoreboard)
+        action(main())
         boards.forEach(action)
     }
 
-    private fun foreignTeam(entry: String): Boolean =
-        Bukkit.getScoreboardManager().mainScoreboard.getEntryTeam(entry)?.let { it.name != TEAM + entry } ?: false
+    private fun foreignTeam(entry: String): Boolean = main().getEntryTeam(entry)?.let { it.name != TEAM + entry } ?: false
 
-    private fun foreignBelowName(): Boolean =
-        Bukkit.getScoreboardManager().mainScoreboard.getObjective(DisplaySlot.BELOW_NAME)?.let { it.name != OBJECTIVE } ?: false
+    private fun foreignBelowName(): Boolean = main().getObjective(DisplaySlot.BELOW_NAME)?.let { it.name != OBJECTIVE } ?: false
 
     private fun writeTeam(board: Scoreboard, entry: String, shown: Shown.Nametag) {
         val team = board.getTeam(TEAM + entry) ?: board.registerNewTeam(TEAM + entry)

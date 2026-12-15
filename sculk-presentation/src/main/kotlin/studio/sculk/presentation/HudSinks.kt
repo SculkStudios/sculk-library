@@ -24,6 +24,10 @@ internal class PaperSink(
     private val player: Player,
     private val names: NameBoards,
     private val lanes: ActionBarLanes? = null,
+    private val newSidebar: (Component) -> Pair<Scoreboard, Objective> = { title ->
+        val created = Bukkit.getScoreboardManager().newScoreboard
+        created to created.registerNewObjective(OBJECTIVE, Criteria.DUMMY, title)
+    },
 ) : HudSink {
     private val bars = HashMap<String, BossBar>()
 
@@ -76,13 +80,12 @@ internal class PaperSink(
             return true
         }
         latest = shown
-        val main = Bukkit.getScoreboardManager().mainScoreboard
+        val main = names.main()
         val current = player.scoreboard
         val ours = board
         // The lease: take the player's board only from the main board, never from another plugin's.
         if (current !== main && current !== ours) {
-            board = null
-            objective = null
+            release()
             return false
         }
         if (ours == null) {
@@ -107,8 +110,7 @@ internal class PaperSink(
         writes {
             // Cleared even when a write throws, or this HUD would never try to make a sidebar again.
             try {
-                val created = Bukkit.getScoreboardManager().newScoreboard
-                val made = created.registerNewObjective(OBJECTIVE, Criteria.DUMMY, latest?.title ?: Component.empty())
+                val (created, made) = newSidebar(latest?.title ?: Component.empty())
                 made.setDisplaySlot(DisplaySlot.SIDEBAR)
                 latest?.let { fill(made, it) }
                 names.adopt(created)
@@ -159,7 +161,7 @@ internal class PaperSink(
     override fun release() {
         latest = null
         val ours = board ?: return
-        val back = previous ?: Bukkit.getScoreboardManager().mainScoreboard
+        val back = previous ?: names.main()
         board = null
         objective = null
         names.drop(ours)
