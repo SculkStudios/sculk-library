@@ -348,8 +348,11 @@ fun importSites(staging: java.nio.file.Path) {
         val (name, url) = (site as String).split(';', limit = 2)
         name to mapOf("url" to url)
     }
-    SculkConfig.write(staging.resolve("sites.yml"), mapOf("sites" to sites), header = listOf("Imported from 2.x."))
-        .getOrThrow()
+    SculkConfig.write(
+        staging.resolve("sites.yml"),
+        mapOf("sites" to sites),
+        header = listOf("Imported from 2.x."),
+    ).getOrThrow()
 }
 ```
 
@@ -451,15 +454,19 @@ import studio.sculk.config.ConfigSet
 @Serializable
 data class Messages(val welcome: String = "<primary>Welcome!")
 
-class PluginFiles(val main: ConfigFile<Settings>, val messages: ConfigFile<Messages>)
+class PluginFiles(
+    val main: ConfigFile<Settings>,
+    val messages: ConfigFile<Messages>,
+)
 
 @OptIn(SculkExperimental::class)
-fun loadConfigs(folder: Path): SculkResult<ConfigSet<PluginFiles>> = ConfigSet.load {
-    PluginFiles(
-        main = file(folder.resolve("config.yml")) { version = 2 },
-        messages = file(folder.resolve("messages.yml")),
-    )
-}
+fun loadConfigs(folder: Path): SculkResult<ConfigSet<PluginFiles>> =
+    ConfigSet.load {
+        PluginFiles(
+            main = file(folder.resolve("config.yml")) { version = 2 },
+            messages = file(folder.resolve("messages.yml")),
+        )
+    }
 ```
 
 - `reload()` reads, migrates and checks every file first, and applies them only when all of them
@@ -497,7 +504,10 @@ data class Receiver(
 )
 
 @Serializable
-data class Keys(val publicKey: String = "", @SecretValue val privateKey: String = "")
+data class Keys(
+    val publicKey: String = "",
+    @SecretValue val privateKey: String = "",
+)
 ```
 
 - A value the file gets wrong is reported without echoing it: `found <redacted>`.
