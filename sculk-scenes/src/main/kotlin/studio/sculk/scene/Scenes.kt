@@ -26,7 +26,8 @@ public interface Scenes {
 
     /**
      * Shows [spec] at [anchor] to [visibility] and returns at once. The entities appear on the next
-     * tick of the region owning the anchor, or when its chunk next loads; nothing loads a chunk.
+     * tick of the region owning the anchor, or when its chunk next loads; nothing loads a chunk. An
+     * interaction offset into another chunk appears with that chunk instead.
      *
      * Fails with [SculkFailure.UnsupportedCapability], showing nothing, when a node has per-viewer
      * text, [visibility] is everyone and these scenes were made without [ViewerTexts]: one entity
@@ -62,8 +63,8 @@ public interface Scene {
     public val isOpen: Boolean
 
     /**
-     * Whether every display of the current spec exists in the world: false until the anchor's chunk
-     * is loaded and the region has spawned them, and again while a chunk unload has removed them.
+     * Whether every node of the current spec exists in the world: false until the chunk each stands
+     * in is loaded and its region has spawned it, and again while a chunk unload has removed any.
      */
     public val isSpawned: Boolean
 

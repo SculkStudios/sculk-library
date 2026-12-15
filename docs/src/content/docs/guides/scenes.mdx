@@ -392,8 +392,9 @@ Every call on `Scenes` and `Scene` works from any thread and returns at once. Ea
 created and changed only on the thread that owns it: the main thread on Paper, the display's region
 on Folia and Canvas. Visibility changes run on the viewer's own thread.
 
-- A scene whose chunk is not loaded waits for it; showing a hologram never loads a chunk.
-  `isSpawned` says whether its displays are in the world right now.
+- A scene whose chunk is not loaded waits for it; showing a hologram never loads a chunk. An
+  interaction whose `offset` reaches into another chunk waits for that chunk, not the anchor's.
+  `isSpawned` says whether every node is in the world right now.
 - When the chunk unloads, the displays go with it, and they come back when it loads again. A
   display someone else removes, with `/kill` for example, is put back.
 - Displays are never saved with the world. Every scene ends when the scope given to `Scenes`

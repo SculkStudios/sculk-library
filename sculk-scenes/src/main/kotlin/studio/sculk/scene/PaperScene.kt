@@ -68,8 +68,8 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
     // Where the displays stand or are about to: written by the driver, and by the target's thread while following.
     @Volatile private var position: Location? = (anchor as? Anchor.At)?.location
 
-    // The chunk this scene waits for, read when it closes.
-    @Volatile private var awaited: ChunkKey? = null
+    // The chunks this scene waits for: changed by the driver, read by the follow loop and when it closes.
+    private val awaited: MutableSet<ChunkKey> = ConcurrentHashMap.newKeySet()
 
     // Every live entity: written by the driver, read by close and by the follow loop.
     private val live = ConcurrentHashMap<UUID, Entity>()
@@ -332,6 +332,8 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         val last = position
         position = location
         go(last, location)
+        // A node still waiting for its chunk may now stand in another one.
+        if (awaited.isNotEmpty()) spawnMissing()
     }
 
     private suspend fun go(from: Location?, to: Location) {
@@ -348,31 +350,38 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
 
     private fun placeOf(entity: UUID, at: Location): Location = offsets[entity]?.let { ScenePlacement.at(at, it) } ?: at
 
+    private fun placeOf(node: SceneNode, at: Location): Location = if (node is InteractionNode) ScenePlacement.at(at, node.offset) else at
+
+    /** Spawns what has no entity, on the region owning the chunk it stands in; a node whose chunk is not loaded waits for it. */
     private suspend fun spawnMissing() {
         val missing = slots.values.filter { it.entity == null }
         if (missing.isEmpty()) {
+            awaitOnly(emptySet())
             isSpawned = true
             return
         }
         isSpawned = false
         val at = position ?: return
-        val chunk = ScenePlacement.chunkOf(at) ?: return
         val world = at.world ?: return
-        // Registered before the check, so a load between the two is never missed.
-        awaitChunk(chunk)
-        val loaded = withRegion(at) {
-            if (!world.isChunkLoaded(chunk.x, chunk.z)) return@withRegion false
-            try {
-                // Set before the last entity joins the world, which sends it to clients at once:
-                // isSpawned must never lag what they can see.
-                missing.forEachIndexed { index, slot -> spawn(slot, world, at) { if (index == missing.lastIndex) isSpawned = true } }
-            } finally {
-                isSpawned = slots.values.all { it.entity != null }
+        val groups = missing.groupBy { ScenePlacement.chunkOf(placeOf(it.node, at)) ?: return }
+        // Registered before the checks, so a load between the two is never missed.
+        awaitOnly(groups.keys)
+        var left = missing.size
+        for ((chunk, group) in groups) {
+            val loaded = withRegion(placeOf(group.first().node, at)) {
+                if (!world.isChunkLoaded(chunk.x, chunk.z)) return@withRegion false
+                try {
+                    // Set before the last entity joins the world, which sends it to clients at once:
+                    // isSpawned must never lag what they can see.
+                    group.forEach { slot -> spawn(slot, world, at) { if (--left == 0) isSpawned = true } }
+                } finally {
+                    isSpawned = slots.values.all { it.entity != null }
+                }
+                true
             }
-            true
+            if (loaded) stopAwaiting(chunk)
         }
-        if (!loaded) return
-        stopAwaiting()
+        if (missing.all { it.entity == null }) return
         val owners = missing.mapNotNull { it.key.viewer }
         ScenePlacement.apply(scenes, ScenePlacement.views(applied.listed + owners, missing, applied))
         isSpawned = slots.values.all { it.entity != null }
@@ -405,7 +414,7 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
                 joining()
             }
 
-            is InteractionNode -> world.spawn(ScenePlacement.at(at, node.offset), Interaction::class.java) {
+            is InteractionNode -> world.spawn(placeOf(node, at), Interaction::class.java) {
                 DisplayWriter.configure(it, node, visible)
                 joining()
             }
@@ -554,16 +563,14 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         slotsOf(animation.node).forEach { redraw(it, setOf(Part.TRANSFORM, Part.TIMING)) }
     }
 
-    private fun awaitChunk(chunk: ChunkKey) {
-        if (awaited == chunk) return
-        stopAwaiting()
-        scenes.await(chunk, this)
-        awaited = chunk
+    private fun awaitOnly(chunks: Set<ChunkKey>) {
+        awaited.filter { it !in chunks }.forEach(::stopAwaiting)
+        chunks.forEach { if (awaited.add(it)) scenes.await(it, this) }
     }
 
-    private fun stopAwaiting() {
-        awaited?.let { scenes.stopAwaiting(it, this) }
-        awaited = null
+    private fun stopAwaiting(chunk: ChunkKey) {
+        scenes.stopAwaiting(chunk, this)
+        awaited.remove(chunk)
     }
 
     /** Follows [anchor]'s entity on its own thread; the scene closes when the entity leaves the world. */
@@ -607,6 +614,8 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
                         launch { withEntity(entity) { entity.teleportAsync(place) } }
                     }
                 }
+                // A node still waiting for its chunk may now stand in another one.
+                if (awaited.isNotEmpty()) send(Command.ChunkLoaded)
             }
         }
     }
@@ -615,7 +624,7 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         isOpen = false
         scenes.ended(this)
         commands.close()
-        stopAwaiting()
+        awaited.forEach(::stopAwaiting)
         drawnPerViewer.toList().forEach { it.close() }
         drawnPerViewer.clear()
         for (entity in live.values.toList()) {
