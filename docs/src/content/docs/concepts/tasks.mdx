@@ -219,7 +219,8 @@ fun auditPlayers(scope: SculkScope, server: Server) {
 ```
 
 The source is read again every tick, so additions and removals are picked up. An item whose action
-throws is reported and skipped.
+throws is reported and skipped. Hand a large collection over as a list: a tick reads a list from where
+the last one left off, and steps through any other collection from its start to get there.
 
 ## Debouncer
 
