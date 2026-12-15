@@ -337,8 +337,9 @@ camp.close()
 ```
 
 - A viewer gets the waypoint while they are online, in its world and within `range` of it. Their
-  position is checked on their own thread every 10 ticks, so walking into range, changing world and
-  rejoining take effect within half a second. Other players never see it.
+  position is checked on their own thread every 10 ticks, once for all their waypoints, so walking
+  into range, changing world and rejoining take effect within half a second. Other players never see
+  it.
 - It needs Minecraft 1.21.6 or later, and PacketEvents or ProtocolLib's 26.x development build;
   ProtocolLib 5.4.0 cannot send waypoints. Elsewhere `positionalWaypoints(sculk)` returns `UnsupportedCapability`, and
   `isAvailable` on a `PositionalWaypoints` you built yourself is false and `show` returns the same.

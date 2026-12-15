@@ -1,6 +1,12 @@
 package studio.sculk.effect.packets
 
 import org.bukkit.Location
+import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
+import org.bukkit.event.HandlerList
+import org.bukkit.event.Listener
+import org.bukkit.event.player.PlayerChangedWorldEvent
+import org.bukkit.event.player.PlayerRespawnEvent
 import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
@@ -19,8 +25,10 @@ import java.util.UUID
  * spawned, nothing is saved, and other players never see it.
  *
  * Thread-safe: every call returns at once. Each viewer's position is read on their own thread every
- * [CHECK_TICKS], so a viewer who walks into range, changes world, leaves or rejoins gets the waypoint
- * within that time; packets go out from that thread. Everything ends when the scope closes.
+ * [CHECK_TICKS], once however many waypoints they have, so a viewer who walks into range, changes
+ * world, leaves or rejoins gets the waypoint within that time. What a check decides is sent from that
+ * thread; hiding and closing send from the caller's, or behind what is being sent to that viewer just
+ * then. Everything ends when the scope closes.
  */
 @SculkExperimental
 public interface PositionalWaypoints {
@@ -71,16 +79,30 @@ public interface PositionalWaypoint : SculkHandle {
     /** Removes [viewer] and their client's copy. */
     public fun hide(viewer: UUID)
 
-    /** Points at [to] instead, in the same world or another; clients in range are updated at once. */
+    /**
+     * Points at [to] instead, in the same world or another. Each viewer is checked again on their next
+     * tick: clients in range are updated, and those no longer in range or in its world lose it.
+     */
     public fun move(to: Location)
 }
 
 /**
  * Positional waypoints over [packets], ending when [scope] closes; [scope] must run on a Paper
- * runtime, whose players' threads it reads positions on. [positionalWaypoints] looks the backend up as well.
+ * runtime, whose players' threads it reads positions on. [positionalWaypoints] looks the backend up as well,
+ * and hears of world changes from the server: this one learns of them from its checks, so it misses a player
+ * who goes to another world and back between two of them.
  */
 @SculkExperimental
 public fun PositionalWaypoints(packets: Packets, scope: SculkScope): PositionalWaypoints = PacketWaypointEngine(packets, scope)
+
+// On the player's own thread, as the checks are, so a check never mixes the old level with the new.
+private class Levels(private val waypoints: PacketWaypointEngine) : Listener {
+    @EventHandler(priority = EventPriority.MONITOR)
+    fun onWorldChange(event: PlayerChangedWorldEvent) = waypoints.newLevel(event.player.uniqueId)
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    fun onRespawn(event: PlayerRespawnEvent) = waypoints.newLevel(event.player.uniqueId)
+}
 
 /**
  * Positional waypoints over the runtime's one [Packets] engine, ending with [runtime]. Without a
@@ -91,7 +113,14 @@ public fun PositionalWaypoints(packets: Packets, scope: SculkScope): PositionalW
 public fun positionalWaypoints(runtime: PaperRuntime): SculkResult<PositionalWaypoints> = when (val found = packets(runtime)) {
     is SculkResult.Success -> {
         val waypoints = PacketWaypointEngine(found.value, runtime.scope)
-        if (waypoints.isAvailable) SculkResult.success(waypoints) else PacketWaypointEngine.unavailable(found.value.backend)
+        if (waypoints.isAvailable) {
+            val levels = Levels(waypoints)
+            runtime.plugin.server.pluginManager.registerEvents(levels, runtime.plugin)
+            runtime.scope.resources.onClose { HandlerList.unregisterAll(levels) }
+            SculkResult.success(waypoints)
+        } else {
+            PacketWaypointEngine.unavailable(found.value.backend)
+        }
     }
 
     is SculkFailure -> SculkFailure.UnsupportedCapability(
