@@ -42,9 +42,11 @@ import kotlin.time.Duration.Companion.seconds
  *
  * Every provider call is bounded by the timeout given to [economy], even a money call that ignores
  * cancellation: a provider that never answers fails with `SculkFailure.Timeout` rather than holding
- * the caller and its scope forever. A timed-out money call has an unknown outcome, as the provider may
- * still apply it, so check the balance before trying again; a legacy transfer whose deposit times out
- * is not refunded, because the deposit may yet land.
+ * the caller and its scope forever. [EconomyFailure] is the provider's refusal: nothing happened. A money
+ * call that fails with `SculkFailure.Timeout`, or with `SculkFailure.OperationFailed` because the provider
+ * threw, has an unknown outcome, as the provider may have applied it or still do, so check the balance
+ * before trying again. A legacy transfer whose deposit ends that way is not refunded and fails with the
+ * same, naming both accounts.
  */
 @SculkExperimental
 public interface Economy {

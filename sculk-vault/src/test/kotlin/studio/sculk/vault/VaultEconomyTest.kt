@@ -146,9 +146,22 @@ class VaultEconomyTest {
         val never = CompletableFuture<Unit>()
         val legacy = Ledger(EconomyApi.VAULT, depositGate = never).apply { balances[alex] = BigDecimal("5") }
         val economy = VaultEconomy(EmptyCoroutineContext, listOf(legacy), providerTimeout = 5.seconds)
-        val failure = assertInstanceOf(EconomyFailure::class.java, economy.transfer(alex, sam, BigDecimal("2")))
-        assertTrue("nothing was refunded" in failure.reason, failure.reason)
+        val failure = assertInstanceOf(SculkFailure.Timeout::class.java, economy.transfer(alex, sam, BigDecimal("2")))
+        assertTrue("nothing was refunded" in failure.describe(), failure.describe())
         assertEquals(BigDecimal("3"), legacy.balances[alex])
+    }
+
+    @Test
+    fun `a legacy transfer whose deposit crashed after crediting is not refunded, and names both accounts`() = runTest {
+        val legacy = Ledger(EconomyApi.VAULT, crashAfterDeposit = true).apply { balances[alex] = BigDecimal("5") }
+        val economy = VaultEconomy(EmptyCoroutineContext, listOf(legacy))
+
+        val failure = assertInstanceOf(SculkFailure.OperationFailed::class.java, economy.transfer(alex, sam, BigDecimal("2")))
+
+        assertTrue("nothing was refunded" in failure.describe(), failure.describe())
+        assertTrue("$alex" in failure.describe() && "$sam" in failure.describe(), failure.describe())
+        assertEquals(BigDecimal("3"), legacy.balances[alex])
+        assertEquals(BigDecimal("2"), legacy.balances[sam])
     }
 
     @Test
@@ -194,6 +207,7 @@ class VaultEconomyTest {
         private val broken: Boolean = false,
         private val depositGate: CompletableFuture<Unit>? = null,
         private val whileWithdrawing: () -> Unit = {},
+        private val crashAfterDeposit: Boolean = false,
     ) : EconomyBackend {
         var lastDeposit: CompletableFuture<Outcome>? = null
 
@@ -220,6 +234,7 @@ class VaultEconomyTest {
                     Outcome(false, null, "account frozen")
                 } else {
                     Outcome(true, (balances[account] ?: BigDecimal.ZERO).add(amount).also { balances[account] = it }, null)
+                        .also { if (crashAfterDeposit) error("the provider could not save") }
                 }
             }
             val gate = depositGate ?: return call(work)

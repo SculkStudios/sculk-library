@@ -160,12 +160,14 @@ sculk.scope.launch {
 VaultUnlocked providers that offer an async API are awaited. Every other provider call runs on the
 global context, which is what providers expect and what keeps them safe on Folia. A provider's
 refusal comes back as an `EconomyFailure` carrying its reason. On the legacy API, `transfer`
-withdraws, deposits and refunds the withdrawal if the deposit fails. `economy.api` says which API is
+withdraws, deposits and refunds the withdrawal if the deposit is refused. `economy.api` says which API is
 in use; pass `EconomyApi.VAULT` or `VAULT_UNLOCKED` to require one.
 
 A provider that has not answered within `providerTimeout` (30 s) fails the call with
-`SculkFailure.Timeout`. The outcome is then unknown, since the provider may still apply it, so a
-legacy `transfer` whose deposit timed out is not refunded; check the balances before retrying.
+`SculkFailure.Timeout`, and one that threw fails it with `SculkFailure.OperationFailed`. The outcome of a
+money call is then unknown, since the provider may have applied it or may still do so; only an
+`EconomyFailure` says it was refused. So a legacy `transfer` whose deposit timed out or threw is not
+refunded: it fails with a hint naming both accounts and the amount. Check the balances before retrying.
 
 Money calls complete and report. Once `deposit`, `withdraw` or `transfer` starts, it runs to the end
 even if the coroutine that called it is cancelled, for example because the player quit, and it

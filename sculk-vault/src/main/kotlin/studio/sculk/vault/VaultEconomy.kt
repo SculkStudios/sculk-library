@@ -127,15 +127,7 @@ internal class VaultEconomy(
         val taken = outcome("withdraw $amount from $from", backend) { backend.withdraw(from, amount, currency) }
         if (taken is SculkFailure) return taken
         val given = outcome("deposit $amount to $to", backend) { backend.deposit(to, amount, currency) }
-        if (given is SculkFailure.Timeout) {
-            // The deposit may still land; refunding as well could create money.
-            return EconomyFailure(
-                operation,
-                "took $amount from $from, but the deposit to $to timed out with an unknown outcome, so nothing was refunded",
-                name(backend),
-            )
-        }
-        if (given is SculkFailure) {
+        if (given is EconomyFailure) {
             // Puts the money back; if that fails too, the failure names both so an operator can repair it.
             val refund = outcome("refund $amount to $from", backend) { backend.deposit(from, amount, currency) }
             if (refund is SculkFailure) {
@@ -147,7 +139,17 @@ internal class VaultEconomy(
             }
             return given
         }
-        return SculkResult.ok()
+        return if (given is SculkFailure) unsettled(operation, given, from, to, amount) else SculkResult.ok()
+    }
+
+    // Only a refusal says the deposit did not happen; one that timed out or threw may have paid, and a refund would then create money.
+    private fun unsettled(operation: String, deposit: SculkFailure, from: UUID, to: UUID, amount: BigDecimal): SculkFailure {
+        val hint = "$amount was taken from $from, and whether $to received it is unknown, so nothing was refunded. " +
+            "Check both balances before putting it right."
+        return when (deposit) {
+            is SculkFailure.Timeout -> SculkFailure.Timeout("The economy provider's answer to: $operation", deposit.limit, hint)
+            else -> SculkFailure.OperationFailed(operation, deposit.cause ?: IllegalStateException(deposit.describe()), hint)
+        }
     }
 
     override suspend fun createAccount(account: UUID, name: String): SculkResult<Boolean> =
