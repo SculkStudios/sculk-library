@@ -20,6 +20,7 @@ import org.gradle.api.tasks.TaskAction
 import org.gradle.jvm.toolchain.JavaLauncher
 import org.gradle.process.ExecOperations
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.tooling.IntegrationUpstreams
 import studio.sculk.tooling.obfuscate.Obfuscation
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -30,6 +31,8 @@ import javax.inject.Inject
  * `sculk { obfuscate { } }`: the plugin's own classes are renamed by ProGuard after shading, under every packaging;
  * libraries, Sculk and Kotlin are only read. ProGuard is resolved in the author's build and run as a separate
  * program, so its GPL licence never reaches the plugin jar or this plugin.
+ * The plugins a shaded Sculk integration module links against, such as Floodgate, are installed on the server, not
+ * on the build classpath; their packages, which each module declares, are not warned about.
  */
 @SculkExperimental
 public abstract class ObfuscationSpec {
@@ -126,6 +129,9 @@ public abstract class SculkObfuscate : DefaultTask() {
         val own = ZipFile(pluginClasses.get().asFile).use { zip -> zip.entries().asSequence().map { it.name }.toSet() }
         val split = Obfuscation.split(inputJar.get().asFile, own, program, rest)
         val mapping = mappingFile.get().asFile.apply { parentFile.mkdirs() }
+        val linked = libraries.files.filter { it.isFile && it.name.endsWith(".jar") }
+        // Shaded integration modules sit in the rest of the jar; under LIBRARY_LOADER they are libraries instead.
+        val upstreams = (linked + rest).flatMap { IntegrationUpstreams.read(it).values.flatten() }
         val configuration = work.resolve("proguard.pro")
         configuration.writeText(
             Obfuscation.configuration(
@@ -138,6 +144,7 @@ public abstract class SculkObfuscate : DefaultTask() {
                 keeps = keeps.get(),
                 rules = rules.get(),
                 ruleFiles = rulesFiles.files.toList(),
+                upstreams = upstreams,
             ),
         )
         renamed.delete()

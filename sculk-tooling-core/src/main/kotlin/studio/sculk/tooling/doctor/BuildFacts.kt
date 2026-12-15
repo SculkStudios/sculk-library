@@ -2,6 +2,7 @@ package studio.sculk.tooling.doctor
 
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.tooling.BuildTool
+import studio.sculk.tooling.IntegrationUpstreams
 import studio.sculk.tooling.Packaging
 import studio.sculk.tooling.PluginFlavour
 import java.io.DataInputStream
@@ -39,6 +40,8 @@ public data class JarFacts(
     val newestClasses: List<String>,
     /** `META-INF/services` file name to the provider class names it lists. */
     val services: Map<String, List<String>>,
+    /** Integration module to the packages it links against and never ships, from its file under [IntegrationUpstreams.DIRECTORY]. */
+    val upstreams: Map<String, List<String>> = emptyMap(),
 ) {
     @SculkInternal
     public companion object {
@@ -71,6 +74,10 @@ public data class JarFacts(
                     maxClassMajor = max,
                     newestClasses = versions.filterValues { it == max }.keys.sorted().take(SAMPLE),
                     services = services,
+                    upstreams = entries.filter { IntegrationUpstreams.isDeclaration(it.name) }.associate { entry ->
+                        IntegrationUpstreams.moduleOf(entry.name) to
+                            IntegrationUpstreams.parse(zip.getInputStream(entry).use { it.readBytes() }.toString(Charsets.UTF_8))
+                    },
                 )
             }
         }
