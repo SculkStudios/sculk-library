@@ -61,6 +61,54 @@ class RefreshTest {
     }
 
     @Test
+    fun `an audience invalidated while its first value is computed gets a new one on the next read`() {
+        var stored = 100
+        var paying = true
+        lateinit var balance: AudiencePlaceholder<Int>
+        balance = placeholders.audience("shop:balance", Refresh.UntilInvalidated) {
+            val read = stored
+            // A payment on another thread lands after the balance was read and before it is kept.
+            if (paying) {
+                paying = false
+                stored = 70
+                balance.invalidate(steve)
+            }
+            read
+        }
+        assertEquals(100, balance.value(steve).getOrNull())
+        assertEquals(70, balance.value(steve).getOrNull())
+    }
+
+    @Test
+    fun `a pair invalidated while its first value is computed gets a new one on the next read`() {
+        var team = "red"
+        var switching = true
+        lateinit var colour: RelationalPlaceholder<String>
+        colour = placeholders.relational("teams:colour", Refresh.UntilInvalidated) {
+            val read = team
+            if (switching) {
+                switching = false
+                team = "blue"
+                colour.invalidate(steve, alex)
+            }
+            read
+        }
+        assertEquals("red", colour.value(steve, alex).getOrNull())
+        assertEquals("blue", colour.value(steve, alex).getOrNull())
+    }
+
+    @Test
+    fun `a first computation that throws is forgotten, so the next one is kept`() {
+        var computed = 0
+        val balance = placeholders.audience("shop:balance", Refresh.UntilInvalidated) {
+            if (++computed == 1) error("not loaded yet") else computed
+        }
+        assertThrows<IllegalStateException> { balance.value(steve) }
+        balance.value(steve)
+        assertEquals(2, balance.value(steve).getOrNull())
+    }
+
+    @Test
     fun `invalidating by unique id reaches an audience whose change is known only by id`() {
         var computed = 0
         val balance = placeholders.audience("shop:balance", Refresh.UntilInvalidated) { ++computed }

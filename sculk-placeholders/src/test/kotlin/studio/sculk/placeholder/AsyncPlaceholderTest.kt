@@ -3,8 +3,11 @@ package studio.sculk.placeholder
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import studio.sculk.SculkHandle
 import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.SculkExecutor
 import studio.sculk.execution.SculkScope
+import studio.sculk.execution.delayTicks
 import studio.sculk.getOrNull
 import studio.sculk.testkit.FakeClock
 import studio.sculk.testkit.FakeExecutor
@@ -49,6 +52,68 @@ class AsyncPlaceholderTest {
         executor.tick()
         assertEquals(listOf(true), contexts)
         assertEquals("hello", motd.value().getOrNull())
+    }
+
+    @Test
+    fun `a render on a thread that already counts as Async still never runs the load itself`() {
+        var scheduled = 0
+        // As on Paper, where every thread that is not a tick thread owns Async: another plugin's pool, say.
+        val offTick = object : SculkExecutor by executor {
+            override fun owns(context: ExecutionContext): Boolean = context == ExecutionContext.Async || executor.owns(context)
+
+            override fun schedule(context: ExecutionContext, delayTicks: Int, work: SculkExecutor.Work): SculkHandle {
+                scheduled++
+                return executor.schedule(context, delayTicks, work)
+            }
+        }
+        val placeholders = PlaceholderRegistry(SculkScope.root("plugin", offTick) { failures += it }, clock)
+        val motd = placeholders.globalAsync("server:motd", Refresh.UntilInvalidated, initial = "loading") {
+            loads++
+            "hello"
+        }
+        assertEquals("loading", motd.value().getOrNull())
+        assertEquals(0, loads)
+        executor.tick()
+        assertEquals("hello", motd.value().getOrNull())
+        assertEquals(1, loads)
+        assertEquals(1, scheduled, "one dispatch for the load and none for a warm read")
+        assertTrue(failures.isEmpty(), "$failures")
+    }
+
+    @Test
+    fun `a load the executor refuses is dropped, and the next render asks again`() {
+        var refusing = true
+        val closing = object : SculkExecutor by executor {
+            override fun schedule(context: ExecutionContext, delayTicks: Int, work: SculkExecutor.Work): SculkHandle {
+                check(!refusing) { "plugin disabled" }
+                return executor.schedule(context, delayTicks, work)
+            }
+        }
+        val placeholders = PlaceholderRegistry(SculkScope.root("plugin", closing) { failures += it }, clock)
+        val motd = placeholders.globalAsync("server:motd", Refresh.UntilInvalidated, initial = "loading") { "hello" }
+        assertEquals("loading", motd.value().getOrNull())
+        refusing = false
+        motd.value()
+        executor.tick()
+        assertEquals("hello", motd.value().getOrNull())
+        assertTrue(failures.isEmpty(), "$failures")
+    }
+
+    @Test
+    fun `an invalidation during a load counts even when a small cache evicts the player meanwhile`() {
+        val placeholders = PlaceholderRegistry(scope, clock, cacheSize = 1)
+        val balance = placeholders.audienceAsync("shop:balance", Refresh.UntilInvalidated, initial = -1) {
+            stored.also { if (uniqueId == steve.uniqueId) delayTicks(3) }
+        }
+        balance.value(steve)
+        executor.tick()
+        stored = 5
+        balance.invalidate(steve)
+        balance.value(Viewer("Alex"))
+        executor.tick(4)
+        assertEquals(100, balance.value(steve).getOrNull(), "the load had read the old balance")
+        executor.tick(5)
+        assertEquals(5, balance.value(steve).getOrNull())
     }
 
     @Test
