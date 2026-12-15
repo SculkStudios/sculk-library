@@ -24,6 +24,14 @@ class AddressRateLimitTest {
     }
 
     @Test
+    fun `addresses of one IPv6 network share a limit and another network has its own`() {
+        assertTrue(limit.tryAcquire(InetAddress.getByName("2001:db8::1")))
+        assertTrue(limit.tryAcquire(InetAddress.getByName("2001:db8::2")))
+        assertFalse(limit.tryAcquire(InetAddress.getByName("2001:db8::3")))
+        assertTrue(limit.tryAcquire(InetAddress.getByName("2001:db8:0:1::1")))
+    }
+
+    @Test
     fun `an address is let through again once its window has passed`() {
         repeat(3) { limit.tryAcquire(first) }
         clock.advance(61.seconds)

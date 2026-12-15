@@ -339,8 +339,9 @@ The receiver treats every byte as hostile. What it holds and how:
 - **Leaks.** No key or token appears in a failure, a rejection, the health or a settings
   `toString`; an error answered to a list names the reason only. The private key file is written
   readable by its owner only where the file system has POSIX permissions.
-- **Not covered.** The vote's username and service name are whatever the list sent: show them only
-  as placeholder values. The protocol has no encryption beyond v1's block, so the address and
+- **Not covered.** The vote's username and service name are whatever the list sent, within length
+  limits and without control characters: show them only as placeholder values, and check a name
+  yourself before it goes into a console command, since it may hold spaces. The protocol has no encryption beyond v1's block, so the address and
   timestamp travel in clear text, as with every Votifier server.
 
 ## A long-lived accept loop in your own plugin

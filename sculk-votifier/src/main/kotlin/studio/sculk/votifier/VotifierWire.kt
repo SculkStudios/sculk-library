@@ -96,7 +96,7 @@ internal object VotifierWire {
         // MessageDigest.isEqual takes time independent of where the two differ.
         if (!MessageDigest.isEqual(signature, sign(payloadText, token))) return Decoded.Refused(Reason.BAD_SIGNATURE, claimed)
         val username = payload["username"] as? String ?: return Decoded.Refused(Reason.MALFORMED, claimed)
-        if (username.length > MAX_USERNAME || service.length > MAX_FIELD) return Decoded.Refused(Reason.MALFORMED, claimed)
+        if (!isText(username, MAX_USERNAME) || !isText(service, MAX_FIELD)) return Decoded.Refused(Reason.MALFORMED, claimed)
         val uuid = payload["uuid"]
         if (uuid != null && (uuid !is String || !isUuid(uuid))) return Decoded.Refused(Reason.MALFORMED, claimed)
         val address = when (val value = payload["address"]) {
@@ -126,8 +126,15 @@ internal object VotifierWire {
         }
         val fields = String(plain, StandardCharsets.UTF_8).split('\n').map { it.trim() }
         if (fields.size < V1_FIELDS || fields[0] != "VOTE") return Decoded.Refused(Reason.MALFORMED, null)
-        return Decoded.Accepted(service = fields[1], username = fields[2], address = fields[3], timestamp = fields[4])
+        val (_, service, username, address, timestamp) = fields
+        // Anyone holding the public key can send a vote, so its fields get the limits v2's do.
+        val valid =
+            isText(username, MAX_USERNAME) && isText(service, MAX_FIELD) && address.length <= MAX_FIELD && timestamp.length <= MAX_FIELD
+        return if (valid) Decoded.Accepted(service, username, address, timestamp) else Decoded.Refused(Reason.MALFORMED, null)
     }
+
+    // A control character in a name would break a log line or a terminal that shows it.
+    private fun isText(value: String, longest: Int): Boolean = value.length <= longest && value.none { it.isISOControl() }
 
     /** A v1 block carrying the vote, encrypted with [key], or null when the fields do not fit one block. */
     fun encodeV1(key: RSAPublicKey, service: String, username: String, address: String, timestamp: String): ByteArray? {

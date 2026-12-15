@@ -93,6 +93,17 @@ class VotifierWireTest {
     }
 
     @Test
+    fun `a v1 vote keeps v2's limits, since anyone with the public key can send one`() {
+        val keys = VotifierKeys.generate()
+        val votes = listOf("List" to "x".repeat(17), "List" to "Steve\u001b[2J", "List\u0007" to "Steve")
+        votes.forEach { (service, username) ->
+            val block = checkNotNull(VotifierWire.encodeV1(keys.publicKey, service, username, "1.2.3.4", "42"))
+            val refused = assertInstanceOf(VotifierWire.Decoded.Refused::class.java, VotifierWire.decodeV1(block, keys.privateKey))
+            assertEquals(Reason.MALFORMED, refused.reason)
+        }
+    }
+
+    @Test
     fun `an error answer has NuVotifier's shape with the reason as cause and the given text`() {
         val error = String(VotifierWire.error(Reason.REFUSED, "Try again \"later\"."), StandardCharsets.UTF_8)
 
