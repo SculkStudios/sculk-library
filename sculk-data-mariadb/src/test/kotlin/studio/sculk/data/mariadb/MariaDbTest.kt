@@ -48,7 +48,8 @@ class MariaDbTest {
     @Test
     fun `the upsert uses VALUES because MariaDB has no row alias`() {
         assertEquals(
-            "INSERT INTO `t` (`id`, `a`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `a` = VALUES(`a`)",
+            "INSERT INTO `t` (`id`, `a`) VALUES (?, ?) ON DUPLICATE KEY UPDATE " +
+                "`id` = IF(`t`.`id` = VALUES(`id`), `t`.`id`, (SELECT 1 UNION ALL SELECT 2)), `a` = VALUES(`a`)",
             MariaDbDialect.upsert("t", listOf("id", "a"), "id"),
         )
     }

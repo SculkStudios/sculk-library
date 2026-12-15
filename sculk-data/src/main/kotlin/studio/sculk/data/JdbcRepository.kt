@@ -6,6 +6,7 @@ import studio.sculk.SculkResult
 import java.sql.Connection
 import java.sql.PreparedStatement
 import java.sql.SQLException
+import java.sql.SQLIntegrityConstraintViolationException
 
 internal class JdbcRepository<T : Any, K : Any>(
     private val database: JdbcDatabase,
@@ -256,6 +257,16 @@ internal class JdbcRepository<T : Any, K : Any>(
     }
 
     private fun execute(connection: Connection, sql: String, rows: List<Row>) {
+        try {
+            executeAll(connection, sql, rows)
+        } catch (error: SQLException) {
+            if (sql != statements.upsert || !DriverSupport.isUpsertCollision(error)) throw error
+            val reason = "Another row of $table already holds a value of one of its unique indexes."
+            throw SQLIntegrityConstraintViolationException(reason, "23000", error.errorCode, error)
+        }
+    }
+
+    private fun executeAll(connection: Connection, sql: String, rows: List<Row>) {
         connection.bounded(sql).use { statement ->
             if (rows.size == 1) {
                 bindRow(statement, rows.single())

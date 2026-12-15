@@ -888,6 +888,26 @@ abstract class EngineContract {
     }
 
     @Test
+    fun `an upsert never writes over another row that holds its unique value, alone or in a batch`() = real {
+        val accounts = database.repository<Entry, Long>(table("accounts")) { unique("account") }.getOrThrow()
+        val stored = listOf(Entry(1, "steve", 100), Entry(2, "alex", 5))
+        accounts.insertAll(stored).getOrThrow()
+
+        assertInstanceOf(DatabaseFailure.ConstraintViolated::class.java, accounts.upsert(Entry(3, "steve", 1)))
+        assertInstanceOf(DatabaseFailure.ConstraintViolated::class.java, accounts.upsert(Entry(2, "steve", 1)))
+        val batch = listOf(Entry(4, "eve", 1), Entry(1, "steve", 7), Entry(3, "alex", 1), Entry(5, "bob", 1))
+        assertInstanceOf(DatabaseFailure.ConstraintViolated::class.java, accounts.upsertAll(batch))
+        assertEquals(stored, accounts.findAll().getOrThrow().sortedBy { it.id })
+
+        accounts.upsert(Entry(1, "steve", 50)).getOrThrow()
+        accounts.upsertAll(listOf(Entry(2, "alexandra", 6), Entry(3, "alex", 1))).getOrThrow()
+        assertEquals(
+            listOf(Entry(1, "steve", 50), Entry(2, "alexandra", 6), Entry(3, "alex", 1)),
+            accounts.findAll().getOrThrow().sortedBy { it.id },
+        )
+    }
+
+    @Test
     fun `a table opened for the first time inside a transaction never commits the writes before it`() = real {
         val wallets = database.repository<Player, String>(table("wallets")).getOrThrow()
         val created = table("purchases")

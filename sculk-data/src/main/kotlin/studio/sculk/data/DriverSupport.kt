@@ -160,6 +160,10 @@ public object DriverSupport {
      * The MySQL and MariaDB upsert: `INSERT ... ON DUPLICATE KEY UPDATE c = <incoming(c)>`, where
      * [incoming] names the value the insert carried for a quoted column. With no other column it
      * rewrites the key to itself, which changes nothing.
+     *
+     * `ON DUPLICATE KEY` also fires for a row that shares only a unique index, which an upsert must
+     * refuse rather than overwrite: for a row of another key, the key's own assignment reads a subquery
+     * of two rows, an error on both engines in every SQL mode. [isUpsertCollision] recognises it.
      */
     public fun onDuplicateKeyUpsert(
         dialect: Dialect,
@@ -169,9 +173,17 @@ public object DriverSupport {
         rowAlias: String,
         incoming: (String) -> String,
     ): String {
-        val updated = columns.filter { it != key }.ifEmpty { listOf(key) }
-        val updates = updated.joinToString(", ") { "${dialect.quote(it)} = ${incoming(dialect.quote(it))}" }
+        val quoted = dialect.quote(key)
+        val stored = "${dialect.quote(table)}.$quoted"
+        val others = columns.filter { it != key }.map { "${dialect.quote(it)} = ${incoming(dialect.quote(it))}" }
+        val guarded = "$quoted = IF($stored = ${incoming(quoted)}, $stored, (SELECT 1 UNION ALL SELECT 2))"
+        val updates = if (others.isEmpty()) "$quoted = ${incoming(quoted)}" else (listOf(guarded) + others).joinToString(", ")
         return "INSERT INTO ${dialect.quote(table)} (${columns.joinToString(", ", transform = dialect::quote)}) " +
             "VALUES (${columns.joinToString(", ") { "?" }})$rowAlias ON DUPLICATE KEY UPDATE $updates"
     }
+
+    /** Whether [error], of an [onDuplicateKeyUpsert], says the row it met has another key and shares only a unique index. */
+    public fun isUpsertCollision(error: SQLException): Boolean = error.errorCode == ER_SUBQUERY_NO_1_ROW
+
+    private const val ER_SUBQUERY_NO_1_ROW = 1242
 }
