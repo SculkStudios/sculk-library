@@ -49,7 +49,10 @@ override suspend fun start() {
 - The console hears once per new version, and once per outage rather than once per failed attempt.
   `updates.lastFailure` says why the last check failed, for a status command or a doctor check, until one succeeds.
 - Players with the permission see `Updates.DEFAULT_TEMPLATE`, or your own `template`; `<plugin>`, `<current>`,
-  `<latest>` and `<url>` are inserted as plain text, never parsed.
+  `<latest>` and `<url>` are inserted as plain text, never parsed. Pass
+  `template = { messages.value.updateAvailable }` to `Updates.open` to pick up reloads. Both
+  `greet` and `greetOnJoin` read the template on the joining player's thread only when a notice
+  is due. Reloading the message does not repeat a notice the player has already seen.
 - `greetOnJoin` (from `sculk-updates-paper`) tells each permitted player about a version once, however often
   they rejoin; a newer version is news again. On another platform, call `updates.greet(audience, subject)` from
   its join event: an audience with a UUID is told once per version, one without, such as the console, every time.

@@ -28,6 +28,34 @@ class UpdatesTest {
     private fun infos() = runtime.logged.entries.filter { it.level == RecordingLog.Level.INFO }.map { it.message }
 
     @Test
+    fun `the template follows a reload on join and is read only for a new greeting`() {
+        var message = "old"
+        var reads = 0
+        checker.publish("1.1.0", "https://example.invalid")
+        val notices = Updates.open(
+            runtime.scope,
+            { UpdateSettings() },
+            checker,
+            runtime.log,
+            template = {
+                reads++
+                message
+            },
+            firstCheckAfter = Duration.ZERO,
+        )
+        runtime.executor.tickUntil { notices.status != null }
+        val admin = FakeCommandSource("Admin", permissions = setOf("example.updates"))
+        val joined = player(admin, UUID.randomUUID())
+        message = "<plugin> now <latest>"
+        notices.greet(joined, FakeCommandSource("Player"))
+        repeat(2) { notices.greet(joined, admin) }
+        message = "new: <url>"
+        notices.greet(player(admin, UUID.randomUUID()), admin)
+        assertEquals(listOf("Example now 1.1.0", "new: https://example.invalid"), admin.plainMessages)
+        assertEquals(2, reads)
+    }
+
+    @Test
     fun `an available update is logged once to the console, off the server thread`() {
         checker.publish("1.1.0", "https://example.invalid/download")
         val notices = Updates.open(runtime.scope, UpdateSettings(), checker, runtime.log, firstCheckAfter = Duration.ZERO)

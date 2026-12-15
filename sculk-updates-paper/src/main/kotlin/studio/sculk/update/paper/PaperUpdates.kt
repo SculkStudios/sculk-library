@@ -12,7 +12,8 @@ import studio.sculk.update.UpdateNotices
 /**
  * Tells each player who joins with the notices' permission about an available update, once per player and version
  * ([UpdateNotices.greet]). Runs on the joining player's thread, after other plugins' join handlers, and reads only
- * the cached answer. Listens until [runtime]'s scope closes or the returned handle is closed.
+ * the cached answer. A template supplied as a function is read on that thread for each new greeting.
+ * Listens until [runtime]'s scope closes or the returned handle is closed.
  */
 @SculkExperimental
 public fun UpdateNotices.greetOnJoin(runtime: PaperRuntime): SculkHandle =
