@@ -71,6 +71,13 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
     // The chunks this scene waits for: changed by the driver, read by the follow loop and when it closes.
     private val awaited: MutableSet<ChunkKey> = ConcurrentHashMap.newKeySet()
 
+    // Those of them seen unloaded since: their region is not asked again before their load event, so a scene that
+    // moves while it waits costs nothing. Added and taken out on the region's own thread, which orders the two.
+    private val unloaded: MutableSet<ChunkKey> = ConcurrentHashMap.newKeySet()
+
+    // Whether a Recheck is queued: however often a followed entity moves, one waits at a time.
+    private val rechecking = AtomicBoolean()
+
     // Every live entity: written by the driver, read by close and by the follow loop.
     private val live = ConcurrentHashMap<UUID, Entity>()
 
@@ -109,7 +116,7 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
 
         class RefreshNode(val id: String) : Command
 
-        data object ChunkLoaded : Command
+        data object Recheck : Command
 
         data object Relocate : Command
 
@@ -228,8 +235,15 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         if (restoring.compareAndSet(false, true)) send(Command.Restore)
     }
 
-    fun chunkLoaded() {
-        send(Command.ChunkLoaded)
+    /** [chunk], which this scene waits for, has loaded; on its region's thread. */
+    fun chunkLoaded(chunk: ChunkKey) {
+        unloaded -= chunk
+        recheck()
+    }
+
+    /** Has the driver look again for what still waits for a chunk. */
+    private fun recheck() {
+        if (rechecking.compareAndSet(false, true)) send(Command.Recheck)
     }
 
     // Chosen viewers lose Paper's per-plugin show when they leave; hidden ones lose the hide.
@@ -261,15 +275,30 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
     private suspend fun handle(command: Command) {
         try {
             when (command) {
-                Command.Reconcile, Command.ChunkLoaded -> reconcile()
+                Command.Reconcile -> reconcile()
+
+                Command.Recheck -> {
+                    // Cleared first: what happens from here on is either seen below or queues its own.
+                    rechecking.set(false)
+                    reconcile()
+                }
+
                 Command.Refresh -> rerender { _, viewers -> viewers }
+
                 is Command.RefreshNode -> rerender { slot, viewers -> if (slot.node.id == command.id) viewers else emptySet() }
+
                 Command.Relocate -> relocate()
+
                 is Command.Dirty -> dirty(command.change)
+
                 Command.Restore -> restore()
+
                 is Command.Joined -> rejoined(command.viewer)
+
                 is Command.MoveTo -> moveTo(command.location)
+
                 is Command.Animate -> animateTo(command.animation, command.move)
+
                 is Command.Unanimate -> unanimate(command.animation)
             }
         } catch (cancelled: CancellationException) {
@@ -379,8 +408,12 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         awaitOnly(groups.keys)
         var left = missing.size
         for ((chunk, group) in groups) {
+            if (chunk in unloaded) continue
             val loaded = withRegion(placeOf(group.first().node, at)) {
-                if (!world.isChunkLoaded(chunk.x, chunk.z)) return@withRegion false
+                if (!world.isChunkLoaded(chunk.x, chunk.z)) {
+                    unloaded += chunk
+                    return@withRegion false
+                }
                 try {
                     // Set before the last entity joins the world, which sends it to clients at once:
                     // isSpawned must never lag what they can see.
@@ -594,6 +627,8 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
     private fun stopAwaiting(chunk: ChunkKey) {
         scenes.stopAwaiting(chunk, this)
         awaited.remove(chunk)
+        // Nobody reports its loads any more.
+        unloaded.remove(chunk)
     }
 
     /** Follows [anchor]'s entity on its own thread; the scene closes when the entity leaves the world. */
@@ -638,7 +673,7 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
                     }
                 }
                 // A node still waiting for its chunk may now stand in another one.
-                if (awaited.isNotEmpty()) send(Command.ChunkLoaded)
+                if (awaited.isNotEmpty()) recheck()
             }
         }
     }

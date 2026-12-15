@@ -146,7 +146,8 @@ internal class PaperScenes(
 
         @EventHandler(priority = EventPriority.MONITOR)
         fun onChunkLoad(event: ChunkLoadEvent) {
-            waiting[ChunkKey(event.world.uid, event.chunk.x, event.chunk.z)]?.forEach { it.chunkLoaded() }
+            val chunk = ChunkKey(event.world.uid, event.chunk.x, event.chunk.z)
+            waiting[chunk]?.forEach { it.chunkLoaded(chunk) }
         }
 
         // Each half of a right click fires its own event, on the clicking player's thread.

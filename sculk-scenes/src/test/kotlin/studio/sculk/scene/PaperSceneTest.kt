@@ -108,6 +108,30 @@ class PaperSceneTest {
     }
 
     @Test
+    fun `a scene that follows a moving entity while it waits asks each unloaded chunk once and recovers at once`() {
+        server.load(15)
+        val target = server.stand(server.at(250.5))
+        val spec = scene {
+            interaction("near", offset = Vec3(40f, 0f, 0f))
+            interaction("far", offset = Vec3(80f, 0f, 0f))
+        }
+        val scene = server.spawn(spec, Anchor.following(target))
+        server.runtime.executor.tick(10)
+        assertEquals(2, server.chunkChecks)
+        repeat(200) { step ->
+            server.entities[target] = server.at(if (step % 2 == 0) 251.0 else 250.5)
+            server.runtime.executor.tick()
+        }
+        assertEquals(2, server.chunkChecks)
+        server.load(18)
+        server.load(20)
+        server.runtime.executor.tick(10)
+        assertEquals(2, server.all<Interaction>().size)
+        assertTrue(scene.isSpawned)
+        scene.close()
+    }
+
+    @Test
     fun `a scene closed just as it starts to wait for a chunk is not kept waiting`() {
         // The driver reads the place on its way to registering the chunk; one close after each of those reads.
         var read: Int

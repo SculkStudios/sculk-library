@@ -132,7 +132,12 @@ internal class SceneServer {
     val awaited: Set<*>
         get() = (scenes.javaClass.getDeclaredField("waiting").apply { isAccessible = true }.get(scenes) as Map<*, *>).keys
 
-    fun spawn(spec: SceneSpec, at: Location): PaperScene = scenes.spawn(spec, Anchor.at(at)).getOrThrow() as PaperScene
+    /** An entity no scene made, for one to follow. */
+    fun stand(at: Location): Entity = entity(TextDisplay::class.java).also { entities[it] = at }
+
+    fun spawn(spec: SceneSpec, at: Location): PaperScene = spawn(spec, Anchor.at(at))
+
+    fun spawn(spec: SceneSpec, anchor: Anchor): PaperScene = scenes.spawn(spec, anchor).getOrThrow() as PaperScene
 
     /** Runs everything scheduled until nothing is left to run. */
     fun settle() {
@@ -196,6 +201,8 @@ internal class SceneServer {
                 "getType" -> kind
 
                 "getEntityId" -> id.hashCode()
+
+                "getLocation" -> entities[entity]?.clone()
 
                 "remove" -> {
                     check(executor.owns(ExecutionContext.Entity(entity.ref))) { "this thread does not own $id" }
