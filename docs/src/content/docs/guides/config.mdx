@@ -190,6 +190,7 @@ each to what the ones before it left:
 | `Move(path, to)` | moves a list or map entry to position `to` |
 | `Rename(path, key)` | gives a map entry a new key |
 | `Clear(path)` | sets a section, list, map or value that may be null to null |
+| `Replace(path, serializer, value)` | replaces an entry, section or value with a whole value of its type |
 | `collection.unchanged()` | refuses the change set if that collection changed since it was read |
 
 A new section entry takes its class's defaults; a property without one starts empty, at zero (or
@@ -241,7 +242,10 @@ would. Text in an edit, a value or a map key, is literal, so `${NAME}` is never 
 environment, and a moved entry whose value the file reads from the environment keeps its
 placeholder. `fields(edits)` and `collections(edits)` show what a change set would leave without
 saving it or checking it, such as the settings of an entry just inserted, for an editor that saves
-later.
+later. `get(path, serializer, edits)` reads one entry of that result as its type, for an icon or
+a summary; `holds(path, serializer)` says from the type alone whether a place holds that type, so
+`rewards[0]` answers for every entry even of an empty list; and `keysOf(path)` lists a section's keys
+in the order its class declares them, lists and maps included whether or not they hold anything.
 
 ## Upgrading files from an older plugin
 

@@ -130,6 +130,42 @@ public class ConfigFile<T : Any> internal constructor(
     public fun collections(edits: List<ConfigEdit>): SculkResult<List<ConfigCollection>> = preview(edits).map { it.collections }
 
     /**
+     * The value at [path] after [edits], read by [serializer]: an entry of a list or map, a section or a single value,
+     * for an editor that shows it, such as an icon for each entry of a list. The value is not checked, as [fields]
+     * with edits does not check it. Fails when an edit cannot be applied, when nothing is at [path], or when the
+     * place holds another type than [serializer] reads; see [holds]. Never blocks on file I/O.
+     */
+    @SculkExperimental
+    public fun <E> get(path: String, serializer: KSerializer<E>, edits: List<ConfigEdit> = emptyList()): SculkResult<E> {
+        val value = synchronized(lock) { current }
+        return ConfigLoader.get(this.path, this.serializer, options, value, path, serializer, edits)
+    }
+
+    /**
+     * Whether the type places what [serializer] reads at [path], whether or not it may be null, as [get] and
+     * [ConfigEdit.Replace] require. It reads the type alone, so an entry that does not exist can be asked about:
+     * `rewards[0]` stands for every entry of `rewards`, even while the list is empty. False for a path the type lacks.
+     */
+    @SculkExperimental
+    public fun holds(path: String, serializer: KSerializer<*>): Boolean {
+        val slot = ConfigLoader.slot(this.serializer, options, path) ?: return false
+        return slot.sameType(ConfigSchema.slot(serializer.descriptor, emptyList(), options.module))
+    }
+
+    /**
+     * The keys of the section at [path], the empty path for the top, in the order its class declares them, as the
+     * paths of [fields] and [collections] write them; empty when [path] is not a section. Read from the type alone, so
+     * a list that is empty, or a section that is null, still has its place among its neighbours. Keys an editor
+     * cannot offer, sealed choices and free-form sections, are left out.
+     */
+    @SculkExperimental
+    public fun keysOf(path: String): List<String> {
+        val slot = ConfigLoader.slot(serializer, options, path) ?: return emptyList()
+        if (slot.shape != ConfigCollection.Shape.SECTION) return emptyList()
+        return ConfigSchema.elements(slot, options.module).filter { it.second.shape != null }.map { ConfigPaths.quote(it.first) }
+    }
+
+    /**
      * Sets each setting in [changes], a path from [fields] to its new value as text, and saves the
      * result as [save] does, failing the same way. The text is literal: `${NAME}` in it is kept as
      * written and never read from the environment, so an editor's input cannot reveal a variable. The new value must pass every check a load
