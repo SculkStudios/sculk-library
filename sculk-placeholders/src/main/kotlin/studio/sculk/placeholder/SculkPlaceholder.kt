@@ -10,8 +10,6 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.map
 import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -40,8 +38,9 @@ public sealed class SculkPlaceholder<T : Any>(
     public val arguments: List<PlaceholderArgument<*>> = arguments.toList()
 
     private val closed = AtomicBoolean()
-    private val sources = CopyOnWriteArraySet<SculkPlaceholder<*>>()
-    private val links = CopyOnWriteArrayList<SculkHandle>()
+
+    // Every link this placeholder is an end of, as source or as dependent. Guarded by the registry's links lock.
+    private val links = ArrayList<Link>()
     private val nextFailureReport = AtomicLong(Long.MIN_VALUE)
     private val heldFailures = AtomicInteger()
 
@@ -64,20 +63,32 @@ public sealed class SculkPlaceholder<T : Any>(
     /**
      * Invalidates this placeholder whenever [source] signals a change: for the same audience or
      * pair when both placeholders are of the same kind, for everyone otherwise. For a value derived
-     * from another placeholder's. Lasts until either is closed. Linking across registries or in a
-     * cycle is a wiring bug and throws.
+     * from another placeholder's. Lasts until either is closed; a placeholder registered later under
+     * the same key is a new source and needs a link of its own. Linking across registries, in a cycle
+     * or with a closed placeholder is a wiring bug and throws.
      */
     public fun invalidateWith(source: SculkPlaceholder<*>) {
         require(source.registry === registry) { "${source.key} belongs to another placeholder registry." }
-        require(!source.reaches(this)) { "Invalidating $key with ${source.key} would form a cycle." }
-        sources += source
-        links += registry.listen { change -> if (change.key == source.key) invalidateFor(change) }
+        synchronized(registry.links) {
+            check(!isClosed) { "$key is closed, so nothing can invalidate it." }
+            check(!source.isClosed) { "${source.key} is closed, so it will never invalidate $key." }
+            require(!source.reaches(this)) { "Invalidating $key with ${source.key} would form a cycle." }
+            val link = Link(source, this, registry.listen(source, ::invalidateFor))
+            links += link
+            source.links += link
+        }
     }
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
-        links.forEach(SculkHandle::close)
-        links.clear()
+        synchronized(registry.links) {
+            for (link in links) {
+                val other = if (link.source === this) link.dependent else link.source
+                other.links -= link
+                link.subscription.close()
+            }
+            links.clear()
+        }
         values.close()
         registry.unregister(this)
     }
@@ -93,7 +104,7 @@ public sealed class SculkPlaceholder<T : Any>(
     internal abstract val values: ValueStore<*, T>
 
     internal fun signal(change: PlaceholderChange) {
-        if (!isClosed) registry.signal(change)
+        if (!isClosed) registry.signal(this, change)
     }
 
     /**
@@ -112,7 +123,11 @@ public sealed class SculkPlaceholder<T : Any>(
         registry.report(IllegalStateException("<${key.tag}> failed to render and was left as written$heldBack.", failure))
     }
 
-    private fun reaches(other: SculkPlaceholder<*>): Boolean = this === other || sources.any { it.reaches(other) }
+    private fun reaches(other: SculkPlaceholder<*>): Boolean =
+        this === other || links.any { it.dependent === this && it.source.reaches(other) }
+
+    /** [dependent] is invalidated with [source] through [subscription]. */
+    private class Link(val source: SculkPlaceholder<*>, val dependent: SculkPlaceholder<*>, val subscription: SculkHandle)
 
     /** The tag's [raw] arguments read against [arguments]; a missing, extra or invalid one is a failure naming it. */
     internal fun parse(raw: List<String>): SculkResult<List<Any>> {

@@ -3,12 +3,17 @@ package studio.sculk.placeholder
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.SculkScope
 import studio.sculk.getOrNull
 import studio.sculk.testkit.FakeClock
 import studio.sculk.testkit.FakeExecutor
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.seconds
 
+@OptIn(SculkExperimental::class)
 class ChangeSignalTest {
     private val clock = FakeClock()
     private val executor = FakeExecutor()
@@ -147,6 +152,71 @@ class ChangeSignalTest {
         c.invalidateWith(b)
         assertThrows<IllegalArgumentException> { a.invalidateWith(c) }
         assertThrows<IllegalArgumentException> { a.invalidateWith(a) }
+    }
+
+    @Test
+    fun `closing a source ends its links, so a new placeholder under its key invalidates nothing until it is linked`() {
+        val source = placeholders.global("x:source") { 1 }
+        val dependent = placeholders.global("x:dependent") { 2 }
+        dependent.invalidateWith(source)
+        source.close()
+        val replacement = placeholders.global("x:source") { 3 }
+        replacement.invalidate()
+        assertEquals(listOf(PlaceholderChange.Everyone(replacement.key)), changes)
+        changes.clear()
+        // The old link is gone, so linking the other way round is no cycle and one change goes through once.
+        replacement.invalidateWith(dependent)
+        dependent.invalidate()
+        assertEquals(listOf(PlaceholderChange.Everyone(dependent.key), PlaceholderChange.Everyone(replacement.key)), changes)
+        assertEquals(emptyList<Throwable>(), failures)
+    }
+
+    @Test
+    fun `a closed placeholder is refused at either end of a link`() {
+        val closed = placeholders.global("x:closed") { 1 }
+        val open = placeholders.global("x:open") { 2 }
+        closed.close()
+        assertThrows<IllegalStateException> { open.invalidateWith(closed) }
+        assertThrows<IllegalStateException> { closed.invalidateWith(open) }
+    }
+
+    @Test
+    fun `links made from two threads at once never form a cycle`() {
+        repeat(200) { round ->
+            val a = placeholders.global("a:$round") { 1 }
+            val b = placeholders.global("b:$round") { 2 }
+            val start = CyclicBarrier(2)
+            val refused = AtomicInteger()
+            val linking = listOf(a to b, b to a).map { (dependent, source) ->
+                thread {
+                    start.await()
+                    try {
+                        dependent.invalidateWith(source)
+                    } catch (_: IllegalArgumentException) {
+                        refused.incrementAndGet()
+                    }
+                }
+            }
+            linking.forEach(Thread::join)
+            assertEquals(1, refused.get(), "round $round")
+        }
+    }
+
+    @Test
+    fun `a closed change listener leaves nothing behind in the scope`() {
+        val before = scope.resources.snapshot().resources
+        repeat(1_000) { placeholders.onChange { }.close() }
+        assertEquals(before, scope.resources.snapshot().resources)
+    }
+
+    @Test
+    fun `closing the registry releases its open change listeners from the scope and refuses new ones`() {
+        val before = scope.resources.snapshot().resources
+        val registry = PlaceholderRegistry(scope, clock)
+        repeat(10) { registry.onChange { } }
+        registry.close()
+        assertEquals(before, scope.resources.snapshot().resources)
+        assertThrows<IllegalStateException> { registry.onChange { } }
     }
 
     @Test

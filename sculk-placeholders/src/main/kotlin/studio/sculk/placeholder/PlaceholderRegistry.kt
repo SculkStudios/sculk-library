@@ -76,7 +76,7 @@ public class PlaceholderRegistry(
 
     private val lock = Any()
     private val byTag = ConcurrentHashMap<String, SculkPlaceholder<*>>()
-    private val listeners = CopyOnWriteArrayList<(PlaceholderChange) -> Unit>()
+    private val listeners = CopyOnWriteArrayList<Listener>()
     private val snapshots = CopyOnWriteArrayList<AudienceSnapshot<*>>()
     private var closed = false
 
@@ -104,12 +104,17 @@ public class PlaceholderRegistry(
     /**
      * Calls [listener] with every [PlaceholderChange], on the thread that caused it: the one that
      * invalidated, or the async thread that loaded a new value. It must be quick and thread-safe;
-     * one that throws is reported to the scope's failure handler and the others still run.
+     * one that throws is reported to the scope's failure handler and the others still run. It ends when
+     * the returned handle, the registry or its scope closes; a closed registry refuses it.
      */
-    public fun onChange(listener: (PlaceholderChange) -> Unit): SculkHandle {
-        val registration = listen(listener)
-        scope.resources.own(registration)
-        return registration
+    public fun onChange(listener: (PlaceholderChange) -> Unit): SculkHandle = synchronized(lock) {
+        check(!closed) { "The placeholder registry of '${scope.name}' is closed; the change listener was not registered." }
+        val registered = Listener(null, listener)
+        // The handle leaves the scope as it closes, so listeners made and ended per player never pile up there.
+        val handle = scope.resources.ownedHandle { listeners -= registered }
+        registered.handle = handle
+        listeners += registered
+        handle
     }
 
     /**
@@ -249,7 +254,9 @@ public class PlaceholderRegistry(
             closed = true
             byTag.values.toList()
         }
+        val listening = listeners.toList()
         listeners.clear()
+        listening.forEach { it.handle?.close() }
         snapshots.forEach(AudienceSnapshot<*>::close)
         open.forEach(SculkPlaceholder<*>::close)
         scope.resources.release(this)
@@ -285,19 +292,30 @@ public class PlaceholderRegistry(
         return ValueStore(refresh, source, capacity, clock, scope, Outage(outageLog, name, clock), changed)
     }
 
-    internal fun listen(listener: (PlaceholderChange) -> Unit): SculkHandle {
-        listeners += listener
-        return SculkHandle.once { listeners -= listener }
+    /** Guards the links between this registry's placeholders, so checking for a cycle and adding a link are one step. */
+    internal val links: Any = Any()
+
+    /** Calls [listener] with the changes of [source] itself, never those of a later placeholder under the same key. */
+    internal fun listen(source: SculkPlaceholder<*>, listener: (PlaceholderChange) -> Unit): SculkHandle {
+        val registered = Listener(source, listener)
+        listeners += registered
+        return SculkHandle.once { listeners -= registered }
     }
 
-    internal fun signal(change: PlaceholderChange) {
+    internal fun signal(source: SculkPlaceholder<*>, change: PlaceholderChange) {
         for (listener in listeners) {
+            if (listener.source != null && listener.source !== source) continue
             try {
-                listener(change)
+                listener.call(change)
             } catch (failure: Exception) {
                 report(failure)
             }
         }
+    }
+
+    /** A change listener: of every placeholder when [source] is null. [handle] is how the scope owns a public one. */
+    private class Listener(val source: SculkPlaceholder<*>?, val call: (PlaceholderChange) -> Unit) {
+        var handle: SculkHandle? = null
     }
 
     /** Hands [failure] to the scope's failure handler. */
