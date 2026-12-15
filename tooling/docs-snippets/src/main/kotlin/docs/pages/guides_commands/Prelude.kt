@@ -12,6 +12,7 @@ import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.command.Arguments
 import studio.sculk.command.CommandDispatcher
+import studio.sculk.command.CommandGate
 import studio.sculk.command.CommandMessages
 import studio.sculk.command.CommandResult
 import studio.sculk.command.CommandSpec
@@ -21,6 +22,7 @@ import studio.sculk.command.paper.commands
 import studio.sculk.command.paper.offlinePlayer
 import studio.sculk.command.paper.onlinePlayer
 import studio.sculk.command.paper.success
+import studio.sculk.execution.withAsync
 import studio.sculk.permission.PermissionGroup
 import studio.sculk.testkit.CommandTester
 import studio.sculk.testkit.FakeCommandSource
@@ -41,6 +43,15 @@ internal val economy: CommandSpec get() = unreachable()
 internal val balance: CommandSpec get() = unreachable()
 internal val daily: CommandSpec get() = unreachable()
 internal val warp: CommandSpec get() = unreachable()
+internal val vote: CommandSpec get() = unreachable()
+internal val voteAdmin: CommandSpec get() = unreachable()
+
+/** What the vote commands read, built once the plugin has started. */
+internal class VoteService(val sites: List<String>)
+
+internal var votes: VoteService? = null
+
+internal fun loadSites(): List<String> = unreachable()
 
 /** The players the plugin has records of. */
 internal val knownVoters: PlayerLookup get() = unreachable()

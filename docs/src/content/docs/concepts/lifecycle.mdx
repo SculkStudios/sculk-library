@@ -59,6 +59,12 @@ plugin that failed during startup does not register commands while it shuts down
 When `attach` returns, the runtime is at `START`, so the phases you can still register for are
 `READY`, `STOPPING` and `STOPPED`.
 
+`READY` does not wait for `start()`. `start()` runs on the enabling thread until its first
+suspension, and Paper takes commands only until then; once it suspends, it may still be checking a
+licence or opening a database when `READY` arrives. A plugin like that registers its commands first,
+held behind a `CommandGate`, and opens the gate when what they need exists: see
+[commands that wait for start()](/guides/commands/#commands-that-wait-for-start).
+
 Closing a runtime never throws: a failure in any shutdown step is logged and the next step still
 runs, because one plugin's disable must not stop the server's shutdown. Closing twice does
 nothing.

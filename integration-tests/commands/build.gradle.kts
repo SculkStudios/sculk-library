@@ -21,6 +21,7 @@ registerServerSuite(
     required = listOf(
         "paper-and-interpreter-agree",
         "written-profile-names-resolve-off-thread-and-run-on-the-senders-thread",
+        "a-gated-command-runs-nothing-until-its-gate-opens-after-the-tree-is-built",
         "help-for-a-command-lists-its-forms-with-descriptions",
         "a-suspending-provider-reaches-the-client-with-its-tooltips",
         "a-case-sensitive-choice-reaches-the-client-as-literals-it-checks",

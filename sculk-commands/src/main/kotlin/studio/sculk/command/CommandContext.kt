@@ -76,6 +76,9 @@ public open class CommandContext internal constructor(
         ): CommandContext = CommandContext(source, input, label, values.mapKeys { it.key.declaration }, text, messages, clock)
     }
 
+    /** True when a value was left unresolved because the command's gate was closed when it was read. */
+    internal fun holdsUnresolved(): Boolean = values.values.any { it === UnresolvedArgument }
+
     /** True when the sender typed [argument], rather than leaving an optional one out. */
     public fun isPresent(argument: ArgumentRef<*>): Boolean {
         val group = argument.declaration.flags ?: return argument.declaration in values
