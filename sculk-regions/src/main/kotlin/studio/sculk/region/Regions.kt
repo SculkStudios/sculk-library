@@ -11,10 +11,8 @@ import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerChangedWorldEvent
 import org.bukkit.event.player.PlayerJoinEvent
-import org.bukkit.event.player.PlayerMoveEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.event.player.PlayerRespawnEvent
-import org.bukkit.event.player.PlayerTeleportEvent
 import org.bukkit.event.vehicle.VehicleMoveEvent
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.event.SculkEvents
@@ -45,8 +43,9 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * `listen` handlers run on the player's thread while the move is being decided, after other plugins
  * decided it at their usual priorities, and may refuse a move or a teleport; `observe` handlers start
- * on the player's thread once the crossing has happened. Thread-safe: every member may be called from
- * any thread.
+ * on the player's thread once the crossing has happened, never for a move another plugin refused later.
+ * A teleport another plugin sends elsewhere after a `listen` handler allowed it is asked about again.
+ * Thread-safe: every member may be called from any thread.
  */
 @SculkExperimental
 public interface Regions {
@@ -86,20 +85,6 @@ internal class PaperRegions(private val runtime: PaperRuntime) : Regions {
     private val worldKeys = ConcurrentHashMap<UUID, WorldKey>()
 
     private val listener = object : Listener {
-        // HIGHEST: other plugins have decided the move, so a crossing is fired only for a move that will happen.
-        @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-        fun onMove(event: PlayerMoveEvent) {
-            val from = event.from
-            val to = event.to
-            if (from.blockX == to.blockX && from.blockY == to.blockY && from.blockZ == to.blockZ && from.world == to.world) return
-            if (!update(event.player, to, CrossingCause.MOVE)) event.isCancelled = true
-        }
-
-        @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-        fun onTeleport(event: PlayerTeleportEvent) {
-            if (!update(event.player, event.to, CrossingCause.TELEPORT)) event.isCancelled = true
-        }
-
         @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
         fun onVehicleMove(event: VehicleMoveEvent) {
             val from = event.from
@@ -129,12 +114,16 @@ internal class PaperRegions(private val runtime: PaperRuntime) : Regions {
         }
     }
 
+    private val moves = MoveListener(tracker, ::keyOf)
+
     private val unwatch = index.onChange(::reexamine)
 
     init {
         runtime.plugin.server.pluginManager.registerEvents(listener, runtime.plugin)
+        runtime.plugin.server.pluginManager.registerEvents(moves, runtime.plugin)
         scope.resources.onClose {
             HandlerList.unregisterAll(listener)
+            HandlerList.unregisterAll(moves)
             unwatch()
             tracker.clear()
         }

@@ -176,7 +176,8 @@ It has the same `listen` and `observe` as [`sculk.events`](/guides/events/):
 
 - **`listen`** handlers decide. They run on the player's thread, after other plugins have handled
   the move at their usual priorities, and may refuse it.
-- **`observe`** handlers react. They start once the crossing has happened.
+- **`observe`** handlers react. They start once the crossing has happened, so never for a move another
+  plugin refuses after your `listen` handler allowed it.
 
 A player is checked again only when they reach another block, so standing still or looking around
 costs nothing. `regions.regions(player)` gives the regions they are in now.
