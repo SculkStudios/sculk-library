@@ -195,6 +195,15 @@ class FakeWorldsTest {
     }
 
     @Test
+    fun `a closed ticket is no longer owned by the scope it was taken in`() {
+        val worlds = worlds()
+        val scope = ResourceScope.root("arena-session")
+        repeat(3) { executor.run { worlds.ticket(arena, ChunkArea(0, 0, 1, 1), scope).getOrThrow() }.close() }
+        assertEquals(0, scope.snapshot().resources)
+        assertTrue(worlds.heldChunks(arena).isEmpty())
+    }
+
+    @Test
     fun `a ticket refuses more chunks than the limit, a world that is not loaded and a closed scope`() {
         val worlds = worlds()
         val closed = ResourceScope.root("closed").also { it.close() }

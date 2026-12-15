@@ -16,22 +16,9 @@ import java.util.UUID
 @OptIn(SculkInternal::class)
 class PluginChunkTicketsTest {
     private val id = UUID(0, 1)
-    private val held = mutableSetOf<Pair<Any?, Any?>>()
+    private var held = mutableSetOf<Pair<Any?, Any?>>()
     private var refusing = false
-    private val world = fake(World::class.java) { method, args ->
-        when (method) {
-            "getUID" -> id
-
-            "addPluginChunkTicket" -> {
-                if (refusing) throw IllegalStateException("no ticket now")
-                held.add(args[0] to args[1])
-            }
-
-            "removePluginChunkTicket" -> held.remove(args[0] to args[1])
-
-            else -> null
-        }
-    }
+    private var world = loadWorld()
     private val server = fake(Server::class.java) { method, _ -> if (method == "getWorld") world else null }
     private val serverField = Bukkit::class.java.getDeclaredField("server").apply { isAccessible = true }
     private val before = serverField.get(null)
@@ -75,12 +62,55 @@ class PluginChunkTicketsTest {
     @Test
     fun `a hold taken after its world was unloaded and loaded again keeps the chunk loaded`() {
         val before = tickets.acquire(world, 0, 0)
-        held.clear()
+        world = loadWorld()
         val after = tickets.acquire(world, 0, 0)
         assertEquals(setOf<Any>(0 to 0), held)
         before.close()
+        assertEquals(setOf<Any>(0 to 0), held, "the earlier world's hold is none of this one's")
         after.close()
         assertEquals(emptySet<Any>(), held)
+    }
+
+    @Test
+    fun `a hold from before a reload leaves alone the ticket the plugin added itself since`() {
+        val early = tickets.acquire(world, 0, 0)
+        val late = tickets.acquire(world, 0, 0)
+        world = loadWorld()
+        held += 0 to 0
+        early.close()
+        tickets.acquire(world, 0, 0).close()
+        late.close()
+        assertEquals(setOf<Any>(0 to 0), held)
+    }
+
+    @Test
+    fun `no chunk is held in a world that was unloaded`() {
+        val unloaded = world
+        world = loadWorld()
+        assertThrows<IllegalStateException> { tickets.acquire(unloaded, 0, 0) }
+        assertEquals(emptySet<Any>(), held)
+    }
+
+    // A world loaded again is another object with the same id and none of the earlier one's tickets.
+    private fun loadWorld(): World {
+        val own = mutableSetOf<Pair<Any?, Any?>>()
+        held = own
+        return fake(World::class.java) { method, args ->
+            when (method) {
+                "getUID" -> id
+
+                "getName" -> "arena"
+
+                "addPluginChunkTicket" -> {
+                    if (refusing) throw IllegalStateException("no ticket now")
+                    own.add(args[0] to args[1])
+                }
+
+                "removePluginChunkTicket" -> own.remove(args[0] to args[1])
+
+                else -> null
+            }
+        }
     }
 
     private fun <T> fake(type: Class<T>, answer: (String, Array<Any?>) -> Any?): T {

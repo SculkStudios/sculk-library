@@ -67,12 +67,11 @@ public class FakeWorlds(private val sculk: SculkScope, private val regionShift: 
 
         override val isLoaded: Boolean get() = worlds[key] === this
 
-        override fun addTicket(chunk: ChunkPosition): Boolean = synchronized(tickets) {
-            tickets.add(chunk).also { if (it) added.incrementAndGet() }
-        }
-
-        override fun removeTicket(chunk: ChunkPosition) {
-            synchronized(tickets) { if (tickets.remove(chunk)) removed.incrementAndGet() }
+        override fun ticket(chunk: ChunkPosition): SculkHandle {
+            synchronized(tickets) { if (tickets.add(chunk)) added.incrementAndGet() }
+            return SculkHandle.once {
+                synchronized(tickets) { if (tickets.remove(chunk)) removed.incrementAndGet() }
+            }
         }
 
         /** Drops every ticket, as a server does with the world. */
@@ -151,7 +150,7 @@ public class FakeWorlds(private val sculk: SculkScope, private val regionShift: 
             )
         }
         val fake = worlds[world] ?: return notLoaded(world)
-        val ticket = LedgerTicket(fake, area, ledger)
+        val ticket = LedgerTicket(fake, area, ledger, scope)
         area.chunks().forEach { chunk ->
             fake.loadedChunks += chunk
             ticket.acquire(chunk)
