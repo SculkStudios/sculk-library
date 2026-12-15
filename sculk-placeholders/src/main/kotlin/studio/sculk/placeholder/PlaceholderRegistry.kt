@@ -1,3 +1,5 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.placeholder
 
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -9,7 +11,10 @@ import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.execution.SculkScope
+import studio.sculk.runtime.Outage
+import studio.sculk.runtime.SculkLog
 import studio.sculk.time.SculkClock
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -32,7 +37,9 @@ import java.util.concurrent.CopyOnWriteArrayList
  * show the last value. Every member of the registry may be called from any thread.
  *
  * A resolver or format that throws while rendering leaves its tag as written and is reported to
- * the scope's failure handler, at most once a minute per placeholder.
+ * the scope's failure handler, at most once a minute per placeholder. A failed async load is reported once, and
+ * not again until a load of that placeholder succeeds, so a database outage writes one line, not one per retry;
+ * a registry made with a log also writes there when the placeholder loads again.
  *
  * Kept values are bounded per placeholder, least recently used first out: [cacheSize] for a global
  * or audience placeholder, and [relationalCacheSize] for a relational one, whose values are kept per
@@ -48,9 +55,29 @@ public class PlaceholderRegistry(
     /** Values kept per relational placeholder, one per viewer and target pair. */
     public val relationalCacheSize: Int = DEFAULT_RELATIONAL_CACHE_SIZE,
 ) : SculkHandle {
+    /**
+     * A registry that also writes to [log]: a placeholder's first failed load as a warning, and a line when it
+     * loads again after failing. Without a log the first failure goes to the scope's failure handler and the
+     * recovery is not logged.
+     */
+    @SculkExperimental
+    public constructor(
+        scope: SculkScope,
+        log: SculkLog,
+        clock: SculkClock = SculkClock.SYSTEM,
+        cacheSize: Int = DEFAULT_CACHE_SIZE,
+        relationalCacheSize: Int = DEFAULT_RELATIONAL_CACHE_SIZE,
+    ) : this(scope, clock, cacheSize, relationalCacheSize) {
+        outageLog = log
+    }
+
+    @Volatile
+    private var outageLog: SculkLog = ScopeFailureLog(scope)
+
     private val lock = Any()
     private val byTag = ConcurrentHashMap<String, SculkPlaceholder<*>>()
     private val listeners = CopyOnWriteArrayList<(PlaceholderChange) -> Unit>()
+    private val snapshots = CopyOnWriteArrayList<AudienceSnapshot<*>>()
     private var closed = false
 
     init {
@@ -192,6 +219,29 @@ public class PlaceholderRegistry(
     ): RelationalPlaceholder<T> =
         register(RelationalPlaceholder(PlaceholderKey.parse(key), refresh, arguments, format, this, ValueSource.Async(resolve, initial)))
 
+    /**
+     * A value per player loaded once by [load] in `ExecutionContext.Async` and shared by every placeholder
+     * [AudienceSnapshot.audience] makes from it, kept by [refresh]; see [AudienceSnapshot]. [key] names it in the
+     * log. With [offline], its placeholders also answer for an offline player, as [audience] describes.
+     */
+    @SculkExperimental
+    public fun <S : Any> audienceSnapshot(
+        key: String,
+        refresh: Refresh,
+        offline: Boolean = true,
+        load: suspend (uniqueId: UUID) -> S?,
+    ): AudienceSnapshot<S> {
+        val snapshot = AudienceSnapshot(PlaceholderKey.parse(key), refresh, offline, this, load)
+        synchronized(lock) {
+            if (!closed) {
+                snapshots += snapshot
+                return snapshot
+            }
+        }
+        snapshot.close()
+        error("The placeholder registry of '${scope.name}' is closed; the snapshot $key was not made.")
+    }
+
     /** Unregisters every placeholder and listener. The scope does this when it closes; closing twice does nothing. */
     override fun close() {
         val open = synchronized(lock) {
@@ -200,6 +250,7 @@ public class PlaceholderRegistry(
             byTag.values.toList()
         }
         listeners.clear()
+        snapshots.forEach(AudienceSnapshot<*>::close)
         open.forEach(SculkPlaceholder<*>::close)
         scope.resources.release(this)
     }
@@ -213,6 +264,10 @@ public class PlaceholderRegistry(
         return placeholder
     }
 
+    internal fun forget(snapshot: AudienceSnapshot<*>) {
+        snapshots -= snapshot
+    }
+
     internal fun find(tag: String): SculkPlaceholder<*>? = byTag[tag]
 
     internal fun unregister(placeholder: SculkPlaceholder<*>) {
@@ -220,11 +275,15 @@ public class PlaceholderRegistry(
     }
 
     internal fun <C : PlaceholderContext, T : Any> store(
+        name: String,
         refresh: Refresh,
         source: ValueSource<C, T>,
         relational: Boolean,
         changed: (Slot) -> Unit,
-    ): ValueStore<C, T> = ValueStore(refresh, source, if (relational) relationalCacheSize else cacheSize, clock, scope, changed)
+    ): ValueStore<C, T> {
+        val capacity = if (relational) relationalCacheSize else cacheSize
+        return ValueStore(refresh, source, capacity, clock, scope, Outage(outageLog, name, clock), changed)
+    }
 
     internal fun listen(listener: (PlaceholderChange) -> Unit): SculkHandle {
         listeners += listener
@@ -258,4 +317,4 @@ public class PlaceholderRegistry(
 }
 
 /** A component as built; anything else as its string form, which is never parsed. */
-private fun <T : Any> defaultFormat(value: T): ComponentLike = value as? ComponentLike ?: Component.text(value.toString())
+internal fun <T : Any> defaultFormat(value: T): ComponentLike = value as? ComponentLike ?: Component.text(value.toString())

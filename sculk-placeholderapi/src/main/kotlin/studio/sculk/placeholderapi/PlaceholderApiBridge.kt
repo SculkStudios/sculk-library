@@ -87,6 +87,40 @@ public interface PlaceholderApiBridge {
 
         /** The tag reading one relational placeholder, named without `%rel_` and `%`. */
         public const val RELATIONAL_TAG: String = "papi_rel"
+
+        // An identifier, '_', then its parameters: no spaces, quotes, tag brackets or backslashes, which the tag's
+        // quoted argument could not carry. "50% off, 20% more" has no identifier and stays text.
+        private val PERCENT = Regex("%([A-Za-z0-9]+_[^%\\s<>'\"\\\\]+)%")
+        private val TAGS = Regex("<($TAG|$RELATIONAL_TAG):'([^']+)'>")
+        private const val RELATIONAL_PREFIX = "rel_"
+
+        /**
+         * [template], a trusted template an owner wrote with PlaceholderAPI's `%identifier_params%`, with each such
+         * placeholder written as the tag [resolver] answers: `%vault_eco_balance%` becomes `<papi:'vault_eco_balance'>`
+         * and `%rel_factions_relation%` becomes `<papi_rel:'factions_relation'>`. Only the template is rewritten, so a
+         * value inserted later that happens to hold `%x_y%` stays text. Pure; it needs no PlaceholderAPI.
+         */
+        public fun toTags(template: String): String = if ('%' !in template) {
+            template
+        } else {
+            PERCENT.replace(template) { match ->
+                val identifier = match.groupValues[1]
+                if (identifier.startsWith(RELATIONAL_PREFIX) && identifier.length > RELATIONAL_PREFIX.length + 1) {
+                    "<$RELATIONAL_TAG:'${identifier.removePrefix(RELATIONAL_PREFIX)}'>"
+                } else {
+                    "<$TAG:'$identifier'>"
+                }
+            }
+        }
+
+        /** [toTags] undone, for a surface with no PlaceholderAPI, so the owner sees what they wrote rather than a stray tag. */
+        public fun toPercent(template: String): String = TAGS.replace(template) { match ->
+            val (tag, identifier) = match.destructured
+            if (tag == RELATIONAL_TAG) "%$RELATIONAL_PREFIX$identifier%" else "%$identifier%"
+        }
+
+        /** The first `%identifier_params%` in [template], with its `%` signs, or null; for a "PlaceholderAPI is missing" note. */
+        public fun findPercent(template: String): String? = PERCENT.find(template)?.value
     }
 }
 

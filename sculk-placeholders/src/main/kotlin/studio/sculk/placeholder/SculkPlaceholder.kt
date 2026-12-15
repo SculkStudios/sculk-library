@@ -149,7 +149,7 @@ public class GlobalPlaceholder<T : Any> internal constructor(
     source: ValueSource<PlaceholderContext, T>,
 ) : SculkPlaceholder<T>(key, refresh, source is ValueSource.Async, arguments, format, registry) {
     override val values: ValueStore<PlaceholderContext, T> =
-        registry.store(refresh, source, relational = false) { signal(PlaceholderChange.Everyone(key)) }
+        registry.store("Placeholder <${key.tag}>", refresh, source, relational = false) { signal(PlaceholderChange.Everyone(key)) }
 
     /**
      * The value for [arguments] under the refresh policy: computed now, kept, or for an async
@@ -185,7 +185,7 @@ public class AudiencePlaceholder<T : Any> internal constructor(
     offline: Boolean = false,
 ) : SculkPlaceholder<T>(key, refresh, source is ValueSource.Async, arguments, format, registry) {
     override val values: ValueStore<AudienceContext, T> =
-        registry.store(refresh, source, relational = false) { signal(changeOf(it.subject)) }
+        registry.store("Placeholder <${key.tag}>", refresh, source, relational = false) { signal(changeOf(it.subject)) }
 
     /**
      * Whether it answers for an audience known only by its id, such as an offline player: registered
@@ -264,7 +264,7 @@ public class RelationalPlaceholder<T : Any> internal constructor(
     source: ValueSource<RelationalContext, T>,
 ) : SculkPlaceholder<T>(key, refresh, source is ValueSource.Async, arguments, format, registry) {
     override val values: ValueStore<RelationalContext, T> =
-        registry.store(refresh, source, relational = true) { signal(changeOf(it.subject, it.target)) }
+        registry.store("Placeholder <${key.tag}>", refresh, source, relational = true) { signal(changeOf(it.subject, it.target)) }
 
     /** The value for [viewer] seeing [target] with [arguments], as [GlobalPlaceholder.value] describes. */
     public fun value(viewer: Audience, target: Audience, arguments: List<String> = emptyList()): SculkResult<T?> = parse(arguments).map {

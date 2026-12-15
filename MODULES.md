@@ -96,7 +96,7 @@ fireworks.
 | Module | Capability | Depends on | External | Neutral | Status |
 | --- | --- | --- | --- | --- | --- |
 | `sculk-text` | Themes, semantic styles, trusted-template rendering, translations and plurals, glyph metrics, wrapping, centring | core | adventure, minimessage, plain serializer (compileOnly) | yes | done |
-| `sculk-placeholders` | Typed placeholders as `TagResolver`s with refresh policy and change signals; global, audience, relational, contextual | text, coroutines | — | yes | done |
+| `sculk-placeholders` | Typed placeholders as `TagResolver`s with refresh policy and change signals; global, audience, relational, contextual | text, coroutines, platform-api | — | yes | done |
 | `sculk-config` | Typed YAML that keeps comments and unknown keys, with migrations, validation, transactional reload, environment placeholders and secrets | core, coroutines | kotlinx-serialization-core, snakeyaml-engine | yes | done |
 | `sculk-commands` | Immutable `CommandSpec`, DSL, neutral argument model, middleware, cooldowns, confirmation, flags, help and a server-free test runner (ADR-0022) | text, coroutines, permissions | — (no Brigadier) | yes | done |
 | `sculk-commands-paper` | Compiles a spec through Paper's Brigadier API, with Paper's argument catalogue | commands, paper | paper-api (compileOnly; brings Brigadier) | no | done |
@@ -115,6 +115,8 @@ fireworks.
 
 - `sculk-text`: translations run on Adventure's `GlobalTranslator`, with jar defaults, operator
   overrides and reload, and CLDR 49 plural rules for every locale (ADR-0024).
+- `sculk-placeholders`: since 6.3 it reaches `sculk-platform-api` for `Outage`, so a failing async load is
+  logged once per outage, and `audienceSnapshot` shares one load per player between placeholders.
 - `sculk-config`: new keys are added with their comments; migrations have a dry-run plan; a file
   watcher is owned by a scope.
 - `sculk-commands`: the argument model covers primitive types and validators; usage is generated
