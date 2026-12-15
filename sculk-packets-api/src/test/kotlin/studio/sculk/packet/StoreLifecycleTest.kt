@@ -2,6 +2,7 @@ package studio.sculk.packet
 
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -130,6 +131,27 @@ class StoreLifecycleTest {
         ids.forEach { id ->
             val click = InteractEntity(id, InteractEntity.Action.ATTACK, null, sneaking = false)
             assertEquals(PacketVerdict.Keep, backend.sink.received(steve, click))
+        }
+    }
+
+    @Test
+    fun `no block packet is decoded once the last client block is cleared or its viewer left`() {
+        val blocks = packets.blocks(runtime.scope)
+        val origin = BlockPosition(0, 64, 0)
+        val gold = PacketBlock("minecraft:gold_block")
+        fun decodes() = listOf(PacketType.BLOCK_CHANGE, PacketType.MULTI_BLOCK_CHANGE).map(backend.sink::wants).distinct().single()
+        val endings = listOf(
+            { blocks.clear(steve, OVERWORLD, origin) },
+            { blocks.clear(steve, OVERWORLD) },
+            { backend.sink.left(steve) },
+        )
+        for (end in endings) {
+            blocks.set(steve, OVERWORLD, origin, gold)
+            blocks.set(steve, NETHER, origin, gold)
+            blocks.clear(steve, NETHER, origin)
+            assertTrue(decodes())
+            end()
+            assertFalse(decodes())
         }
     }
 

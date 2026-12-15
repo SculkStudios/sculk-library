@@ -39,14 +39,33 @@ internal class BlockStore(private val engine: PacketEngine, private val owner: S
     override fun find(viewer: UUID, world: WorldKey, position: BlockPosition): PacketBlock? = blocks[viewer]?.get(world)?.get(position)
 
     override fun clear(viewer: UUID, world: WorldKey, position: BlockPosition): Boolean {
-        if (blocks[viewer]?.get(world)?.remove(position) == null) return false
+        synchronized(lock) {
+            val here = blocks[viewer]?.get(world) ?: return false
+            if (here.remove(position) == null) return false
+            if (here.isEmpty) drop(viewer, world)
+        }
         engine.restore(viewer, world, listOf(position))
         return true
     }
 
     override fun clear(viewer: UUID, world: WorldKey) {
-        val removed = blocks[viewer]?.remove(world)?.positions() ?: return
-        if (removed.isNotEmpty()) engine.restore(viewer, world, removed)
+        val removed = synchronized(lock) { drop(viewer, world) }?.positions() ?: return
+        engine.restore(viewer, world, removed)
+    }
+
+    // Under lock, as is every other change, so a block set meanwhile never lands in a map just dropped.
+    private fun drop(viewer: UUID, world: WorldKey): WorldBlocks? {
+        val worlds = blocks[viewer] ?: return null
+        val dropped = worlds.remove(world)
+        if (worlds.isEmpty()) blocks.remove(viewer)
+        if (blocks.isEmpty()) detach()
+        return dropped
+    }
+
+    // Under lock: without a block left, no block packet is decoded for this store.
+    private fun detach() {
+        guards.forEach(PacketHandle::close)
+        guards = emptyList()
     }
 
     fun chunkSent(viewer: UUID, world: WorldKey, chunkX: Int, chunkZ: Int) {
@@ -55,15 +74,17 @@ internal class BlockStore(private val engine: PacketEngine, private val owner: S
     }
 
     fun left(viewer: UUID) {
-        blocks.remove(viewer)
+        synchronized(lock) {
+            blocks.remove(viewer)
+            if (blocks.isEmpty()) detach()
+        }
     }
 
     override fun close() {
         val held = synchronized(lock) {
             if (closed) return
             closed = true
-            guards.forEach(PacketHandle::close)
-            guards = emptyList()
+            detach()
             blocks.toMap().also { blocks.clear() }
         }
         held.forEach { (viewer, worlds) -> worlds.forEach { (world, at) -> engine.restore(viewer, world, at.positions()) } }
@@ -116,6 +137,8 @@ internal class BlockStore(private val engine: PacketEngine, private val owner: S
     /** One viewer's client blocks in one world, by chunk, so a chunk send reads only its own. */
     private class WorldBlocks {
         private val chunks = ConcurrentHashMap<Long, ConcurrentHashMap<BlockPosition, PacketBlock>>()
+
+        val isEmpty: Boolean get() = chunks.isEmpty()
 
         fun chunk(key: Long): Map<BlockPosition, PacketBlock>? = chunks[key]
 
