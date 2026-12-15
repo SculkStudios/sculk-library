@@ -221,8 +221,10 @@ internal object ItemCompiler {
         if (spec.unbreakable) adapter.unbreakable(stack)
         ComponentWriter.writeRaw(stack, spec)
         if (spec.name != null && spec.customName == null) keepName(stack, spec)
-        if (spec.hideTooltip || spec.hidden.isNotEmpty() || spec.hiddenComponents.isNotEmpty() || spec.splitLines != null) {
-            adapter.hide(stack, spec.hideTooltip, spec.hidden, ComponentWriter.componentTypes(spec.hiddenComponents), spec.splitLines)
+        val silenced = ComponentWriter.componentTypes(spec.hiddenComponents) +
+            if (spec.hideVanillaLines) ComponentWriter.vanillaLines(stack) else emptySet()
+        if (spec.hideTooltip || spec.hidden.isNotEmpty() || silenced.isNotEmpty() || spec.splitLines != null) {
+            adapter.hide(stack, spec.hideTooltip, spec.hidden, silenced, spec.splitLines)
         }
         if (spec.id != null || spec.data.isNotEmpty()) {
             stack.editPersistentDataContainer { container ->

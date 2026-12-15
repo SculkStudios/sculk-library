@@ -3,6 +3,7 @@ package studio.sculk.itest.items
 import io.papermc.paper.datacomponent.DataComponentType
 import io.papermc.paper.datacomponent.DataComponentTypes
 import io.papermc.paper.datacomponent.item.consumable.ConsumeEffect.ApplyStatusEffects
+import io.papermc.paper.inventory.tooltip.TooltipContext
 import io.papermc.paper.registry.tag.Tag
 import io.papermc.paper.registry.tag.TagKey
 import net.kyori.adventure.key.Key
@@ -397,6 +398,26 @@ internal class ComponentChecks(private val server: Server, private val verdict: 
                 val wraps = ItemComponents.of(item(Material.PAPER) { splitLines = true }.create()).splitLines
                 (read.splitLines == false && wraps == true) to "split lines ${read.splitLines}, and $wraps when asked"
             }
+        }
+        verdict("vanilla-lines-hide-and-lore-stays") {
+            val line = "Click to equip"
+            val types = listOf(Material.DIAMOND_SWORD, Material.POTION, Material.SPAWNER, Material.MUSIC_DISC_CAT, Material.BUNDLE)
+            val shown = types.map { type ->
+                val spec = item(type) {
+                    name = "Kit"
+                    lore(line)
+                    hideVanillaLines = true
+                    if (type == Material.DIAMOND_SWORD) {
+                        enchant(Key.key("minecraft:sharpness"), 3)
+                        unbreakable = true
+                    }
+                    if (type == Material.POTION) potion = Potion(base = Key.key("minecraft:healing"))
+                }
+                val stack = spec.create()
+                val lines = stack.computeTooltipLines(TooltipContext.create(), null).map(plain::serialize)
+                type to lines.filter { it.isNotBlank() }
+            }
+            shown.all { (_, lines) -> lines == listOf("Kit", line) } to "tooltips $shown"
         }
         verdict("unbreakable-reads-the-same-everywhere") {
             val stack = item(Material.IRON_SWORD) { unbreakable = true }.create()

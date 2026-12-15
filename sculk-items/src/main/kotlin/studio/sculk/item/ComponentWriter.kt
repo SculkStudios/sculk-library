@@ -42,6 +42,14 @@ import io.papermc.paper.datacomponent.item.consumable.ConsumeEffect as PaperCons
 /** Writes the components every supported version has, with [NewerApi] for the members that differ. */
 @OptIn(SculkExperimental::class)
 internal object ComponentWriter {
+    private val BLOCK_ENTITY_DATA: Key = Key.key("minecraft:block_entity_data")
+
+    // The lore itself, the component that does the hiding, and those most stacks carry that never draw a line.
+    private val LINELESS: Set<Key> = setOf(
+        "lore", "tooltip_display", "tooltip_style", "item_name", "custom_name", "item_model", "custom_model_data", "rarity",
+        "max_stack_size", "repair_cost", "break_sound", "enchantment_glint_override", "custom_data",
+    ).mapTo(HashSet()) { Key.key("minecraft", it) }
+
     private fun <T : Keyed> registry(key: RegistryKey<T>): Registry<T> = RegistryAccess.registryAccess().getRegistry(key)
 
     /** What [spec] names that this server has not registered: keys as `key`, tags as `#key`, each with its kind. */
@@ -82,6 +90,17 @@ internal object ComponentWriter {
     fun componentTypes(keys: Set<Key>): Set<DataComponentType> {
         val types = registry(RegistryKey.DATA_COMPONENT_TYPE)
         return keys.mapTo(LinkedHashSet()) { requireNotNull(types.get(it)) { "no data component $it" } }
+    }
+
+    /**
+     * Every component whose lines [stack]'s tooltip may show besides its name and lore. Taken from the
+     * stack rather than a list of known ones, so a component a later version adds is covered too.
+     */
+    fun vanillaLines(stack: ItemStack): Set<DataComponentType> {
+        val types = stack.dataTypes.filterTo(LinkedHashSet()) { it.key() !in LINELESS }
+        // A spawner draws its hint whether or not the stack carries the component that hides it.
+        registry(RegistryKey.DATA_COMPONENT_TYPE).get(BLOCK_ENTITY_DATA)?.let { types += it }
+        return types
     }
 
     fun write(stack: ItemStack, spec: ItemSpec, text: Text, resolver: TagResolver) {

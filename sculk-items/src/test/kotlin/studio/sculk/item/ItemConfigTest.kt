@@ -47,6 +47,7 @@ class ItemConfigTest {
         enchant(Key.key("minecraft:sharpness"), 5)
         glint = true
         unbreakable = true
+        hideVanillaLines = true
         hide(TooltipPart.ENCHANTMENTS, TooltipPart.ATTRIBUTES)
         hide(Key.key("minecraft:trim"))
         model = Key.key("shop:blade")

@@ -65,6 +65,7 @@ class ItemSpecTest {
             { glint = false },
             { unbreakable = true },
             { hideTooltip = true },
+            { hideVanillaLines = true },
             { hide(TooltipPart.ATTRIBUTES) },
             { model = Key.key("shop:blade") },
             { customModel = CustomModel(floats = listOf(1f)) },

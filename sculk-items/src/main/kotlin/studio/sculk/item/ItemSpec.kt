@@ -94,6 +94,7 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
         val amount: Int,
         val unbreakable: Boolean,
         val hideTooltip: Boolean,
+        val hideVanillaLines: Boolean,
         val glint: Boolean?,
         val maxStackSize: Int?,
         val maxDamage: Int?,
@@ -154,6 +155,7 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
         amount = builder.amount,
         unbreakable = builder.unbreakable,
         hideTooltip = builder.hideTooltip,
+        hideVanillaLines = builder.hideVanillaLines,
         glint = builder.glint,
         maxStackSize = builder.maxStackSize,
         maxDamage = builder.maxDamage,
@@ -222,6 +224,10 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
     public val unbreakable: Boolean get() = state.unbreakable
     public val hideTooltip: Boolean get() = state.hideTooltip
     public val hidden: Set<TooltipPart> get() = state.hidden
+
+    /** Whether only the name and lore show; see [ItemSpecBuilder.hideVanillaLines]. */
+    @SculkExperimental
+    public val hideVanillaLines: Boolean get() = state.hideVanillaLines
     public val model: Key? get() = state.model
     public val customModel: CustomModel? get() = state.customModel
     public val maxStackSize: Int? get() = state.maxStackSize
@@ -557,8 +563,16 @@ public class ItemSpecBuilder internal constructor(
     /** Whether the item never takes durability damage. */
     public var unbreakable: Boolean = false
 
-    /** Hides the whole tooltip, name included. */
+    /** Hides the whole tooltip, name and lore included; [hideVanillaLines] keeps those. */
     public var hideTooltip: Boolean = false
+
+    /**
+     * Hides every line Minecraft adds below the name and around the lore, whatever the item and the
+     * server version: attributes, enchantments, potion effects, armour trim, a bundle's contents.
+     * The name and the lore stay, as a menu button wants.
+     */
+    @SculkExperimental
+    public var hideVanillaLines: Boolean = false
     internal val hidden = linkedSetOf<TooltipPart>()
 
     /** The item model, by its key in a resource pack; null keeps the material's. */
@@ -858,6 +872,7 @@ public class ItemSpecBuilder internal constructor(
             glint = spec.glint
             unbreakable = spec.unbreakable
             hideTooltip = spec.hideTooltip
+            hideVanillaLines = spec.hideVanillaLines
             hidden += spec.hidden
             model = spec.model
             customModel = spec.customModel
