@@ -2,9 +2,11 @@ package studio.sculk.scene
 
 import org.bukkit.entity.Interaction
 import org.bukkit.entity.TextDisplay
+import org.bukkit.event.entity.EntityRemoveEvent
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -71,6 +73,36 @@ class PaperSceneTest {
         scene.close()
         server.settle()
         assertEquals(0, server.entities.size)
+    }
+
+    @Test
+    fun `an entity found gone while its text is drawn again comes back`() {
+        server.load(15)
+        val scene = server.spawn(scene { text("label", "Click") }, border)
+        server.settle()
+        val first = server.all<TextDisplay>().single()
+        server.gone(first, EntityRemoveEvent.Cause.PLUGIN, announce = false)
+        scene.refresh()
+        // Work abandoned with its entity resumes off the ticks, so there is a moment with nothing scheduled.
+        server.runtime.executor.tickUntil { server.entities.isNotEmpty() && scene.isSpawned }
+        assertNotEquals(first.uniqueId, server.all<TextDisplay>().single().uniqueId)
+        assertTrue(scene.isSpawned)
+    }
+
+    @Test
+    fun `a chunk that takes every entity with it is asked after once, not once for each`() {
+        server.load(15)
+        val scene = server.spawn(scene { repeat(50) { text("line$it", "Line $it") } }, border)
+        server.settle()
+        val before = server.chunkChecks
+        server.unload(15)
+        server.settle()
+        assertEquals(1, server.chunkChecks - before)
+        assertFalse(scene.isSpawned)
+        server.load(15)
+        server.settle()
+        assertEquals(50, server.all<TextDisplay>().size)
+        assertTrue(scene.isSpawned)
     }
 
     @Test

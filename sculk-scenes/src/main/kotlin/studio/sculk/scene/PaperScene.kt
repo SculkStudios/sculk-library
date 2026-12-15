@@ -77,6 +77,11 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
     // Despawned, but still in the world until their own thread removes them: written by the driver, read by close.
     private val leaving = ConcurrentHashMap<UUID, Entity>()
 
+    // Entities the world lost, kept until the driver gets to them: an unload removes them by the thousand, one event
+    // each on the region's thread, and all of them share one Restore.
+    private val lost: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
+    private val restoring = AtomicBoolean()
+
     // Interactions stand at the anchor plus their offset; displays carry theirs in the transform.
     private val offsets = ConcurrentHashMap<UUID, Vec3>()
 
@@ -110,7 +115,7 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
 
         class Dirty(val change: PlaceholderChange) : Command
 
-        class Removed(val entity: UUID) : Command
+        data object Restore : Command
 
         class Joined(val viewer: UUID) : Command
 
@@ -219,7 +224,8 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
     }
 
     fun removed(entity: UUID) {
-        send(Command.Removed(entity))
+        lost += entity
+        if (restoring.compareAndSet(false, true)) send(Command.Restore)
     }
 
     fun chunkLoaded() {
@@ -260,7 +266,7 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
                 is Command.RefreshNode -> rerender { slot, viewers -> if (slot.node.id == command.id) viewers else emptySet() }
                 Command.Relocate -> relocate()
                 is Command.Dirty -> dirty(command.change)
-                is Command.Removed -> removed(command)
+                Command.Restore -> restore()
                 is Command.Joined -> rejoined(command.viewer)
                 is Command.MoveTo -> moveTo(command.location)
                 is Command.Animate -> animateTo(command.animation, command.move)
@@ -317,10 +323,12 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         ScenePlacement.apply(scenes, ScenePlacement.views(setOf(viewer), slots.values.filter { it.key.viewer == null }, applied))
     }
 
-    private suspend fun removed(command: Command.Removed) {
-        val slot = slots.values.firstOrNull { it.entity?.uniqueId == command.entity } ?: return
-        forget(slot)
-        isSpawned = false
+    private suspend fun restore() {
+        // Cleared first: an entity lost from here on is either drained below or sends a Restore of its own.
+        restoring.set(false)
+        val gone = HashSet<UUID>()
+        lost.removeIf(gone::add)
+        slots.values.filter { it.entity?.uniqueId in gone }.forEach(::forget)
         // After an unload the region sees the chunk unloaded and the scene waits for it; a chunk that
         // loaded again before this command ran has already fired its load event, so it is checked, not awaited.
         spawnMissing()
@@ -463,10 +471,7 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
                 }
             }
         }
-        if (result is EntityResult.Gone) {
-            forget(slot)
-            return
-        }
+        if (result is EntityResult.Gone) return lose(slot, entity)
         if (node is InteractionNode) offsets[entity.uniqueId] = node.offset
         if (slot.drawnPerViewer && Part.TEXT in parts) {
             slot.viewerTags.clear()
@@ -561,8 +566,15 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
                 entity.interpolationDelay = 0
                 entity.transformation = move.value.toBukkit()
             }
-            if (result is EntityResult.Gone) forget(slot)
+            if (result is EntityResult.Gone) lose(slot, entity)
         }
+    }
+
+    /** The driver found [slot]'s [entity] gone before its removal event told; forgotten here, that event no longer finds the scene. */
+    private fun lose(slot: SceneSlot, entity: Entity) {
+        forget(slot)
+        isSpawned = false
+        removed(entity.uniqueId)
     }
 
     private suspend fun unanimate(animation: Animation) {
