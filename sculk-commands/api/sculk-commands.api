@@ -234,6 +234,11 @@ public final class studio/sculk/command/CommandDispatcher : studio/sculk/command
 	public final fun usage (Lstudio/sculk/command/CommandSpec;Lstudio/sculk/command/CommandSource;)Ljava/util/List;
 }
 
+public final class studio/sculk/command/CommandDocsKt {
+	public static final fun commands (Lstudio/sculk/docs/DocsManifest$Builder;Ljava/util/Collection;Ljava/util/Map;)V
+	public static synthetic fun commands$default (Lstudio/sculk/docs/DocsManifest$Builder;Ljava/util/Collection;Ljava/util/Map;ILjava/lang/Object;)V
+}
+
 public abstract interface annotation class studio/sculk/command/CommandDsl : java/lang/annotation/Annotation {
 }
 

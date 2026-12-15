@@ -87,6 +87,11 @@ public final class studio/sculk/config/ConfigConflict : studio/sculk/SculkFailur
 	public fun getMessage ()Ljava/lang/String;
 }
 
+public final class studio/sculk/config/ConfigDocsKt {
+	public static final fun config (Lstudio/sculk/docs/DocsManifest$Builder;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun config$default (Lstudio/sculk/docs/DocsManifest$Builder;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+}
+
 public abstract interface class studio/sculk/config/ConfigEdit {
 	public abstract fun getPath ()Ljava/lang/String;
 }
@@ -192,6 +197,20 @@ public final class studio/sculk/config/ConfigFile : studio/sculk/SculkHandle {
 
 public final class studio/sculk/config/ConfigFile$Companion {
 	public final fun getDEFAULT_DEBOUNCE-UwyO8pc ()J
+}
+
+public abstract interface annotation class studio/sculk/config/ConfigHistory : java/lang/annotation/Annotation {
+	public abstract fun deprecated ()Ljava/lang/String;
+	public abstract fun removed ()Ljava/lang/String;
+	public abstract fun since ()Ljava/lang/String;
+}
+
+public final synthetic class studio/sculk/config/ConfigHistory$Impl : studio/sculk/config/ConfigHistory {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final synthetic fun deprecated ()Ljava/lang/String;
+	public final synthetic fun removed ()Ljava/lang/String;
+	public final synthetic fun since ()Ljava/lang/String;
 }
 
 public final class studio/sculk/config/ConfigOptions {

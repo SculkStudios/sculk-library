@@ -82,6 +82,13 @@ public final class studio/sculk/permission/PermissionDefault : java/lang/Enum {
 	public static fun values ()[Lstudio/sculk/permission/PermissionDefault;
 }
 
+public final class studio/sculk/permission/PermissionDocsKt {
+	public static final fun permissions (Lstudio/sculk/docs/DocsManifest$Builder;Ljava/util/Collection;Ljava/util/Map;)V
+	public static final fun permissions (Lstudio/sculk/docs/DocsManifest$Builder;Lstudio/sculk/permission/PermissionGroup;Ljava/util/Map;)V
+	public static synthetic fun permissions$default (Lstudio/sculk/docs/DocsManifest$Builder;Ljava/util/Collection;Ljava/util/Map;ILjava/lang/Object;)V
+	public static synthetic fun permissions$default (Lstudio/sculk/docs/DocsManifest$Builder;Lstudio/sculk/permission/PermissionGroup;Ljava/util/Map;ILjava/lang/Object;)V
+}
+
 public abstract class studio/sculk/permission/PermissionGroup {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun anyChild ()Lstudio/sculk/permission/AnyOfPermission;

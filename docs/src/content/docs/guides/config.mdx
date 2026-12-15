@@ -247,6 +247,13 @@ placeholder. `fields(edits)` and `collections(edits)` show what a change set wou
 saving it or checking it, such as the settings of an entry just inserted, for an editor that saves
 later.
 
+## Documenting the file
+
+The [docs manifest](/guides/docs-manifest/) lists every key of a config type for a docs site, from the
+serializer and its defaults alone: `config("config.yml", Settings.serializer(), Settings())` inside
+`DocsManifest.build { }`. Each key carries its type, its typed default and its `@Comment`, and
+`@ConfigHistory(since, deprecated, removed)` on a property records when it changed.
+
 ## Upgrading files from an older plugin
 
 A plugin rebuilt on Sculk inherits its old `config.yml` files, and those usually have a different
