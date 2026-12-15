@@ -78,7 +78,7 @@ has nothing to say.
 | SD103, SD105 | the plugin | |
 | SD104 | `Sculk` or `Kotlin` | |
 | SD106 | | `no-backend-module`, `no-backend-plugin` |
-| SD107 | the integration module, such as `sculk-vault` | `module-missing`, `integration-absent`, `integration-disabled`, `integration-older`, `integration-newer-major` |
+| SD107 | the integration module, such as `sculk-vault` | `module-missing`, `integration-absent`, `integration-optional`, `integration-disabled`, `integration-older`, `integration-newer-major` |
 | SD108 | the jar's file name | |
 | SD109 | | `logged`, `logged-more` |
 | SD110 | the command, such as `/shop reset` | `unguarded`, `unconfirmed`, `dead-end` |
@@ -118,7 +118,11 @@ The same holds for a branch under your own command: gate the command, and the br
 ### Telling the Doctor what you need
 
 By default an integration whose plugin is missing, or packet features with no backend, are warnings: each
-module degrades to a typed failure. Make them errors when your plugin cannot work without them:
+module degrades to a typed failure. An integration your plugin uses only when its plugin is there is a note
+instead, so a server without it is not told to fix anything: list the plugin as optional in your metadata
+(`pluginDependency("Vault") { required = false }` in the Gradle plugin, `softdepend` in a `plugin.yml`, an
+optional dependency on Velocity), or name the module in `optionalIntegrations` (experimental). Make them
+errors when your plugin cannot work without them; `requiredIntegrations` wins over both:
 
 ```kotlin
 sculk.doctor(
@@ -128,6 +132,7 @@ sculk.doctor(
         supportedMinecraft =
             MinecraftVersion.of(1, 21, 11)..MinecraftVersion.of(26, 3),
         runAtStartup = true,
+        optionalIntegrations = setOf("sculk-vault", "sculk-placeholderapi"),
     ),
 )
 ```
@@ -308,8 +313,8 @@ module, or the backend's plugin is not enabled. Add `sculk-packets-packetevents`
 
 ### SD107
 
-`integrations`, warning, or error for a required integration. An integration module is present but its
-plugin is not installed or not enabled, or lies outside the tested range (older than the version Sculk tested,
+`integrations`, warning, error for a required integration, or a note for an optional one whose plugin is absent.
+An integration module is present but its plugin is not installed or not enabled, or lies outside the tested range (older than the version Sculk tested,
 or a newer major version, where upstreams make breaking changes), or a required integration module is missing
 from the jar. Paid plugins the suites cannot run are compared with the version their module compiles against.
 

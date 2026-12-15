@@ -59,6 +59,7 @@ internal class VelocityFactSource(private val runtime: VelocityRuntime) : FactSo
                 classFileJava = mainClass?.let(RuntimeScan::classFileJava) ?: 0,
                 apiVersion = null,
                 foliaSupported = RuntimeScan.foliaSupported(ownContents.metadata),
+                optionalDependencies = own.description.dependencies.filter { it.isOptional }.map { it.id }.toSet(),
             ),
             plugins = installed.map { if (it.name == ownId) withOwnRuntimes(it) else it },
             modules = RuntimeScan.visibleModules(loaders, TestedAnchors.bundled().modules),

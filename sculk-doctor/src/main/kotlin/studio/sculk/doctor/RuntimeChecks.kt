@@ -305,7 +305,11 @@ public object RuntimeChecks {
         listOf(Finding("SD106", severity, message, fix, kind = if (shaded.isEmpty()) "no-backend-module" else "no-backend-plugin"))
     }
 
-    /** SD107: every integration module the plugin carries finds its plugin, at a tested version. */
+    /**
+     * SD107: every integration module the plugin carries finds its plugin, at a tested version. An absent plugin is a
+     * warning, an error when required, and a note when optional ([DoctorOptions.optionalIntegrations], or listed as an
+     * optional dependency in the plugin's metadata).
+     */
     public fun integrations(anchors: TestedAnchors): DoctorCheck<RuntimeFacts> = check(
         "SD107",
         "integrations",
@@ -331,6 +335,17 @@ public object RuntimeChecks {
                 val plugin = Integrations.installed(integration, facts.plugins)
                 val names = integration.plugins.joinToString(" or ")
                 when {
+                    plugin == null && !integration.packetBackend && !required && optional(integration, facts) -> add(
+                        Finding(
+                            "SD107",
+                            Severity.INFO,
+                            "${integration.module} is present and $names is not installed; ${facts.plugin.name} does without it.",
+                            "Nothing to do. Install $names to use what ${integration.module} adds.",
+                            subject = integration.module,
+                            kind = "integration-optional",
+                        ),
+                    )
+
                     plugin == null && !integration.packetBackend -> add(
                         Finding(
                             "SD107",
@@ -385,6 +400,11 @@ public object RuntimeChecks {
             }
         }
     }
+
+    // Optional when the author said so, or when the plugin's metadata lists one of the integration's plugins as optional.
+    private fun optional(integration: Integrations.Integration, facts: RuntimeFacts): Boolean =
+        integration.module in facts.options.optionalIntegrations ||
+            integration.plugins.any { name -> facts.plugin.optionalDependencies.any { it.equals(name, ignoreCase = true) } }
 
     /** SD108: every plugin jar in the plugins folder loaded. */
     public val unloadedPlugins: DoctorCheck<RuntimeFacts> = check(

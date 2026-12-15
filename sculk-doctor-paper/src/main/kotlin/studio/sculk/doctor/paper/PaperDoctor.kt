@@ -48,6 +48,7 @@ internal class PaperFactSource(private val runtime: PaperRuntime) : FactSource {
             classFileJava = RuntimeScan.classFileJava(plugin.javaClass),
             apiVersion = plugin.pluginMeta.apiVersion,
             foliaSupported = RuntimeScan.foliaSupported(ownContents.metadata),
+            optionalDependencies = plugin.pluginMeta.pluginSoftDependencies.toSet(),
         )
         val loaders = listOf(Doctor::class.java.classLoader, plugin.javaClass.classLoader)
         return RuntimeFacts(
