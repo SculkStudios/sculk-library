@@ -150,7 +150,7 @@ internal class VirtualEntityImpl(
     override fun show(viewer: UUID): Boolean = synchronized(lock) {
         check(!closed) { "Virtual entity $entityId is closed." }
         if (!shownTo.add(viewer)) return false
-        if (engine.source.world(viewer) == world) spawnFor(viewer)
+        spawnFor(viewer)
         true
     }
 
@@ -165,9 +165,10 @@ internal class VirtualEntityImpl(
         store.moved(this, at, position)
         at = position
         if (engine.source.teleports) {
-            forViewersHere { engine.source.send(it, TeleportEntity(entityId, position), silently = true) }
+            val teleport = TeleportEntity(entityId, position)
+            shownTo.forEach { engine.deliver(it, world, teleport) }
         } else {
-            forViewersHere(::spawnFor)
+            shownTo.forEach(::spawnFor)
         }
     }
 
@@ -176,7 +177,7 @@ internal class VirtualEntityImpl(
         EntityStore.checkFields(entityType, values)
         current = current.merge(values)
         val change = EntityMetadata(entityId, withWholeFlags(values))
-        if (values.fields.isNotEmpty()) forViewersHere { engine.source.send(it, change, silently = true) }
+        if (values.fields.isNotEmpty()) shownTo.forEach { engine.deliver(it, world, change) }
     }
 
     // The flags share one byte on the wire, where a flag left out is cleared: one that changes takes the others along.
@@ -224,19 +225,17 @@ internal class VirtualEntityImpl(
         store.removed(this)
     }
 
-    // Ids are per world from 26.2: in another world this id may be a real entity, and the client dropped this one on leaving.
-    private fun destroyFor(viewer: UUID) {
-        if (engine.source.world(viewer) == world) engine.source.send(viewer, DestroyEntities(listOf(entityId)), silently = true)
-    }
-
-    // A viewer in another world has no copy; they get one from chunkSent when they come back.
-    private fun forViewersHere(action: (UUID) -> Unit) {
-        shownTo.filter { engine.source.world(it) == world }.forEach(action)
-    }
+    // Ids are per world from 26.2: in another world this id may be a real entity. A client drops this one on leaving its
+    // world, and gets it back from chunkSent on returning.
+    private fun destroyFor(viewer: UUID) = engine.deliver(viewer, world, DestroyEntities(listOf(entityId)))
 
     private fun spawnFor(viewer: UUID) {
-        engine.source.send(viewer, SpawnEntity(entityId, uuid, entityType, at), silently = true)
-        if (current.fields.isNotEmpty()) engine.source.send(viewer, EntityMetadata(entityId, current), silently = true)
+        val spawn = SpawnEntity(entityId, uuid, entityType, at)
+        if (current.fields.isEmpty()) {
+            engine.deliver(viewer, world, spawn)
+        } else {
+            engine.deliver(viewer, world, spawn, EntityMetadata(entityId, current))
+        }
     }
 
     override fun toString(): String = "VirtualEntity($entityId, $entityType, $world ${at.x} ${at.y} ${at.z})"

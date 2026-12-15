@@ -15,7 +15,10 @@ import java.util.UUID
  * there: so they reappear after a far teleport, a respawn or a trip to another world. A viewer who
  * leaves the server stops being one.
  *
- * Thread-safe: every call returns at once and sends from the calling thread.
+ * Thread-safe: every call returns at once. A viewer is sent everything on their own thread, where they
+ * cannot change worlds meanwhile: at once when the caller owns them, otherwise by their next tick, and
+ * always in the order of the calls. [Packets.send] to that viewer keeps its place in that order. A
+ * packet the backend cannot build or send is logged.
  */
 @SculkExperimental
 public interface VirtualEntities : SculkHandle {
@@ -63,7 +66,7 @@ public interface VirtualEntity : SculkHandle {
 
     public val isClosed: Boolean
 
-    /** Shows it to [viewer], at once when they are in its world; false when they already saw it. */
+    /** Shows it to [viewer] while they are in its world; false when they already saw it. */
     public fun show(viewer: UUID): Boolean
 
     /** Stops showing it to [viewer], destroying it on their client when they are in its world; false when it was not shown to them. */
@@ -107,8 +110,8 @@ public class VirtualClick(
  * one of these positions or sends its chunk again, the viewer gets the client block back. Paper's
  * `sendBlockChange` alone is overwritten by the next update.
  *
- * Thread-safe: every call returns at once and sends from the calling thread. Closing restores the
- * real blocks for every viewer.
+ * Thread-safe: every call returns at once, and a viewer is sent their blocks on their own thread, as
+ * [VirtualEntities] sends entities. Closing restores the real blocks for every viewer.
  */
 @SculkExperimental
 public interface ClientBlocks : SculkHandle {

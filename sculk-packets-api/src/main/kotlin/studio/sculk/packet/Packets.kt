@@ -35,6 +35,10 @@ public interface Packets {
      * when the viewer is not online, and with [UnsupportedCapability][studio.sculk.SculkFailure.UnsupportedCapability]
      * for a packet whose type [canSend] refuses, such as a [TeleportEntity] over ProtocolLib, and with
      * [OperationFailed][studio.sculk.SculkFailure.OperationFailed] when the backend cannot build it.
+     *
+     * Sends from the calling thread. When a [VirtualEntity] or client block still waits for [viewer]'s own
+     * thread, [packet] goes out behind it, so one about an entity just shown arrives after the entity; it
+     * succeeds here then, and a failure is logged.
      */
     public fun send(viewer: UUID, packet: ClientboundPacket, silently: Boolean = false): SculkResult<Unit>
 

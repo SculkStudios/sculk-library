@@ -64,7 +64,16 @@ public interface PacketBackend {
     /** [viewer] for the execution layer, or null when they are not online. */
     public fun entity(viewer: UUID): EntityRef?
 
-    /** Sends [viewer] the real blocks at [positions] in [world], read on the region that owns each. */
+    /**
+     * Whether the calling thread owns [viewer], so they cannot change worlds while it sends to them; false when
+     * they are not online. True for a backend without a server, where nothing moves them meanwhile.
+     */
+    public fun owns(viewer: UUID): Boolean = true
+
+    /**
+     * Sends [viewer] the real blocks at [positions] in [world], read on the region that owns each and sent on
+     * the viewer's own thread, unless they left that world or the server meanwhile.
+     */
     public fun resendBlocks(viewer: UUID, world: WorldKey, positions: Collection<BlockPosition>)
 
     /** The protocol version [viewer]'s client speaks, which differs from the server's behind ViaVersion; null when not online. */

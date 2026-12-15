@@ -6,15 +6,10 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
-import studio.sculk.SculkHandle
-import studio.sculk.execution.EntityRef
 import studio.sculk.execution.WorldKey
 import studio.sculk.getOrThrow
 import studio.sculk.packet.spi.EntityLayout
-import studio.sculk.packet.spi.PacketBackend
-import studio.sculk.packet.spi.PacketSink
 import studio.sculk.packet.spi.PacketVerdict
-import studio.sculk.packet.spi.ViewerReach
 import studio.sculk.testkit.FakeRuntime
 import studio.sculk.version.MinecraftVersion
 import java.util.UUID
@@ -100,10 +95,42 @@ class StoreLifecycleTest {
         val blocks = packets.blocks(runtime.scope)
         val origin = BlockPosition(0, 64, 0)
         backend.worlds[steve] = OVERWORLD
-        backend.onWorldRead = blocks::close
+        backend.onSend = blocks::close
         blocks.set(steve, OVERWORLD, origin, PacketBlock("minecraft:gold_block"))
         assertEquals(listOf<Any>("restored", BlockChange(origin, PacketBlock("minecraft:gold_block")), "restored"), backend.client)
         assertNull(blocks.find(steve, OVERWORLD, origin))
+    }
+
+    @Test
+    fun `a close the backend fails halfway still ends every entity and block and lets go of the store`() {
+        packets.entities(runtime.scope).close()
+        val before = runtime.scope.resources.snapshot().resources
+        val entities = packets.entities(runtime.scope)
+        val blocks = packets.blocks(runtime.scope)
+        backend.worlds[steve] = OVERWORLD
+        val ids = List(2) { entities.spawn("minecraft:armor_stand", OVERWORLD, HERE, viewers = listOf(steve)).entityId }
+        blocks.set(steve, OVERWORLD, BlockPosition(0, 64, 0), PacketBlock("minecraft:gold_block"))
+        backend.client.clear()
+        var failures = 0
+        backend.onSend = {
+            backend.onSend = {}
+            failures++
+            error("the connection refuses this packet")
+        }
+        entities.close()
+        backend.onRestore = {
+            failures++
+            error("the region refuses this read")
+        }
+        blocks.close()
+        assertEquals(2, failures)
+        assertEquals(1, backend.sent.size, "the other entity is destroyed all the same")
+        assertTrue(entities.all.isEmpty())
+        assertEquals(before, runtime.scope.resources.snapshot().resources)
+        ids.forEach { id ->
+            val click = InteractEntity(id, InteractEntity.Action.ATTACK, null, sneaking = false)
+            assertEquals(PacketVerdict.Keep, backend.sink.received(steve, click))
+        }
     }
 
     @Test
@@ -119,56 +146,6 @@ class StoreLifecycleTest {
         }
         entity.move(EntityPosition(1.0, 64.0, 0.0))
         assertEquals(PacketVerdict.Cancel, verdict)
-    }
-
-    /** Keeps what is sent, in order, and runs a test's step where the engine calls out. */
-    private class RecordingBackend : PacketBackend {
-        lateinit var sink: PacketSink
-        val worlds = HashMap<UUID, WorldKey>()
-
-        /** What the client was sent, with each restoring of real blocks among it. */
-        val client = mutableListOf<Any>()
-        val sent: List<ClientboundPacket> get() = client.filterIsInstance<ClientboundPacket>()
-        var onNextId: () -> Unit = {}
-        var onWorldRead: () -> Unit = {}
-        var onSend: () -> Unit = {}
-        private var ids = 0
-
-        override val name: String get() = "Recording"
-        override val types: Set<PacketType<*>> get() = PacketType.ALL.toSet()
-        override val teleports: Boolean get() = true
-
-        override fun start(sink: PacketSink): SculkHandle {
-            this.sink = sink
-            return SculkHandle.once {}
-        }
-
-        override fun send(viewer: UUID, packet: ClientboundPacket, silently: Boolean): Boolean {
-            onSend()
-            return client.add(packet)
-        }
-
-        override fun nextEntityId(world: WorldKey): Int {
-            onNextId()
-            return ++ids
-        }
-
-        override fun world(viewer: UUID): WorldKey? {
-            onWorldRead()
-            return worlds[viewer]
-        }
-
-        override fun entity(viewer: UUID): EntityRef? = null
-
-        override fun resendBlocks(viewer: UUID, world: WorldKey, positions: Collection<BlockPosition>) {
-            client += "restored"
-        }
-
-        override fun protocolVersion(viewer: UUID): Int? = null
-
-        override fun reach(viewer: UUID): ViewerReach? = null
-
-        override fun kick(viewer: UUID, reason: String) = Unit
     }
 
     private companion object {

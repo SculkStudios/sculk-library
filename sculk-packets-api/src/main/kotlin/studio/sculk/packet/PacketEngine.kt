@@ -47,6 +47,7 @@ internal class PacketEngine(
     private val clickGuard = AtomicBoolean()
     private val lastUse = ConcurrentHashMap<UUID, LastUse>()
     private val clicks = ClickLimiter<Unit>(runtime.clock, ClickLimiter.Flood(FLOOD_DROPS, FLOOD_WINDOW))
+    private val deliveries = Deliveries(runtime, source) { executor }
 
     internal val executor: SculkExecutor get() = scope.execution.executor
     internal val version: MinecraftVersion? get() = runtime.platform.minecraft
@@ -65,8 +66,22 @@ internal class PacketEngine(
             "${source.name} cannot build them on this server",
         )
 
+        // Behind the virtual entity this packet may be about, when that still waits for the viewer's thread.
+        deliveries.follow(viewer) { source.send(viewer, packet, silently) } -> SculkResult.ok()
+
         else -> sendThroughBackend(viewer, packet, silently)
     }
+
+    /** Sends [packets] to [viewer] on their own thread, unless they are in another world than [world] by then. */
+    internal fun deliver(viewer: UUID, world: WorldKey, vararg packets: ClientboundPacket) =
+        deliveries.deliver(viewer, world) { packets.forEach { source.send(viewer, it, silently = true) } }
+
+    /** Runs [send] for [viewer] on their own thread, unless they are in another world than [world] by then. */
+    internal fun deliver(viewer: UUID, world: WorldKey, send: () -> Unit) = deliveries.deliver(viewer, world, send)
+
+    /** Gives [viewer] back the real blocks at [positions]. */
+    internal fun restore(viewer: UUID, world: WorldKey, positions: Collection<BlockPosition>) =
+        deliveries.contained(Deliveries.RESTORE) { source.resendBlocks(viewer, world, positions) }
 
     // A backend builds packets from upstream wrappers and server classes that can reject a value or a
     // version; that is a failed send for the caller, not a crash in whatever loop is sending.
@@ -199,6 +214,7 @@ internal class PacketEngine(
     override fun left(viewer: UUID) {
         blockStores.forEach { it.left(viewer) }
         entityStores.forEach { it.left(viewer) }
+        deliveries.left(viewer)
         lastUse.remove(viewer)
         clicks.forget(viewer)
     }

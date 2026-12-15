@@ -13,15 +13,18 @@ import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerQuitEvent
+import org.bukkit.plugin.Plugin
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.execution.EntityRef
 import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.SculkExecutor
 import studio.sculk.execution.WorldKey
 import studio.sculk.packet.BlockPosition
 import studio.sculk.packet.EntityPosition
 import studio.sculk.packet.spi.PacketSink
 import studio.sculk.packet.spi.ViewerReach
+import studio.sculk.paper.OwnerTasks
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.ref
 import java.lang.invoke.MethodHandle
@@ -31,11 +34,21 @@ import java.util.UUID
 
 /** The Paper half of every packet backend: players, worlds, entity ids, real blocks, chunk sends and departures. */
 @SculkInternal
-public class PaperViewers(private val runtime: PaperRuntime) {
+public class PaperViewers internal constructor(
+    private val plugin: Plugin,
+    private val executor: SculkExecutor,
+    private val ownerTasks: () -> OwnerTasks,
+) {
+    /** The players of [runtime]'s server, for its plugin. */
+    public constructor(runtime: PaperRuntime) : this(runtime.plugin, runtime.scope.execution.executor, { runtime.ownerTasks })
+
     /** The online player [viewer], or null. */
     public fun player(viewer: UUID): Player? = Bukkit.getPlayer(viewer)
 
-    // A field read of the player's current level; racy across a world change, which chunk sends then correct.
+    /** Whether this thread owns [viewer]: the world it reads for them stays theirs until it returns. */
+    public fun owns(viewer: UUID): Boolean = player(viewer)?.let { executor.owns(ExecutionContext.Entity(it.ref)) } ?: false
+
+    // A field read of the player's current level, from any thread; only their own knows they are still in it.
 
     /** The world [viewer] is in, or null when offline. */
     public fun world(viewer: UUID): WorldKey? = player(viewer)?.world?.let(::keyOf)
@@ -78,16 +91,21 @@ public class PaperViewers(private val runtime: PaperRuntime) {
         return requireNotNull(Bukkit.getWorld(namespaced)) { "No world $key is loaded." }
     }
 
-    /** Sends the real blocks at [positions], read on each chunk's region; an unloaded chunk arrives whole when it loads. */
+    /**
+     * Sends the real blocks at [positions], read on each chunk's region and sent on the viewer's own thread
+     * while they are still in [world]; an unloaded chunk arrives whole when it loads.
+     */
     public fun resendBlocks(viewer: UUID, world: WorldKey, positions: Collection<BlockPosition>) {
+        // Who is online now: a client that joins later gets its chunks from the server.
+        val player = player(viewer) ?: return
         positions.groupBy { it.chunkX to it.chunkZ }.forEach { (chunk, here) ->
-            runtime.ownerTasks.on(ExecutionContext.Region(world, chunk.first, chunk.second), 1, refused = {}, settled = {}) {
+            ownerTasks().on(ExecutionContext.Region(world, chunk.first, chunk.second), 1, refused = {}, settled = {}) {
                 val bukkit = Bukkit.getWorld(requireNotNull(NamespacedKey.fromString(world.value))) ?: return@on
-                val player = player(viewer) ?: return@on
                 if (!bukkit.isChunkLoaded(chunk.first, chunk.second)) return@on
-                here.forEach { at ->
-                    val block = bukkit.getBlockAt(at.x, at.y, at.z)
-                    player.sendBlockChange(block.location, block.blockData)
+                val real = here.map { at -> bukkit.getBlockAt(at.x, at.y, at.z).let { it.location to it.blockData } }
+                ownerTasks().onEntity(player) {
+                    // In another world these positions are other blocks.
+                    if (player.world == bukkit) real.forEach { (at, block) -> player.sendBlockChange(at, block) }
                 }
             }
         }
@@ -107,7 +125,7 @@ public class PaperViewers(private val runtime: PaperRuntime) {
                 sink.left(event.player.uniqueId)
             }
         }
-        Bukkit.getPluginManager().registerEvents(listener, runtime.plugin)
+        Bukkit.getPluginManager().registerEvents(listener, plugin)
         return SculkHandle.once { HandlerList.unregisterAll(listener) }
     }
 
