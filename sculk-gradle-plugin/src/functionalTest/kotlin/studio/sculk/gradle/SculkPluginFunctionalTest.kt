@@ -519,6 +519,30 @@ class SculkPluginFunctionalTest {
 
     @ParameterizedTest
     @MethodSource("gradleVersions")
+    fun `parallel subprojects refresh the root instructions once and reject conflicting versions`(gradleVersion: String) {
+        fixture("")
+        projectDir.resolve("settings.gradle.kts").appendText("include(\"paper\", \"velocity\")\n")
+        for (module in listOf("paper", "velocity")) {
+            write("$module/build.gradle.kts", header(module.uppercase()))
+        }
+        val begin = "<!-- BEGIN:sculk-agent-rules -->"
+        val end = "<!-- END:sculk-agent-rules -->"
+        write("AGENTS.md", "Team start\n$begin\nold\n$end\nTeam end")
+        fun refresh() = runner(gradleVersion, "sculkAgentFiles", "--parallel", "--max-workers=2")
+        val result = refresh().build()
+        assertEquals(1, result.tasks.count { it.path.endsWith(":sculkAgentFiles") && it.outcome == TaskOutcome.SUCCESS }, result.output)
+        val text = projectDir.resolve("AGENTS.md").readText()
+        assertTrue(text.startsWith("Team start\n$begin") && text.endsWith("$end\nTeam end\n"), text)
+        assertEquals(1, text.split(begin).size - 1)
+        assertTrue(sculkVersion in text, text)
+
+        projectDir.resolve("velocity/build.gradle.kts").appendText("sculk { sculkVersion = \"6.0.0-other\" }\n")
+        val conflict = refresh().buildAndFail()
+        assertTrue(conflict.output.contains("Conflicting Sculk versions"), conflict.output)
+    }
+
+    @ParameterizedTest
+    @MethodSource("gradleVersions")
     fun `the translation check fails check on a missing key and a dropped placeholder, naming file, key and fix`(gradleVersion: String) {
         fixture(
             header("BUKKIT") + """

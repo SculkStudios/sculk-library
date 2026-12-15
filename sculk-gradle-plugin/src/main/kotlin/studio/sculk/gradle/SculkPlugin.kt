@@ -405,10 +405,16 @@ public abstract class SculkPlugin : Plugin<Project> {
             it.sculkVersion.set(sculk.sculkVersion)
             it.report.set(project.layout.buildDirectory.file("reports/sculk/migrate.txt"))
         }
+        val writer = project.gradle.sharedServices.registerIfAbsent("sculkAgentFileWriter", AgentFileWriter::class.java) {
+            it.maxParallelUsages.set(1)
+        }
         tasks.register("sculkAgentFiles", SculkAgentFiles::class.java) {
             it.group = GROUP
             it.description = "Updates the Sculk block in AGENTS.md and adds CLAUDE.md and a Cursor rule where missing."
-            it.projectDirectory.set(project.rootProject.layout.projectDirectory)
+            it.projectDirectory.set(project.layout.settingsDirectory)
+            it.usesService(writer)
+            val version = it.sculkVersion
+            it.onlyIf("The root instructions have not been refreshed") { writer.get().claim(version.get()) }
             it.sculkVersion.set(sculk.sculkVersion)
         }
         val doctor = tasks.register("sculkDoctor", SculkDoctor::class.java) {
