@@ -60,9 +60,13 @@ internal object CommandAudit {
         visit(spec.root, emptyList())
     }
 
-    /** Every executor at or below [node] asks for confirmation. */
+    /** An executable `confirm` child confirms the bare branch, never a different path below it. */
     private fun confirms(node: CommandNode): Boolean {
+        val confirmation = node.children.filterIsInstance<CommandNode.Literal>().firstOrNull { it.name == "confirm" && it.executor != null }
         val own = node.executor?.let { executor -> executor.middleware.any { it is Confirmation } } ?: true
-        return own && node.children.all(::confirms)
+        if (!own && confirmation == null) return false
+        return node.children.all { child ->
+            if (child === confirmation) child.children.all(::confirms) else confirms(child)
+        }
     }
 }

@@ -40,6 +40,23 @@ class RuntimeChecksTest {
     private fun minecraft(text: String) = MinecraftVersion.parse(text).getOrThrow()
 
     @Test
+    fun `an executable confirm child covers the bare explanation but not another destructive path`() {
+        val spec = command("admin") {
+            permission = "admin.manage"
+            literal("reset") {
+                executes {}
+                literal("confirm") { executes {} }
+            }
+            literal("wipe") {
+                executes {}
+                literal("confirm") { executes {} }
+                literal("all") { executes {} }
+            }
+        }
+        assertEquals(listOf("/admin wipe"), only(healthy.copy(commands = listOf(spec)), "SD110").map { it.subject })
+    }
+
+    @Test
     fun `the catalogue has unique runtime ids in order, each with a docs anchor`() {
         val ids = catalogue.map { it.id }
         assertEquals((101..110).map { "SD$it" }, ids)
@@ -84,6 +101,7 @@ class RuntimeChecksTest {
         assertEquals(Severity.INFO, only(between, "SD102").single().severity)
         val olderBuild = healthy.copy(server = healthy.server.copy(build = 200))
         assertTrue("build 273" in only(olderBuild, "SD102").single().message)
+        assertTrue(".md" !in only(olderBuild, "SD102").single().fix)
     }
 
     @Test
@@ -104,6 +122,7 @@ class RuntimeChecksTest {
         val folia = ServerFacts(PlatformInfo.Kind.FOLIA, "Folia 26.3", minecraft("26.3"), 30, null, 25)
         val facts = healthy.copy(server = folia, plugin = healthy.plugin.copy(foliaSupported = false))
         assertEquals("SD103", only(facts, "SD103").single().checkId)
+        assertTrue(".md" !in only(facts, "SD103").single().fix)
         assertEquals(emptyList<Finding>(), findings(facts.copy(plugin = healthy.plugin)))
     }
 

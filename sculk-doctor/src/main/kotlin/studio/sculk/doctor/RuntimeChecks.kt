@@ -172,7 +172,7 @@ public object RuntimeChecks {
                                 "SD102",
                                 Severity.INFO,
                                 "$label $minecraft build $build is older than build ${anchor.build}, the one Sculk was tested on.",
-                                "Update to build ${anchor.build} or newer; backports land mid-line (COMPATIBILITY.md).",
+                                "Update $label to build ${anchor.build} or newer.",
                                 kind = "older-build",
                             ),
                         )
@@ -220,7 +220,7 @@ public object RuntimeChecks {
                 "SD103",
                 Severity.ERROR,
                 "${facts.server.brand} is regionized, but ${facts.plugin.name} does not set folia-supported.",
-                "Set folia-supported: true in the plugin's metadata once its world access follows THREADING.md, or run it on Paper.",
+                "Install a version of ${facts.plugin.name} that supports ${facts.server.brand}, or run it on Paper.",
                 subject = facts.plugin.name,
             ),
         )
