@@ -74,6 +74,15 @@ public interface PlaceholderApiBridge {
         noAudience: (key: PlaceholderKey) -> String? = { null },
     ): SculkResult<SculkHandle>
 
+    // Keeps the 6.2 signature, and its defaults, for plugins compiled against it.
+    @Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+    public fun export(
+        registry: PlaceholderRegistry,
+        namespace: String,
+        escaping: ExportEscaping = ExportEscaping.MINIMESSAGE,
+        aliases: List<PlaceholderAlias> = emptyList(),
+    ): SculkResult<SculkHandle> = export(registry, namespace, escaping, aliases, { null }, { null })
+
     /** [TAG] for [player], or for no player when null: `<papi:'server_online'>`. */
     public fun resolver(player: OfflinePlayer?): TagResolver
 

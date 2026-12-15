@@ -169,8 +169,10 @@ legacy `transfer` whose deposit timed out is not refunded; check the balances be
 
 Money calls complete and report. Once `deposit`, `withdraw` or `transfer` starts, it runs to the end
 even if the coroutine that called it is cancelled, for example because the player quit, and it
-returns what the provider did. A cancellation never hides a payment that went through, and a legacy
-transfer never stops between its two halves. So take the money first, from `ExecutionContext.Async`,
+returns what the provider did. That holds when the call was made from a player's context and the
+player left while the provider worked: the answer still comes back, on a thread that owns nothing. A
+cancellation never hides a payment that went through, and a legacy transfer never stops between its
+two halves. So take the money first, from `ExecutionContext.Async`,
 then enter the player's context to hand over what they bought. If that context reports the player
 `Gone`, refund them with `deposit`.
 
@@ -194,7 +196,13 @@ A refused withdrawal comes back as the provider's failure, and nothing is delive
 did not happen comes back as an `UndeliveredPurchase`, whose `refund` says whether the money went back;
 a refund the provider refused leaves the player charged, so log it. The delivery block does not
 suspend, so it either runs whole or not at all. Once it has started nothing is refunded, even if the
-calling coroutine is cancelled.
+calling coroutine is cancelled. A purchase is never both delivered and refunded.
+
+A withdrawal whose answer came back after the caller's own context was gone, such as a caller running
+on a player who left while the provider worked, is still known: the purchase goes on and refunds it
+when the holder is gone too. A withdrawal that itself stopped part way, which only happens when the
+runtime closes in the middle of it, comes back as an `UnsettledPurchase` for the `CHARGE` step: whether
+the money was taken is unknown, so nothing is refunded. Log it and check the balance.
 
 ### Purchases with your own currency
 
@@ -255,6 +263,7 @@ sale in one transaction, and whose rewards are delivered by a suspending call, l
 
 ```kotlin
 import studio.sculk.economy.UndeliveredPurchase
+import studio.sculk.economy.UnsettledPurchase
 import studio.sculk.economy.purchase
 
 suspend fun buy(buyer: UUID, entry: ShopEntry) {
@@ -268,16 +277,28 @@ suspend fun buy(buyer: UUID, entry: ShopEntry) {
     if (bought is UndeliveredPurchase<*> && !bought.refunded) {
         sculk.log.error(bought.message, bought.cause)
     }
+    if (bought is UnsettledPurchase<*>) {
+        // Settle it from the receipt, if any; never refund it blindly.
+        sculk.log.error(bought.describe(), bought.cause)
+    }
 }
 ```
 
-Nothing is paid twice. The charge runs once and is never cancelled half way. The delivery runs at most
-once, after a charge that succeeded, and once it starts it runs to the end even if the coroutine is
-cancelled. The refund runs at most once, and only when nothing was delivered: the delivery returned a
-failure or threw, which comes back as an `UndeliveredPurchase`, or the coroutine was cancelled before
-the delivery started. So write the delivery to hand over everything or nothing, and return a failure
-only when it handed over nothing. A server that crashes between the charge and the delivery keeps the
-charge; record the receipt in the charge, or queue the reward as a
+Nothing is paid twice, and a purchase is never both delivered and refunded. The charge runs once, and
+cancelling the coroutine never cuts it off. The delivery runs at most once, after a charge that
+succeeded, and cancelling the coroutine does not stop it either. The refund runs at most once, and
+only when the purchase knows nothing was delivered: the delivery returned a failure or threw, which
+comes back as an `UndeliveredPurchase`, or the coroutine was cancelled before the delivery started.
+So write the delivery to hand over everything or nothing, and return a failure only when it handed
+over nothing.
+
+Each step runs in the caller's context, and on a Sculk thread that is not a promise to finish. A step
+that suspends while running on a player's thread ends at that suspension when the player leaves, and
+any step that suspends ends when the runtime closes. Whether such a step took the price or handed over
+the reward is unknown, so nothing is refunded: `purchase` returns an `UnsettledPurchase` naming the
+step, `CHARGE` or `DELIVERY`, with the receipt once the charge returned one. Settle it from your
+records. A server that crashes between the charge and the delivery keeps the charge in the same way;
+record the receipt in the charge, or queue the reward as a
 [pending grant](/guides/databases/#pay-later), so a restart can settle it.
 
 ## PlaceholderAPI

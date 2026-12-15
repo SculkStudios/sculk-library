@@ -20,9 +20,13 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkFailureException
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.execution.withEntity
 import studio.sculk.testkit.FakeBalance
+import studio.sculk.testkit.FakeEntity
+import studio.sculk.testkit.FakeExecutor
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 @OptIn(SculkExperimental::class, ExperimentalCoroutinesApi::class)
 class ComposedPurchaseTest {
@@ -168,5 +172,82 @@ class ComposedPurchaseTest {
         assertEquals(outcomes.count { it is SculkResult.Success }, delivered.get())
         assertEquals(outcomes.count { it is UndeliveredPurchase<*> }, refunds.get())
         assertEquals(30L - delivered.get(), points[buyer], "every point is either delivered or still in the balance")
+    }
+
+    @Test
+    fun `a delivery that loses its thread after handing over is never refunded and keeps its receipt`() {
+        val executor = FakeExecutor()
+        val player = FakeEntity("Player Alex")
+        val handedOver = AtomicInteger()
+        val outcome = AtomicReference<SculkResult<Unit>>()
+        val waiting = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        executor.run {
+            val buying = launch {
+                withEntity(player) {
+                    outcome.set(
+                        purchase({ charge(30L) }, { refund(30L) }) {
+                            handedOver.incrementAndGet()
+                            withContext(Dispatchers.Default) {
+                                waiting.complete(Unit)
+                                release.await()
+                            }
+                            SculkResult.ok()
+                        },
+                    )
+                }
+            }
+            waiting.await()
+            executor.remove(player)
+            release.complete(Unit)
+            buying.join()
+        }
+        assertEquals(1, handedOver.get())
+        assertEquals(0, refunds.get(), "a delivery that may have happened is never refunded")
+        assertEquals(20L, points[buyer])
+        val unsettled = assertInstanceOf(UnsettledPurchase::class.java, outcome.get())
+        assertEquals(UnsettledPurchase.Step.DELIVERY, unsettled.step)
+        assertEquals(1, unsettled.receipt)
+    }
+
+    @Test
+    fun `a charge that loses its thread is reported as an unknown outcome and never refunded`() {
+        val executor = FakeExecutor()
+        val player = FakeEntity("Player Alex")
+        var delivered = false
+        val outcome = AtomicReference<SculkResult<Unit>>()
+        val waiting = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        executor.run {
+            val buying = launch {
+                withEntity(player) {
+                    outcome.set(
+                        purchase(
+                            charge = {
+                                val receipt = charge(30L)
+                                withContext(Dispatchers.Default) {
+                                    waiting.complete(Unit)
+                                    release.await()
+                                }
+                                receipt
+                            },
+                            refund = { refund(30L) },
+                        ) {
+                            delivered = true
+                            SculkResult.ok()
+                        },
+                    )
+                }
+            }
+            waiting.await()
+            executor.remove(player)
+            release.complete(Unit)
+            buying.join()
+        }
+        assertFalse(delivered)
+        assertEquals(0, refunds.get(), "a charge whose outcome is unknown is never refunded")
+        val unsettled = assertInstanceOf(UnsettledPurchase::class.java, outcome.get())
+        assertEquals(UnsettledPurchase.Step.CHARGE, unsettled.step)
+        assertEquals(null, unsettled.receipt)
     }
 }

@@ -219,6 +219,28 @@ class PlaceholderApiTest {
         assertEquals("\\<red>0", papi.request("votes", "points", null))
     }
 
+    @Test
+    fun `a plugin compiled against 6_2 still exports through the four-argument export and its defaults`() {
+        registry.global("votes:total") { 7 }
+        registry.global("points:total") { 9 }
+        registry.global("ranks:total") { 3 }
+        val bridge = PlaceholderApiBridge::class.java
+        val registryType = PlaceholderRegistry::class.java
+        val escapingType = ExportEscaping::class.java
+        val listType = List::class.java
+        val maskType = Int::class.javaPrimitiveType
+        bridge.getMethod("export", registryType, String::class.java, escapingType, listType)
+            .invoke(papi, registry, "votes", ExportEscaping.MINIMESSAGE, emptyList<PlaceholderAlias>())
+        // Called with only the registry and namespace: the mask marks escaping and aliases as defaulted.
+        bridge.getMethod("export\$default", bridge, registryType, String::class.java, escapingType, listType, maskType, Any::class.java)
+            .invoke(null, papi, registry, "points", null, null, 0b1100, null)
+        Class.forName("${bridge.name}\$DefaultImpls")
+            .getMethod("export\$default", bridge, registryType, String::class.java, escapingType, listType, maskType, Any::class.java)
+            .invoke(null, papi, registry, "ranks", null, null, 0b1100, null)
+        assertEquals(setOf("votes", "points", "ranks"), papi.exported)
+        assertEquals("9", papi.request("points", "total"))
+    }
+
     private class Viewer(val uniqueId: UUID) : Audience {
         private val pointers = Pointers.builder().withStatic(Identity.UUID, uniqueId).build()
 

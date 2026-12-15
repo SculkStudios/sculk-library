@@ -135,6 +135,12 @@ public class GrantNotRequeued(public val row: GrantRow, public val delivery: Scu
  * [Database.transaction]: the delete and the delivery then commit together or not at all, so the
  * grant is paid exactly once whenever the crash comes.
  *
+ * **Never inside a transaction for anything else.** A [redeem] whose delivery touches anything outside
+ * the database, such as a player's inventory, a Vault balance, a command or a message to another
+ * server, must not run inside [Database.transaction]. A rollback puts the row back after the delivery
+ * already happened, and a [TransactionRetry], `onConstraint` included, runs the block again: either
+ * pays the grant twice.
+ *
  * Every call joins an open [Database.transaction], so [enqueue] commits with the change that earned
  * the grant. Thread-safe; it keeps no state of its own.
  */
@@ -189,7 +195,8 @@ public class PendingGrants<T>(
      * When [deliver] fails or throws, the grant is put back under its id and the failure returned; if
      * putting it back fails too, [GrantNotRequeued] says so and holds the row. When the caller is
      * cancelled while [deliver] runs, whether it delivered is unknown, so the grant is not put back and
-     * the cancellation propagates: lost rather than paid twice. See the class for crashes.
+     * the cancellation propagates: lost rather than paid twice. See the class for crashes, and for why
+     * a delivery that reaches outside the database must never run inside [Database.transaction].
      */
     public suspend fun <R> redeem(grant: Grant<T>, deliver: suspend (T) -> SculkResult<R>): SculkResult<Redemption<R>> =
         take(grant.id).flatMap { won ->

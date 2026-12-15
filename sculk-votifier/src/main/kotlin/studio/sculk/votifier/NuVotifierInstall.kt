@@ -2,10 +2,13 @@ package studio.sculk.votifier
 
 import org.snakeyaml.engine.v2.api.Load
 import org.snakeyaml.engine.v2.api.LoadSettings
+import org.snakeyaml.engine.v2.exceptions.MarkedYamlEngineException
+import org.snakeyaml.engine.v2.exceptions.YamlEngineException
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.Secret
 import studio.sculk.annotation.SculkExperimental
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Locale
@@ -48,8 +51,10 @@ public class NuVotifierInstall internal constructor(
     /**
      * [base] with NuVotifier's host, port and key in place of its own where NuVotifier has them, and
      * NuVotifier's token for every service it names, replacing [base]'s token of that name in any case.
-     * Tokens only [base] has are kept. Two receivers cannot share a port: remove NuVotifier, or leave it
-     * receiving, before opening a receiver with the result.
+     * Tokens only [base] has are kept. Protocol v1 stays off when NuVotifier switched it off, since a
+     * receiver taking over must not reopen what its owner closed; throws [IllegalArgumentException] when
+     * that leaves neither protocol, because [base] accepts only v1. Two receivers cannot share a port:
+     * remove NuVotifier, or leave it receiving, before opening a receiver with the result.
      */
     public fun toReceiverSettings(base: VoteReceiverSettings = VoteReceiverSettings()): VoteReceiverSettings {
         val theirs = tokens.keys.map { it.lowercase(Locale.ROOT) }.toSet()
@@ -59,7 +64,7 @@ public class NuVotifierInstall internal constructor(
             host = host ?: base.host,
             keys = keys ?: base.keys,
             tokens = kept + tokens,
-            acceptV1 = base.acceptV1,
+            acceptV1 = base.acceptV1 && acceptsV1,
             acceptV2 = base.acceptV2,
             limits = base.limits,
         )
@@ -94,11 +99,23 @@ public class NuVotifierInstall internal constructor(
         public fun read(directory: Path): SculkResult<NuVotifierInstall?> {
             val file = directory.resolve(CONFIG_FILE)
             if (!Files.isRegularFile(file)) return SculkResult.success(null)
-            val tree = SculkResult.catching("read NuVotifier's $file") { Load(LOAD).loadFromString(file.readText()) }
-            val root = when (tree) {
-                is SculkResult.Success -> tree.value as? Map<*, *> ?: emptyMap<Any, Any>()
-                is SculkFailure -> return tree
+            val tree = try {
+                Load(LOAD).loadFromString(file.readText())
+            } catch (syntax: MarkedYamlEngineException) {
+                // The exception's message quotes the offending line, which may hold a token; only the problem is kept.
+                val line = syntax.problemMark.map { " line ${it.line + 1}" }.orElse("")
+                return SculkFailure.InvalidInput(
+                    "NuVotifier's $file$line",
+                    "valid YAML",
+                    syntax.problem ?: "a syntax error",
+                    "Check indentation and quoting around that line.",
+                )
+            } catch (syntax: YamlEngineException) {
+                return SculkFailure.InvalidInput("NuVotifier's $file", "valid YAML", syntax.message ?: "a syntax error")
+            } catch (unreadable: IOException) {
+                return SculkFailure.OperationFailed("read NuVotifier's $file", unreadable)
             }
+            val root = tree as? Map<*, *> ?: emptyMap<Any, Any>()
             val problems = mutableListOf<String>()
             val rawPort = root["port"]
             val port = ((rawPort as? Number)?.toInt() ?: rawPort?.toString()?.trim()?.toIntOrNull())?.takeIf { it in 1..MAX_PORT }

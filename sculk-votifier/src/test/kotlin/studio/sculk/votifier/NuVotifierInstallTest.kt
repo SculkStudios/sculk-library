@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -79,6 +80,38 @@ class NuVotifierInstallTest {
     fun `a config that is not YAML is a failure`() {
         config("tokens: [unclosed")
         assertInstanceOf(SculkFailure::class.java, NuVotifierInstall.read(folder))
+    }
+
+    @Test
+    fun `a syntax error never quotes the offending line, which may hold a token`() {
+        config(
+            """
+            tokens:
+              default: "abc123
+            port: 8192
+            """,
+        )
+        val failure = assertInstanceOf(SculkFailure::class.java, NuVotifierInstall.read(folder))
+        assertFalse("abc123" in failure.describe(), failure.describe())
+        assertFalse("abc123" in (failure.cause?.message ?: ""), failure.cause?.message)
+    }
+
+    @Test
+    fun `receiver settings keep protocol v1 off when NuVotifier switched it off`() {
+        config(
+            """
+            port: 8192
+            disable-v1-protocol: true
+            """,
+        )
+        KEYS.save(folder.resolve("rsa")).getOrThrow()
+        val install = requireNotNull(NuVotifierInstall.read(folder).getOrThrow())
+        assertFalse(install.acceptsV1)
+
+        val settings = install.toReceiverSettings(VoteReceiverSettings())
+        assertFalse(settings.acceptV1, "a receiver taking over never reopens the protocol NuVotifier closed")
+        assertTrue(settings.acceptV2)
+        assertThrows(IllegalArgumentException::class.java) { install.toReceiverSettings(VoteReceiverSettings(acceptV2 = false)) }
     }
 
     @Test

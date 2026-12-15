@@ -727,6 +727,11 @@ public class MenuBuilder<S : Any> internal constructor(private val layout: MenuL
      * `back`, [MenuLeaveReason.LEFT] when the player left, and [MenuLeaveReason.SHUT_DOWN] when the runtime closed.
      * A reopen for a new title or layout is not an end. Runs on the player's thread, after [onClose]; when the runtime
      * closes and the platform refuses that thread, it runs on the closing thread instead. A failure is logged.
+     *
+     * A session that never opened ends too, without [onClose]: [MenuLeaveReason.CLOSED] when another plugin refused
+     * the view or opening it threw, [MenuLeaveReason.LEFT] when the player left before it could open, on the thread
+     * that retired the player's tasks, and [MenuLeaveReason.SHUT_DOWN] when the platform refused the hop to the
+     * player, on the thread that called `Menus.show`.
      */
     @SculkExperimental
     public fun onLeave(action: (state: S, player: Player, reason: MenuLeaveReason) -> Unit) {

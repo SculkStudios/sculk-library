@@ -532,6 +532,12 @@ val spin = menu<Reel>(MenuLayout.chest(3)) {
 
 `onClose` still runs as before; it does not run for a replaced view.
 
+A view that never opened still leaves once, so a stake reserved before `show` is always settled in
+`onLeave`: `LEFT` when the player quit before their next tick, `CLOSED` when another plugin refused
+the view or drawing it threw, and `SHUT_DOWN` when the server refused the hop to the player. For
+`LEFT` and `SHUT_DOWN` it runs on the thread that learned so, not the player's, and `onClose` never
+runs for a view that never opened.
+
 ## Menus without state
 
 `menu(layout) { }` without a state type (`@SculkExperimental`) declares a menu whose buttons only act,

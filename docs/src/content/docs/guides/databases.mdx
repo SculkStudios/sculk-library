@@ -748,6 +748,11 @@ for (grant in grants.pending(uuid).getOrThrow().grants) {
   and the delivery loses that grant rather than paying it twice. When the delivery is a write to the
   same database, such as a balance, call `redeem` inside `database.transaction { }`: the delete and
   the write then commit together, and the grant is paid exactly once whenever the server stops.
+- **Never in a transaction for anything else.** A `redeem` whose delivery reaches outside the
+  database, such as a player's inventory, a Vault balance, a command or a message to another server,
+  must not run inside `database.transaction { }`. A rollback puts the row back after the delivery
+  happened, and any `TransactionRetry`, `onConstraint` included, runs the block again: either way
+  the grant is paid twice. Redeem such grants outside a transaction, as in the example above.
 - **Rows that do not decode stay.** A payload `GrantCodec` cannot read, such as a reward a later
   version removed, is listed in `undecodable` and is never paid or deleted. `audit()` reads the whole
   queue, a page at a time, and lists them without changing anything.
