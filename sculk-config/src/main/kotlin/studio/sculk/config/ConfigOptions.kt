@@ -72,8 +72,9 @@ public class ConfigOptions<T : Any> internal constructor(private val file: Strin
 
     /**
      * Creates a missing file readable and writable by its owner alone, where the file system has POSIX
-     * permissions, for a file that holds credentials as plain `String`s. A type that holds a [ConfigSecret]
-     * anywhere gets this without asking. An existing file always keeps the permissions it has.
+     * permissions, for a file that holds credentials as plain `String`s not marked [SecretValue]. A type that holds
+     * a [ConfigSecret] or a [SecretValue] property anywhere gets this without asking. An existing file always keeps
+     * the permissions it has.
      */
     @SculkExperimental
     public var ownerOnly: Boolean = false

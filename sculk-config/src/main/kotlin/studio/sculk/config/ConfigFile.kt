@@ -166,6 +166,35 @@ public class ConfigFile<T : Any> internal constructor(
     }
 
     /**
+     * The path of every value of [value] that is a secret, in file order, as [fields] writes paths: each [ConfigSecret],
+     * and each value inside a property marked [SecretValue], such as `rsa.private-key` or `tokens.default`, empty ones
+     * included. Found in sections, lists, maps and sealed subtypes alike, from the type alone; a value under a key the
+     * type does not read is not listed. Never blocks on file I/O.
+     */
+    @SculkExperimental
+    public fun secretPaths(): List<String> {
+        val value = synchronized(lock) { current }
+        return secrets().paths(root(), YamlEncoding.encode(serializer, value, options.module))
+    }
+
+    /**
+     * The file as it was last read or written, the text [value] comes from, with every value [secretPaths] lists
+     * replaced by `<redacted>`, for a support bundle or a diagnostics paste. Comments, key order and unknown keys stay,
+     * laid out as Sculk writes the file. A secret that is empty, null or only names an environment variable,
+     * `${'$'}{NAME}`, is kept, as it reveals nothing and says how the secret is set. Never blocks on file I/O.
+     */
+    @SculkExperimental
+    public fun redactedText(): String {
+        val text = synchronized(lock) { lastWritten }
+        return YamlTree.print(secrets().redact(root(), YamlTree.parse(text)))
+    }
+
+    private fun secrets(): ConfigSecrets =
+        ConfigSecrets(options.module) { text -> Placeholders.resolveLeniently(text, options.environment) }
+
+    private fun root(): Slot = ConfigSchema.root(serializer.descriptor, options.module)
+
+    /**
      * Sets each setting in [changes], a path from [fields] to its new value as text, and saves the
      * result as [save] does, failing the same way. The text is literal: `${NAME}` in it is kept as
      * written and never read from the environment, so an editor's input cannot reveal a variable. The new value must pass every check a load

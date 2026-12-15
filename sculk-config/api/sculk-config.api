@@ -193,9 +193,11 @@ public final class studio/sculk/config/ConfigFile : studio/sculk/SculkHandle {
 	public final fun keysOf (Ljava/lang/String;)Ljava/util/List;
 	public final fun onChange (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
 	public final fun plan ()Lstudio/sculk/SculkResult;
+	public final fun redactedText ()Ljava/lang/String;
 	public final fun reload ()Lstudio/sculk/SculkResult;
 	public final fun reloadOffThread (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun save (Ljava/lang/Object;)Lstudio/sculk/SculkResult;
+	public final fun secretPaths ()Ljava/util/List;
 	public final fun update (Ljava/util/List;)Lstudio/sculk/SculkResult;
 	public final fun update (Ljava/util/Map;)Lstudio/sculk/SculkResult;
 	public final fun watch-dWUq8MI (Lstudio/sculk/execution/SculkScope;JLstudio/sculk/execution/ExecutionContext;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
@@ -323,6 +325,13 @@ public final class studio/sculk/config/SecretSerializer : kotlinx/serialization/
 	public fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
 	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
 	public fun serialize-7Na9aPA (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/String;)V
+}
+
+public abstract interface annotation class studio/sculk/config/SecretValue : java/lang/annotation/Annotation {
+}
+
+public final synthetic class studio/sculk/config/SecretValue$Impl : studio/sculk/config/SecretValue {
+	public fun <init> ()V
 }
 
 public final class studio/sculk/config/Violations {

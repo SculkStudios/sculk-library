@@ -137,9 +137,12 @@ of the two it means, and Bukkit habits such as `config.getString(...)` stop comp
   line and guess, and nothing is written.
 - **Secrets.** A value typed `ConfigSecret` (a `Secret`) is never echoed in an error message, and a
   file whose type holds one anywhere, in a section, a list, a map or a sealed subtype, is created readable
-  and writable by its owner alone (`rw-------`) where the file system has POSIX permissions. Set
-  `ownerOnly = true` for a file that holds credentials as plain `String`s. Either way only a new file is
-  affected: an existing file keeps whatever permissions the operator gave it.
+  and writable by its owner alone (`rw-------`) where the file system has POSIX permissions. A
+  property your code reads as plain text, such as a private key, or a list or map of them, such as
+  tokens by name, is marked `@SecretValue` (experimental) and treated the same way: every value inside
+  it is a secret, a map's keys are not. Set `ownerOnly = true` for a file that holds credentials as
+  plain `String`s you have not marked. Either way only a new file is affected: an existing file keeps
+  whatever permissions the operator gave it. See [Secrets](#secrets) for what else knows about them.
 
 The options are set in the trailing block of `load`:
 
@@ -406,6 +409,45 @@ Code that reads `settings.value` sees the new values once the reload returns; th
 copy. Values are sent unparsed, so a `<` in the operator's file prints as text. Listeners registered
 with `onChange` run on the sender's thread, so one that touches the world or global state hops to its
 own context first, as any code on Folia does.
+
+## Secrets
+
+Mark the settings that are credentials in the type, and every part of Sculk that shows a
+configuration leaves them out. A `ConfigSecret` is a `Secret` your code reveals on purpose; a property
+marked `@SecretValue` (experimental) stays a plain `String`, or a list or map of them, for code that
+needs the text as it is, such as a key in PEM:
+
+```kotlin
+import studio.sculk.Secret
+import studio.sculk.config.ConfigSecret
+import studio.sculk.config.SecretValue
+
+@Serializable
+data class Receiver(
+    val port: Int = 8192,
+    @SecretValue val tokens: Map<String, String> = emptyMap(),
+    val rsa: Keys = Keys(),
+    val webhook: ConfigSecret = Secret(""),
+)
+
+@Serializable
+data class Keys(val publicKey: String = "", @SecretValue val privateKey: String = "")
+```
+
+- A value the file gets wrong is reported without echoing it: `found <redacted>`.
+- The file is created readable by its owner alone where POSIX permissions exist.
+- `fields()` marks each one `secret` and shows it empty, so [the in-game editor](/guides/config-admin/)
+  never shows it and keeps the old value when the operator leaves it empty.
+- `secretPaths()` lists where they are in the loaded value, such as `tokens.default` and
+  `rsa.private-key`, found through sections, lists, maps and sealed subtypes.
+- `redactedText()` is the file as last read or written with each of them replaced by `<redacted>`,
+  comments and unknown keys kept, for a support bundle. A secret that is empty or only names an
+  environment variable, `${RECEIVER_TOKEN}`, is kept, as it says how the secret is set without
+  revealing it.
+
+A map's keys are never secret: `tokens.default` names a token, not its value. Values under keys the
+type does not read are not known to be secret, so a support bundle that includes such text still
+needs its own check.
 
 ## Types
 
