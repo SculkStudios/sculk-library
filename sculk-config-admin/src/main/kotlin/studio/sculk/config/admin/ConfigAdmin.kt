@@ -2,6 +2,7 @@
 
 package studio.sculk.config.admin
 
+import kotlinx.coroutines.Job
 import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
@@ -200,7 +201,12 @@ public class ConfigAdmin private constructor(
         val editor = ChestEditor(file, title, resolved, text, editable, saves, host, entries, messages)
         val session = ConfigAdminSession(player, file, editor)
         sessions.opened(session)
-        session.shown(menus.show(player, editor.spec, EditorState())::refresh)
+        try {
+            session.shown(menus.show(player, editor.spec, EditorState())::refresh)
+        } catch (failure: Exception) {
+            sessions.ended(editor)
+            throw failure
+        }
         return SculkResult.ok()
     }
 
@@ -219,9 +225,7 @@ public class ConfigAdmin private constructor(
             return menus.ask(player, anvil)
         }
 
-        override fun launch(click: MenuClick<EditorState>, block: suspend () -> Unit) {
-            click.launch { block() }
-        }
+        override fun launch(click: MenuClick<EditorState>, block: suspend () -> Unit): Job = click.launch { block() }
 
         override fun reopen(player: Player, spec: MenuSpec<EditorState>, state: EditorState) {
             val shown = menus.show(player, spec, state)

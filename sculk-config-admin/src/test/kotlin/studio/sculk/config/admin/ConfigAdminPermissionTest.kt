@@ -4,7 +4,10 @@ package studio.sculk.config.admin
 
 import kotlinx.coroutines.test.runTest
 import org.bukkit.entity.Player
+import org.bukkit.event.inventory.ClickType
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -14,6 +17,7 @@ import studio.sculk.getOrThrow
 import studio.sculk.permission.PermissionCheck
 import java.lang.reflect.Proxy
 import java.nio.file.Path
+import java.time.Duration
 
 /** Who may save through the editor, asked again at every save, and what the editable filter keeps out. */
 class ConfigAdminPermissionTest {
@@ -50,7 +54,62 @@ class ConfigAdminPermissionTest {
         assertTrue("open" in shown, shown.toString())
     }
 
+    @Test
+    fun `an empty list is kept out when the filter refuses everything a new entry would hold`() = runTest {
+        val config = SculkConfig.load<RewardsFile>(directory.resolve("rewards.yml")).getOrThrow()
+        val refused = EditorHarness(config, backgroundScope, editable = { !it.path.startsWith("tiers") })
+        assertEquals(listOf("wheel", "sites", "broadcast"), refused.shown())
+        val partly = EditorHarness(config, backgroundScope, editable = { !it.path.endsWith(".votes") })
+        assertTrue("tiers" in partly.shown(), "a new tier still has a name to set")
+    }
+
+    @Test
+    fun `an entry shows neither a refused setting's value nor a refused entry`() = runTest {
+        val config = SculkConfig.load<RewardsFile>(directory.resolve("rewards.yml")).getOrThrow()
+        val editor = EditorHarness(config, backgroundScope, editable = { !it.path.endsWith(".weight") && !it.path.startsWith("wheel[1]") })
+        editor.menu.click(editor.slotOf("wheel"))
+        assertEquals(listOf("wheel[0]", "wheel[2]"), editor.shown())
+        assertFalse(editor.lore("wheel[0]").any { "weight" in it }, editor.lore("wheel[0]").toString())
+    }
+
+    @Test
+    fun `no change to a list carries an entry the filter keeps out to a place it shows`() = runTest {
+        val config = SculkConfig.load<RewardsFile>(directory.resolve("rewards.yml")).getOrThrow()
+        val editor = EditorHarness(config, backgroundScope, editable = { !it.path.startsWith("wheel[1]") })
+        editor.menu.click(editor.slotOf("wheel"))
+        editor.menu.click(editor.slotOf("wheel[0]"), ClickType.SHIFT_LEFT)
+        repeat(2) { editor.menu.click(editor.slotOf("wheel[0]"), ClickType.DROP) }
+        editor.menu.click(ARRANGE)
+        editor.menu.click(editor.slotOf("wheel[0]"))
+        editor.menu.click(editor.slotOf("wheel[2]"), ClickType.RIGHT)
+        assertEquals(4, editor.messages.size, editor.messages.toString())
+        assertTrue(editor.messages.all { "keeps out" in it }, editor.messages.toString())
+        assertEquals(listOf("wheel[0]", "wheel[2]"), editor.shown())
+        assertEquals(0, editor.session.unsaved)
+    }
+
+    @Test
+    fun `entries move freely when the filter keeps the same setting of each one out`() = runTest {
+        val config = SculkConfig.load<RewardsFile>(directory.resolve("rewards.yml")).getOrThrow()
+        val editor = EditorHarness(config, backgroundScope, editable = { !it.path.endsWith(".weight") })
+        editor.menu.click(editor.slotOf("wheel"))
+        editor.menu.click(ARRANGE)
+        editor.menu.click(editor.slotOf("wheel[0]"))
+        assertEquals(emptyList<String>(), editor.messages)
+        assertEquals(1, editor.session.unsaved)
+    }
+
+    @Test
+    fun `a long list is shown through the filter without reading every setting for each entry`() = runTest {
+        val config = SculkConfig.load<RewardsFile>(directory.resolve("rewards.yml")).getOrThrow()
+        config.save(config.value.copy(broadcast = List(5_000) { line -> "line $line" })).getOrThrow()
+        val editor = EditorHarness(config, backgroundScope)
+        assertTimeoutPreemptively(Duration.ofSeconds(20)) { editor.menu.click(editor.slotOf("broadcast")) }
+        assertEquals("broadcast[0]", editor.shown().first())
+    }
+
     private companion object {
+        const val ARRANGE = 51
         const val NODE = "shop.admin.config"
     }
 }

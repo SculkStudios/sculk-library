@@ -25,6 +25,7 @@ import studio.sculk.prompt.TextQuestion
 import studio.sculk.prompt.textQuestion
 import studio.sculk.task.Answer
 import studio.sculk.text.Text
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The chest front end of [ConfigAdmin] for one file: pages of settings and sections, lists and maps with their
@@ -48,6 +49,12 @@ internal class ChestEditor(
     // From the first show until the menu closes with no question of the editor's open in its place.
     @Volatile private var live = true
 
+    // The windows shown or about to be: while a question that left the menu open brings up the next, there are two.
+    private val windows = AtomicInteger(1)
+
+    // The question the player is asked now, so a close it caused neither ends the editor nor says anything was lost.
+    @Volatile private var asking: Any? = null
+
     /** Whether the player still has this editor: its menu, or a question it asked in its place. */
     val isOpen: Boolean get() = live
 
@@ -57,8 +64,9 @@ internal class ChestEditor(
     /** Whether a save of this editor's draft is being written. */
     val saving: Boolean get() = draft.saving
 
-    private fun end() {
-        if (!live) return
+    // Asked whenever a window or a question ends, whichever of the two is last.
+    private fun endIfGone() {
+        if (!live || asking != null || windows.get() > 0) return
         live = false
         host.ended(this)
     }
@@ -81,10 +89,14 @@ internal class ChestEditor(
         render { state -> draw(state) }
         onClose { _, player ->
             val count = draft.count()
-            if (!draft.asking && !draft.saving && count > 0) {
+            if (asking == null && windows.get() == 1 && !draft.saving && count > 0) {
                 text.tell(player, messages.closedUnsaved, "count" to count)
             }
-            if (!draft.asking) end()
+        }
+        // Unlike onClose this also runs when the menu never opened, so a refused open leaves no editor behind.
+        onLeave { _, _, _ ->
+            windows.decrementAndGet()
+            endIfGone()
         }
     }
 
@@ -124,6 +136,7 @@ internal class ChestEditor(
         private val looks = HashMap<String, EntryLook?>()
         private val pages = HashMap<String, List<Item>>()
         private val shown = HashMap<String, Boolean>()
+        private val places = HashMap<String, List<Int>>()
 
         init {
             val edits = draft.all()
@@ -144,18 +157,110 @@ internal class ChestEditor(
 
         val fields: Map<String, ConfigField> = all.filter(editable).associateBy { it.path }
 
-        /** Whether the editor shows the collection at [path]: an empty one always, one with settings when it shows one of them. */
-        fun shows(path: String): Boolean = shown.getOrPut(path) {
-            val inside = all.filter { EditorPaths.within(it.path, path) }
-            inside.isEmpty() || inside.any { it.path in fields }
+        // Every path with a setting inside, with one the editor shows inside, and the collections strictly inside each:
+        // a list asks about each of its entries, so none of these may be a walk over the whole file.
+        private val known = all.flatMapTo(HashSet()) { EditorPaths.enclosing(it.path) }
+        private val reached = fields.keys.flatMapTo(HashSet()) { EditorPaths.enclosing(it) }
+        private val nested = HashMap<String, MutableList<String>>().apply {
+            collections.keys.forEach { path ->
+                (EditorPaths.enclosing(path).drop(1) + "").forEach { getOrPut(it, ::ArrayList) += path }
+            }
         }
+
+        /**
+         * Whether the editor shows the collection or entry at [path]: when it shows a setting or a collection inside. One
+         * with nothing inside is judged by the settings a new entry, or the section once set, would have.
+         */
+        fun shows(path: String): Boolean = shown.getOrPut(path) {
+            when {
+                reaches(path) -> true
+                path in known || path in nested -> false
+                else -> collections[path]?.let(::settingsOfNew)?.any(editable) ?: true
+            }
+        }
+
+        /** The settings [collection] would gain from a new entry, or a section from being set; null when it has none to tell. */
+        private fun settingsOfNew(collection: ConfigCollection): List<ConfigField>? {
+            val path = when (collection.shape) {
+                Shape.LIST -> collection.pathOf(0)
+                Shape.MAP -> collection.pathOf(sampleKey(collection))
+                Shape.SECTION, Shape.VALUE -> collection.path
+            }
+            val edits = if (stale == null) draft.all() else emptyList()
+            return file.fields(edits + ConfigEdit.Insert(path)).getOrNull()
+                ?.filter { EditorPaths.within(it.path, path) }
+                ?.takeIf { it.isNotEmpty() }
+        }
+
+        private fun sampleKey(collection: ConfigCollection): String = when (collection.keyKind) {
+            ConfigField.Kind.CHOICE -> collection.keyChoices.firstOrNull() ?: "key"
+            ConfigField.Kind.WHOLE -> "0"
+            else -> "key"
+        }
+
+        /** The entries of [collection] the editor shows, by their place in it. */
+        fun entriesOf(collection: ConfigCollection): List<Int> =
+            places.getOrPut(collection.path) { collection.entries.indices.filter { shows(collection.entries[it]) } }
 
         // The menu draws again every second while it is open; what a section shows only changes with the view.
         fun items(section: String): List<Item> = pages.getOrPut(section) { items(this, section) }
 
         /** Whether anything the editor shows lies inside [path]. */
-        fun reaches(path: String): Boolean = fields.keys.any { EditorPaths.within(it, path) } ||
-            collections.keys.any { EditorPaths.within(it, path) && it != path && shows(it) }
+        fun reaches(path: String): Boolean = path in reached || nested[path].orEmpty().any(::shows)
+
+        /**
+         * Whether [edit] would carry an entry of a list or map across the editor's filter, which reads paths: a setting it
+         * keeps out would show at its new place, or one it shows would be lost from view, where [after] are the settings
+         * the edit leaves.
+         */
+        fun crosses(edit: ConfigEdit, after: Map<String, ConfigField>): Boolean = all.any { field ->
+            carried(edit, field.path).any { to -> after[to]?.let { editable(it) != (field.path in fields) } ?: false }
+        }
+
+        /** The other places [edit] puts the setting at [path]: its entry copied or renamed, or moved along its list. */
+        private fun carried(edit: ConfigEdit, path: String): List<String> {
+            fun at(entry: String) = if (EditorPaths.within(path, entry)) path.removePrefix(entry) else null
+            return when (edit) {
+                is ConfigEdit.Rename -> {
+                    val rest = at(edit.path)
+                    val map = if (rest == null) null else collections.values.firstOrNull { edit.path in it.entries }
+                    if (rest == null || map == null) emptyList() else listOf(map.pathOf(edit.key) + rest)
+                }
+
+                is ConfigEdit.Copy -> listOfNotNull(
+                    at(edit.from)?.let { edit.path + it },
+                    along(edit.path, path) { i, at -> if (i >= at) i + 1 else i },
+                )
+
+                is ConfigEdit.Insert -> listOfNotNull(along(edit.path, path) { i, at -> if (i >= at) i + 1 else i })
+
+                is ConfigEdit.Remove -> listOfNotNull(along(edit.path, path) { i, at -> if (i > at) i - 1 else i })
+
+                is ConfigEdit.Move -> listOfNotNull(
+                    along(edit.path, path) { i, from ->
+                        when {
+                            i == from -> edit.to
+                            i in (from + 1)..edit.to -> i - 1
+                            i in edit.to until from -> i + 1
+                            else -> i
+                        }
+                    },
+                )
+
+                else -> emptyList()
+            }
+        }
+
+        /** Where the setting at [path] goes when [edited], an entry of a list, makes [move] take index to index; null when it stays. */
+        private fun along(edited: String, path: String, move: (Int, Int) -> Int): String? {
+            if (!edited.endsWith(']')) return null
+            val list = edited.substringBeforeLast('[')
+            if (!path.startsWith("$list[")) return null
+            val end = path.indexOf(']', list.length)
+            val index = path.substring(list.length + 1, end).toInt()
+            val to = move(index, edited.substring(list.length + 1, edited.length - 1).toInt())
+            return if (to == index) null else "$list[$to]${path.substring(end + 1)}"
+        }
 
         /** What a save would refuse inside [path], relative to it, or null. */
         fun problemIn(path: String): String? {
@@ -347,7 +452,7 @@ internal class ChestEditor(
     }
 
     private fun MenuRender<EditorState>.entries(view: View, collection: ConfigCollection, state: EditorState) =
-        paginate(contentSlots, collection.entries.indices.toList(), state.here.page, { entryIcon(view, collection, it, state.arrange) }) {
+        paginate(contentSlots, view.entriesOf(collection), state.here.page, { entryIcon(view, collection, it, state.arrange) }) {
             entryClick(this, collection, it)
         }
 
@@ -360,7 +465,7 @@ internal class ChestEditor(
         }
         fun hints(open: List<String>) = if (arrange) own else open + own
         return when (collection.entryShape) {
-            Shape.VALUE -> view.all.firstOrNull { it.path == path }?.let { field ->
+            Shape.VALUE -> view.fields[path]?.let { field ->
                 settingIcon(view, field, hints(valueHints(field.kind)))
             } ?: look.entry.spec
 
@@ -384,8 +489,8 @@ internal class ChestEditor(
         return styled(style, path, emptyList(), hints, view.problemIn(path), summary) { changes(path) }
     }
 
-    /** The first settings directly inside the entry at [path], as `key: value`. */
-    private fun fallbackSummary(view: View, path: String): List<String> = view.all.asSequence()
+    /** The first settings the editor shows directly inside the entry at [path], as `key: value`. */
+    private fun fallbackSummary(view: View, path: String): List<String> = view.fields.values.asSequence()
         .filter { it.path.startsWith("$path.") && EditorPaths.labels(it.path.removePrefix("$path.")).size == 1 }
         .take(SUMMARY)
         .map { field -> "${EditorPaths.label(field.path)}: ${if (field.secret) "(secret)" else clip(field.current)}" }
@@ -532,10 +637,12 @@ internal class ChestEditor(
     }
 
     private fun move(click: MenuClick<EditorState>, collection: ConfigCollection, index: Int, later: Boolean) {
-        val to = if (later) index + 1 else index - 1
-        if (to !in 0 until collection.size) return
+        // Past the next entry shown, so a click never seems to do nothing beside an entry the editor keeps out.
+        val shown = view().entriesOf(collection)
+        val place = shown.indexOf(index) + if (later) 1 else -1
+        val to = shown.getOrNull(place) ?: return
         if (!stageStructure(click.player, listOf(ConfigEdit.Move(collection.entries[index], to)))) return
-        val page = to / contentSlots.size
+        val page = place / contentSlots.size
         if (page != click.state.here.page) click.update { it.turn(page) } else click.refresh()
     }
 
@@ -727,6 +834,12 @@ internal class ChestEditor(
             text.tell(player, messages.notChanged, "reason" to reason(refusal))
             return false
         }
+        val view = view()
+        val after by lazy(LazyThreadSafetyMode.NONE) { file.fields(candidate).getOrNull().orEmpty().associateBy { it.path } }
+        if (added.any { it !is ConfigEdit.Set && view.crosses(it, after) }) {
+            text.tell(player, messages.notChanged, "reason" to CROSSES)
+            return false
+        }
         draft.commit(next, guards)
         return true
     }
@@ -761,10 +874,17 @@ internal class ChestEditor(
         val state = click.state
         val seen = seen(listOf(path))
         val limit = minOf(host.textCapacity, textLimit(initial) ?: host.textCapacity)
-        draft.asking = true
-        host.launch(click) {
-            var reopened = false
-            try {
+        val mine = Any()
+        asking = mine
+
+        // Whether it was answered, its player left, or the plugin stopped before it began.
+        fun over() {
+            if (asking !== mine) return
+            asking = null
+            endIfGone()
+        }
+        val job = try {
+            host.launch(click) {
                 var typed = initial
                 var reopen = state
                 while (true) {
@@ -792,14 +912,19 @@ internal class ChestEditor(
                         }
                     }
                 }
-                host.reopen(player, spec, reopen)
-                reopened = true
-            } finally {
-                draft.asking = false
-                // The player left while asked, or the plugin is stopping: the menu never comes back.
-                if (!reopened) end()
+                windows.incrementAndGet()
+                try {
+                    host.reopen(player, spec, reopen)
+                } catch (failure: Exception) {
+                    windows.decrementAndGet()
+                    throw failure
+                }
             }
+        } catch (failure: Exception) {
+            over()
+            throw failure
         }
+        job.invokeOnCompletion { over() }
     }
 
     private fun question(title: String, setting: String, initial: String, limit: Int, allowEmpty: Boolean): TextQuestion =
@@ -874,6 +999,7 @@ internal class ChestEditor(
         const val PROBLEM = 60
         const val CONFIRM_MILLIS = 3_000L
         const val TICKS_PER_SECOND = 20
+        const val CROSSES = "it would move a setting this editor keeps out; edit it in the file."
     }
 }
 

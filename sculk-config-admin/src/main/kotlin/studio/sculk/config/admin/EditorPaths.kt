@@ -12,6 +12,22 @@ internal object EditorPaths {
     fun within(path: String, outer: String): Boolean =
         outer.isEmpty() || path == outer || path.startsWith("$outer.") || path.startsWith("$outer[")
 
+    /** [path] and every path it lies inside, the innermost first, without the empty one that is the whole file. */
+    fun enclosing(path: String): List<String> {
+        val ends = mutableListOf(path.length)
+        var quoted = false
+        var at = 0
+        while (at < path.length) {
+            when (path[at]) {
+                '\\' -> if (quoted) at++
+                '"' -> quoted = !quoted
+                '.', '[' -> if (!quoted && at > 0) ends += at
+            }
+            at++
+        }
+        return ends.sortedDescending().map { path.substring(0, it) }
+    }
+
     /** Each step of [path] as an operator reads it: a key as written, unquoted, and a list index counted from one, `#3`. */
     fun labels(path: String): List<String> {
         val labels = mutableListOf<String>()

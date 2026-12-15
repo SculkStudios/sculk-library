@@ -2,6 +2,7 @@
 
 package studio.sculk.config.admin
 
+import kotlinx.coroutines.Job
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
 import studio.sculk.SculkFailure
@@ -46,9 +47,6 @@ internal data class EditorState(val trail: List<Stop> = listOf(Stop("", 0)), val
 internal class Draft {
     private var edits: List<ConfigEdit> = emptyList()
     private val guards = LinkedHashMap<String, ConfigEdit>()
-
-    // Written on the player's thread, read when the menu closes, so a close the editor caused discards nothing.
-    @Volatile var asking: Boolean = false
 
     @Volatile var saving: Boolean = false
 
@@ -115,7 +113,7 @@ internal interface EditorHost {
     suspend fun ask(player: Player, question: TextQuestion): Answer<String>
 
     /** Starts [block] on the clicking player's thread, outliving the menu, as [MenuClick.launch] does. */
-    fun launch(click: MenuClick<EditorState>, block: suspend () -> Unit)
+    fun launch(click: MenuClick<EditorState>, block: suspend () -> Unit): Job
 
     /** Shows [spec] at [state] to [player] again, after a question closed it. */
     fun reopen(player: Player, spec: MenuSpec<EditorState>, state: EditorState)
@@ -178,8 +176,10 @@ internal class Saves(
         }
         schedule({
             var saved = false
+            var unheard: Exception? = null
             try {
-                when (val result = Savers.by(player) { file.update(guards + edits) }) {
+                val result = update(player, file, guards + edits) { failure -> unheard = failure }
+                when (result) {
                     is SculkResult.Success -> {
                         saved = true
                         text.tell(player, messages.saved, "count" to edits.size)
@@ -194,7 +194,32 @@ internal class Saves(
             } finally {
                 then(saved)
             }
+            unheard?.let { throw it }
         }, refused)
+    }
+
+    /**
+     * Saves [edits] as [player]. The file throws what a change listener threw after the new value was written: that goes
+     * to [listenerFailed], and the save still counts as the success it is.
+     */
+    private fun update(
+        player: Player,
+        file: ConfigFile<*>,
+        edits: List<ConfigEdit>,
+        listenerFailed: (Exception) -> Unit,
+    ): SculkResult<Any?> {
+        val worker = Thread.currentThread()
+        var written = false
+        val heard = file.onChange { if (Thread.currentThread() === worker) written = true }
+        return try {
+            Savers.by(player) { file.update(edits) }
+        } catch (failure: Exception) {
+            if (!written) throw failure
+            listenerFailed(failure)
+            SculkResult.success(null)
+        } finally {
+            heard.close()
+        }
     }
 }
 

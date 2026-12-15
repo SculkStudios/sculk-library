@@ -47,7 +47,8 @@ public class ConfigAdminSession internal constructor(
 /**
  * The chest editors a [ConfigAdmin] has open, by file, and the one `onChange` listener per file that tells them it
  * changed: each open editor but the one whose save caused it is told why, by [ConfigAdminMessages.savedByOther] or
- * [ConfigAdminMessages.changedOnDisk], and redrawn. [alive] drops a session whose player left without the menu closing.
+ * [ConfigAdminMessages.changedOnDisk], and redrawn. A reload that read the same values again only redraws. [alive]
+ * drops a session whose player left without the menu closing.
  */
 internal class EditorSessions(
     private val text: Text,
@@ -57,12 +58,22 @@ internal class EditorSessions(
 ) {
     private val open = CopyOnWriteArrayList<ConfigAdminSession>()
 
-    // Guarded by itself, together with open's membership.
-    private val listening = HashMap<ConfigFile<*>, SculkHandle>()
+    /** The listener on a file, and the value the file had when its editors were last told of one. */
+    private class Listening(val handle: SculkHandle, var seen: Any)
 
-    fun opened(session: ConfigAdminSession) = synchronized(listening) {
-        open += session
-        listening.getOrPut(session.file) { session.file.onChange { changed(session.file) } }
+    // Guarded by itself, together with open's membership.
+    private val listening = HashMap<ConfigFile<*>, Listening>()
+
+    fun opened(session: ConfigAdminSession) {
+        // Not the session: the listener stays for the file's other editors, and would keep this player and their draft.
+        val file = session.file
+        synchronized(listening) {
+            open += session
+            listening.getOrPut(file) {
+                val seen = file.value
+                Listening(file.onChange { changed(file) }, seen)
+            }
+        }
     }
 
     fun ended(editor: ChestEditor) = synchronized(listening) {
@@ -80,16 +91,27 @@ internal class EditorSessions(
     // Caller holds listening.
     private fun drop(session: ConfigAdminSession) {
         if (!open.remove(session)) return
-        if (open.none { it.file === session.file }) listening.remove(session.file)?.close()
+        if (open.none { it.file === session.file }) listening.remove(session.file)?.handle?.close()
+    }
+
+    private fun differs(file: ConfigFile<*>): Boolean = synchronized(listening) {
+        val known = listening[file] ?: return true
+        val now = file.value
+        (now != known.seen).also { known.seen = now }
     }
 
     // Runs inside the save or reload, on its thread; nothing here may fail the change that caused it.
     private fun changed(file: ConfigFile<*>) {
         val by = Savers.now()
         val name = file.path.fileName.toString()
+        val differs = differs(file)
         for (session in of(file)) {
             try {
                 if (by != null && by.uniqueId == session.player.uniqueId && session.editor.saving) continue
+                if (!differs) {
+                    session.refresh()
+                    continue
+                }
                 if (by != null) {
                     text.tell(session.player, messages.savedByOther, "player" to by.name, "file" to name)
                 } else {
