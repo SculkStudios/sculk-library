@@ -26,6 +26,25 @@ class PackStateTest {
     private val pack = PackDescriptor(UUID.randomUUID(), URI.create("https://packs.example.com/a.zip"), Sha1.of(byteArrayOf(1)))
 
     @Test
+    fun `the old login finishing its wait cannot release the new login's hold`() = runTest {
+        val old = Attempt(pack)
+        val replacement = Attempt(pack)
+        val join = JoinPack(pack, RequiredPackPolicy.Hold(60.seconds))
+        val first = JoinHold()
+        val previousWait = async { first.await(listOf(join to old)) }
+        yield()
+        old.advance(PackState.DISCONNECTED)
+        val next = JoinHold()
+        val currentWait = async { next.await(listOf(join to replacement)) }
+        previousWait.await()
+        assertFalse(first.held)
+        assertTrue(next.held)
+        replacement.advance(PackState.LOADED)
+        currentWait.await()
+        assertFalse(next.held)
+    }
+
+    @Test
     fun `join and configuration waits judge each result against its own offer time`() = runTest {
         for (finished in listOf(4.seconds, 30.seconds)) {
             val clock = TestTimeSource()
