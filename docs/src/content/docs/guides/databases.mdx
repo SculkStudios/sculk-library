@@ -750,6 +750,12 @@ for (grant in grants.pending(uuid).getOrThrow().grants) {
 - **A failed delivery is put back.** When the delivery fails or throws, the grant goes back under its
   own id and `redeem` returns the failure. `requeue` does this by hand; requeueing one grant twice
   queues it once.
+- **A delivery that may have happened is not.** A `Timeout`, an `OperationFailed` or a `QueryFailed` of a
+  lost connection says the payment was asked for, not how it ended: the economy may have paid just after
+  it stopped answering. `redeem` then returns `GrantNotRequeued`, which holds the grant as `row`. Log it,
+  check whether the player was paid, and queue the row again only if not. So return the result of the
+  payment itself, as in `grants.redeem(grant) { coins -> economy.deposit(player.uniqueId, coins) }`, and
+  let nothing after it throw: any other exception counts as not delivered.
 - **On a crash.** A grant is out of the queue once taken, so a server that stops between the delete
   and the delivery loses that grant rather than paying it twice. When the delivery is a write to the
   same database, such as a balance, call `redeem` inside `database.transaction { }`: the delete and

@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import studio.sculk.SculkFailure
+import studio.sculk.SculkFailureException
 import studio.sculk.SculkResult
 import studio.sculk.data.sqlite.Sqlite
 import studio.sculk.data.testing.FakeDatabase
@@ -25,8 +26,10 @@ import studio.sculk.getOrThrow
 import studio.sculk.testkit.FakeExecutor
 import studio.sculk.time.SculkClock
 import java.nio.file.Path
+import java.sql.SQLException
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration.Companion.seconds
 
 /** Coins as text, failing for anything that is not a whole number, as a removed reward would. */
 object CoinsCodec : GrantCodec<Long> {
@@ -102,6 +105,32 @@ class PendingGrantsTest {
         assertSame(Redemption.Taken, again.getOrThrow())
         assertEquals(5, paid.get())
         assertEquals(0L, grants.count("steve").getOrThrow())
+    }
+
+    @Test
+    fun `a delivery whose outcome is unknown is never queued again, and its row comes back with the failure`() = both { database ->
+        val grants = database.pendingGrants("grants", CoinsCodec).getOrThrow()
+        val timeout = SculkFailure.Timeout("The economy provider's answer", 30.seconds)
+        val crashed = SculkFailure.OperationFailed("deposit 5 to steve", IllegalStateException("the provider could not save"))
+        val lost = DatabaseFailure.QueryFailed("other", "update wallets", SQLException("the connection was lost", "08S01"))
+        val unknown: List<Pair<SculkFailure, suspend (Long) -> SculkResult<Int>>> = listOf(
+            timeout to { timeout },
+            timeout to { throw SculkFailureException(timeout) },
+            crashed to { crashed },
+            lost to { lost },
+        )
+
+        unknown.forEach { (failure, deliver) ->
+            val grant = grants.enqueue("steve", "vote:a", 5).getOrThrow()
+
+            val outcome = assertInstanceOf(GrantNotRequeued::class.java, grants.redeem(grant, deliver), database.name)
+
+            assertSame(failure, outcome.delivery)
+            assertEquals(GrantRow(grant.id, "steve", "vote:a", "5", grant.createdAt.toEpochMilli()), outcome.row)
+            assertTrue("unknown" in outcome.message, outcome.message)
+            assertFalse("was not paid" in outcome.describe(), outcome.describe())
+            assertEquals(0L, grants.count("steve").getOrThrow())
+        }
     }
 
     @Test
