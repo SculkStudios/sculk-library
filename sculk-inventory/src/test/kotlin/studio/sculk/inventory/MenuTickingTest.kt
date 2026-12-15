@@ -6,6 +6,9 @@ import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotSame
+import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import studio.sculk.annotation.SculkExperimental
@@ -13,6 +16,7 @@ import studio.sculk.inventory.testing.FakeMenu
 import studio.sculk.item.item
 import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.placeholder.Refresh
+import studio.sculk.text.toPlainText
 import java.lang.reflect.Proxy
 
 /** Menus that draw again as ticks pass, and as the placeholders they show change. */
@@ -65,6 +69,104 @@ class MenuTickingTest {
         val broken = menu<Int>(MenuLayout.chest(1)) { render { animate(0, emptyList()) } }
         val player = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, _, _ -> null } as Player
         assertThrows<IllegalArgumentException> { FakeMenu(broken, 0, player) }
+    }
+
+    @Test
+    fun `a title that shows a placeholder reopens once with its new value, and only when that changed`() {
+        val registry = PlaceholderRegistry(server.scope("placeholders"))
+        var coins = 5
+        val balance = registry.global("shop:coins", refresh = Refresh.UntilInvalidated) { coins }
+        menus.show(steve.player, wallet(registry), 0)
+        server.tick()
+        val first = steve.menu
+
+        balance.invalidate()
+        repeat(2) { server.tick() }
+        assertSame(first, steve.menu)
+
+        coins = 6
+        balance.invalidate()
+        repeat(2) { server.tick() }
+        assertNotSame(first, steve.menu)
+        assertEquals("Coins 6", server.inventories.last().title?.toPlainText())
+    }
+
+    @Test
+    fun `a placeholder that changes while the first window is being made is shown in its title`() {
+        val registry = PlaceholderRegistry(server.scope("placeholders"))
+        var coins = 5
+        val balance = registry.global("shop:coins", refresh = Refresh.UntilInvalidated) { coins }
+        menus.icon = { _, _, _ ->
+            if (coins == 5) {
+                coins = 6
+                balance.invalidate()
+            }
+            null
+        }
+        menus.show(steve.player, wallet(registry), 0)
+        server.tick()
+        assertEquals("Coins 6", server.inventories.last().title?.toPlainText())
+    }
+
+    @Test
+    fun `placeholders that keep changing a title swap the window again only after a rest`() {
+        val registry = PlaceholderRegistry(server.scope("placeholders"))
+        var coins = 5
+        val balance = registry.global("shop:coins", refresh = Refresh.UntilInvalidated) { coins }
+        val session = menus.show(steve.player, wallet(registry), 0)
+        server.tickOnce()
+
+        fun earn() {
+            coins++
+            balance.invalidate()
+        }
+        earn()
+        server.tickOnce()
+        assertEquals("Coins 6", server.inventories.last().title?.toPlainText())
+
+        // The rest has begun: its end is the one task left, and only then is the title looked at again.
+        earn()
+        assertEquals(1, server.pending)
+        assertEquals("Coins 6", server.inventories.last().title?.toPlainText())
+        repeat(2) { server.tickOnce() }
+        assertEquals("Coins 7", server.inventories.last().title?.toPlainText())
+        assertTrue(session.isOpen)
+        assertEquals(3, server.inventories.size)
+    }
+
+    private fun wallet(registry: PlaceholderRegistry) = menu<Int>(MenuLayout.chest(1)) {
+        placeholders(registry)
+        title("Coins <shop_coins>")
+        render { slot(0, item(Material.GOLD_INGOT)) }
+    }
+
+    @Test
+    fun `a registry is listened to only while a menu that watches it is open, and only for what that menu shows`() {
+        fun wallet(registry: PlaceholderRegistry) = menu<Int>(MenuLayout.chest(1)) {
+            placeholders(registry)
+            render { page -> slot(0, item(Material.GOLD_INGOT) { name = if (page == 0) "<shop_coins> coins" else "page $page" }) }
+        }
+        val registries = List(2) { PlaceholderRegistry(server.scope("placeholders-$it")) }
+        val coins = registries.map { it.global("shop:coins", refresh = Refresh.UntilInvalidated) { 5 } }
+        menus.show(steve.player, wallet(registries[0]), 0)
+        server.tick()
+        val session = menus.show(steve.player, wallet(registries[1]), 0)
+        server.tick()
+        assertEquals(1, menus.watchedRegistries)
+
+        built.clear()
+        coins[0].invalidate()
+        server.tick()
+        assertEquals(emptyList<String>(), built)
+
+        session.update { 1 }
+        built.clear()
+        coins[1].invalidate()
+        server.tick()
+        assertEquals(emptyList<String>(), built)
+
+        steve.player.closeInventory()
+        assertEquals(0, menus.watchedRegistries)
     }
 
     @Test

@@ -2,19 +2,24 @@
 
 package studio.sculk.inventory
 
+import net.kyori.adventure.text.Component
 import org.bukkit.Material
+import org.bukkit.damage.DamageSource
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
+import org.bukkit.event.entity.PlayerDeathEvent
 import org.bukkit.event.inventory.ClickType
 import org.bukkit.event.inventory.InventoryAction
 import org.bukkit.event.inventory.InventoryClickEvent
+import org.bukkit.event.inventory.InventoryCloseEvent
 import org.bukkit.event.inventory.InventoryDragEvent
 import org.bukkit.inventory.ItemStack
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -251,6 +256,138 @@ class MenuInputTest {
         assertNull(old.getItem(1))
         assertEquals(stack(Material.EMERALD, 3), now.getItem(1))
         assertEquals(listOf(stack(Material.EMERALD, 3)), session.items(deposit))
+    }
+
+    @Test
+    fun `a render that throws as the menu retitles leaves the window and its inputs, which still go back`() {
+        var broken = false
+        val fragile = fragileMenu { if (broken) error("the stock is not loaded") }
+        val session = openWithFive(fragile)
+        session.update { it + 1 }
+        broken = true
+        server.tick()
+        assertTrue(session.isOpen)
+        assertEquals(stack(Material.EMERALD, 5), steve.menu?.contents?.getItem(0))
+        steve.player.closeInventory()
+        server.tick()
+        assertEquals(listOf(stack(Material.EMERALD, 5)), held().values.toList())
+        assertEquals(listOf(MenuLeaveReason.CLOSED), left)
+    }
+
+    @Test
+    fun `a new window that cannot be filled ends the menu once and gives its inputs back`() {
+        val session = openWithFive(fragileMenu {})
+        session.update { it + 1 }
+        menus.icon = { _, _, _ -> error("the icon cannot be built") }
+        server.tick()
+        assertFalse(session.isOpen)
+        assertNull(steve.menu)
+        steve.quit()
+        assertEquals(listOf(stack(Material.EMERALD, 5)), held().values.toList())
+        assertEquals(listOf(MenuLeaveReason.CLOSED), left)
+        assertEquals(emptyList<MenuSession<*>>(), menus.sessions(steve.id))
+    }
+
+    @Test
+    fun `a new window that cannot be created leaves the old one showing what its inputs hold`() {
+        val session = openWithFive(fragileMenu {})
+        session.update { it + 1 }
+        server.uncreatable = true
+        server.tick()
+        assertTrue(session.isOpen)
+        assertEquals(stack(Material.EMERALD, 5), steve.menu?.contents?.getItem(0))
+        assertEquals(listOf(stack(Material.EMERALD, 5)), session.items(deposit))
+    }
+
+    @Test
+    fun `a menu whose own code opens something else while it reopens has ended and stays away`() {
+        fun replaced(arm: (() -> Unit) -> Unit, session: MenuSession<Int>) {
+            left.clear()
+            steve.own.slots.clear()
+            val chest = FakeServer.FakeInventory(null, 9).inventory
+            session.update { it + 1 }
+            arm { steve.player.openInventory(chest) }
+            server.tick()
+            assertFalse(session.isOpen)
+            assertSame(chest, steve.view.topInventory)
+            assertEquals(listOf(stack(Material.EMERALD, 5)), held().values.toList())
+            assertEquals(1, left.size)
+            assertEquals(emptyList<MenuSession<*>>(), menus.sessions(steve.id))
+            steve.player.closeInventory()
+        }
+        var once: (() -> Unit)? = null
+
+        fun runOnce() = once?.let {
+            once = null
+            it()
+        }
+        replaced({ once = it }, openWithFive(fragileMenu { runOnce() }))
+
+        val built = openWithFive(fragileMenu {})
+        menus.icon = { _, _, _ ->
+            runOnce()
+            null
+        }
+        replaced({ once = it }, built)
+    }
+
+    @Test
+    fun `a second viewer closing their own view leaves the player's menu and deposits alone`() {
+        val session = openWithFive(fragileMenu {})
+        val staff = server.player("Staff")
+        server.fire(InventoryCloseEvent(staff.view(checkNotNull(steve.menu).contents), InventoryCloseEvent.Reason.PLAYER))
+        assertTrue(session.isOpen)
+        assertEquals(listOf(stack(Material.EMERALD, 5)), session.items(deposit))
+        assertEquals(emptyList<MenuLeaveReason>(), left)
+    }
+
+    @Test
+    fun `a player who dies drops what the inputs hold, unless they keep their inventory`() {
+        openWithFive(fragileMenu {})
+        server.fire(InventoryCloseEvent(steve.view(checkNotNull(steve.menu).contents), InventoryCloseEvent.Reason.DEATH))
+        assertEquals(listOf(stack(Material.EMERALD, 5)), server.dropped)
+        assertTrue(held().isEmpty())
+
+        openWithFive(fragileMenu {})
+        server.fire(death(steve, keepInventory = true))
+        server.fire(InventoryCloseEvent(steve.view(checkNotNull(steve.menu).contents), InventoryCloseEvent.Reason.DEATH))
+        assertEquals(1, server.dropped.size)
+        assertEquals(listOf(stack(Material.EMERALD, 5)), held().values.toList())
+    }
+
+    @Test
+    fun `a second viewer who dies says nothing about what the player keeps`() {
+        openWithFive(fragileMenu {})
+        val staff = server.player("Staff")
+        staff.player.openInventory(checkNotNull(steve.menu).contents)
+        server.fire(death(steve, keepInventory = false))
+        server.fire(death(staff, keepInventory = true))
+        server.fire(InventoryCloseEvent(steve.view(checkNotNull(steve.menu).contents), InventoryCloseEvent.Reason.DEATH))
+        assertEquals(listOf(stack(Material.EMERALD, 5)), server.dropped)
+        assertTrue(held().isEmpty())
+    }
+
+    private fun death(of: FakeServer.FakePlayer, keepInventory: Boolean): PlayerDeathEvent {
+        val source = FakeServer.fake(DamageSource::class.java) { _, _ -> null }
+        return PlayerDeathEvent(of.player, source, mutableListOf(), 0, Component.empty()).apply { this.keepInventory = keepInventory }
+    }
+
+    private val left = mutableListOf<MenuLeaveReason>()
+
+    private fun fragileMenu(drawing: () -> Unit) = menu<Int>(MenuLayout.chest(1)) {
+        title("Sold <sold>") { mapOf("sold" to it) }
+        deposit = input(0)
+        render {
+            drawing()
+            slot(8, item(Material.GOLD_INGOT))
+        }
+        onLeave { _, _, reason -> left += reason }
+    }
+
+    private fun openWithFive(spec: MenuSpec<Int>): MenuSession<Int> = menus.show(steve.player, spec, 0).also {
+        server.tick()
+        steve.cursor = stack(Material.EMERALD, 5)
+        steve.click(0)
     }
 
     @Test

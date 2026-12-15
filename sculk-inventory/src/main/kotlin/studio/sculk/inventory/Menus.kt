@@ -5,6 +5,7 @@ package studio.sculk.inventory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
@@ -13,6 +14,7 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
+import org.bukkit.event.entity.PlayerDeathEvent
 import org.bukkit.event.inventory.ClickType
 import org.bukkit.event.inventory.DragType
 import org.bukkit.event.inventory.InventoryClickEvent
@@ -52,6 +54,9 @@ import java.util.logging.Level
 
 // Built icons a Menus keeps: a few kilobytes each, enough for every distinct icon of a busy plugin's menus.
 private const val ICONS = 512
+
+// The least time, in ticks, between two windows opened only because a placeholder in the title reads differently.
+private const val TITLE_REST = 20
 
 /**
  * The [Menus] of [runtime]'s plugin: made on the first call, the same instance on every later one,
@@ -269,33 +274,62 @@ public class Menus internal constructor(
     @SculkExperimental
     public fun show(player: Player, menu: MenuSpec<Unit>): MenuSession<Unit> = show(player, menu, Unit)
 
-    /** Registers [session]; false once the scope has closed, when the menu must not stay open. */
-    // One listener per registry a menu watches, routing a change to the sessions that showed it.
-    private val watched = ConcurrentHashMap<PlaceholderRegistry, SculkHandle>()
+    // The open sessions that watch each registry; it is listened to only while one does. Joined and left inside the map's
+    // compute, so a session opening on one region thread never joins a watch another thread is closing.
+    private val watches = ConcurrentHashMap<PlaceholderRegistry, Watch>()
 
-    private fun watch(registry: PlaceholderRegistry) {
-        watched.computeIfAbsent(registry) {
-            registry.onChange { change ->
-                val tag = change.key.tag
-                val affected = when (change) {
-                    is PlaceholderChange.Everyone -> sessions
-                    is PlaceholderChange.Audience -> sessions.filter { it.player.uniqueId == change.uniqueId }
-                    is PlaceholderChange.Relation -> sessions.filter { it.player.uniqueId == change.target }
-                }
-                affected.forEach { if (tag in it.showing) it.refresh() }
+    private inner class Watch(registry: PlaceholderRegistry) {
+        // By player, so a value that changed for one of them looks at their menus alone.
+        private val watching = ConcurrentHashMap<UUID, MutableSet<MenuSession<*>>>()
+
+        val isEmpty: Boolean get() = watching.isEmpty()
+
+        val handle: SculkHandle = registry.onChange { change ->
+            val tag = change.key.tag
+            val only = when (change) {
+                is PlaceholderChange.Everyone -> null
+                is PlaceholderChange.Audience -> change.uniqueId
+                is PlaceholderChange.Relation -> change.target
             }
+            if (only == null) watching.values.forEach { tell(it, tag) } else watching[only]?.let { tell(it, tag) }
+        }
+
+        private fun tell(sessions: Set<MenuSession<*>>, tag: String) = sessions.forEach { if (tag in it.showing) it.refresh() }
+
+        fun add(session: MenuSession<*>) {
+            watching.computeIfAbsent(session.player.uniqueId) { ConcurrentHashMap.newKeySet() } += session
+        }
+
+        fun remove(session: MenuSession<*>) {
+            watching.computeIfPresent(session.player.uniqueId) { _, own -> own.apply { remove(session) }.takeIf { it.isNotEmpty() } }
         }
     }
 
+    /** Has [session] hear the placeholders it shows change, from before it reads one until it [ended]. */
+    internal fun watch(session: MenuSession<*>) {
+        val registry = session.watching ?: return
+        watches.compute(registry) { _, watch -> (watch ?: Watch(registry)).also { it.add(session) } }
+    }
+
+    /** Registers [session]; false once the scope has closed, when the menu must not stay open. */
     internal fun opened(session: MenuSession<*>): Boolean {
-        session.watching?.let(::watch)
         sessions += session
         return !shutDown
     }
 
     internal fun ended(session: MenuSession<*>) {
         sessions -= session
+        val registry = session.watching ?: return
+        watches.computeIfPresent(registry) { _, watch ->
+            watch.remove(session)
+            if (!watch.isEmpty) return@computeIfPresent watch
+            watch.handle.close()
+            null
+        }
     }
+
+    /** How many registries the open menus listen to. */
+    internal val watchedRegistries: Int get() = watches.size
 
     /** Re-cancels [event] when another plugin allowed what the menu's policy refused, and says so once. */
     internal fun reassert(event: Event, cancelled: Boolean, cancel: () -> Unit) {
@@ -349,7 +383,17 @@ public class Menus internal constructor(
 
         @EventHandler(priority = EventPriority.MONITOR)
         fun onClose(event: InventoryCloseEvent) {
-            event.inventory.session()?.closed(event.inventory, event.reason)
+            val session = event.inventory.session() ?: return
+            // A second viewer closing their own view, such as staff watching the player, leaves the player's menu open.
+            if (event.player === session.player) session.closed(event.inventory, event.reason)
+        }
+
+        // Fires before the menu closes, and the close before the inventory is emptied: see Session.closed. A second
+        // viewer's death says nothing about the player whose menu they look at.
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        fun onDeath(event: PlayerDeathEvent) {
+            val session = event.player.openInventory.topInventory.session() ?: return
+            if (event.player === session.player) session.keepsInventory = event.keepInventory
         }
 
         @EventHandler(priority = EventPriority.MONITOR)
@@ -476,6 +520,9 @@ public class MenuSession<S : Any> internal constructor(
     // second click in that tick must not run a handler again (a purchase twice, a reward twice).
     @Volatile private var leaving = false
 
+    // Whether the player keeps their inventory through the death that is closing this menu.
+    internal var keepsInventory = false
+
     public val state: S get() = current
 
     /** The menu this session shows; a menu another plugin opened in its place has its own session. */
@@ -506,8 +553,7 @@ public class MenuSession<S : Any> internal constructor(
     /** Rebuilds every item on the player's thread, called from any thread, for placeholders whose values changed while the state did not. */
     public fun refresh() {
         onPlayer(later = false) {
-            if (!isOpen) return@onPlayer
-            repaint(rebuild = true)
+            if (isOpen) repaint(rebuild = true) else missed = true
         }
     }
 
@@ -578,43 +624,53 @@ public class MenuSession<S : Any> internal constructor(
 
     // show() threw part way: the session is dropped, and a window it may already have put up is closed.
     private fun failedToOpen() {
-        if (isOpen) {
-            isOpen = false
-            menus.ended(this)
-        }
-        if ((player.openInventory.topInventory.getHolder(false) as? MenuHolder)?.session === this) player.closeInventory()
+        isOpen = false
+        menus.ended(this)
+        if (onScreen()?.session === this) player.closeInventory()
     }
+
+    private fun onScreen(): MenuHolder? = player.openInventory.topInventory.getHolder(false) as? MenuHolder
 
     @OptIn(SculkExperimental::class)
     internal fun show() {
         menus.requireOwner(player, "Opening a menu")
+        val first = !isOpen
+        val replaced = this.holder
+        // Before any value is read, so one that changes while the window is being made is not missed.
+        if (first) menus.watch(this)
         val resolver = resolver()
         val newTitle = menu.title(current)
         val newLayout = menu.layoutFor(current)
+        // Drawn before anything is replaced: a render that throws leaves the window on screen as it was.
+        val render = menu.draw(current, player, history, ticks)
         val holder = MenuHolder(this)
-        // The window being replaced keeps no copy of what the inputs hold.
-        this.holder?.contents?.let { old -> menu.inputSlots.keys.forEach { old.setItem(it, null) } }
-        val component = menu.text.render(
-            newTitle.template,
-            TagResolver.resolver(menu.text.placeholders(newTitle.values), RecordingResolver(resolver, showing)),
-        )
+        val shownTags = HashSet<String>()
+        val component = renderTitle(newTitle, resolver, shownTags)
         holder.contents = when (newLayout.kind) {
             MenuLayout.Kind.CHEST -> Bukkit.createInventory(holder, newLayout.size, component)
             MenuLayout.Kind.HOPPER -> Bukkit.createInventory(holder, InventoryType.HOPPER, component)
             MenuLayout.Kind.DISPENSER -> Bukkit.createInventory(holder, InventoryType.DISPENSER, component)
         }
+        // The plugin's own code ran above, and may have closed the window this one replaces: the menu has ended then.
+        if (!first && (!isOpen || this.holder !== replaced)) return
+        // The window being replaced keeps no copy of what the inputs hold.
+        replaced?.contents?.let { old -> menu.inputSlots.keys.forEach { old.setItem(it, null) } }
         this.holder = holder
         layout = newLayout
         title = newTitle
+        titleShown = component
+        titleTags = shownTags
+        slotTags.clear()
         rendered = emptyMap()
         // A new window: a click the client sent to the old one never reaches this one, so nothing here is fresh.
         keys = emptyMap()
-        draw(menu.draw(current, player, history, ticks), resolver)
+        draw(render, resolver)
         held.forEach { (slot, item) -> holder.contents.setItem(slot, item.clone()) }
         fresh.clear()
+        // An icon's code closed the old window just now: what it opened instead stays, and this menu ends.
+        if (!first && onScreen() !== replaced) return endReopen()
         // Registered before the window opens: the client can see it before this returns, and a scope
         // closing from another thread in that moment must find the session.
-        val first = !isOpen
         isOpen = true
         scheduleTicks()
         val live = !first || menus.opened(this)
@@ -629,23 +685,70 @@ public class MenuSession<S : Any> internal constructor(
 
             // Another plugin refused the reopen: the session ends, and the old window, which no longer
             // has a live session behind it, is closed rather than left on screen.
-            view == null -> {
-                closed(holder.contents)
-                if ((player.openInventory.topInventory.getHolder(false) as? MenuHolder)?.session === this) player.closeInventory()
-            }
+            view == null -> endReopen()
 
             // The scope's listener may already be gone, so the close is ended here as well; closed() runs once.
             !live -> {
                 player.closeInventory()
                 closed(holder.contents)
             }
+
+            missed -> {
+                missed = false
+                refresh()
+            }
         }
     }
 
+    // Player thread only: whether a placeholder changed while the first window was being made.
+    private var missed = false
+
     internal val watching: PlaceholderRegistry? get() = menu.watching
 
-    /** Placeholder tags a title or item of this menu resolved; a change to one rebuilds the items. */
-    internal val showing: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    /** The placeholder tags the title and items on screen show; a change to one rebuilds them. Written on the player's thread. */
+    @Volatile internal var showing: Set<String> = emptySet()
+        private set
+
+    // Player thread only: the tags each drawn slot and the title show, and the title as it was rendered.
+    private val slotTags = HashMap<Int, Set<String>>()
+    private var titleTags: Set<String> = emptySet()
+    private var titleShown: Component? = null
+
+    // Listed before the value is read, so a change that lands during the draw is never missed; the draw ends by dropping
+    // the tags nothing shows any more.
+    private fun recording(resolver: TagResolver, used: MutableSet<String>) =
+        RecordingResolver(resolver, used) { tag -> if (tag !in showing) showing = showing + tag }
+
+    private fun renderTitle(title: MenuTitle, resolver: TagResolver, used: MutableSet<String>): Component = menu.text.render(
+        title.template,
+        TagResolver.resolver(menu.text.placeholders(title.values), recording(resolver, used)),
+    )
+
+    // Player thread only: a title that placeholders changed swapped the window less than TITLE_REST ago, and whether one
+    // may have changed since. A value that loads anew each time it is read would otherwise swap it without end.
+    private var resting = false
+    private var restless = false
+
+    /** Whether the placeholders in the title, which is otherwise the same, now read differently. */
+    private fun titleValuesChanged(): Boolean {
+        val shown = title ?: return false
+        if (titleTags.isEmpty()) return false
+        if (resting) {
+            restless = true
+            return false
+        }
+        return renderTitle(shown, resolver(), HashSet()) != titleShown
+    }
+
+    private fun restTitle() {
+        resting = true
+        menus.tasks.onEntity(player, delayTicks = TITLE_REST) {
+            resting = false
+            if (!restless) return@onEntity
+            restless = false
+            if (isOpen) reopenIfChanged(values = true)
+        }
+    }
 
     // Player thread only: the ticks ticked through since the menu opened, the interval the running loop keeps, and
     // that loop's generation; a loop whose generation is stale stops, so one loop runs per session at a time.
@@ -699,13 +802,40 @@ public class MenuSession<S : Any> internal constructor(
             handlers = emptyMap()
         }
         scheduleTicks()
-        if ((menu.title(current) == title && render.layout == layout) || retitling) return
+        reopenIfChanged(rebuild)
+    }
+
+    // With [values], the title is also rendered again, as the placeholders in it may read differently now.
+    private fun reopenIfChanged(values: Boolean) {
+        if (retitling || !(windowChanged() || (values && titleValuesChanged()))) return
         retitling = true
         onPlayer(later = true) {
             retitling = false
+            if (!isOpen) return@onPlayer
             // A later update in the same tick may have restored the title and layout.
-            if (isOpen && (menu.title(current) != title || menu.layoutFor(current) != layout)) show()
+            if (windowChanged()) return@onPlayer reopen()
+            if (!titleValuesChanged()) return@onPlayer
+            reopen()
+            if (isOpen) restTitle()
         }
+    }
+
+    private fun windowChanged(): Boolean = menu.title(current) != title || menu.layoutFor(current) != layout
+
+    private fun reopen() {
+        val shown = holder
+        try {
+            show()
+        } catch (failure: Exception) {
+            // Past that point the window on screen no longer shows this session, and what its inputs hold must go back.
+            if (holder !== shown) endReopen()
+            throw failure
+        }
+    }
+
+    private fun endReopen() {
+        holder?.contents?.let(::closed)
+        if (onScreen()?.session === this) player.closeInventory()
     }
 
     // A rebuild writes every drawn slot again, and still empties the slots the new render no longer draws.
@@ -713,8 +843,14 @@ public class MenuSession<S : Any> internal constructor(
         val inventory = holder?.contents ?: return
         menus.requireOwner(player, "Drawing a menu")
         val writes = if (rebuild) diff(rendered, render.icons) + render.icons else diff(rendered, render.icons)
-        val recording = RecordingResolver(resolver, showing)
-        writes.forEach { (slot, item) -> inventory.setItem(slot, item?.let { menus.icons.icon(it, menu.text, recording) }) }
+        val used = HashSet<String>()
+        val recording = recording(resolver, used)
+        writes.forEach { (slot, item) ->
+            inventory.setItem(slot, item?.let { menus.icons.icon(it, menu.text, recording) })
+            if (used.isEmpty()) slotTags.remove(slot) else slotTags[slot] = used.toSet()
+            used.clear()
+        }
+        if (showing.isNotEmpty()) showing = slotTags.values.flatMapTo(HashSet(titleTags)) { it }
         // Kept without a copy: a drawn render refuses further slots, so these maps never change again.
         render.drawn = true
         rendered = render.icons
@@ -816,11 +952,14 @@ public class MenuSession<S : Any> internal constructor(
 
     // What the inputs hold goes back to the player, and what does not fit drops at their feet. The display
     // is emptied first, so no copy stays in a window a listener no longer guards.
-    private fun giveBack(display: Inventory?) {
-        if (held.isEmpty()) return
-        val items = held.toSortedMap().values.toList()
-        held.keys.forEach { display?.setItem(it, null) }
-        held.clear()
+    private fun giveBack(display: Inventory?, dying: Boolean = false) {
+        // Claimed once: a close the platform refused to hop for may meet the player's own on another thread.
+        val claimed = synchronized(held) { held.toSortedMap().also { held.clear() } }
+        if (claimed.isEmpty()) return
+        val items = claimed.values.toList()
+        claimed.keys.forEach { display?.setItem(it, null) }
+        // The server has counted a dying player's drops already and empties their inventory next.
+        if (dying && !keepsInventory) return items.forEach(::drop)
         val moves = InputMoves(emptyMap(), HashMap(), stacks, null)
         items.forEach { item ->
             val left = moves.give(item)
@@ -853,7 +992,7 @@ public class MenuSession<S : Any> internal constructor(
         if (inventory !== holder?.contents || !isOpen) return
         isOpen = false
         menus.ended(this)
-        giveBack(inventory)
+        giveBack(inventory, dying = reason == InventoryCloseEvent.Reason.DEATH)
         val left = when {
             menus.shutDown -> MenuLeaveReason.SHUT_DOWN
             reason == InventoryCloseEvent.Reason.DISCONNECT -> MenuLeaveReason.LEFT
@@ -889,9 +1028,9 @@ public class MenuSession<S : Any> internal constructor(
         menus.tasks.onEntity(
             player,
             refused = {
+                isOpen = false
                 holder?.contents?.clear()
                 giveBack(null)
-                isOpen = false
                 menus.ended(this)
                 finish(MenuLeaveReason.SHUT_DOWN, closeHandler = false)
             },

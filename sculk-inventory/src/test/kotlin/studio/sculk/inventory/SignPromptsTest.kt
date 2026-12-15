@@ -61,6 +61,17 @@ class SignPromptsTest {
         onCancel { seen += "$name cancelled" }
     }
 
+    @Test
+    fun `the lines a sign opens with are cleaned as what the player types is`() {
+        open(
+            signPrompt {
+                lines = listOf("\u00a7aName\u0007", "😀")
+                onAnswer { _, lines -> seen += "$lines" }
+            },
+        )
+        assertEquals(listOf(listOf("aName", "😀")), signs.opened)
+    }
+
     private fun open(prompt: SignPrompt) {
         menus.sign(steve.player, prompt).getOrThrow()
         server.tick()
@@ -70,7 +81,7 @@ class SignPromptsTest {
     fun `an edit of the prompt's sign answers once with plain, bounded lines and shows the real block again`() {
         open(prompt("first"))
         assertEquals(listOf(listOf("", "^^^")), signs.opened)
-        assertTrue(signs.edited(steve.player, 0, 60, 0, listOf("<red>12\u0007", "a very long line", "😀".repeat(9))))
+        assertTrue(signs.edited(steve.player, 0, 60, 0, listOf("<red>§12\u0007", "a very long line", "😀".repeat(9))))
         server.tick()
         assertFalse(signs.edited(steve.player, 0, 60, 0, listOf("again")))
         server.tick()

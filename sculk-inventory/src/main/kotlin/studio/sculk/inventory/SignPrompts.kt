@@ -14,13 +14,14 @@ import studio.sculk.paper.OwnerTasks
 import studio.sculk.paper.PaperProbes
 import studio.sculk.task.Answer
 import studio.sculk.task.AnswerOnce
+import studio.sculk.text.TypedText
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.logging.Level
 
 /**
  * Asks a player for up to four lines of text on a sign that exists only on their client. What they
- * type is plain text, never markup: control characters are removed and each line is cut to
+ * type is plain text, never markup: control characters and `§` are removed and each line is cut to
  * [maxLength] characters. Closing the editor, by Done or Escape, answers with what the sign holds.
  */
 @SculkExperimental
@@ -30,8 +31,8 @@ public class SignPrompt internal constructor(
     internal val answer: ((Player, List<String>) -> Unit)?,
     internal val cancel: ((Player) -> Unit)?,
 ) {
-    /** The lines the sign shows when the editor opens, as plain text. */
-    public val lines: List<String> = lines.toList()
+    /** The lines the sign shows when the editor opens, cleaned as what the player types is. */
+    public val lines: List<String> = lines.map { TypedText.clean(it) }
 
     init {
         require(this.lines.size <= LINES) { "a sign has $LINES lines, not ${this.lines.size}" }
@@ -41,7 +42,7 @@ public class SignPrompt internal constructor(
 
     /** [typed] as plain text the plugin can trust to be bounded: four lines, no control characters, each at most [maxLength]. */
     internal fun clean(typed: List<String>): List<String> = List(LINES) { index ->
-        val line = typed.getOrNull(index).orEmpty().filterNot { it.isISOControl() }
+        val line = TypedText.clean(typed.getOrNull(index).orEmpty())
         if (line.codePointCount(0, line.length) <= maxLength) line else line.substring(0, line.offsetByCodePoints(0, maxLength))
     }
 
