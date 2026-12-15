@@ -20,9 +20,40 @@ import java.net.URI
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 
 class PackStateTest {
     private val pack = PackDescriptor(UUID.randomUUID(), URI.create("https://packs.example.com/a.zip"), Sha1.of(byteArrayOf(1)))
+
+    @Test
+    fun `join and configuration waits judge each result against its own offer time`() = runTest {
+        for (finished in listOf(4.seconds, 30.seconds)) {
+            val clock = TestTimeSource()
+            val first = Attempt(pack, clock)
+            val second = Attempt(pack, clock)
+            val kick = RequiredPackPolicy.Kick("needed", 5.seconds)
+            clock += finished
+            second.advance(PackState.LOADED)
+            clock += 40.seconds - finished
+            first.advance(PackState.LOADED)
+            val expected = if (finished <= kick.timeout) Verdict.Admit else Verdict.Kick("needed", "TIMED_OUT")
+            assertEquals(PackState.LOADED, first.awaitJoin(60.seconds))
+            assertEquals(expected, Verdict.of(kick, second.awaitJoin(kick.timeout)))
+            assertEquals(PackState.LOADED, first.blockJoin(60.seconds) { true })
+            assertEquals(expected, Verdict.of(kick, second.blockJoin(kick.timeout) { true }))
+        }
+    }
+
+    @Test
+    fun `silent join packs share elapsed time without a fresh timeout for later waits`() = runTest {
+        val clock = TestTimeSource()
+        val attempts = List(2) { Attempt(pack, clock) }
+        clock += 60.seconds
+        for (attempt in attempts) {
+            assertNull(attempt.awaitJoin(60.seconds))
+            assertNull(attempt.blockJoin(60.seconds) { error("already expired") })
+        }
+    }
 
     @Test
     fun `queued offers and removals cannot follow a newer inline offer or a closed stack`() {
@@ -125,8 +156,8 @@ class PackStateTest {
         assertEquals(Verdict.Admit, Verdict.of(kick, PackState.LOADED))
         assertEquals(Verdict.Kick(kick.message, "DECLINED"), Verdict.of(kick, PackState.DECLINED))
         assertEquals(Verdict.Kick(kick.message, "TIMED_OUT"), Verdict.of(kick, null))
-        assertEquals(null, RequiredPackPolicy.Allow.waitMillis())
-        assertEquals(120_000L, kick.waitMillis())
+        assertEquals(null, RequiredPackPolicy.Allow.waitTime())
+        assertEquals(120.seconds, kick.waitTime())
         assertThrows(IllegalArgumentException::class.java) { RequiredPackPolicy.Hold(0.seconds) }
     }
 

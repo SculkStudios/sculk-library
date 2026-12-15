@@ -120,6 +120,9 @@ Sculk picks the path by looking for Paper's configuration event, not by reading 
 | `Hold(timeout)` | Until the pack is in or `timeout` passes (2 minutes by default) | The player plays |
 | `Kick(message, timeout)` | The same | Disconnected with `message` unless the pack loaded |
 
+Each pack's timeout starts when it is offered. The waits overlap, and policies are evaluated in
+declaration order. A pack that loads after its own deadline still counts as timed out.
+
 `message` and `prompt` are templates: `<player>` and `<state>` are filled in unparsed, so a player
 name never becomes markup. `<state>` is the final state, such as `DECLINED`, or `TIMED_OUT`.
 

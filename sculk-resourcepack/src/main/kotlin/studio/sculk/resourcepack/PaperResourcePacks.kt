@@ -25,14 +25,12 @@ import org.bukkit.event.player.PlayerResourcePackStatusEvent
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
-import studio.sculk.getOrNull
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.ref
 import studio.sculk.text.Text
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.TimeSource
+import kotlin.time.Duration
 
 /**
  * Resource packs for [runtime]'s plugin, ending when [scope] closes: the plugin's own scope unless
@@ -65,10 +63,10 @@ internal sealed interface Verdict {
     }
 }
 
-internal fun RequiredPackPolicy.waitMillis(): Long? = when (this) {
+internal fun RequiredPackPolicy.waitTime(): Duration? = when (this) {
     RequiredPackPolicy.Allow -> null
-    is RequiredPackPolicy.Hold -> timeout.inWholeMilliseconds
-    is RequiredPackPolicy.Kick -> timeout.inWholeMilliseconds
+    is RequiredPackPolicy.Hold -> timeout
+    is RequiredPackPolicy.Kick -> timeout
 }
 
 internal fun ResourcePackStatus.toState(): PackState = when (this) {
@@ -134,8 +132,8 @@ internal class PaperResourcePacks(
         stacks.put(id, stack)?.end(PackState.DISCONNECTED)
         val attempts = joinPacks.map { join -> join to stack.offerNow(join.pack) }
         for ((join, attempt) in attempts) {
-            val wait = join.policy.waitMillis() ?: continue
-            val state = waitWhileConnected(connection, attempt, wait)
+            val wait = join.policy.waitTime() ?: continue
+            val state = attempt.blockJoin(wait) { connection.isConnected }
             if (!connection.isConnected) {
                 stack.end(PackState.DISCONNECTED)
                 stacks.remove(id, stack)
@@ -148,15 +146,6 @@ internal class PaperResourcePacks(
                 stacks.remove(id, stack)
                 return
             }
-        }
-    }
-
-    private fun waitWhileConnected(connection: ConfiguringConnection, attempt: Attempt, millis: Long): PackState? {
-        val started = TimeSource.Monotonic.markNow()
-        while (true) {
-            val left = millis - started.elapsedNow().inWholeMilliseconds
-            if (left <= 0 || !connection.isConnected) return attempt.state.takeIf { it.isTerminal }
-            attempt.block(minOf(left, POLL_MILLIS))?.let { return it }
         }
     }
 
@@ -177,13 +166,13 @@ internal class PaperResourcePacks(
         } ?: return
         if (delivery != PackDelivery.JOIN || joinPacks.isEmpty()) return
         val attempts = joinPacks.map { join -> join to stack.offerNow(join.pack) }
-        val waiting = attempts.filter { (join, _) -> join.policy.waitMillis() != null }
+        val waiting = attempts.filter { (join, _) -> join.policy.waitTime() != null }
         if (waiting.isEmpty()) return
         held += player.uniqueId
         scope.launch {
             var verdict: Verdict = Verdict.Admit
             for ((join, attempt) in waiting) {
-                val state = attempt.await((join.policy.waitMillis() ?: 0L).milliseconds).getOrNull()
+                val state = attempt.awaitJoin(join.policy.waitTime() ?: continue)
                 val next = Verdict.of(join.policy, state)
                 if (next is Verdict.Kick) {
                     verdict = next
@@ -307,8 +296,4 @@ internal class PaperResourcePacks(
     }
 
     override fun toString(): String = "ResourcePacks($delivery, ${joinPacks.size} join packs, ${stacks.size} players)"
-
-    private companion object {
-        const val POLL_MILLIS = 250L
-    }
 }

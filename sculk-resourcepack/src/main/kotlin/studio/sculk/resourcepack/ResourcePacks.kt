@@ -75,7 +75,10 @@ public class JoinPack(public val pack: PackDescriptor, public val policy: Requir
     override fun toString(): String = "JoinPack(${pack.id}, $policy)"
 }
 
-/** What happens to a player while and after a join pack is applied. */
+/**
+ * What happens to a player while and after a join pack is applied. Each timeout starts at that
+ * pack's offer, so waits overlap. Policies are evaluated in the order the packs were declared.
+ */
 @SculkExperimental
 public sealed class RequiredPackPolicy {
     /** Sends the pack and lets the player in at once, whatever they answer. */
