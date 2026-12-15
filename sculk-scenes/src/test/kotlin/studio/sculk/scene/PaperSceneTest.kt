@@ -1,5 +1,7 @@
 package studio.sculk.scene
 
+import org.bukkit.Location
+import org.bukkit.World
 import org.bukkit.entity.Interaction
 import org.bukkit.entity.TextDisplay
 import org.bukkit.event.entity.EntityRemoveEvent
@@ -103,6 +105,30 @@ class PaperSceneTest {
         server.settle()
         assertEquals(50, server.all<TextDisplay>().size)
         assertTrue(scene.isSpawned)
+    }
+
+    @Test
+    fun `a scene closed just as it starts to wait for a chunk is not kept waiting`() {
+        // The driver reads the place on its way to registering the chunk; one close after each of those reads.
+        var read: Int
+        var closeAt = 0
+        do {
+            closeAt++
+            read = 0
+            var scene: PaperScene? = null
+            val at = object : Location(server.world, 255.5, 64.0, 0.5) {
+                override fun getWorld(): World? = super.getWorld().also {
+                    val spawned = scene
+                    if (spawned != null && ++read == closeAt) spawned.close()
+                }
+            }
+            scene = server.spawn(acrossRegions, at)
+            server.settle()
+            scene.close()
+            server.settle()
+            assertEquals(emptySet<Any>(), server.awaited, "closed at read $closeAt")
+        } while (read >= closeAt)
+        assertTrue(closeAt > 2)
     }
 
     @Test

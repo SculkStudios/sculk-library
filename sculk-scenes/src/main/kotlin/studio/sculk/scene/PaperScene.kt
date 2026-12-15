@@ -586,6 +586,9 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
     private fun awaitOnly(chunks: Set<ChunkKey>) {
         awaited.filter { it !in chunks }.forEach(::stopAwaiting)
         chunks.forEach { if (awaited.add(it)) scenes.await(it, this) }
+        // Paired with shutDown: either it sees these, or this sees the scene closed. Left registered, they would
+        // keep the closed scene in memory until their chunks load.
+        if (!isOpen) chunks.forEach(::stopAwaiting)
     }
 
     private fun stopAwaiting(chunk: ChunkKey) {

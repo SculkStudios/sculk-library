@@ -128,6 +128,10 @@ internal class SceneServer {
 
     fun at(x: Double): Location = Location(world, x, 64.0, 0.5)
 
+    /** The chunks some scene waits for. */
+    val awaited: Set<*>
+        get() = (scenes.javaClass.getDeclaredField("waiting").apply { isAccessible = true }.get(scenes) as Map<*, *>).keys
+
     fun spawn(spec: SceneSpec, at: Location): PaperScene = scenes.spawn(spec, Anchor.at(at)).getOrThrow() as PaperScene
 
     /** Runs everything scheduled until nothing is left to run. */
