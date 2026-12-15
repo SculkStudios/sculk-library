@@ -1,5 +1,9 @@
 package studio.sculk.update
 
+import net.kyori.adventure.audience.Audience
+import net.kyori.adventure.identity.Identity
+import net.kyori.adventure.pointer.Pointers
+import net.kyori.adventure.text.Component
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -9,6 +13,7 @@ import studio.sculk.testkit.FakeCommandSource
 import studio.sculk.testkit.FakeRuntime
 import studio.sculk.testkit.RecordingLog
 import studio.sculk.update.testing.FakeUpdateChecker
+import java.util.UUID
 import kotlin.time.Duration
 
 class UpdatesTest {
@@ -67,6 +72,75 @@ class UpdatesTest {
         val admin = FakeCommandSource("Admin", permissions = setOf("example.updates"))
         notices.greet(admin.audience, admin)
         assertEquals(emptyList<String>(), admin.plainMessages)
+    }
+
+    @Test
+    fun `the notices say why the last check failed`() {
+        checker.answer = UpdateCheckFailed("example.invalid", "HTTP 503")
+        val notices = Updates.open(runtime.scope, UpdateSettings(), checker, runtime.log, firstCheckAfter = Duration.ZERO)
+        runtime.executor.tickUntil { notices.lastFailure != null }
+        assertEquals("Could not check example.invalid for updates: HTTP 503.", notices.lastFailure?.message)
+        assertEquals(null, notices.status)
+        notices.close()
+    }
+
+    // A player as Paper presents one: an audience that knows its UUID.
+    private fun player(source: FakeCommandSource, id: UUID): Audience = object : Audience {
+        override fun pointers(): Pointers = Pointers.builder().withStatic(Identity.UUID, id).build()
+
+        override fun sendMessage(message: Component) {
+            source.audience.sendMessage(message)
+        }
+    }
+
+    @Test
+    fun `a player hears about each version once however often they rejoin, and one without a UUID every time`() {
+        checker.publish("1.1.0", "https://example.invalid/download")
+        val notices = Updates.open(runtime.scope, UpdateSettings(), checker, runtime.log, firstCheckAfter = Duration.ZERO)
+        runtime.executor.tickUntil { notices.status != null }
+        val admin = FakeCommandSource("Admin", permissions = setOf("example.updates"))
+        val joined = player(admin, UUID.randomUUID())
+
+        repeat(3) { notices.greet(joined, admin) }
+        assertEquals(1, admin.plainMessages.size)
+
+        checker.publish("1.2.0", "https://example.invalid/download")
+        runtime.executor.run { checker.check() }
+        notices.greet(joined, admin)
+        notices.greet(joined, admin)
+        assertEquals(2, admin.plainMessages.size)
+        assertTrue(admin.plainMessages.last().startsWith("Example 1.2.0 is available"))
+
+        val console = FakeCommandSource("Console", permissions = setOf("example.updates"))
+        repeat(2) { notices.greet(console.audience, console) }
+        assertEquals(2, console.plainMessages.size)
+        notices.close()
+    }
+
+    @Test
+    fun `settings read again follow a reload, so an owner can switch checks and join notices off and on`() {
+        var current = UpdateSettings(enabled = false)
+        checker.publish("1.1.0")
+        val notices = Updates.open(runtime.scope, { current }, checker, runtime.log, firstCheckAfter = Duration.ZERO)
+        runtime.executor.tick(5)
+        assertFalse(notices.enabled)
+        assertEquals(0, checker.checks)
+
+        current = UpdateSettings()
+        runtime.executor.tickUntil(maxTicks = 2_000) { checker.checks == 1 }
+        assertTrue(notices.enabled)
+        val admin = FakeCommandSource("Admin", permissions = setOf("example.updates"))
+
+        current = UpdateSettings(notifyOnJoin = false)
+        notices.greet(admin.audience, admin)
+        assertEquals(emptyList<String>(), admin.plainMessages)
+
+        current = UpdateSettings(enabled = false)
+        runtime.executor.tick(2_500)
+        assertEquals(1, checker.checks)
+        assertFalse(notices.enabled)
+        assertEquals(null, notices.status)
+        notices.close()
     }
 
     @Test

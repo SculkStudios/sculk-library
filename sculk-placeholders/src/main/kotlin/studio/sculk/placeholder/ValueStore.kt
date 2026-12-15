@@ -1,10 +1,15 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.placeholder
 
 import net.kyori.adventure.audience.Audience
 import net.kyori.adventure.identity.Identity
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
+import studio.sculk.runtime.Outage
 import studio.sculk.time.SculkClock
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.seconds
 
 /** How a placeholder computes a value: inline on the rendering thread, or loaded in [ExecutionContext.Async]. */
@@ -32,6 +37,7 @@ internal class ValueStore<C : PlaceholderContext, T : Any>(
     private val capacity: Int,
     private val clock: SculkClock,
     private val scope: SculkScope,
+    private val outage: Outage,
     private val changed: (Slot) -> Unit,
 ) {
     /** [sequence] is taken when the computation started, so an invalidation during it leaves the result stale. */
@@ -97,11 +103,19 @@ internal class ValueStore<C : PlaceholderContext, T : Any>(
             scope.launch(scope.execution.dispatcher(ExecutionContext.Async)) {
                 val value = try {
                     source.resolve(context)
-                } catch (failure: Throwable) {
+                } catch (cancelled: CancellationException) {
                     fail(slot, started, startedAt)
-                    throw failure
+                    throw cancelled
+                } catch (failure: Exception) {
+                    fail(slot, started, startedAt)
+                    outage.failed("loading it threw $failure", failure)
+                    return@launch
+                } catch (fatal: Throwable) {
+                    fail(slot, started, startedAt)
+                    throw fatal
                 }
                 store(slot, value, started, startedAt)
+                outage.recovered()
             }
         } catch (rejected: IllegalStateException) {
             synchronized(lock) { loading -= slot }
@@ -130,7 +144,10 @@ internal class ValueStore<C : PlaceholderContext, T : Any>(
         if (signal) changed(slot)
     }
 
-    /** Keeps the last value, and holds the next attempt back for [FAILURE_RETRY] unless invalidated sooner. */
+    /**
+     * Keeps the last value, and holds the next attempt back for [FAILURE_RETRY] unless invalidated sooner. The
+     * [outage] logs the first failure and the recovery, not each retry through a long database outage.
+     */
     private fun fail(slot: Slot, started: Long, startedAt: Long) {
         synchronized(lock) {
             if (closed) return

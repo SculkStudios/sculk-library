@@ -60,7 +60,9 @@ fireworks.
   the flow is execution ownership and needs nothing else, so a plugin's own points never bring Vault;
   `sculk-vault` adapts `Economy` to it with `toBalance`. `FakeBalance` is in `sculk-testkit`.
 - `sculk-platform-api`: live inspection is `inspect()`; plugin messaging is `studio.sculk.messaging`;
-  failure reporting with dedup, rate limits and redaction is `studio.sculk.failure`.
+  failure reporting with dedup, rate limits and redaction is `studio.sculk.failure`. Since 6.3,
+  `QuietLog` (once per key, once per window, a reloadable debug switch) and `Outage` (a warning when
+  something goes down and a line when it is back, nothing between) sit beside `SculkLog`, experimental.
 - `sculk-testkit`: other modules ship their fakes in their own `testing` package. The fake runtime
   asserts the required against the actual context; `assertClean()` audits leaks and
   `RecordingFailureSink` captures failures.
@@ -94,17 +96,18 @@ fireworks.
 | Module | Capability | Depends on | External | Neutral | Status |
 | --- | --- | --- | --- | --- | --- |
 | `sculk-text` | Themes, semantic styles, trusted-template rendering, translations and plurals, glyph metrics, wrapping, centring | core | adventure, minimessage, plain serializer (compileOnly) | yes | done |
-| `sculk-placeholders` | Typed placeholders as `TagResolver`s with refresh policy and change signals; global, audience, relational, contextual | text, coroutines | — | yes | done |
+| `sculk-placeholders` | Typed placeholders as `TagResolver`s with refresh policy and change signals; global, audience, relational, contextual | text, coroutines, platform-api | — | yes | done |
 | `sculk-config` | Typed YAML that keeps comments and unknown keys, with migrations, validation, transactional reload, environment placeholders and secrets | core, coroutines | kotlinx-serialization-core, snakeyaml-engine | yes | done |
 | `sculk-commands` | Immutable `CommandSpec`, DSL, neutral argument model, middleware, cooldowns, confirmation, flags, help and a server-free test runner (ADR-0022) | text, coroutines, permissions | — (no Brigadier) | yes | done |
 | `sculk-commands-paper` | Compiles a spec through Paper's Brigadier API, with Paper's argument catalogue | commands, paper | paper-api (compileOnly; brings Brigadier) | no | done |
 | `sculk-commands-velocity` | Compiles a spec into a `BrigadierCommand`, with the proxy catalogue | commands, velocity | velocity-api (compileOnly; brings velocity-brigadier) | no | done |
 | `sculk-events` | `listen` (immediate), `observe` (suspending), `next` (one-shot, suspending), filters, expiry, event nodes bound to a scope | coroutines, platform-api | — | yes | done |
 | `sculk-permissions` | Permission descriptors grouped per plugin, registered on each platform's native system, context-aware checks, command requirements (ADR-0027) | core | — | yes | done |
-| `sculk-doctor` | Runtime Doctor: checks SD101–SD110 over facts read from the live server, `/sculk doctor`, `doctor.json`, a startup summary (ADR-0052) | commands, platform-api | — | yes | done |
+| `sculk-doctor` | Runtime Doctor: checks SD101–SD110 over facts read from the live server, `/sculk doctor`, `doctor.json`, support bundles, a startup summary (ADR-0052) | commands, platform-api | — | yes | done |
 | `sculk-doctor-paper` | Fact source and `PaperRuntime.doctor()` for Paper, Folia and Canvas | doctor, paper | paper-api (compileOnly) | no | done |
 | `sculk-doctor-velocity` | Fact source and `VelocityRuntime.doctor()` | doctor, velocity | velocity-api (compileOnly) | no | done |
 | `sculk-updates` | Opt-in update checks against Modrinth, Hangar or GitHub, logged once per version and offered to permitted players (ADR-0060) | text, permissions, platform-api | kotlinx-serialization-json | yes | done: experimental |
+| `sculk-updates-paper` | `UpdateNotices.greetOnJoin(runtime)`: permitted players hear about an update as they join, once per version | updates, paper | paper-api (compileOnly) | no | done: experimental |
 | `sculk-games` | Minigames as typed states: per-state scopes, countdowns with a minimum-player rule, joins and refusals, rejoin policies, teams, pools of concurrent games fed by a queue, `GameTester` on a fake clock | coroutines, events, testkit (compileOnly) | adventure-api (compileOnly) | yes | done: experimental |
 | `sculk-games-paper` | `PaperGames`: player snapshots restored on leave, countdowns as boss bars, titles and sounds, team chat, friendly fire, arenas in loaded or template-copied worlds | games, paper, world, presentation | paper-api (compileOnly) | no | done: experimental |
 | `sculk-connection` | Login gates and preloads, configuration steps, signed cookies, transfers, server links, client information, MOTD and favicons, proxy routing (ADR-0055) | text, platform-api | — | yes | done |
@@ -113,6 +116,8 @@ fireworks.
 
 - `sculk-text`: translations run on Adventure's `GlobalTranslator`, with jar defaults, operator
   overrides and reload, and CLDR 49 plural rules for every locale (ADR-0024).
+- `sculk-placeholders`: since 6.3 it reaches `sculk-platform-api` for `Outage`, so a failing async load is
+  logged once per outage, and `audienceSnapshot` shares one load per player between placeholders.
 - `sculk-config`: new keys are added with their comments; migrations have a dry-run plan; a file
   watcher is owned by a scope.
 - `sculk-commands`: the argument model covers primitive types and validators; usage is generated
@@ -126,7 +131,9 @@ fireworks.
 - `sculk-doctor`: the facts are Java, the server version against the tested anchors, Folia support,
   other plugins' unrelocated Sculk and Kotlin, module versions, the packet backend, integrations,
   unloaded jars, logged API warnings and the plugin's command trees. It uses the finding model in
-  `sculk-core` that the build-time Doctor shares; `FakeFactSource` is in its `testing` package.
+  `sculk-core` that the build-time Doctor shares; `FakeFactSource` is in its `testing` package. Since 6.3 its
+  `Redactor` masks what leaves the server (`doctor.json`, support bundles) without reading `sculk-config`: a
+  plugin passes its secret field paths.
 - `sculk-doctor-paper`: `/sculk doctor` is run on Paper 1.21.4, 26.3, Folia 26.3 and Canvas 26.3.
 - `sculk-updates`: `UpdateChecker.http` reads Modrinth (by type and loader), Hangar (latest release or
   a channel) or GitHub (latest release) without blocking a thread, with a timeout and a cached answer.
@@ -135,6 +142,8 @@ fireworks.
   values. `UpdateSettings` belongs in the plugin's config; `-Dsculk.updates=false` turns checks off for
   the whole server. `FakeUpdateChecker` is in its `testing` package. Tested against a loopback HTTP
   server and the fake runtime.
+  Since 6.3 `open` also takes the settings as a function, read again before each check, so a reload
+  switches checks off or on, and `greet` tells each player about a version once.
 - `sculk-games`: a game changes under its own lock and runs its handlers to completion one at a time;
   a transition or end asked for inside a handler happens after it returns. Everything a state starts
   belongs to the state's scope and ends when the game leaves it. `GameHost` is what a platform

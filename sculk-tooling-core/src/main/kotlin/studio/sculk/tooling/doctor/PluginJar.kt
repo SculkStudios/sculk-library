@@ -1,5 +1,9 @@
 package studio.sculk.tooling.doctor
 
+import org.objectweb.asm.ClassReader
+import org.objectweb.asm.ClassVisitor
+import org.objectweb.asm.MethodVisitor
+import org.objectweb.asm.Opcodes
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.tooling.pack.JsonReader
 import studio.sculk.tooling.pack.JsonSyntaxError
@@ -37,6 +41,11 @@ public class PluginJar private constructor(
         contents[file]?.let { MetadataFile.parse(file, it.toString(Charsets.UTF_8)) }
     }
 
+    /** Every plugin metadata file the jar carries, in the order of [metadata]: a jar may carry both `paper-plugin.yml` and `plugin.yml`. */
+    public val metadataFiles: List<MetadataFile> = METADATA_FILES.mapNotNull { file ->
+        contents[file]?.let { MetadataFile.parse(file, it.toString(Charsets.UTF_8)) }
+    }
+
     /** A copy of the bytes of [entry], or null when the jar has no such entry. */
     public fun bytes(entry: String): ByteArray? = contents[entry]?.copyOf()
 
@@ -56,6 +65,20 @@ public class PluginJar private constructor(
     public fun classVersion(className: String): Int? = classBytes(className)?.let(::majorVersion)
 
     private fun classBytes(className: String): ByteArray? = contents[className.replace('.', '/') + CLASS]
+
+    /** The access flags, superclass and methods of [className], or null when the jar has no such class or it cannot be read. */
+    internal fun header(className: String): ClassHeader? {
+        val bytes = classBytes(className) ?: return null
+        return try {
+            val header = ClassHeader()
+            ClassReader(bytes).accept(header, ClassReader.SKIP_CODE or ClassReader.SKIP_DEBUG or ClassReader.SKIP_FRAMES)
+            header
+        } catch (malformed: IllegalArgumentException) {
+            null
+        } catch (truncated: IndexOutOfBoundsException) {
+            null
+        }
+    }
 
     @SculkExperimental
     public companion object {
@@ -209,5 +232,34 @@ public class MetadataFile(public val file: String, public val values: Map<String
                 index += 2
             }
         }
+    }
+}
+
+/** What a jar check needs of a class's header: its access flags, its superclass's binary name and its methods. */
+internal class ClassHeader : ClassVisitor(Opcodes.ASM9) {
+    var access: Int = 0
+        private set
+
+    /** The superclass as a binary name, `org.bukkit.event.Event`; null for `java.lang.Object` itself. */
+    var superName: String? = null
+        private set
+
+    /** Each method as its name, descriptor and access flags. */
+    val methods: MutableList<Triple<String, String, Int>> = mutableListOf()
+
+    override fun visit(version: Int, access: Int, name: String, signature: String?, superName: String?, interfaces: Array<out String>?) {
+        this.access = access
+        this.superName = superName?.replace('/', '.')
+    }
+
+    override fun visitMethod(
+        access: Int,
+        name: String,
+        descriptor: String,
+        signature: String?,
+        exceptions: Array<out String>?,
+    ): MethodVisitor? {
+        methods += Triple(name, descriptor, access)
+        return null
     }
 }

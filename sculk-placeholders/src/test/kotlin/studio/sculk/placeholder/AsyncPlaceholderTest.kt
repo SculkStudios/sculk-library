@@ -113,7 +113,9 @@ class AsyncPlaceholderTest {
         fail = true
         balance.value(steve)
         executor.tick()
-        assertEquals("database down", failures.single().message)
+        val reported = failures.single()
+        assertTrue(reported.message.orEmpty().startsWith("Placeholder <shop_balance> is unavailable: "), reported.message)
+        assertEquals("database down", reported.cause?.message)
         assertEquals(100, balance.value(steve).getOrNull())
         executor.tick()
         assertEquals(2, loads, "no retry inside the back-off")

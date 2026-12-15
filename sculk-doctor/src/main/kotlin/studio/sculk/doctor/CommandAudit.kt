@@ -25,6 +25,8 @@ internal object CommandAudit {
                             Severity.WARNING,
                             "$usage runs for anyone, but '$word' changes or reloads what every player relies on.",
                             "Set a permission on the '${node.name}' branch, such as permission = \"${spec.name}.admin\".",
+                            subject = usage,
+                            kind = "unguarded",
                         ),
                     )
                 }
@@ -35,6 +37,8 @@ internal object CommandAudit {
                             Severity.INFO,
                             "$usage runs at once, without asking the sender to confirm.",
                             "Add confirm(10.seconds) to the '${node.name}' branch, so a slip of the keyboard cannot run it.",
+                            subject = usage,
+                            kind = "unconfirmed",
                         ),
                     )
                 }
@@ -46,6 +50,8 @@ internal object CommandAudit {
                         Severity.WARNING,
                         "$usage leads nowhere: it has nothing to run and nothing after it.",
                         "Give the branch an executes { } block, or remove it.",
+                        subject = usage,
+                        kind = "dead-end",
                     ),
                 )
             }

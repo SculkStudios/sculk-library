@@ -55,8 +55,26 @@ public abstract class DoctorSpec {
     /** Whether the plugin metadata must declare `sculk { pluginVersion }`; set by [requireMetadataVersion]. Defaults to false. */
     public abstract val metadataVersion: Property<Boolean>
 
-    /** The class `sculkProbe` loads from the finished jar and whose `run()` it invokes; set by [probe]. */
+    /** Versions released before this build, which no plugin metadata file may still name; add them with [metadataVersionNot]. */
+    public abstract val previousVersions: SetProperty<String>
+
+    /** Classes that must keep their names through obfuscation; add them with [keptNames]. */
+    public abstract val keptClasses: SetProperty<String>
+
+    /** Packages obfuscation must have emptied by renaming their classes; add them with [renamed]. */
+    public abstract val renamedPackages: SetProperty<String>
+
+    /** The only packages classes may lie under, the plugin's own and the shaded ones it allows; add them with [onlyPackages]. */
+    public abstract val allowedPackages: SetProperty<String>
+
+    /** The class `sculkProbe` loads, from the finished jar or from [probeSourceSet], and whose `run` it invokes; set by [probe]. */
     public abstract val probeClass: Property<String>
+
+    /**
+     * The source set whose classes hold [probeClass], such as `test`, when the probe loads the finished jar from outside
+     * it rather than shipping inside it; set by [probe] with a source set.
+     */
+    public abstract val probeSourceSet: Property<String>
 
     /**
      * Adds the check [id], namespaced as `myplugin:what-it-checks`: [check] returns one message per problem, each an
@@ -99,6 +117,33 @@ public abstract class DoctorSpec {
     }
 
     /**
+     * Fails the build when any plugin metadata file in the jar still names one of [versions], released before this
+     * build: as its version, or anywhere in its text, such as a description that names a release.
+     */
+    public fun metadataVersionNot(vararg versions: String) {
+        previousVersions.addAll(*versions)
+    }
+
+    /**
+     * Fails the build unless each of [classes], binary names such as `com.example.Shop`, is in the jar under its own name,
+     * and each Bukkit event among them keeps its static `getHandlerList()`. A name ending in `.*` stands for every class
+     * in that package and below: `keptNames("com.example.shop.api.*")` holds a public API, events included.
+     */
+    public fun keptNames(vararg classes: String) {
+        keptClasses.addAll(*classes)
+    }
+
+    /** Fails the build when any class lies under one of [packages], which obfuscation must have renamed: proof that it ran. */
+    public fun renamed(vararg packages: String) {
+        renamedPackages.addAll(*packages)
+    }
+
+    /** Fails the build when any class lies outside [prefixes], the plugin's own packages and the shaded ones it allows. */
+    public fun onlyPackages(vararg prefixes: String) {
+        allowedPackages.addAll(*prefixes)
+    }
+
+    /**
      * Has `sculkProbe`, part of `check`, load [className] from the finished jar, beside the plugin's libraries, and
      * invoke its public `run()` without arguments: a static method, a method of a Kotlin `object`, or a top-level
      * function in a file whose facade class is [className]. A throw fails the build, with the stack trace read back
@@ -106,6 +151,21 @@ public abstract class DoctorSpec {
      */
     public fun probe(className: String) {
         probeClass.set(className)
+        probeSourceSet.set(null as String?)
+    }
+
+    /**
+     * Has `sculkProbe`, part of `check`, run [className] from the compiled classes of [sourceSet], such as `test`, so the
+     * probe never ships in the jar. It is loaded in a class loader whose parent holds the finished jar beside the plugin's
+     * libraries, so it links against the plugin's classes under the names they have in that jar. Only the source set's own
+     * classes and resources are added, not its dependencies. Its public `run`, static, on a Kotlin
+     * `object` or top-level, takes the finished jar as a `java.nio.file.Path` or nothing. A throw fails the build. The
+     * probe sees the plugin's libraries as they were before shading, so it reaches relocated code through the plugin's
+     * own kept classes or by reflection on the jar.
+     */
+    public fun probe(className: String, sourceSet: String) {
+        probeClass.set(className)
+        probeSourceSet.set(sourceSet)
     }
 
     /** Every check declared here, built-in ones included, for a plugin at [pluginVersion]. */
@@ -117,12 +177,17 @@ public abstract class DoctorSpec {
         relocations.get().takeIf { it.isNotEmpty() }?.let { add(JarChecks.relocated(it)) }
         maxClassVersion.orNull?.let { add(JarChecks.maxClassVersion(it)) }
         if (metadataVersion.getOrElse(false)) add(JarChecks.metadataVersion(pluginVersion))
+        previousVersions.get().takeIf { it.isNotEmpty() }?.let { add(JarChecks.metadataVersionNot(it)) }
+        keptClasses.get().takeIf { it.isNotEmpty() }?.let { add(JarChecks.keptNames(it)) }
+        renamedPackages.get().takeIf { it.isNotEmpty() }?.let { add(JarChecks.renamed(it)) }
+        allowedPackages.get().takeIf { it.isNotEmpty() }?.let { add(JarChecks.onlyPackages(it)) }
     }
 }
 
 /**
  * Loads the finished plugin jar in a JVM of the project's toolchain, in a class loader whose parent holds only the
- * plugin's libraries and server API, and invokes the probe `sculk { doctor { probe() } }` names. Fails the build when
+ * plugin's libraries and server API, and invokes the probe `sculk { doctor { probe() } }` names. A probe from a source set
+ * ([probeClasses]) is loaded in a class loader of its own whose parent holds the jar. Fails the build when
  * the probe throws, with the stack trace deobfuscated through [mappingFile] when there is one.
  */
 @DisableCachingByDefault(because = "It runs the plugin's own code, which is quick and whose effects Gradle cannot see.")
@@ -137,6 +202,9 @@ public abstract class SculkProbe : DefaultTask() {
     @get:Classpath public abstract val libraries: ConfigurableFileCollection
 
     @get:Input public abstract val probeClass: Property<String>
+
+    /** The compiled classes and resources of the source set the probe lives in; empty when it ships in the jar. */
+    @get:Classpath public abstract val probeClasses: ConfigurableFileCollection
 
     /** The obfuscation mapping, to read a failing probe's stack trace back. */
     @get:InputFile
@@ -155,6 +223,8 @@ public abstract class SculkProbe : DefaultTask() {
     public fun probe() {
         val list = temporaryDir.resolve("libraries.txt")
         list.writeText(libraries.files.filter { it.exists() }.joinToString("\n", postfix = "\n") { it.absolutePath })
+        val probeList = temporaryDir.resolve("probe-classes.txt")
+        probeList.writeText(probeClasses.files.filter { it.exists() }.joinToString("\n", postfix = "\n") { it.absolutePath })
         val output = ByteArrayOutputStream()
         val errors = ByteArrayOutputStream()
         val result = execOperations.javaexec { spec ->
@@ -162,6 +232,7 @@ public abstract class SculkProbe : DefaultTask() {
             spec.classpath(IsolatedRunner.classpath())
             spec.mainClass.set(IsolatedRunner::class.java.name)
             spec.args(IsolatedRunner.PROBE, pluginJar.get().asFile.absolutePath, list.absolutePath, probeClass.get())
+            if (!probeClasses.isEmpty) spec.args(probeList.absolutePath)
             spec.workingDir = temporaryDir
             spec.standardOutput = output
             spec.errorOutput = errors

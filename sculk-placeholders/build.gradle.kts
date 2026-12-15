@@ -11,6 +11,8 @@ description =
 dependencies {
     api(project(":sculk-text"))
     api(project(":sculk-coroutines"))
+    // SculkLog and Outage, so a failing async placeholder is logged once per outage rather than once per retry.
+    api(project(":sculk-platform-api"))
     // The server provides Adventure; placeholders reach MiniMessage as tag resolvers.
     compileOnly(libs.adventure.api)
     compileOnly(libs.adventure.minimessage)

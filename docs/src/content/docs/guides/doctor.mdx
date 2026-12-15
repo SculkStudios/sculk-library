@@ -59,10 +59,72 @@ sculk.commands().register(command("shop") { doctor.addBranch(this) })
 
 On Velocity, pass your `@DataDirectory` path: `sculk.doctor(dataDirectory = dataDirectory)`.
 
-`doctor.json` is meant to be pasted into a support ticket, so it is safe to share: what looks like a
+`doctor.json` is meant to be pasted into a support ticket, so it is masked before it is written: what looks like a
 credential in a finding, such as a Discord webhook URL, a user and password in a URL, a bearer token or a
 `token=` or `password=` value, is written as `<redacted>`. The file is replaced in one step, so a reader
 never sees half a report.
+
+### Reading findings in code
+
+A finding's `message` and `fix` are English for people, and their wording may change. A plugin that sorts,
+folds or hides findings in its own view reads two experimental fields instead, also written to
+`doctor.json`: `subject`, what the finding is about, and `kind`, what was found. Both are null where a check
+has nothing to say.
+
+| Check | `subject` | `kind` |
+| --- | --- | --- |
+| SD101 | | `java-too-old` |
+| SD102 | the plugin, for the last two | `version-unreadable`, `below-floor`, `newer-than-tested`, `untested-version`, `older-build`, `proxy-other-major`, `proxy-older`, `api-version-too-new`, `outside-supported-range` |
+| SD103, SD105 | the plugin | |
+| SD104 | `Sculk` or `Kotlin` | |
+| SD106 | | `no-backend-module`, `no-backend-plugin` |
+| SD107 | the integration module, such as `sculk-vault` | `module-missing`, `integration-absent`, `integration-optional`, `integration-disabled`, `integration-older`, `integration-newer-major` |
+| SD108 | the jar's file name | |
+| SD109 | | `logged`, `logged-more` |
+| SD110 | the command, such as `/shop reset` | `unguarded`, `unconfirmed`, `dead-end` |
+| any | | `check-failed` (`Doctor.CHECK_FAILED`), `facts-failed` (`Doctor.FACTS_FAILED`) |
+
+```kotlin
+@OptIn(SculkExperimental::class)
+fun notInstalled(report: DoctorReport): List<String> = report.findings
+    .filter { it.checkId == "SD107" && it.kind == "integration-absent" }
+    .mapNotNull { it.subject }
+```
+
+Your own checks can set both too: `Finding(id, severity, message, fix, subject = ..., kind = ...)`.
+
+### Support bundles
+
+When a server owner asks for help, `doctor.supportBundle(...)` runs the Doctor and writes one zip to
+`support/` in the data folder: the report as `doctor.txt` and `doctor.json`, what is alive as `live.txt`,
+the files you name under `files/`, any extra text you pass, and `bundle.txt`, which lists what is inside and
+why a file you named is not. The owner sends that one file instead of five pasted logs.
+
+Everything in it is masked first by a `Redactor`. `Redactor.default` masks what `doctor.json` masks, and in a
+`.yml` or `.yaml` file it also masks every value whose key names a secret, such as `password`, `token`,
+`webhook` or `api-key`, leaving out a whole section or multi-line value under such a key. Comments and key
+order stay as written, so support sees the file the owner edits. Tell it about secrets it cannot guess: the
+secret fields of a Sculk [configuration](/guides/config/) by path, and values the plugin holds.
+
+```kotlin
+@OptIn(SculkExperimental::class)
+suspend fun bundle(): SculkResult<Path> {
+    val secretPaths = shopConfig.fields().filter { it.secret }.map { it.path }
+    val redactor = Redactor.default
+        .withSecretPaths(secretPaths)
+        .withSecret(databasePassword)
+    return doctor.supportBundle(
+        files = listOf(shopConfig.path, dataPath.resolve("menus.yml")),
+        extras = mapOf("versions.txt" to "Vault ${vaultVersion()}"),
+        redact = redactor,
+    )
+}
+```
+
+A file larger than 4 MiB (`Doctor.MAX_FILE_BYTES`) keeps its end, where a log's latest lines are, and a file
+that cannot be read is listed in `bundle.txt` rather than failing the bundle. The zip appears in one step
+and, where the file system has permissions, only the server's user can read it. Masking catches what it
+recognises; ask the owner to look inside before posting it anywhere public.
 
 ### Before the plugin is ready
 
@@ -89,7 +151,11 @@ The same holds for a branch under your own command: gate the command, and the br
 ### Telling the Doctor what you need
 
 By default an integration whose plugin is missing, or packet features with no backend, are warnings: each
-module degrades to a typed failure. Make them errors when your plugin cannot work without them:
+module degrades to a typed failure. An integration your plugin uses only when its plugin is there is a note
+instead, so a server without it is not told to fix anything: list the plugin as optional in your metadata
+(`pluginDependency("Vault") { required = false }` in the Gradle plugin, `softdepend` in a `plugin.yml`, an
+optional dependency on Velocity), or name the module in `optionalIntegrations` (experimental). Make them
+errors when your plugin cannot work without them; `requiredIntegrations` wins over both:
 
 ```kotlin
 sculk.doctor(
@@ -99,6 +165,7 @@ sculk.doctor(
         supportedMinecraft =
             MinecraftVersion.of(1, 21, 11)..MinecraftVersion.of(26, 3),
         runAtStartup = true,
+        optionalIntegrations = setOf("sculk-vault", "sculk-placeholderapi"),
     ),
 )
 ```
@@ -282,8 +349,8 @@ module, or the backend's plugin is not enabled. Add `sculk-packets-packetevents`
 
 ### SD107
 
-`integrations`, warning, or error for a required integration. An integration module is present but its
-plugin is not installed or not enabled, or lies outside the tested range (older than the version Sculk tested,
+`integrations`, warning, error for a required integration, or a note for an optional one whose plugin is absent.
+An integration module is present but its plugin is not installed or not enabled, or lies outside the tested range (older than the version Sculk tested,
 or a newer major version, where upstreams make breaking changes), or a required integration module is missing
 from the jar. Paid plugins the suites cannot run are compared with the version their module compiles against.
 

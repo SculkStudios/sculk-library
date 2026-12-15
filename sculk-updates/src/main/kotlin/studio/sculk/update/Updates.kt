@@ -4,17 +4,23 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import net.kyori.adventure.audience.Audience
+import net.kyori.adventure.identity.Identity
 import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.execution.SculkExecutor
 import studio.sculk.execution.SculkScope
+import studio.sculk.execution.delayTicks
 import studio.sculk.execution.withAsync
 import studio.sculk.permission.PermissionSubject
 import studio.sculk.runtime.SculkLog
 import studio.sculk.text.Text
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -45,32 +51,43 @@ public class UpdateSettings(
 
 /**
  * Update checks a plugin has opted into ([Updates.open]): the log hears once per new version, and a player
- * who joins with [permission] hears through [template] while an update is available. Owned by the scope it was
- * opened in; [close] stops the checks earlier.
+ * who joins with [permission] hears through [template] once per version while an update is available. Owned by the
+ * scope it was opened in; [close] stops the checks earlier. Thread-safe.
  */
 @SculkExperimental
 public class UpdateNotices internal constructor(
     private val plugin: String,
     private val checker: UpdateChecker?,
-    private val settings: UpdateSettings,
+    private val settings: () -> UpdateSettings,
     private val permission: String,
     private val text: Text,
     private val template: String,
     internal val job: Job?,
 ) : SculkHandle {
     /** Whether checks run: the plugin opted in, the owner left them on and the server allows them. */
-    public val enabled: Boolean get() = checker != null
+    public val enabled: Boolean get() = checker != null && settings().enabled
+
+    // Who heard about which version, so a rejoin does not repeat it; only permitted players are kept.
+    private val greeted = ConcurrentHashMap<UUID, String>()
 
     /** The last answer, or null before the first check or when checks are off. */
-    public val status: UpdateStatus? get() = checker?.last
+    public val status: UpdateStatus? get() = if (enabled) checker?.last else null
+
+    /** Why the last check failed, or null when it succeeded, none ran yet or checks are off. */
+    public val lastFailure: SculkFailure? get() = if (enabled) checker?.lastFailure else null
 
     /**
-     * Tells [audience] about an available update if [subject] holds the permission. Call it from the platform's
-     * join event; it reads only the cached answer and never waits for the network.
+     * Tells [audience] about an available update if [subject] holds the permission and [UpdateSettings.notifyOnJoin] is
+     * on, once per player and version: an audience with a UUID ([Identity.UUID]) that already heard of this version
+     * hears nothing, one without a UUID, such as the console, hears it every time. Call it from the platform's join
+     * event, or use `greetOnJoin` from `sculk-updates-paper`; it reads only the cached answer and never waits for the
+     * network.
      */
     public fun greet(audience: Audience, subject: PermissionSubject) {
         val available = status as? UpdateStatus.Available ?: return
-        if (!settings.notifyOnJoin || !subject.hasPermission(permission)) return
+        if (!settings().notifyOnJoin || !subject.hasPermission(permission)) return
+        val player = audience.get(Identity.UUID).orElse(null)
+        if (player != null && greeted.put(player, available.latest) == available.latest) return
         audience.sendMessage(
             text.render(
                 template,
@@ -103,7 +120,8 @@ public object Updates {
      * server thread and never during startup, telling [log] once per new version. [plugin] names the plugin in what
      * players and the log see. The notices are owned by [scope]: checks stop when it closes, or earlier with
      * [UpdateNotices.close]. Returns notices that do nothing when the owner or the JVM flag switched checks off.
-     * Throws [IllegalStateException] when [scope] is already closed.
+     * Throws [IllegalStateException] when [scope] is already closed. For settings a reload can change, pass them as a
+     * function to the other [open].
      */
     public fun open(
         scope: SculkScope,
@@ -117,34 +135,70 @@ public object Updates {
         firstCheckAfter: Duration = 5.seconds,
     ): UpdateNotices {
         check(!scope.isClosed) { "Scope '${scope.name}' is closed; checks opened in it would never stop." }
-        if (!settings.enabled || System.getProperty(DISABLE_PROPERTY) == "false") {
+        if (!settings.enabled) return UpdateNotices(plugin, null, { settings }, permission, text, template, null)
+        return open(scope, { settings }, checker, log, plugin, permission, text, template, firstCheckAfter)
+    }
+
+    /**
+     * [open] with settings read again as they are needed, such as from the plugin's config file after a reload:
+     * before each check, and by [UpdateNotices.greet] and [UpdateNotices.enabled]. An owner who switches checks
+     * off stops them before the next one, one who switches them back on gets a check within [SETTINGS_POLL], and a
+     * new [UpdateSettings.checkEvery] counts from the last check. [settings] is called on the async context and on
+     * join threads, so it must be quick and thread-safe, such as reading a config file's current value.
+     */
+    public fun open(
+        scope: SculkScope,
+        settings: () -> UpdateSettings,
+        checker: UpdateChecker,
+        log: SculkLog,
+        plugin: String = scope.name,
+        permission: String = "${plugin.lowercase()}.updates",
+        text: Text = Text.DEFAULT,
+        template: String = DEFAULT_TEMPLATE,
+        firstCheckAfter: Duration = 5.seconds,
+    ): UpdateNotices {
+        check(!scope.isClosed) { "Scope '${scope.name}' is closed; checks opened in it would never stop." }
+        if (System.getProperty(DISABLE_PROPERTY) == "false") {
             return UpdateNotices(plugin, null, settings, permission, text, template, null)
         }
-        val interval = settings.checkEvery
         val job = scope.launch {
             delay(firstCheckAfter)
             var announced: String? = null
             var warned = false
+            // Time since the last check, or null when none ran while checks were on.
+            var sinceCheck: Duration? = null
             while (true) {
-                when (val result = withAsync { checker.check() }) {
-                    is SculkResult.Success -> {
-                        warned = false
-                        val status = result.value
-                        if (status is UpdateStatus.Available && status.latest != announced) {
-                            announced = status.latest
-                            log.info("$plugin ${status.latest} is available; this server runs ${status.current}: ${status.page}")
+                val current = settings()
+                val since = sinceCheck
+                if (!current.enabled) {
+                    sinceCheck = null
+                } else if (since == null || since >= current.checkEvery) {
+                    sinceCheck = Duration.ZERO
+                    when (val result = withAsync { checker.check() }) {
+                        is SculkResult.Success -> {
+                            warned = false
+                            val status = result.value
+                            if (status is UpdateStatus.Available && status.latest != announced) {
+                                announced = status.latest
+                                log.info("$plugin ${status.latest} is available; this server runs ${status.current}: ${status.page}")
+                            }
+                        }
+
+                        // One line per outage, not one per attempt.
+                        is SculkFailure -> if (!warned) {
+                            warned = true
+                            log.warn(result.describe())
                         }
                     }
-
-                    // One line per outage, not one per attempt.
-                    is SculkFailure -> if (!warned) {
-                        warned = true
-                        log.warn(result.describe())
-                    }
                 }
-                delay(interval)
+                // In ticks, so a lagging server polls less often and a test drives the wait with its fake executor.
+                delayTicks((SETTINGS_POLL.inWholeMilliseconds / SculkExecutor.MILLIS_PER_TICK).toInt())
+                sinceCheck = sinceCheck?.plus(SETTINGS_POLL)
             }
         }
         return scope.resources.own(UpdateNotices(plugin, checker, settings, permission, text, template, job))
     }
+
+    /** How often [open] with a settings function reads them while it waits for the next check. */
+    public val SETTINGS_POLL: Duration = 1.minutes
 }

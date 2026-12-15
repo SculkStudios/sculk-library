@@ -1,5 +1,6 @@
 package studio.sculk.update.testing
 
+import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.update.UpdateChecker
@@ -16,6 +17,10 @@ public class FakeUpdateChecker(
     override var last: UpdateStatus? = null
         private set
 
+    @Volatile
+    override var lastFailure: SculkFailure? = null
+        private set
+
     private val count = AtomicInteger()
 
     /** How many times [check] ran. */
@@ -24,7 +29,14 @@ public class FakeUpdateChecker(
     override suspend fun check(): SculkResult<UpdateStatus> {
         count.incrementAndGet()
         val result = answer
-        if (result is SculkResult.Success) last = result.value
+        when (result) {
+            is SculkResult.Success -> {
+                last = result.value
+                lastFailure = null
+            }
+
+            is SculkFailure -> lastFailure = result
+        }
         return result
     }
 

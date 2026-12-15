@@ -115,6 +115,22 @@ class UpdateCheckerTest {
     }
 
     @Test
+    fun `a JSON document's extra fields reach the status whether or not an update is available`() = runTest {
+        val source = UpdateSource.Json("$api/v.json", extraFields = listOf("minimumSupported", "notice", "missing", "meta.channel"))
+        body = """{"version":"3.0","minimumSupported":"2.4","notice":"Back up first.","meta":{"channel":"stable"}}"""
+        val fields = mapOf("minimumSupported" to "2.4", "notice" to "Back up first.", "meta.channel" to "stable")
+        assertEquals(fields, UpdateChecker.http(source, "2.5").real().getOrThrow().fields)
+        assertEquals(UpdateStatus.UpToDate("3.0", fields), UpdateChecker.http(source, "3.0").real().getOrThrow())
+    }
+
+    @Test
+    fun `a source other than a JSON document has no extra fields`() = runTest {
+        body = "2.0.0"
+        val status = UpdateChecker.http(UpdateSource.PlainText("$api/v.txt"), "1.0.0").real().getOrThrow()
+        assertEquals(emptyMap<String, String>(), status.fields)
+    }
+
+    @Test
     fun `a JSON document without text at the version path fails as no published version`() = runTest {
         val source = UpdateSource.Json("$api/v.json", versionField = "latest.version")
         listOf("""{"latest":{}}""", """{"latest":{"version":{"major":2}}}""", """[1,2]""", "not json").forEach { answer ->
@@ -149,6 +165,7 @@ class UpdateCheckerTest {
     fun `a custom source needs an http address and non-blank fields`() {
         assertTrue(runCatching { UpdateSource.Json("file:///etc/passwd") }.isFailure)
         assertTrue(runCatching { UpdateSource.Json("https://example.com/v.json", versionField = "") }.isFailure)
+        assertTrue(runCatching { UpdateSource.Json("https://example.com/v.json", extraFields = listOf(" ")) }.isFailure)
         assertTrue(runCatching { UpdateSource.PlainText("not a url") }.isFailure)
         assertEquals("example.com", UpdateSource.PlainText("https://example.com/v.txt").service)
     }
@@ -173,6 +190,21 @@ class UpdateCheckerTest {
         body = "not json"
         assertTrue(checker.real().failureOrNull() is UpdateCheckFailed)
         assertEquals(null, checker.last)
+    }
+
+    @Test
+    fun `the last failure is kept until a check succeeds`() = runTest {
+        val checker = UpdateChecker.http(UpdateSource.PlainText("$api/v.txt"), "1.0.0", cacheFor = 1.milliseconds)
+        assertEquals(null, checker.lastFailure)
+        status = 503
+        val failure = checker.real().failureOrNull()
+        assertEquals(failure, checker.lastFailure)
+        assertTrue(checker.lastFailure is UpdateCheckFailed)
+        status = 200
+        body = "1.0.0"
+        checker.real().getOrThrow()
+        assertEquals(null, checker.lastFailure)
+        assertEquals(UpdateStatus.UpToDate("1.0.0"), checker.last)
     }
 
     @Test

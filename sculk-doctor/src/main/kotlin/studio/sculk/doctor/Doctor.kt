@@ -100,7 +100,9 @@ public class Doctor(
             } catch (failure: Exception) {
                 val ids = checks.joinToString { it.id }
                 runtime.log.warn("Doctor facts for $ids could not be read.", failure)
-                return checks.map { Finding(it.id, Severity.ERROR, "Its facts could not be read: $failure", fixFor(it.id)) }
+                return checks.map {
+                    Finding(it.id, Severity.ERROR, "Its facts could not be read: $failure", fixFor(it.id), kind = FACTS_FAILED)
+                }
             }
             return checks.flatMap { check -> runCheck(check, own) }
         }
@@ -112,7 +114,7 @@ public class Doctor(
         throw failure
     } catch (failure: RuntimeException) {
         runtime.log.warn("Doctor check ${check.id} failed.", failure)
-        listOf(Finding(check.id, Severity.ERROR, "The check itself failed: $failure", fixFor(check.id)))
+        listOf(Finding(check.id, Severity.ERROR, "The check itself failed: $failure", fixFor(check.id), kind = CHECK_FAILED))
     }
 
     private fun fixFor(id: String): String {
@@ -131,11 +133,41 @@ public class Doctor(
             report.plugin,
             report.server,
             report.sculkVersion,
-            report.findings.map(Redaction::redact),
+            report.findings.map(Redactor.default::finding),
             report.checks,
             report.createdAt,
         )
         return AtomicFiles.replace(dataFolder.resolve(JSON_FILE), redacted.toJson())
+    }
+
+    /**
+     * Runs the Doctor and writes a support bundle: a zip in `support/` of the data folder holding the report as
+     * `doctor.txt` and `doctor.json`, what the runtime has alive as `live.txt`, each of [files] under `files/` and
+     * each of [extras], a name and its text, at the top, everything masked by [redact] first: YAML files by key and
+     * by value ([Redactor.yaml]), the rest by value. `bundle.txt` lists what is inside and why anything asked for is
+     * not. A file over [MAX_FILE_BYTES] keeps only its end, where a log's latest lines are; a file that cannot be read
+     * is listed, never a failure. The zip appears in one step and only its owner can read it ([AtomicFiles.replace]).
+     *
+     * Suspends while it reads and writes on [ExecutionContext.Async]. Returns the zip, or
+     * [SculkFailure.OperationFailed] when it cannot be written. Throws [IllegalArgumentException] for an extra whose
+     * name is blank, leaves its folder, or is one of the bundle's own entries.
+     */
+    public suspend fun supportBundle(
+        files: List<Path> = emptyList(),
+        extras: Map<String, String> = emptyMap(),
+        redact: Redactor = Redactor.default,
+    ): SculkResult<Path> {
+        extras.keys.forEach { name ->
+            require(name.isNotBlank() && !name.startsWith("/") && '\\' !in name && name.split('/').none { it == ".." }) {
+                "An extra's name must be a relative path inside the bundle, was '$name'."
+            }
+            require(name !in BUNDLE_ENTRIES && !name.startsWith("files/")) { "'$name' is one of the bundle's own entries." }
+        }
+        val report = run()
+        val live = runtime.inspect().describe()
+        return withContext(runtime.scope.execution.dispatcher(ExecutionContext.Async)) {
+            SupportBundle(report, dataFolder, redact).write(files, extras, live)
+        }
     }
 
     /**
@@ -210,5 +242,16 @@ public class Doctor(
 
         /** The report file in the plugin's data folder. */
         public const val JSON_FILE: String = "doctor.json"
+
+        /** The [Finding.kind] of a check that threw instead of reporting. */
+        public const val CHECK_FAILED: String = "check-failed"
+
+        /** The [Finding.kind] of a plugin check whose facts could not be read. */
+        public const val FACTS_FAILED: String = "facts-failed"
+
+        /** The largest part of one file a [supportBundle] holds; a larger file keeps its end. */
+        public const val MAX_FILE_BYTES: Int = 4 * 1024 * 1024
+
+        internal val BUNDLE_ENTRIES = setOf("bundle.txt", "doctor.txt", "doctor.json", "live.txt")
     }
 }

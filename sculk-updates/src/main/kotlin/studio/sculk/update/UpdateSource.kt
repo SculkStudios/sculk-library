@@ -82,7 +82,8 @@ public sealed interface UpdateSource {
      * Polymart) or an own site: the version is the text at [versionField], and the download page the text at
      * [pageField] when the document has one there, otherwise [page]. Fields are dotted paths, and a number
      * steps into a list: `releases.0.version` reads `{"releases": [{"version": "2.1.0"}]}`. A version written
-     * as a JSON number is read as its text.
+     * as a JSON number is read as its text. Each path in [extraFields], such as `minimumSupported` or `notice`, is
+     * read the same way into [UpdateStatus.fields] when the document holds text there.
      */
     @SculkExperimental
     public data class Json(
@@ -91,10 +92,13 @@ public sealed interface UpdateSource {
         val pageField: String? = "url",
         override val page: String = url,
         override val service: String = hostOf(url),
+        val extraFields: List<String> = emptyList(),
     ) : UpdateSource {
         init {
             requireHttp(url)
-            require(versionField.isNotBlank() && pageField?.isBlank() != true) { "A JSON field is a dotted path such as 'latest.version'." }
+            require(versionField.isNotBlank() && pageField?.isBlank() != true && extraFields.none { it.isBlank() }) {
+                "A JSON field is a dotted path such as 'latest.version'."
+            }
         }
 
         override val endpoint: String get() = url

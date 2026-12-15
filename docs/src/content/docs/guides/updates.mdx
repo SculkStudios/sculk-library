@@ -15,34 +15,30 @@ switch it off.
 
 ```kotlin title="build.gradle.kts"
 sculk {
-    modules("paper", "updates")
+    modules("paper", "updates", "updates-paper")
 }
 ```
 
 ## Start checking
 
 ```kotlin
-import org.bukkit.event.player.PlayerJoinEvent
-import studio.sculk.event.listen
-import studio.sculk.paper.PaperPermissionSubject
 import studio.sculk.update.UpdateChecker
 import studio.sculk.update.UpdateSource
 import studio.sculk.update.Updates
+import studio.sculk.update.paper.greetOnJoin
 
 override suspend fun start() {
     val source = UpdateSource.Modrinth("my-plugin", loaders = listOf("paper"))
     val checker = UpdateChecker.http(source, pluginMeta.version)
-    // settings: your loaded config class, holding UpdateSettings (below)
+    // settings: your loaded config, holding UpdateSettings (below)
     val updates = Updates.open(
         sculk.scope,
-        settings.updates,
+        { settings.updates },
         checker,
         sculk.log,
         permission = "myplugin.updates",
     )
-    sculk.events.listen<PlayerJoinEvent> { event ->
-        updates.greet(event.player, PaperPermissionSubject(event.player))
-    }
+    updates.greetOnJoin(sculk)
 }
 ```
 
@@ -51,8 +47,16 @@ override suspend fun start() {
   seconds.
 - An answer is cached for six hours; `greet` reads only the cache, so a join never waits for the network.
 - The console hears once per new version, and once per outage rather than once per failed attempt.
+  `updates.lastFailure` says why the last check failed, for a status command or a doctor check, until one succeeds.
 - Players with the permission see `Updates.DEFAULT_TEMPLATE`, or your own `template`; `<plugin>`, `<current>`,
   `<latest>` and `<url>` are inserted as plain text, never parsed.
+- `greetOnJoin` (from `sculk-updates-paper`) tells each permitted player about a version once, however often
+  they rejoin; a newer version is news again. On another platform, call `updates.greet(audience, subject)` from
+  its join event: an audience with a UUID is told once per version, one without, such as the console, every time.
+- Settings passed as a function are read again before each check and on every join, so a config reload
+  applies without restarting the plugin: switching `enabled` off stops the checks, switching it back on
+  checks within a minute, and a new `checkEvery` counts from the last check. Passing `UpdateSettings` itself
+  fixes them until the plugin restarts.
 
 | Source | Reads | Newest is |
 | --- | --- | --- |
@@ -92,6 +96,25 @@ default) when the document has a web address there, and from `page` otherwise. `
 reads a file whose whole body is the version, `2.1.0`. Both use the same timeout, cache and console line as the
 other sources, and a document with no version at that path fails the check without throwing. The service named
 in messages is the URL's host unless you pass `service`.
+
+Anything else your document says, such as the oldest version you still support or a short notice, is read with
+`extraFields`. Each path that holds text lands in the status's `fields`, whether or not an update is available:
+
+```kotlin
+import studio.sculk.update.PluginVersion
+import studio.sculk.update.UpdateSource
+import studio.sculk.update.UpdateStatus
+
+val source = UpdateSource.Json(
+    "https://example.com/myplugin/latest.json",
+    extraFields = listOf("minimumSupported", "notice"),
+)
+
+fun unsupported(status: UpdateStatus, running: String): Boolean {
+    val minimum = status.fields["minimumSupported"] ?: return false
+    return PluginVersion.parse(running) < PluginVersion.parse(minimum)
+}
+```
 
 ## Let the owner switch it off
 

@@ -149,8 +149,51 @@ class RuntimeChecksTest {
         val optional = only(facts, "SD107").single()
         assertEquals(Severity.WARNING, optional.severity)
         assertTrue("LuckPerms is not installed" in optional.message, optional.message)
+        assertEquals("sculk-luckperms", optional.subject)
+        assertEquals("integration-absent", optional.kind)
         val required = facts.copy(options = DoctorOptions(requiredIntegrations = setOf("sculk-luckperms")))
         assertEquals(Severity.ERROR, only(required, "SD107").single().severity)
+    }
+
+    @Test
+    fun `an absent integration the plugin lists as optional is a note, not a warning`() {
+        val facts = healthy.copy(
+            modules = healthy.modules + ModuleCopy("sculk-luckperms", "6.0.0") + ModuleCopy("sculk-vault", "6.0.0"),
+            plugin = healthy.plugin.copy(optionalDependencies = setOf("luckperms")),
+            options = DoctorOptions(optionalIntegrations = setOf("sculk-vault")),
+        )
+        val found = only(facts, "SD107")
+        assertEquals(listOf(Severity.INFO, Severity.INFO), found.map { it.severity })
+        assertEquals(setOf("sculk-luckperms", "sculk-vault"), found.mapNotNull { it.subject }.toSet())
+        assertTrue(found.all { it.kind == "integration-optional" })
+    }
+
+    @Test
+    fun `a required integration stays an error even when the metadata lists it as optional`() {
+        val facts = healthy.copy(
+            modules = healthy.modules + ModuleCopy("sculk-luckperms", "6.0.0"),
+            plugin = healthy.plugin.copy(optionalDependencies = setOf("LuckPerms")),
+            options = DoctorOptions(requiredIntegrations = setOf("sculk-luckperms"), optionalIntegrations = setOf("sculk-luckperms")),
+        )
+        assertEquals(Severity.ERROR, only(facts, "SD107").single().severity)
+    }
+
+    @Test
+    fun `an optional integration whose plugin is installed but disabled still warns`() {
+        val facts = healthy.copy(
+            modules = healthy.modules + ModuleCopy("sculk-luckperms", "6.0.0"),
+            plugins = healthy.plugins + InstalledPlugin("LuckPerms", "5.5.0", enabled = false),
+            options = DoctorOptions(optionalIntegrations = setOf("sculk-luckperms")),
+        )
+        assertEquals("integration-disabled", only(facts, "SD107").single().kind)
+    }
+
+    @Test
+    fun `a finding made with four arguments has no subject and no kind`() {
+        val finding = Finding("SD101", Severity.ERROR, "message", "fix")
+        assertEquals(null, finding.subject)
+        assertEquals(null, finding.kind)
+        assertEquals(Finding("SD101", Severity.ERROR, "message", "fix", subject = null, kind = null), finding)
     }
 
     @Test

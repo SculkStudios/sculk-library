@@ -354,8 +354,13 @@ sculk {
         forbidStrings("http://localhost")
         relocated("org.bstats", "com.example.shop.libs.bstats")
         maxClassVersion = 65 // Java 21
-        // the metadata declares sculk { pluginVersion }
+        // every metadata file declares sculk { pluginVersion }
         requireMetadataVersion()
+        metadataVersionNot("2.0.3") // the release before this one
+        // names other plugins link against, events with getHandlerList
+        keptNames("com.example.shop.ShopPlugin", "com.example.shop.api.*")
+        renamed("com.example.shop.licence") // proof that obfuscation ran
+        onlyPackages("com.example.shop") // shaded code is relocated under it
 
         check("shop:no-bundled-votifier") { jar ->
             jar.classNames
@@ -373,7 +378,11 @@ sculk {
 | `requireStrings(...)` | `sculk:required-string` | No string in any class's constant pool contains the text |
 | `relocated(from, to)` | `sculk:relocated` | Nothing lies under `to`, or something still lies under `from` |
 | `maxClassVersion` | `sculk:class-version` | A class is newer than that class-file version (SD001 already holds every class to your servers' Java) |
-| `requireMetadataVersion()` | `sculk:metadata-version` | The metadata file in the jar declares another version than `pluginVersion` |
+| `requireMetadataVersion()` | `sculk:metadata-version` | A metadata file in the jar, `paper-plugin.yml` or a `plugin.yml` beside it, declares another version than `pluginVersion` |
+| `metadataVersionNot(...)` | `sculk:stale-metadata-version` | A metadata file still names an earlier release, as its version or anywhere in its text, such as a description |
+| `keptNames(...)` | `sculk:kept-name` | A class is not in the jar under its own name, or a Bukkit event among them lost its static `getHandlerList()`; `com.example.api.*` names every class in a package and below |
+| `renamed(...)` | `sculk:renamed` | A class still lies under a package that obfuscation should have emptied, with ProGuard's `-repackageclasses` |
+| `onlyPackages(...)` | `sculk:unexpected-package` | A class lies outside your own packages and the shaded ones you allow |
 
 A check of your own has a namespaced id, `yourplugin:what-it-checks`, in lower case; `sculk:` is Sculk's. Its lambda
 gets a read-only `PluginJar` and returns one message per problem, each an error, or pass a `Severity`
@@ -388,6 +397,7 @@ gets a read-only `PluginJar` and returns one message per problem, each an error,
 | `classVersion(className)` | Its class-file major version |
 | `hasPackage(prefix)` | Whether anything lies under a package |
 | `metadata` | `plugin.yml`, `paper-plugin.yml` or `velocity-plugin.json` as `file` and top-level `values`, with `name`, `version` and `main` |
+| `metadataFiles` | Every metadata file the jar carries, as `metadata` gives the first |
 
 The configuration cache stores your lambdas with the build's configuration, so a check must not use `project`, the
 build script's own values or anything else outside its `jar`. A check that throws reports an error naming the
@@ -430,6 +440,34 @@ The probe ships in the jar and keeps its name, so keep it small and free of side
 it can use your own classes, your libraries and the API's types, but not `Bukkit.getServer()` or anything that needs a
 running server. Use it for what obfuscation and shading can break silently: decoding and encoding your configs,
 lookups by name, services, resources.
+
+A probe that must not ship, such as one that checks a paid jar, lives in a source set instead:
+`probe(className, "test")` runs it from that source set's compiled classes, in a class loader above the finished jar.
+It links against your classes under the names the jar gives them, so it fails where a kept name was lost, and its
+`run` may take the jar as a `java.nio.file.Path` to read it as a file. Only the source set's own classes are added,
+not its dependencies, and your libraries are there as they were before shading: reach relocated code through your
+own kept classes, or by reflection. `sculkProbe`, part of `check`, compiles the source set first.
+
+```kotlin title="build.gradle.kts"
+sculk {
+    doctor { probe("com.example.shop.ReleaseProbe", "test") }
+}
+```
+
+```kotlin title="src/test/kotlin/ReleaseProbe.kt"
+import java.nio.file.Path
+import java.util.zip.ZipFile
+
+object ReleaseProbe {
+    fun run(jar: Path) {
+        val names = ZipFile(jar.toFile()).use { zip ->
+            zip.entries().asSequence().map { it.name }.toList()
+        }
+        check(names.none { it.contains("Probe") }) { "A probe ships." }
+        Class.forName("com.example.shop.ShopPlugin")
+    }
+}
+```
 
 ## Metrics
 

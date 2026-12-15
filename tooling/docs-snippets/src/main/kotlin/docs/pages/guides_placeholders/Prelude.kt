@@ -7,12 +7,14 @@ import net.kyori.adventure.pointer.Pointers
 import net.kyori.adventure.text.Component
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.getOrNull
 import studio.sculk.getOrThrow
 import studio.sculk.placeholder.PlaceholderArgument
 import studio.sculk.placeholder.PlaceholderChange
 import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.placeholder.Refresh
+import studio.sculk.placeholderapi.PlaceholderApiBridge
 import studio.sculk.placeholderapi.placeholderApi
 import studio.sculk.testkit.FakeClock
 import studio.sculk.testkit.FakeExecutor
