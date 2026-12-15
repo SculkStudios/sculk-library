@@ -26,12 +26,13 @@ import studio.sculk.world.ChunkTicket
 import studio.sculk.world.GameEventHeard
 import studio.sculk.world.LedgerTicket
 import studio.sculk.world.TicketLedger
-import studio.sculk.world.TicketStore
 import studio.sculk.world.VibrationReceived
+import studio.sculk.world.WorldLoad
 import studio.sculk.world.WorldSpec
 import studio.sculk.world.WorldUnloadRefused
 import studio.sculk.world.Worlds
 import studio.sculk.world.notLoaded
+import studio.sculk.world.requireLoaded
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -49,23 +50,43 @@ private const val DEFAULT_RADIUS = 8
  * Paper's single part.
  *
  * It keeps blocks as the [BlockData] objects the code under test passed, and models a world as a
- * key and a height range: no generation, physics, events or entities. A create it is told to refuse
+ * key and a height range: no generation, physics, events or entities. A world unloaded and created
+ * again starts empty, without the first one's blocks and tickets. A create it is told to refuse
  * fails as on Folia. Thread-safe.
  */
 @SculkExperimental
 public class FakeWorlds(private val sculk: SculkScope, private val regionShift: Int? = SectionPosition.DEFAULT_SHIFT) : Worlds {
-    private class FakeWorld(val minY: Int, val maxY: Int) {
+    private inner class FakeWorld(override val key: WorldKey, val minY: Int, val maxY: Int) : WorldLoad {
         val blocks = ConcurrentHashMap<Triple<Int, Int, Int>, BlockData>()
         val blockEntities = ConcurrentHashMap<Triple<Int, Int, Int>, BlockEntityEdit>()
         val loadedChunks: MutableSet<ChunkPosition> = ConcurrentHashMap.newKeySet()
 
         @Volatile var players = 0
+
+        private val tickets = HashSet<ChunkPosition>()
+
+        override val isLoaded: Boolean get() = worlds[key] === this
+
+        override fun addTicket(chunk: ChunkPosition): Boolean = synchronized(tickets) {
+            tickets.add(chunk).also { if (it) added.incrementAndGet() }
+        }
+
+        override fun removeTicket(chunk: ChunkPosition) {
+            synchronized(tickets) { if (tickets.remove(chunk)) removed.incrementAndGet() }
+        }
+
+        /** Drops every ticket, as a server does with the world. */
+        fun dropTickets() = synchronized(tickets) {
+            removed.addAndGet(tickets.size)
+            tickets.clear()
+        }
     }
 
     private val worlds = ConcurrentHashMap<WorldKey, FakeWorld>()
     private val order = CopyOnWriteArrayList<WorldKey>()
-    private val tickets = FakeTickets()
-    private val ledger = TicketLedger(tickets)
+    private val added = AtomicInteger()
+    private val removed = AtomicInteger()
+    private val ledger = TicketLedger()
     private val createdSpecs = CopyOnWriteArrayList<WorldSpec>()
 
     /** When not null, [create] fails with `SculkFailure.UnsupportedCapability` for this reason, as Folia does. */
@@ -84,7 +105,7 @@ public class FakeWorlds(private val sculk: SculkScope, private val regionShift: 
     /** Loads a world under [key] with blocks from [minY] up to, not including, [maxY]. The first world added is the primary one. */
     public fun add(key: WorldKey, minY: Int = -64, maxY: Int = 320): FakeWorlds {
         require(minY < maxY) { "A world's lowest block is below its height, but was $minY to $maxY." }
-        if (worlds.putIfAbsent(key, FakeWorld(minY, maxY)) == null) order += key
+        if (worlds.putIfAbsent(key, FakeWorld(key, minY, maxY)) == null) order += key
         return this
     }
 
@@ -109,14 +130,14 @@ public class FakeWorlds(private val sculk: SculkScope, private val regionShift: 
     /** Every chunk of [world] a ticket or a batch loaded. */
     public fun loadedChunks(world: WorldKey): Set<ChunkPosition> = requireWorld(world).loadedChunks.toSet()
 
-    /** The chunks of [world] that hold a plugin ticket now, by how many of Sculk's holds share it. */
-    public fun heldChunks(world: WorldKey): Map<ChunkPosition, Int> = ledger.holds(world)
+    /** The chunks of [world] that hold a plugin ticket now, by how many of Sculk's holds share it; none when it is not loaded. */
+    public fun heldChunks(world: WorldKey): Map<ChunkPosition, Int> = worlds[world]?.let(ledger::holds).orEmpty()
 
     /** How many plugin tickets were added to the platform; equal to [ticketsRemoved] once every hold is released. */
-    public val ticketsAdded: Int get() = tickets.added.get()
+    public val ticketsAdded: Int get() = added.get()
 
-    /** How many plugin tickets were removed from the platform. */
-    public val ticketsRemoved: Int get() = tickets.removed.get()
+    /** How many plugin tickets were removed from the platform, those an unloaded world took with it included. */
+    public val ticketsRemoved: Int get() = removed.get()
 
     override fun loaded(): List<WorldKey> = order.toList()
 
@@ -130,7 +151,7 @@ public class FakeWorlds(private val sculk: SculkScope, private val regionShift: 
             )
         }
         val fake = worlds[world] ?: return notLoaded(world)
-        val ticket = LedgerTicket(world, area, ledger)
+        val ticket = LedgerTicket(fake, area, ledger)
         area.chunks().forEach { chunk ->
             fake.loadedChunks += chunk
             ticket.acquire(chunk)
@@ -141,7 +162,7 @@ public class FakeWorlds(private val sculk: SculkScope, private val regionShift: 
 
     override fun edit(world: WorldKey, edits: BlockEdits, options: BatchOptions, scope: ResourceScope): SculkResult<BlockBatch> {
         val fake = worlds[world] ?: return notLoaded(world)
-        return BatchRun.start(sculk, scope, Access(world, fake), edits, options, regionShift)
+        return BatchRun.start(sculk, scope, Access(fake), edits, options, regionShift)
     }
 
     private val emittedEvents = CopyOnWriteArrayList<FakeGameEvent>()
@@ -237,15 +258,19 @@ public class FakeWorlds(private val sculk: SculkScope, private val regionShift: 
         }
         if (reason != null) return WorldUnloadRefused(world, reason)
         worlds.remove(world)
+        fake.dropTickets()
         order.remove(world)
         return SculkResult.ok()
     }
 
     private fun requireWorld(world: WorldKey): FakeWorld = requireNotNull(worlds[world]) { "No fake world is loaded as $world." }
 
-    private inner class Access(override val world: WorldKey, private val fake: FakeWorld) : ChunkAccess {
+    private inner class Access(private val fake: FakeWorld) : ChunkAccess {
+        override val world: WorldKey get() = fake.key
         override val minY: Int get() = fake.minY
         override val maxY: Int get() = fake.maxY
+
+        override fun requireLoaded() = fake.requireLoaded()
 
         override fun prefetch(chunk: ChunkPosition) {
             fake.loadedChunks += chunk
@@ -257,14 +282,14 @@ public class FakeWorlds(private val sculk: SculkScope, private val regionShift: 
 
         override fun hold(chunk: ChunkPosition) {
             owning(chunk.x, chunk.z, "hold a chunk")
-            ledger.acquire(world, chunk)
+            ledger.acquire(fake, chunk)
         }
 
-        override fun release(chunk: ChunkPosition) = ledger.release(world, chunk)
+        override fun release(chunk: ChunkPosition) = ledger.release(fake, chunk)
 
         override fun place(x: Int, y: Int, z: Int, block: BlockData, physics: Boolean, entity: BlockEntityEdit?) {
             owning(x shr 4, z shr 4, "write a block")
-            check(ChunkPosition.ofBlock(x, z) in ledger.holds(world)) { "A block was written in a chunk no ticket held." }
+            check(ChunkPosition.ofBlock(x, z) in ledger.holds(fake)) { "A block was written in a chunk no ticket held." }
             val at = Triple(x, y, z)
             fake.blocks[at] = block
             if (entity == null) fake.blockEntities.remove(at) else fake.blockEntities[at] = entity
@@ -273,20 +298,6 @@ public class FakeWorlds(private val sculk: SculkScope, private val regionShift: 
         private fun owning(chunkX: Int, chunkZ: Int, what: String) {
             val region = ExecutionContext.Region(world, chunkX, chunkZ)
             sculk.execution.executor.checkOwned(region, "A batch trying to $what")
-        }
-    }
-
-    private class FakeTickets : TicketStore {
-        val added = AtomicInteger()
-        val removed = AtomicInteger()
-
-        override fun add(world: WorldKey, chunk: ChunkPosition): Boolean {
-            added.incrementAndGet()
-            return true
-        }
-
-        override fun remove(world: WorldKey, chunk: ChunkPosition) {
-            removed.incrementAndGet()
         }
     }
 }

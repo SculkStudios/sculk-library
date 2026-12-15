@@ -236,6 +236,45 @@ class FakeWorldsTest {
     }
 
     @Test
+    fun `a ticket from before a world was unloaded holds and releases nothing in the one loaded next`() {
+        val worlds = worlds()
+        val area = ChunkArea(0, 0, 1, 1)
+        executor.run {
+            val old = worlds.ticket(arena, area).getOrThrow()
+            worlds.unload(arena).getOrThrow()
+            assertEquals(worlds.ticketsAdded, worlds.ticketsRemoved)
+            worlds.create(WorldSpec(arena)).getOrThrow()
+            assertTrue(worlds.heldChunks(arena).isEmpty())
+            val new = worlds.ticket(arena, area).getOrThrow()
+            assertEquals(8, worlds.ticketsAdded)
+            old.close()
+            assertEquals(4, worlds.heldChunks(arena).size)
+            new.close()
+        }
+        assertEquals(8, worlds.ticketsRemoved)
+    }
+
+    @Test
+    fun `a batch fails when its world is unloaded and writes nothing in the one loaded next`() {
+        val worlds = worlds()
+        val batch = worlds.edit(
+            arena,
+            BlockEdits.fill(BlockBox(0, 0, 0, 15, 99, 15), stone),
+            BatchOptions(blocksPerTick = 64),
+        ).getOrThrow()
+        executor.tick(5)
+        assertTrue(batch.progress.value.applied > 0)
+        val result = executor.run {
+            worlds.unload(arena).getOrThrow()
+            worlds.create(WorldSpec(arena)).getOrThrow()
+            batch.await()
+        }
+        assertTrue(result is SculkFailure.OperationFailed, "gave $result")
+        assertEquals(0, worlds.writtenBlocks(arena))
+        assertTrue(worlds.heldChunks(arena).isEmpty())
+    }
+
+    @Test
     fun `creating loads the world once, and a refusing server fails as Folia does`() {
         val worlds = worlds()
         val spec = WorldSpec(WorldKey("sculk:lobby"))

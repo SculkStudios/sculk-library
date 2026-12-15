@@ -11,7 +11,21 @@ import studio.sculk.execution.WorldKey
 import java.lang.reflect.Proxy
 
 class WorldValuesTest {
-    private val world = WorldKey("minecraft:overworld")
+    private class RecordedLoad(private val alreadyTicketed: Boolean = false) : WorldLoad {
+        override val key = WorldKey("minecraft:overworld")
+        override var isLoaded = true
+        val added = mutableListOf<ChunkPosition>()
+        val removed = mutableListOf<ChunkPosition>()
+
+        override fun addTicket(chunk: ChunkPosition): Boolean {
+            if (!alreadyTicketed) added += chunk
+            return !alreadyTicketed
+        }
+
+        override fun removeTicket(chunk: ChunkPosition) {
+            removed += chunk
+        }
+    }
 
     @Test
     fun `a ray along x covers every chunk it crosses and those within half a block of its line`() {
@@ -51,48 +65,54 @@ class WorldValuesTest {
 
     @Test
     fun `a ticket the plugin already had is shared but never removed by Sculk`() {
-        val removed = mutableListOf<ChunkPosition>()
+        val world = RecordedLoad(alreadyTicketed = true)
         val chunk = ChunkPosition(3, 4)
-        val ledger = TicketLedger(
-            object : TicketStore {
-                override fun add(world: WorldKey, chunk: ChunkPosition): Boolean = false
-
-                override fun remove(world: WorldKey, chunk: ChunkPosition) {
-                    removed += chunk
-                }
-            },
-        )
+        val ledger = TicketLedger()
         ledger.acquire(world, chunk)
         ledger.release(world, chunk)
         ledger.release(world, chunk)
-        assertTrue(removed.isEmpty())
+        assertTrue(world.removed.isEmpty())
         assertTrue(ledger.holds(world).isEmpty())
     }
 
     @Test
     fun `a closed ticket releases what it acquired once, and acquires nothing more`() {
-        var added = 0
-        var removed = 0
-        val ledger = TicketLedger(
-            object : TicketStore {
-                override fun add(world: WorldKey, chunk: ChunkPosition): Boolean {
-                    added++
-                    return true
-                }
-
-                override fun remove(world: WorldKey, chunk: ChunkPosition) {
-                    removed++
-                }
-            },
-        )
-        val ticket = LedgerTicket(world, ChunkArea(0, 0, 1, 0), ledger)
+        val world = RecordedLoad()
+        val ticket = LedgerTicket(world, ChunkArea(0, 0, 1, 0), TicketLedger())
         ticket.acquire(ChunkPosition(0, 0))
         ticket.acquire(ChunkPosition(0, 0))
         ticket.close()
         ticket.acquire(ChunkPosition(1, 0))
         ticket.close()
-        assertEquals(1, added)
-        assertEquals(1, removed)
+        assertEquals(1, world.added.size)
+        assertEquals(1, world.removed.size)
+    }
+
+    @Test
+    fun `a chunk held in a world is ticketed anew in the next world loaded under its key`() {
+        val ledger = TicketLedger()
+        val chunk = ChunkPosition(3, 4)
+        val earlier = RecordedLoad()
+        val area = ChunkArea.of(chunk)
+        val old = LedgerTicket(earlier, area, ledger).also { it.acquire(chunk) }
+        earlier.isLoaded = false
+        val later = RecordedLoad()
+        val new = LedgerTicket(later, area, ledger).also { it.acquire(chunk) }
+        assertEquals(listOf(chunk), later.added)
+        old.close()
+        assertTrue(later.removed.isEmpty())
+        assertEquals(mapOf(chunk to 1), ledger.holds(later))
+        new.close()
+        assertEquals(listOf(chunk), later.removed)
+    }
+
+    @Test
+    fun `no chunk is held in a world that was unloaded`() {
+        val ledger = TicketLedger()
+        val world = RecordedLoad().apply { isLoaded = false }
+        assertThrows<IllegalStateException> { ledger.acquire(world, ChunkPosition(0, 0)) }
+        assertTrue(world.added.isEmpty())
+        assertTrue(ledger.holds(world).isEmpty())
     }
 
     @Test
@@ -104,6 +124,21 @@ class WorldValuesTest {
         assertEquals(27L, BlockBox.between(2, 2, 2, 0, 0, 0).volume)
         assertEquals(ChunkPosition(-1, 2), ChunkPosition.ofBlock(-1, 32))
     }
+
+    @Test
+    fun `areas, boxes and edits too large to count measure the largest number instead of wrapping`() {
+        val all = Int.MIN_VALUE..Int.MAX_VALUE
+        assertEquals(1L shl 32, ChunkArea(all.first, 0, all.last, 0).size)
+        assertEquals(Long.MAX_VALUE, ChunkArea(all.first, all.first, all.last, all.last).size)
+        val box = BlockBox(all.first, all.first, all.first, all.last, all.last, all.last)
+        assertEquals(Long.MAX_VALUE, box.volume)
+        assertEquals(Long.MAX_VALUE, BlockEdits.of { repeat(2) { fill(box, blockData()) } }.volume)
+    }
+
+    private fun blockData(): BlockData = Proxy.newProxyInstance(
+        BlockData::class.java.classLoader,
+        arrayOf(BlockData::class.java),
+    ) { _, method, _ -> throw UnsupportedOperationException(method.name) } as BlockData
 
     @Test
     fun `border specs refuse sizes, centres and damage Minecraft does not allow`() {
@@ -121,18 +156,3 @@ class WorldValuesTest {
         assertThrows<IllegalArgumentException> { RayOptions(raySize = -1.0) }
     }
 }
-    @Test
-    fun `areas, boxes and edits too large to count measure the largest number instead of wrapping`() {
-        val all = Int.MIN_VALUE..Int.MAX_VALUE
-        assertEquals(1L shl 32, ChunkArea(all.first, 0, all.last, 0).size)
-        assertEquals(Long.MAX_VALUE, ChunkArea(all.first, all.first, all.last, all.last).size)
-        val box = BlockBox(all.first, all.first, all.first, all.last, all.last, all.last)
-        assertEquals(Long.MAX_VALUE, box.volume)
-        assertEquals(Long.MAX_VALUE, BlockEdits.of { repeat(2) { fill(box, blockData()) } }.volume)
-    }
-
-    private fun blockData(): BlockData = Proxy.newProxyInstance(
-        BlockData::class.java.classLoader,
-        arrayOf(BlockData::class.java),
-    ) { _, method, _ -> throw UnsupportedOperationException(method.name) } as BlockData
-

@@ -34,6 +34,9 @@ internal interface ChunkAccess {
     /** One above the highest block y. */
     val maxY: Int
 
+    /** Throws [IllegalStateException] once the world the batch began in was unloaded; any thread. */
+    fun requireLoaded()
+
     /** Starts loading a chunk without waiting for it; any thread. */
     fun prefetch(chunk: ChunkPosition)
 
@@ -107,8 +110,10 @@ internal class BatchRun private constructor(
 
     private suspend fun runPart(execution: SculkExecution, chunks: List<ChunkPosition>) {
         val budget = Budget(options.blocksPerTick)
+        access.requireLoaded()
         chunks.take(LOOKAHEAD).forEach(access::prefetch)
         chunks.forEachIndexed { index, chunk ->
+            access.requireLoaded()
             chunks.getOrNull(index + LOOKAHEAD)?.let(access::prefetch)
             access.load(chunk)
             val region = ExecutionContext.Region(access.world, chunk.x, chunk.z)
@@ -139,6 +144,7 @@ internal class BatchRun private constructor(
                         if (budget.left == 0) {
                             flush(budget)
                             delayTicks(1)
+                            access.requireLoaded()
                             budget.left = options.blocksPerTick
                         }
                         access.place(x, y, z, operation.block, options.physics, operation.entity)
