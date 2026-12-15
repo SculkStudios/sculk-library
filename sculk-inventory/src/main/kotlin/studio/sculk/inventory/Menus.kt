@@ -261,7 +261,7 @@ public class Menus internal constructor(
 
     internal fun <S : Any> show(player: Player, menu: MenuSpec<S>, state: S, history: MenuHistory): MenuSession<S> {
         val session = MenuSession(this, player, menu, state, history)
-        session.onPlayer(later = ClickDispatch.active) { session.show() }
+        session.open(later = ClickDispatch.active)
         return session
     }
 
@@ -553,6 +553,36 @@ public class MenuSession<S : Any> internal constructor(
             // Refused by another plugin: this menu is still on screen and must keep working.
             if (!opened.isOpen && isOpen) leaving = false
         }
+    }
+
+    // The first show. A session that never opens still ends, so onLeave runs once: SHUT_DOWN when the platform refuses the
+    // hop, LEFT when the player left before it ran, CLOSED when it ran and did not open.
+    internal fun open(later: Boolean) {
+        // Written on the player's thread; settled reads it there after the work, or on the retiring thread instead of it.
+        var ran = false
+        menus.tasks.onEntity(
+            player,
+            delayTicks = if (later) 1 else 0,
+            refused = { finish(MenuLeaveReason.SHUT_DOWN, closeHandler = false) },
+            settled = { if (!isOpen) finish(if (ran) MenuLeaveReason.CLOSED else MenuLeaveReason.LEFT, closeHandler = false) },
+        ) {
+            ran = true
+            try {
+                show()
+            } catch (failure: Exception) {
+                failedToOpen()
+                throw failure
+            }
+        }
+    }
+
+    // show() threw part way: the session is dropped, and a window it may already have put up is closed.
+    private fun failedToOpen() {
+        if (isOpen) {
+            isOpen = false
+            menus.ended(this)
+        }
+        if ((player.openInventory.topInventory.getHolder(false) as? MenuHolder)?.session === this) player.closeInventory()
     }
 
     @OptIn(SculkExperimental::class)

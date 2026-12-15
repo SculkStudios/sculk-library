@@ -103,6 +103,39 @@ class MenuLifecycleTest {
     }
 
     @Test
+    fun `a view the player leaves before it opens is still left once, as left`() {
+        ClickDispatch.during { menus.show(steve.player, tracked, 0) }
+        steve.quit()
+        server.tick()
+        assertEquals(listOf(0 to MenuLeaveReason.LEFT), left)
+    }
+
+    @Test
+    fun `a view whose opening the platform refuses is still left once, as shut down`() {
+        server.refusing = true
+        try {
+            ClickDispatch.during { menus.show(steve.player, tracked, 0) }
+        } finally {
+            server.refusing = false
+        }
+        server.tick()
+        assertEquals(listOf(0 to MenuLeaveReason.SHUT_DOWN), left)
+    }
+
+    @Test
+    fun `a view whose opening throws is still left once, as closed, and its session ends`() {
+        val broken = menu<Int>(MenuLayout.chest(1)) {
+            render { error("the shop's stock is not loaded") }
+            onLeave { state, _, reason -> left += state to reason }
+        }
+        ClickDispatch.during { menus.show(steve.player, broken, 0) }
+        server.tick()
+        assertEquals(listOf(0 to MenuLeaveReason.CLOSED), left)
+        assertEquals(emptyList<MenuSession<*>>(), menus.sessions(steve.id))
+        assertEquals(null, steve.menu)
+    }
+
+    @Test
     fun `the sessions of a player name the menu each shows`() {
         val session = menus.show(steve.player, tracked, 0)
         server.tick()
