@@ -118,6 +118,43 @@ descriptor's default otherwise, even if the descriptor was never registered. Chi
 once registered. In the command DSL, `permission = "shop.buy"` still declares a raw node, checked
 exactly as the platform checks any string.
 
+## Any of several permissions
+
+`group.anyChild()` passes for a subject holding any permission declared in the group, and
+`PermissionCheck.anyOf(a, b)` for any of the checks you list, descriptors and contextual checks
+alike. Use it on a command root or a menu entry that should show for anyone who can use something
+under it:
+
+```kotlin
+import studio.sculk.command.command
+import studio.sculk.permission.PermissionCheck
+import studio.sculk.permission.PermissionContext
+
+val restockInCreative = ShopPermissions.restock
+    .where(PermissionContext.GAME_MODE, "creative")
+
+val adminCommand = command("shopadmin") {
+    // Shown to whoever may use a branch below; each branch still checks its own.
+    permission(PermissionCheck.anyOf(ShopPermissions.admin, restockInCreative))
+    literal("prices") {
+        permission(ShopPermissions.admin)
+        executes { reply("<muted>Prices are set in prices.yml.") }
+    }
+    literal("restock") {
+        permission(restockInCreative)
+        player { reply("<success>Restocked.") }
+    }
+}
+```
+
+Each member is checked as it would be alone, defaults, children and denials included, stopping at
+the first that passes, and the fakes follow the same rules. `ShopPermissions.anyChild()` would pass
+for everyone here, because `shop.buy` is held by everyone by default: give staff permissions a group
+of their own, or list them with `anyOf`. A group's members are its declared permissions when
+`anyChild()` is called. The check's `node` lists the members joined by ` or `, for help and
+manifests; the platform does not know that string, so pass the check itself, never its node. Both
+are experimental.
+
 ## Context-aware checks
 
 `permission.where(key, values)` narrows a descriptor to some contexts: the subject must hold the

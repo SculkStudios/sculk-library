@@ -20,7 +20,8 @@ import java.util.UUID
  * descriptor it was not granted falls back to the descriptor's default, with `*` deciding whether it
  * is an operator. With descriptors [registered], a granted or denied parent passes its value to the
  * children it declares, and a raw node a descriptor is registered for is checked as that descriptor,
- * exactly as [PermissionResolver] documents. Thread-safe.
+ * exactly as [PermissionResolver] documents. An [AnyOfPermission][studio.sculk.permission.AnyOfPermission], such as
+ * `group.anyChild()`, passes when any one of its checks does under these same rules. Thread-safe.
  */
 @SculkStable
 public class FakeCommandSource(

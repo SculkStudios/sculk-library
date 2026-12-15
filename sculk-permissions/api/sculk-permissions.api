@@ -1,3 +1,13 @@
+public final class studio/sculk/permission/AnyOfPermission : studio/sculk/permission/PermissionCheck {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChecks ()Ljava/util/List;
+	public fun getContextKeys ()Ljava/util/Set;
+	public fun getNode ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun test (Lstudio/sculk/permission/PermissionSubject;)Z
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class studio/sculk/permission/ContextualPermission : studio/sculk/permission/PermissionCheck {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getConditions ()Ljava/util/Map;
@@ -38,6 +48,8 @@ public abstract interface class studio/sculk/permission/PermissionCheck {
 }
 
 public final class studio/sculk/permission/PermissionCheck$Companion {
+	public final fun anyOf (Ljava/util/Collection;)Lstudio/sculk/permission/AnyOfPermission;
+	public final fun anyOf ([Lstudio/sculk/permission/PermissionCheck;)Lstudio/sculk/permission/AnyOfPermission;
 	public final fun node (Ljava/lang/String;)Lstudio/sculk/permission/PermissionCheck;
 }
 
@@ -72,6 +84,7 @@ public final class studio/sculk/permission/PermissionDefault : java/lang/Enum {
 
 public abstract class studio/sculk/permission/PermissionGroup {
 	public fun <init> (Ljava/lang/String;)V
+	public final fun anyChild ()Lstudio/sculk/permission/AnyOfPermission;
 	public final fun getPermissions ()Ljava/util/List;
 	public final fun getPrefix ()Ljava/lang/String;
 	protected final fun include (Lstudio/sculk/permission/Permission;)Lstudio/sculk/permission/Permission;

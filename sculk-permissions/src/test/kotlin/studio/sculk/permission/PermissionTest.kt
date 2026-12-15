@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.testkit.FakePermissionSubject
 
 object ShopPermissions : PermissionGroup("shop") {
@@ -132,5 +133,32 @@ class PermissionTest {
         assertEquals(setOf(PermissionContext.WORLD), context.keys)
         assertEquals("minecraft:overworld", context[PermissionContext.WORLD])
         assertEquals(null, context[PermissionContext.SERVER])
+    }
+
+    private object ModPermissions : PermissionGroup("mod") {
+        val kick = permission("kick", "Kick a player")
+        val ban = permission("ban", "Ban a player")
+    }
+
+    @OptIn(SculkExperimental::class)
+    @Test
+    fun `any child of a group is held by a holder of one of its permissions and by nobody else`() {
+        val anyMod = ModPermissions.anyChild()
+        assertFalse(FakePermissionSubject().hasPermission(anyMod))
+        assertTrue(FakePermissionSubject(permissions = mapOf("mod.ban" to true)).hasPermission(anyMod))
+        assertTrue(FakePermissionSubject(operator = true).hasPermission(anyMod), "operators hold both by default")
+        assertEquals(listOf(ModPermissions.kick, ModPermissions.ban), anyMod.checks)
+        assertEquals("mod.kick or mod.ban", anyMod.node)
+    }
+
+    @OptIn(SculkExperimental::class)
+    @Test
+    fun `any of flattens nested checks, drops duplicates and joins their context keys`() {
+        val nether = ShopPermissions.buy.where(PermissionContext.WORLD, "minecraft:the_nether")
+        val check = PermissionCheck.anyOf(PermissionCheck.anyOf(ShopPermissions.admin, nether), ShopPermissions.admin)
+        assertEquals(listOf(ShopPermissions.admin, nether), check.checks)
+        assertEquals(setOf(PermissionContext.WORLD), check.contextKeys)
+        assertEquals(check, PermissionCheck.anyOf(listOf(ShopPermissions.admin, nether)))
+        assertThrows<IllegalArgumentException> { PermissionCheck.anyOf(emptyList()) }
     }
 }
