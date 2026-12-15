@@ -57,10 +57,10 @@ class ChestEditorTest {
     fun `a click on a toggle stages the switch, and a second click takes it back`() = runTest {
         val shop = editor()
         shop.menu.click(shop.slotOf("open"))
-        assertEquals("false (unsaved)", shop.lore("open").first())
+        assertEquals("false (unsaved)", shop.current("open"))
         assertEquals(true, shop.config.value.open, "nothing is written before Save")
         shop.menu.click(shop.slotOf("open"), ClickType.RIGHT)
-        assertEquals("true", shop.lore("open").first())
+        assertEquals("true", shop.current("open"))
         assertFalse(53 in shop.menu.buttons, "no discard button without unsaved changes")
     }
 
@@ -68,11 +68,11 @@ class ChestEditorTest {
     fun `a left click moves a choice forward and a right click moves it back, wrapping around`() = runTest {
         val shop = editor()
         shop.menu.click(shop.slotOf("difficulty"))
-        assertEquals("hard (unsaved)", shop.lore("difficulty").first())
+        assertEquals("hard (unsaved)", shop.current("difficulty"))
         shop.menu.click(shop.slotOf("difficulty"))
-        assertEquals("easy (unsaved)", shop.lore("difficulty").first())
+        assertEquals("easy (unsaved)", shop.current("difficulty"))
         shop.menu.click(shop.slotOf("difficulty"), ClickType.RIGHT)
-        assertEquals("hard (unsaved)", shop.lore("difficulty").first())
+        assertEquals("hard (unsaved)", shop.current("difficulty"))
         assertTrue("One of easy, normal, hard." in shop.lore("difficulty"))
     }
 
@@ -80,13 +80,13 @@ class ChestEditorTest {
     fun `left and right step a number by one and shift by ten`() = runTest {
         val shop = editor()
         shop.menu.click(shop.slotOf("slots"))
-        assertEquals("28 (unsaved)", shop.lore("slots").first())
+        assertEquals("28 (unsaved)", shop.current("slots"))
         shop.menu.click(shop.slotOf("slots"), ClickType.SHIFT_RIGHT)
-        assertEquals("18 (unsaved)", shop.lore("slots").first())
+        assertEquals("18 (unsaved)", shop.current("slots"))
         shop.menu.click(shop.slotOf("slots"), ClickType.RIGHT)
         shop.menu.click(shop.slotOf("tax"), ClickType.SHIFT_LEFT)
-        assertEquals("17 (unsaved)", shop.lore("slots").first())
-        assertEquals("0.2 (unsaved)", shop.lore("tax").first(), "a bounded decimal steps by a hundredth of its range")
+        assertEquals("17 (unsaved)", shop.current("slots"))
+        assertEquals("0.2 (unsaved)", shop.current("tax"), "a bounded decimal steps by a hundredth of its range")
         assertTrue("From 1 to 54." in shop.lore("slots"))
     }
 
@@ -94,11 +94,11 @@ class ChestEditorTest {
     fun `a step past the range stops at its bound, and a click at the bound is refused with a message`() = runTest {
         val shop = editor()
         repeat(3) { shop.menu.click(shop.slotOf("slots"), ClickType.SHIFT_LEFT) }
-        assertEquals("54 (unsaved)", shop.lore("slots").first())
+        assertEquals("54 (unsaved)", shop.current("slots"))
         assertTrue(shop.messages.isEmpty())
         shop.menu.click(shop.slotOf("slots"))
         assertEquals(listOf("slots is at most 54."), shop.messages)
-        assertEquals("54 (unsaved)", shop.lore("slots").first())
+        assertEquals("54 (unsaved)", shop.current("slots"))
     }
 
     @Test
@@ -170,8 +170,23 @@ class ChestEditorTest {
         assertTrue("slots: 28" in shop.config.path.readText())
         assertEquals(listOf(shop.config.value), reloaded)
         assertEquals(listOf("open", "slots"), shop.saved.single().paths)
-        assertEquals("Saved 2 setting(s).", shop.messages.single())
-        assertEquals("false", shop.lore("open").first(), "saved values show as saved")
+        assertEquals("Saved 2 change(s).", shop.messages.single())
+        assertEquals("false", shop.current("open"), "saved values show as saved")
+    }
+
+    @Test
+    fun `a second click on save while the first is being written saves nothing more`() = runTest {
+        val shop = editor()
+        shop.menu.click(shop.slotOf("open"))
+        shop.holdSaves = true
+        shop.menu.click(saveSlot)
+        shop.menu.click(saveSlot)
+        assertEquals(1, shop.held.size, "one write for one draft")
+        assertEquals("Saving; try again in a moment.", shop.messages.single())
+        shop.held.single().invoke()
+        assertEquals(false, shop.config.value.open)
+        assertEquals(1, shop.saved.size)
+        assertEquals(listOf("Saving; try again in a moment.", "Saved 1 change(s)."), shop.messages)
     }
 
     @Test
@@ -182,7 +197,7 @@ class ChestEditorTest {
         shop.menu.click(saveSlot)
         assertEquals("Not saved: you may no longer edit this configuration.", shop.messages.single())
         assertEquals(true, shop.config.value.open)
-        assertEquals("false (unsaved)", shop.lore("open").first())
+        assertEquals("false (unsaved)", shop.current("open"))
         assertTrue(shop.saved.isEmpty())
     }
 
@@ -193,7 +208,7 @@ class ChestEditorTest {
         shop.menu.click(shop.slotOf("slots"))
         shop.menu.click(discardSlot)
         assertEquals("Discarded 2 change(s).", shop.messages.single())
-        assertEquals("true", shop.lore("open").first())
+        assertEquals("true", shop.current("open"))
         shop.menu.click(saveSlot)
         assertEquals("Nothing changed.", shop.messages.last())
     }
@@ -223,7 +238,7 @@ class ChestEditorTest {
         shop.menu.click(shop.slotOf("storage.port"))
         shop.menu.click(45)
         assertEquals(EditorState(), shop.menu.state)
-        assertEquals(listOf("2 setting(s)", "1 unsaved", "Click to open."), shop.lore("storage"))
+        assertEquals(listOf("2 setting(s)", "1 unsaved", "Click to open"), shop.lore("storage"))
     }
 
     @Test
@@ -274,13 +289,20 @@ class ChestEditorTest {
     }
 
     @Test
-    fun `a setting's lore shows its value, its comment, its bounds and what a click does`() = runTest {
+    fun `a setting's lore shows the first sentence of its comment, its value, its bounds and one hint per action`() = runTest {
         val shop = editor()
-        assertEquals(listOf("true", "Whether players can buy.", "Click to switch."), shop.lore("open"))
+        assertEquals(listOf("Whether players can buy.", "Current: true", "Click to switch"), shop.lore("open"))
         assertEquals(
-            listOf("27", "From 1 to 54.", "Left click adds 1, right click takes it away, shift for 10. Press Q to type a value."),
+            listOf(
+                "Current: 27",
+                "From 1 to 54.",
+                "Left-click to add 1",
+                "Right-click to take 1 away",
+                "Shift-click for steps of 10",
+                "Press Q to type a value",
+            ),
             shop.lore("slots"),
         )
-        assertEquals(listOf("Shop", "Must not be empty.", "Click to type a new value."), shop.lore("title"))
+        assertEquals(listOf("Current: Shop", "Must not be empty.", "Click to type a new value"), shop.lore("title"))
     }
 }

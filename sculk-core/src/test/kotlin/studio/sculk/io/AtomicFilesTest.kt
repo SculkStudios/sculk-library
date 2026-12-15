@@ -1,0 +1,82 @@
+package studio.sculk.io
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assumptions.assumeTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import studio.sculk.SculkFailure
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.getOrThrow
+import java.nio.file.FileSystems
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermissions
+import kotlin.io.path.listDirectoryEntries
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
+
+@OptIn(SculkExperimental::class)
+class AtomicFilesTest {
+    @TempDir
+    lateinit var folder: Path
+
+    private fun posix() = assumeTrue("posix" in FileSystems.getDefault().supportedFileAttributeViews(), "no POSIX permissions here")
+
+    @Test
+    fun `a replace creates the file and its folders and leaves nothing beside it`() {
+        val target = folder.resolve("reports/doctor.json")
+
+        assertEquals(target, AtomicFiles.replace(target, "{}").getOrThrow())
+
+        assertEquals("{}", target.readText())
+        assertEquals(listOf(target), target.parent.listDirectoryEntries())
+    }
+
+    @Test
+    fun `a replace swaps the old contents for the new whole`() {
+        val target = folder.resolve("data.yml").apply { writeText("old: true\n") }
+
+        AtomicFiles.replace(target, "new: true\n".toByteArray()).getOrThrow()
+
+        assertEquals("new: true\n", target.readText())
+    }
+
+    @Test
+    fun `a file that cannot be written is a failure naming it, never an exception`() {
+        val blocker = folder.resolve("taken").apply { writeText("a file, not a folder") }
+
+        val result = AtomicFiles.replace(blocker.resolve("doctor.json"), "{}")
+
+        val failure = assertInstanceOf(SculkFailure.OperationFailed::class.java, result)
+        assertEquals("write doctor.json", failure.operation)
+    }
+
+    @Test
+    fun `an owner-only replace makes a new file and an existing one readable by the owner alone`() {
+        posix()
+        val fresh = folder.resolve("fresh.key")
+        val existing = folder.resolve("existing.key").apply { writeText("old") }
+        Files.setPosixFilePermissions(existing, PosixFilePermissions.fromString("rw-r--r--"))
+
+        AtomicFiles.replace(fresh, "secret", ownerOnly = true).getOrThrow()
+        AtomicFiles.replace(existing, "secret", ownerOnly = true).getOrThrow()
+
+        assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(fresh))
+        assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(existing))
+    }
+
+    @Test
+    fun `a plain replace keeps an existing file's permissions`() {
+        posix()
+        val target = folder.resolve("shared.yml").apply { writeText("old") }
+        val group = PosixFilePermissions.fromString("rw-r-----")
+        Files.setPosixFilePermissions(target, group)
+
+        AtomicFiles.replace(target, "new").getOrThrow()
+
+        assertEquals(group, Files.getPosixFilePermissions(target))
+        assertFalse(Files.exists(folder.resolve(".shared.yml.tmp")))
+    }
+}

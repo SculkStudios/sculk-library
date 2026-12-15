@@ -4,16 +4,20 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import studio.sculk.command.CommandDispatcher
+import studio.sculk.command.CommandGate
 import studio.sculk.command.CommandResult
+import studio.sculk.command.command
 import studio.sculk.diagnostics.DoctorCheck
 import studio.sculk.diagnostics.Finding
 import studio.sculk.diagnostics.Severity
 import studio.sculk.doctor.testing.FakeFactSource
 import studio.sculk.getOrThrow
+import studio.sculk.testkit.CommandTester
 import studio.sculk.testkit.FakeCommandSource
 import studio.sculk.testkit.FakeRuntime
 import java.nio.file.Files
@@ -82,6 +86,51 @@ class DoctorTest {
     }
 
     @Test
+    fun `the JSON dump carries each finding's subject and kind, so a view never reads the wording`() {
+        val doctor = doctor()
+        val report = runtime.executor.run { doctor.run() }
+        val json = Files.readString(doctor.writeJson(report).getOrThrow())
+        assertTrue("\"subject\": \"sculk-luckperms\", \"kind\": \"integration-absent\"" in json, json)
+    }
+
+    @Test
+    fun `a check that throws is a finding of the check-failed kind`() {
+        val broken = object : DoctorCheck<RuntimeFacts> {
+            override val id = "SD199"
+            override val name = "broken"
+            override val summary = "Always throws."
+            override fun run(facts: RuntimeFacts): List<Finding> = throw IllegalStateException("boom")
+        }
+        val doctor = Doctor(runtime, FakeFactSource(missingLuckPerms), folder, checks = listOf(broken))
+        assertEquals(Doctor.CHECK_FAILED, runtime.executor.run { doctor.run() }.findings.single().kind)
+    }
+
+    @Test
+    fun `the JSON dump masks webhook URLs, passwords in URLs and tokens the findings quote`() {
+        val leaky = object : DoctorCheck<RuntimeFacts> {
+            override val id = "SD198"
+            override val name = "leaky"
+            override val summary = "Quotes a log line."
+            override fun run(facts: RuntimeFacts): List<Finding> = listOf(
+                Finding(
+                    "SD198",
+                    Severity.WARNING,
+                    "posting to https://discord.com/api/webhooks/123/abcDEF failed; db mysql://admin:hunter2@db:3306/votes",
+                    "Check token=s3cr3t and try again.",
+                ),
+            )
+        }
+        val doctor = Doctor(runtime, FakeFactSource(missingLuckPerms), folder, checks = listOf(leaky))
+        val report = runtime.executor.run { doctor.run() }
+
+        val json = Files.readString(doctor.writeJson(report).getOrThrow())
+
+        listOf("abcDEF", "hunter2", "s3cr3t").forEach { secret -> assertFalse(secret in json, json) }
+        assertTrue("posting to <redacted> failed; db mysql://<redacted>@db:3306/votes" in json, json)
+        assertTrue("Check token=<redacted> and try again." in json, json)
+    }
+
+    @Test
     fun `JSON strings escape quotes, backslashes and control characters`() {
         val report = DoctorReport(
             "P",
@@ -138,6 +187,41 @@ class DoctorTest {
         val console = FakeCommandSource.console()
         assertEquals(CommandResult.Success, runtime.executor.run { dispatcher.execute(console, "myplugin doctor") })
         assertTrue(console.plainMessages.single().startsWith("Sculk Doctor"))
+    }
+
+    @Test
+    fun `a doctor command declared behind a gate runs no check and writes no dump until the gate opens`() {
+        val source = FakeFactSource(missingLuckPerms)
+        val doctor = doctor(source)
+        val licensed = CommandGate()
+        val dispatcher = CommandDispatcher().apply { register(doctor.command().gated(licensed)) }
+        val console = FakeCommandSource.console()
+
+        val closed = runtime.executor.run { dispatcher.execute(console, "sculk doctor") }
+        assertTrue(closed is CommandResult.Failed, "$closed")
+        assertEquals(0, source.collections)
+        assertFalse(Files.exists(folder.resolve(Doctor.JSON_FILE)))
+        assertNull(doctor.latest)
+
+        licensed.open()
+        assertEquals(CommandResult.Success, runtime.executor.run { dispatcher.execute(console, "sculk doctor") })
+        assertEquals(1, source.collections)
+        assertTrue(Files.exists(folder.resolve(Doctor.JSON_FILE)))
+        assertTrue(console.plainMessages.last().startsWith("Sculk Doctor for TestPlugin"))
+    }
+
+    @Test
+    fun `the doctor branch under the plugin's own gated command waits for that gate and answers its reply`() {
+        val doctor = doctor()
+        val gate = CommandGate { "<warning>MyPlugin is checking its licence." }
+        val tester = CommandTester(command("myplugin") { doctor.addBranch(this) }.gated(gate))
+        val console = FakeCommandSource.console()
+
+        runtime.executor.run { tester.run(console, "myplugin doctor") }.fails("MyPlugin is checking its licence.")
+        runtime.executor.run { tester.run(console, "myplugin doctor live") }.fails("MyPlugin is checking its licence.")
+        gate.open()
+        runtime.executor.run { tester.run(console, "myplugin doctor") }.succeeds()
+        assertTrue(Files.exists(folder.resolve(Doctor.JSON_FILE)))
     }
 
     @Test

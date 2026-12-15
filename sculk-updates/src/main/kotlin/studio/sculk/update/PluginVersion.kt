@@ -68,11 +68,22 @@ public sealed interface UpdateStatus {
     /** The version this server runs. */
     public val current: String
 
+    /**
+     * The extra fields the source was asked to read ([UpdateSource.Json.extraFields]), by their path, each that the
+     * document holds as text: a `minimumSupported` version or a `notice` from the author. Empty for other sources.
+     */
+    public val fields: Map<String, String> get() = emptyMap()
+
     /** The running version is the newest published, or newer. */
     @SculkExperimental
-    public data class UpToDate(override val current: String) : UpdateStatus
+    public data class UpToDate(override val current: String, override val fields: Map<String, String> = emptyMap()) : UpdateStatus
 
     /** [latest] is newer than [current] and can be downloaded from [page]. */
     @SculkExperimental
-    public data class Available(override val current: String, val latest: String, val page: String) : UpdateStatus
+    public data class Available(
+        override val current: String,
+        val latest: String,
+        val page: String,
+        override val fields: Map<String, String> = emptyMap(),
+    ) : UpdateStatus
 }

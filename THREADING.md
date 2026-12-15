@@ -99,6 +99,22 @@ helpers (`repeating`, `delayed`, `cron`, `batches`) each take the context to run
     bar, titles and tab header and footer stay native on Folia. Canvas restores scoreboards with
     writes on `Global` and team membership on the entity. Paper allows either.
 
+## Startup
+
+`start()` begins on the enabling thread and runs there until its first suspension, then resumes in
+its coroutine's context, in practice on a later tick. Paper, Folia and Canvas take a plugin's
+commands only until then: the server builds its command tree from what plugins registered while
+they enabled. `READY` is entered on the first global tick whether or not `start()` has finished, so
+it does not mean the plugin's own services exist.
+
+A plugin whose startup suspends before its services exist declares its commands first with
+`CommandSpec.gated(gate)` and opens the `CommandGate` itself once they do. Until then a gated
+command answers the gate's reply in the sender's context and runs nothing, and its suggestion
+providers and dynamic choices offer nothing. `open()` is a volatile write, safe from any thread. A
+refused or failed start never opens the gate: the plugin is disabled, or on Velocity its runtime
+closed, and its commands are removed. Velocity takes commands at any time; a gate behaves the same
+there.
+
 ## Coroutines
 
 Dispatchers implement `isDispatchNeeded` as "not already owned" and `dispatch` through the matching
@@ -116,6 +132,23 @@ throws with a message naming the plugin, rather than being dropped. `Dispatchers
 its coroutines first and only then closes its resources, newest first, so no coroutine runs against
 a resource that is already closed. A repeating, cron or batch task whose run throws reports the
 failure and keeps its schedule.
+
+A scope with `onClose` actions (experimental) drains between those two steps. Its resources close
+only once its cancelled coroutines have finished their `finally` blocks and its actions have run,
+or once the wait has timed out, which is reported to the scope's failure handler. Actions run in
+`Async` and nowhere else: while a plugin disables no game thread takes work (rule 8), and on Folia
+the closing thread need not own the region a coroutine was in. Each action has its own timeout, 5
+seconds by default and 30 at most, and the wait for the coroutines is bounded by the largest of
+them; one close waits 30 seconds at most in all, so a plugin's disable stays bounded. The root
+scope's close blocks the disabling thread for that wait. A child scope's close returns at once and
+closes its resources in `Async` after the drain, so a quit or the end of a round never stalls a
+tick; its parent's close waits for it. A `finally` block that writes suspends under
+`withContext(NonCancellable)`, as every suspension in a cancelled coroutine must.
+
+`repeating` and `cron` also take functions for their period, schedule and zone (experimental). The
+task calls them in its own context at every check, at least once a second's worth of ticks, so
+they must be cheap and must not block; `ConfigFile.value` is both, which is how a schedule follows a
+reloaded configuration without being restarted.
 
 Scope hierarchy, each a `ResourceScope` with a coroutine scope attached. The plugin scope and
 explicit child scopes exist today; the per-player, per-entity, per-world and per-session scopes

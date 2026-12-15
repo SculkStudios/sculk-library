@@ -107,8 +107,24 @@ val threeDifferent = wheel.pickDistinct(3)
 
 `odds()` are by construction the chances `pick` draws with, so a menu that lists them tells the
 truth. Each item appears once with a positive weight; an empty table, a duplicate or a weight of zero
-or less throws when the table is built, so check config values first. `pick(random)` takes a
-`kotlin.random.Random`, so a test passes a seeded one and always gets the same draws.
+or less throws when the constructor builds the table. Weights an operator typed go through
+`WeightedTable.of` instead, which answers a bad one as a `SculkResult` naming where it came from:
+
+```kotlin
+import java.util.logging.Logger
+
+// Logs "config.yml: prizes: expected a positive weight for every item,
+// found emerald=0." and returns null
+fun prizes(logger: Logger): WeightedTable<String>? =
+    WeightedTable.of(
+        mapOf("diamond" to 5, "emerald" to 0),
+        location = "config.yml: prizes",
+    )
+        .onFailure { failure -> logger.warning(failure.describe()) }
+        .getOrNull()
+```
+
+`pick(random)` takes a `kotlin.random.Random`, so a test passes a seeded one and always gets the same draws.
 
 A pity rule guarantees one of some items within a number of picks. The table stays pure: you store
 each player's count, pass it in, and store the count that comes back:
@@ -121,7 +137,9 @@ savePity(player.uniqueId, drawn.sincePity) // 0 after a diamond, lucky or forced
 
 Up to the 49th pick in a row without a diamond, the chances are `odds()`. The 50th is drawn from
 the guaranteed items alone, by their own weights, which `wheel.filter { it in pity.guaranteed }.odds()`
-publishes. A diamond drawn by luck resets the count just as a forced one does.
+publishes. A diamond drawn by luck resets the count just as a forced one does. The table of guaranteed
+items is built on the first forced pick and kept, so a banner asked with the same rule every time does not
+rebuild it.
 
 ## Testing
 

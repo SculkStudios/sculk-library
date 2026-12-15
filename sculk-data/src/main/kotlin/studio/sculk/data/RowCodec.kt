@@ -224,9 +224,11 @@ internal fun PreparedStatement.bind(position: Int, type: ColumnType, value: Any?
 }
 
 /** The current row of a result selected as [EntitySchema.columns], in storage form. */
-internal fun ResultSet.row(schema: EntitySchema<*>): Row = schema.columns.map { column ->
-    val position = column.index + 1
-    val value: Any? = when (column.type) {
+internal fun ResultSet.row(schema: EntitySchema<*>): Row = schema.columns.map { column -> value(column.index + 1, column.type) }
+
+/** Column [position] of the current row, read as a column of [type], in storage form. */
+internal fun ResultSet.value(position: Int, type: ColumnType): Any? {
+    val value: Any? = when (type) {
         ColumnType.BOOLEAN -> getBoolean(position)
         ColumnType.INTEGER -> getInt(position)
         ColumnType.BIGINT -> getLong(position)
@@ -234,5 +236,5 @@ internal fun ResultSet.row(schema: EntitySchema<*>): Row = schema.columns.map { 
         ColumnType.DOUBLE -> getDouble(position)
         ColumnType.TEXT -> getString(position)
     }
-    if (wasNull()) null else value
+    return if (wasNull()) null else value
 }

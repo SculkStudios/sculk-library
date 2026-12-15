@@ -27,6 +27,18 @@ public interface Repository<T : Any, K : Any> {
     public suspend fun insert(entity: T): SculkResult<Unit>
 
     /**
+     * Adds [entity] unless a row already holds its key, or its values of a unique [TableIndex]; true
+     * when it was added, false when it was not and nothing changed. However many callers race to add
+     * one key, exactly one gets true, and a false is not a failure: inside [Database.transaction] the
+     * transaction carries on and commits.
+     *
+     * SQLite and PostgreSQL run it as one `INSERT ... ON CONFLICT DO NOTHING`. MySQL and MariaDB run a
+     * plain insert and read their duplicate-key error as false; any other error, such as a broken check
+     * a migration added, is still a failure on every engine.
+     */
+    public suspend fun insertIfAbsent(entity: T): SculkResult<Boolean>
+
+    /**
      * Adds [entity], or replaces every column of the row with its key. Writing back an entity read
      * earlier undoes every change made to the row since; change single columns with [update].
      */
@@ -74,6 +86,19 @@ public interface Repository<T : Any, K : Any> {
     /** The rows matching [where], in no particular order; [select] with [Query.where]. */
     public suspend fun select(where: Condition): SculkResult<List<T>> = select(Query.where(where))
 
+    /**
+     * One row per group [aggregation] makes of the rows it matches, holding the group's grouped values
+     * and each aggregate, in its order; without [Aggregation.groupBy], exactly one row over all of them,
+     * where a count or sum of no rows is zero and a min or max is null. Grouped text groups by exact
+     * value, case and trailing spaces included, and min and max compare text by code point, on every
+     * engine. One statement, so the values are consistent with each other.
+     *
+     * Throws [IllegalArgumentException] when [aggregation] names a property the entity does not have,
+     * compares one with a value of another storage type, or sorts by what it neither groups by nor
+     * computes.
+     */
+    public suspend fun aggregate(aggregation: Aggregation): SculkResult<List<AggregateRow>>
+
     /** How many rows match [where]. Throws as [select] does. */
     public suspend fun count(where: Condition): SculkResult<Long>
 
@@ -89,6 +114,20 @@ public interface Repository<T : Any, K : Any> {
      * property set twice, the key, or null for a property that is not nullable.
      */
     public suspend fun update(where: Condition, vararg assignments: Assignment): SculkResult<Int>
+
+    /**
+     * [update], returning every row it matched as it is after the change, in no particular order; an
+     * empty list when none matched. The change and the read are one atomic step, so the values are the
+     * ones this call produced: `updateAndGet(id eq player, votes plus 1)` gives each of any number of
+     * concurrent votes its own count, which a [findById] after [update] does not, as another write may
+     * land between the two.
+     *
+     * SQLite and PostgreSQL run it as one `UPDATE ... RETURNING`. MySQL and MariaDB, whose update
+     * returns no rows, lock the matching rows with `SELECT ... FOR UPDATE`, update them by key and read
+     * them back, in the open transaction or in one of their own; a concurrent write to those rows waits
+     * for it. Throws as [update] does.
+     */
+    public suspend fun updateAndGet(where: Condition, vararg assignments: Assignment): SculkResult<List<T>>
 
     /** Removes every row matching [where] and returns how many there were. Throws as [select] does. */
     public suspend fun delete(where: Condition): SculkResult<Int>

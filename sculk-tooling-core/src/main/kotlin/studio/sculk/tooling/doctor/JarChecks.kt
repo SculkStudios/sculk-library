@@ -1,5 +1,6 @@
 package studio.sculk.tooling.doctor
 
+import org.objectweb.asm.Opcodes
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import java.io.Serializable
@@ -88,12 +89,46 @@ public object JarChecks {
         MaxClassVersion(major),
     )
 
-    /** The plugin metadata declares the version [expected]. */
+    /** Every plugin metadata file in the jar declares the version [expected]. */
     public fun metadataVersion(expected: String): PluginJarCheck = builtIn(
         "metadata-version",
         "Let the Sculk plugin write the metadata from sculk { pluginVersion }, and remove any hand-written copy from resources.",
         MetadataVersion(expected),
     )
+
+    /** No plugin metadata file declares or names any of [previous], the versions released before this build. */
+    public fun metadataVersionNot(previous: Collection<String>): PluginJarCheck = builtIn(
+        "stale-metadata-version",
+        "Let the Sculk plugin write the metadata from sculk { pluginVersion }, and remove the old version from resources.",
+        MetadataVersionNot(previous.sorted()),
+    )
+
+    /**
+     * Each of [classes] is in the jar under its own binary name, and each Bukkit event among them that is not abstract
+     * keeps its static `getHandlerList()`. A name ending in `.*` stands for every class in that package and below,
+     * of which there must be at least one.
+     */
+    public fun keptNames(classes: Collection<String>): PluginJarCheck = builtIn(
+        "kept-name",
+        "Keep the class from obfuscation with its name and, for an event, its getHandlerList method (sculk { obfuscate { keep() } }).",
+        KeptNames(classes.map { it.replace('/', '.') }.sorted()),
+    )
+
+    /** No class lies under any of [packages], which obfuscation must have renamed: proof that it ran. */
+    public fun renamed(packages: Collection<String>): PluginJarCheck = builtIn(
+        "renamed",
+        "Obfuscate the jar, and keep only what must keep its name out of these packages.",
+        Renamed(packages.map(::dotted).sorted()),
+    )
+
+    /** Every class lies under one of [prefixes]: the plugin's own packages and the shaded ones it allows. */
+    public fun onlyPackages(prefixes: Collection<String>): PluginJarCheck = builtIn(
+        "unexpected-package",
+        "Remove the dependency that brings the classes, give it compileOnly scope, or allow its package in onlyPackages.",
+        OnlyPackages(prefixes.map(::dotted).sorted()),
+    )
+
+    private fun dotted(prefix: String) = prefix.replace('/', '.').trimEnd('.')
 
     private fun builtIn(name: String, fix: String, check: JarCheck) = PluginJarCheck("$NAMESPACE:$name", Severity.ERROR, fix, check)
 
@@ -138,12 +173,90 @@ public object JarChecks {
 
     private class MetadataVersion(private val expected: String) : JarCheck {
         override fun check(jar: PluginJar): List<String> {
-            val metadata = jar.metadata ?: return listOf("The jar carries no plugin.yml, paper-plugin.yml or velocity-plugin.json.")
-            return if (metadata.version == expected) {
-                emptyList()
-            } else {
-                listOf("${metadata.file} declares version ${metadata.version}, but the build is version $expected.")
+            if (jar.metadataFiles.isEmpty()) return listOf("The jar carries no plugin.yml, paper-plugin.yml or velocity-plugin.json.")
+            // Every file, since a jar for Paper and Spigot carries paper-plugin.yml and plugin.yml and either may go stale.
+            return jar.metadataFiles.filter { it.version != expected }
+                .map { "${it.file} declares version ${it.version}, but the build is version $expected." }
+        }
+    }
+
+    private class MetadataVersionNot(private val previous: List<String>) : JarCheck {
+        override fun check(jar: PluginJar): List<String> {
+            if (jar.metadataFiles.isEmpty()) return listOf("The jar carries no plugin.yml, paper-plugin.yml or velocity-plugin.json.")
+            return jar.metadataFiles.flatMap { metadata ->
+                val text = jar.text(metadata.file).orEmpty()
+                previous.filter { version -> metadata.version == version || mentions(text, version) }
+                    .map { version -> "${metadata.file} still names $version, a version released before this build." }
             }
+        }
+
+        // A version as a whole token, so 1.2 is not found inside 1.2.1 or 11.2.
+        private fun mentions(text: String, version: String) =
+            Regex("""(?<![\w.-])${Regex.escape(version)}(?![\w.-])""").containsMatchIn(text)
+    }
+
+    private class KeptNames(private val names: List<String>) : JarCheck {
+        override fun check(jar: PluginJar): List<String> = names.flatMap { name ->
+            if (name.endsWith(".*")) {
+                val prefix = name.removeSuffix("*")
+                val classes = jar.classNames.filter { it.startsWith(prefix) }
+                if (classes.isEmpty()) {
+                    listOf("No class lies under ${prefix.removeSuffix(".")} under its name.")
+                } else {
+                    classes.mapNotNull { handlerListProblem(jar, it) }
+                }
+            } else if (name !in jar.classNames) {
+                listOf("$name is not in the jar under its name.")
+            } else {
+                listOfNotNull(handlerListProblem(jar, name))
+            }
+        }
+
+        private fun handlerListProblem(jar: PluginJar, name: String): String? {
+            val header = jar.header(name) ?: return null
+            if (header.access and Opcodes.ACC_ABSTRACT != 0 || !isEvent(jar, header)) return null
+            val kept = header.methods.any { (method, descriptor, access) ->
+                method == "getHandlerList" && descriptor == HANDLER_LIST && access and Opcodes.ACC_STATIC != 0
+            }
+            return if (kept) null else "$name is a Bukkit event without a static getHandlerList(), so no listener can register for it."
+        }
+
+        // An event extends a server event class, perhaps through the plugin's own abstract events.
+        private fun isEvent(jar: PluginJar, header: ClassHeader): Boolean {
+            var parent = header.superName
+            repeat(MAX_DEPTH) {
+                val current = parent ?: return false
+                if (EVENT_PACKAGES.any { current.startsWith(it) }) return true
+                parent = jar.header(current)?.superName ?: return false
+            }
+            return false
+        }
+
+        private companion object {
+            const val HANDLER_LIST = "()Lorg/bukkit/event/HandlerList;"
+            const val MAX_DEPTH = 32
+            val EVENT_PACKAGES = listOf("org.bukkit.event.", "io.papermc.paper.event.", "com.destroystokyo.paper.event.")
+        }
+    }
+
+    private class Renamed(private val packages: List<String>) : JarCheck {
+        override fun check(jar: PluginJar): List<String> = packages.mapNotNull { name ->
+            val left = jar.classNames.filter { it.startsWith("$name.") }
+            if (left.isEmpty()) null else "${left.size} classes are still under $name, such as ${left.first()}."
+        }
+    }
+
+    private class OnlyPackages(private val prefixes: List<String>) : JarCheck {
+        override fun check(jar: PluginJar): List<String> {
+            val outside = jar.classNames.filter { name -> prefixes.none { name.startsWith("$it.") } }
+            if (outside.isEmpty()) return emptyList()
+            val packages = outside.map { it.substringBeforeLast('.', "the default package") }.distinct()
+            val shown = packages.take(SHOWN).joinToString() + if (packages.size > SHOWN) " and ${packages.size - SHOWN} more" else ""
+            return listOf("${outside.size} classes lie outside the allowed packages, in $shown, such as ${outside.first()}.")
+        }
+
+        private companion object {
+            const val SHOWN = 5
         }
     }
 }

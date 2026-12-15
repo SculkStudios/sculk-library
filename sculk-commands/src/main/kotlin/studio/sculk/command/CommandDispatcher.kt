@@ -89,7 +89,7 @@ public class CommandDispatcher(
         val label = if (labelCase == LabelCase.IGNORE_CASE) typed.lowercase(Locale.ROOT) else typed
         val spec = byLabel[label]?.takeIf { it.root.requirement.test(source) }
             ?: return CommandResult.UnknownCommand(input, 0, closestWord(label, labels(source))?.let { replaceWord(input, 0, it) })
-        return when (val match = match(spec.root, reader, source, emptyMap())) {
+        return when (val match = match(spec.root, reader, source, LinkedHashMap())) {
             is Match.Complete -> match.executor.run(
                 CommandContext(source, input, label, match.values, text, messages.of(source), clock),
                 errors,
@@ -102,11 +102,16 @@ public class CommandDispatcher(
 
             is Match.Unknown -> {
                 val typed = CommandReader(input, match.position).readWord()
-                val closest = closestWord(typed, match.words)
+                val closest = closestWord(typed, match.node?.let { words(it, source) }.orEmpty())
                 CommandResult.UnknownCommand(input, match.position, closest?.let { replaceWord(input, match.position, it) })
             }
         }
     }
+
+    // Worked out only for input that fails: a command that runs never pays for the suggestion.
+    private fun words(node: CommandNode, source: CommandSource): List<String> = node.children.filterIsInstance<CommandNode.Literal>()
+        .filter { it.requirement.test(source) }
+        .flatMap { listOf(it.name) + it.aliases }
 
     /** The labels [source] may use. */
     private fun labels(source: CommandSource): Set<String> = byLabel.filterValues { it.root.requirement.test(source) }.keys
@@ -173,19 +178,24 @@ public class CommandDispatcher(
     /** One line per runnable path that [source] may use; see [CommandSpec.usage]. */
     public fun usage(spec: CommandSpec, source: CommandSource): List<String> = spec.usage(source)
 
-    private fun match(node: CommandNode, reader: CommandReader, source: CommandSource, values: Map<ArgumentDeclaration, Any?>): Match {
+    /**
+     * Reads input below [node] into [values], which holds what the path so far parsed. A branch that does not complete takes
+     * its own value out again, so one map serves the whole walk and the complete match hands it on.
+     */
+    private fun match(
+        node: CommandNode,
+        reader: CommandReader,
+        source: CommandSource,
+        values: MutableMap<ArgumentDeclaration, Any?>,
+    ): Match {
         if (!reader.canRead) {
             val executor = node.executor ?: return Match.Incomplete(reader.cursor)
             return Match.Complete(executor, values)
         }
-        if (!reader.skipSeparator()) return Match.Unknown(reader.cursor, emptyList())
+        if (!reader.skipSeparator()) return Match.Unknown(reader.cursor, null)
         val start = reader.cursor
-        val words = node.children.filterIsInstance<CommandNode.Literal>().filter { it.requirement.test(source) }.flatMap {
-            listOf(it.name) +
-                it.aliases
-        }
-        var best: Match = Match.Unknown(start, words)
-        for (child in node.routes.sortedBy { it is CommandNode.Argument<*> }) {
+        var best: Match = Match.Unknown(start, node)
+        for (child in node.parseOrder) {
             if (!child.requirement.test(source)) continue
             reader.reset(start)
             val quoted = reader.atQuote()
@@ -198,7 +208,15 @@ public class CommandDispatcher(
                 }
 
                 is CommandNode.Argument<*> -> when (val parsed = parse(child, token, quoted, source)) {
-                    is SculkResult.Success -> match(child, reader, source, values + (child.handle.declaration to parsed.value))
+                    is SculkResult.Success -> {
+                        val declaration = child.handle.declaration
+                        val previous = values.put(declaration, parsed.value)
+                        match(child, reader, source, values).also {
+                            if (it !is Match.Complete) {
+                                if (previous == null) values.remove(declaration) else values[declaration] = previous
+                            }
+                        }
+                    }
 
                     is SculkFailure.InvalidInput -> Match.Invalid(start, child.name, parsed)
 
@@ -251,8 +269,8 @@ public class CommandDispatcher(
 
         class Invalid(position: Int, val argument: String, val failure: SculkFailure.InvalidInput) : Match(position)
 
-        /** Nothing reads the input at [position]; [words] are the literals the sender could have meant there. */
-        class Unknown(position: Int, val words: List<String>) : Match(position)
+        /** Nothing reads the input at [position]; the literals of [node] are what the sender could have meant there. */
+        class Unknown(position: Int, val node: CommandNode?) : Match(position)
     }
 }
 

@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.execution.withEntity
 import studio.sculk.execution.withGlobal
 import studio.sculk.testkit.FakeBalance
 import studio.sculk.testkit.FakeEntity
@@ -100,6 +101,24 @@ class BalancePurchaseTest {
         assertThrows(IllegalArgumentException::class.java) { points.faults.timeOutNext() }
         assertThrows(IllegalArgumentException::class.java) { points.faults.dropNext() }
         assertEquals(0, points.faults.pending)
+    }
+
+    @Test
+    fun `a withdrawal whose caller loses its thread is still known, so a buyer who left gets the price back`() {
+        val leaving = LeavingBalance(points) { executor.remove(buyer) }
+        var delivered = false
+        executor.run {
+            launch { withEntity(buyer) { leaving.purchase(buyer.id, buyer, 30L) { delivered = true } } }.join()
+        }
+        assertFalse(delivered)
+        assertEquals(50L, points[buyer.id], "the price taken as the buyer left went back")
+    }
+
+    /** Runs [whileWithdrawing] after the withdrawal, as a buyer who quits while the ledger writes. */
+    private class LeavingBalance(private val ledger: FakeBalance<Long>, private val whileWithdrawing: () -> Unit) :
+        Balance<Long> by ledger {
+        override suspend fun withdraw(account: UUID, amount: Long): SculkResult<Long?> =
+            ledger.withdraw(account, amount).also { whileWithdrawing() }
     }
 
     /** Withdraws without cancellation, as a real ledger's write does, and cancels the buyer while doing it. */

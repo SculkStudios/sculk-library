@@ -47,12 +47,12 @@ class ConfigFieldTest {
     private fun load(): ConfigFile<ShopSettings> = SculkConfig.load<ShopSettings>(file).getOrThrow()
 
     @Test
-    fun `fields list every scalar setting with its bounds and current value, and never a secret's value`() {
+    fun `fields list every scalar setting, inside list entries too, with its bounds and current value, and never a secret's value`() {
         val fields = load().fields().associateBy { it.path }
         assertEquals(
-            listOf("title", "slots", "open", "tax", "mode", "storage.host", "storage.password"),
+            listOf("title", "slots", "open", "tax", "mode", "storage.host", "storage.password", "tags[0]"),
             fields.keys.toList(),
-            "lists are left to the file",
+            "a list's entries are settings too",
         )
         assertEquals(ConfigField.Kind.TEXT, fields.getValue("title").kind)
         assertEquals(listOf("Shown above the shop menu."), fields.getValue("title").comment)

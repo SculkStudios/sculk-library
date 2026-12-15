@@ -102,7 +102,7 @@ internal class MemoryLeaderboardStore : LeaderboardStore {
             val start = offset.toInt()
             val end = minOf(sorted.size.toLong(), offset + count).toInt()
             val indexes = if (order == ScoreOrder.LOWEST_FIRST) (start until end) else (start until end).map { sorted.size - 1 - it }
-            indexes.map { sorted[it].let { held -> StoredScore(held.member, held.score) } }
+            indexes.map { sorted[it].let { held -> StoredScore(held.member, held.score, reachedAt = reachedAtOf(order, ties, held.tie)) } }
         },
     )
 

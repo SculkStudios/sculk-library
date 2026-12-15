@@ -11,6 +11,8 @@ import studio.sculk.integration.IntegrationLoader
 import java.math.BigDecimal
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
@@ -203,22 +205,38 @@ internal class VaultEconomy(
 
     // Bounded even inside NonCancellable: a provider whose future never completes, or a stalled main
     // thread, must not hold the caller, or the scope closing it, forever.
-    private suspend fun <T> execute(operation: String, call: () -> Call<T>): SculkResult<T> = try {
-        val prepared = call()
-        withTimeoutOrNull(providerTimeout) {
-            when (prepared) {
-                is Call.Ready -> SculkResult.success(prepared.future.await())
-                is Call.Blocking -> withContext(blocking) { SculkResult.success(prepared.work()) }
-            }
-        } ?: SculkFailure.Timeout(
-            "The economy provider's answer to: $operation",
-            providerTimeout,
-            "The outcome is unknown: the provider may still apply it. Check the balance before trying again.",
-        )
-    } catch (cancelled: CancellationException) {
-        throw cancelled
+    private suspend fun <T> execute(operation: String, call: () -> Call<T>): SculkResult<T> {
+        val prepared = try {
+            call()
+        } catch (failure: Exception) {
+            return SculkFailure.OperationFailed(operation, failure)
+        }
+        // Kept where the provider answers: a caller whose own context then refuses to resume it, as when it runs on a
+        // player who left, still learns what the provider did, and a transfer goes on to its second half.
+        val answered = AtomicReference<SculkResult<T>>()
+        return try {
+            withTimeoutOrNull(providerTimeout) {
+                when (prepared) {
+                    is Call.Ready -> SculkResult.success(prepared.future.await())
+                    is Call.Blocking -> withContext(blocking) { answer(operation) { prepared.work() }.also(answered::set) }
+                }
+            } ?: SculkFailure.Timeout(
+                "The economy provider's answer to: $operation",
+                providerTimeout,
+                "The outcome is unknown: the provider may still apply it. Check the balance before trying again.",
+            )
+        } catch (cancelled: CancellationException) {
+            answered.get() ?: (prepared as? Call.Ready)?.future?.takeIf { it.isDone }?.let { done -> answer(operation, done::join) }
+                ?: throw cancelled
+        } catch (failure: Exception) {
+            SculkFailure.OperationFailed(operation, failure)
+        }
+    }
+
+    private inline fun <T> answer(operation: String, work: () -> T): SculkResult<T> = try {
+        SculkResult.success(work())
     } catch (failure: Exception) {
-        SculkFailure.OperationFailed(operation, failure)
+        SculkFailure.OperationFailed(operation, (failure as? CompletionException)?.cause ?: failure)
     }
 
     private fun name(backend: EconomyBackend): String = backend.providerName() ?: backend.api.label

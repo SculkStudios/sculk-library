@@ -158,6 +158,7 @@ public final class studio/sculk/item/CustomItems {
 	public static synthetic fun define$default (Lstudio/sculk/item/CustomItems;Lstudio/sculk/item/ItemSpec;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
 	public final fun identify (Lorg/bukkit/inventory/ItemStack;)Lnet/kyori/adventure/key/Key;
 	public final fun matches (Lorg/bukkit/inventory/ItemStack;Lstudio/sculk/item/ItemRef;)Z
+	public final fun probe (Ljava/util/Collection;)Lstudio/sculk/item/ItemProbe;
 	public final fun ref (Lorg/bukkit/inventory/ItemStack;)Lstudio/sculk/item/ItemRef;
 	public final fun register (Lstudio/sculk/item/CustomItemProvider;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/SculkHandle;
 	public static synthetic fun register$default (Lstudio/sculk/item/CustomItems;Lstudio/sculk/item/CustomItemProvider;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
@@ -257,6 +258,11 @@ public final class studio/sculk/item/Inventories {
 	public static synthetic fun give$default (Lstudio/sculk/item/Inventories;Lorg/bukkit/entity/Player;Lstudio/sculk/item/ItemSpec;IILjava/lang/Object;)I
 	public final fun take (Lorg/bukkit/inventory/Inventory;Lstudio/sculk/item/ItemSpec;ILstudio/sculk/item/ItemMatch;)Z
 	public static synthetic fun take$default (Lstudio/sculk/item/Inventories;Lorg/bukkit/inventory/Inventory;Lstudio/sculk/item/ItemSpec;ILstudio/sculk/item/ItemMatch;ILjava/lang/Object;)Z
+	public final fun tryGive (Lorg/bukkit/entity/Player;Lstudio/sculk/item/ItemSpec;I)I
+	public final fun tryGive (Lorg/bukkit/inventory/Inventory;Lorg/bukkit/inventory/ItemStack;)I
+	public final fun tryGive (Lorg/bukkit/inventory/Inventory;Lstudio/sculk/item/ItemSpec;I)I
+	public static synthetic fun tryGive$default (Lstudio/sculk/item/Inventories;Lorg/bukkit/entity/Player;Lstudio/sculk/item/ItemSpec;IILjava/lang/Object;)I
+	public static synthetic fun tryGive$default (Lstudio/sculk/item/Inventories;Lorg/bukkit/inventory/Inventory;Lstudio/sculk/item/ItemSpec;IILjava/lang/Object;)I
 }
 
 public final class studio/sculk/item/InventoriesKt {
@@ -348,6 +354,14 @@ public final class studio/sculk/item/ItemMatch : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/item/ItemMatch;
 	public static fun values ()[Lstudio/sculk/item/ItemMatch;
+}
+
+public final class studio/sculk/item/ItemProbe {
+	public final fun getBroken ()Ljava/util/Map;
+	public final fun getLoading ()Ljava/util/List;
+	public final fun getUntried ()Ljava/util/Set;
+	public final fun isClean ()Z
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class studio/sculk/item/ItemRef {

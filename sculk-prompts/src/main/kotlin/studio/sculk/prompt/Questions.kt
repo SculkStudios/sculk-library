@@ -128,6 +128,11 @@ public class ChoiceQuestion<out T> internal constructor(
     public val choose: String,
     /** The dialog button that cancels. */
     public val cancel: String,
+    /**
+     * Text above the options, a trusted template rendered with [values], such as a balance or a cooldown: a Bedrock
+     * form's content, a dialog's body, a menu's info item and a line in chat; null for none.
+     */
+    public val body: String? = null,
 ) : PromptQuestion<T>(title, values, timeout) {
     /** The options, in the order they are shown. */
     public val options: List<PromptOption<T>> = options.toList()
@@ -203,11 +208,14 @@ public class ConfirmQuestionBuilder internal constructor(private val title: Stri
 public class ChoiceQuestionBuilder<T> internal constructor(private val title: String) {
     private val options = mutableListOf<(Text) -> PromptOption<T>>()
 
-    /** Placeholders for the title, never parsed as markup. */
+    /** Placeholders for the title and [body], never parsed as markup. */
     public var values: Map<String, Any?> = emptyMap()
 
     /** How long the player has to answer. */
     public var timeout: Duration = 2.minutes
+
+    /** Text above the options, a trusted template; null for none. See [ChoiceQuestion.body]. */
+    public var body: String? = null
 
     /** The dialog button that answers the option selected. */
     public var choose: String = "<success>Choose"
@@ -225,7 +233,8 @@ public class ChoiceQuestionBuilder<T> internal constructor(private val title: St
         options += { PromptOption(value, label, icon) }
     }
 
-    internal fun build(text: Text): ChoiceQuestion<T> = ChoiceQuestion(title, values, timeout, options.map { it(text) }, choose, cancel)
+    internal fun build(text: Text): ChoiceQuestion<T> =
+        ChoiceQuestion(title, values, timeout, options.map { it(text) }, choose, cancel, body)
 }
 
 /**

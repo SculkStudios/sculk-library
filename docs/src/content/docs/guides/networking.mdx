@@ -256,47 +256,129 @@ val keys = ValkeyKeys.open(
 ```
 
 When several servers receive the same vote, such as a receiver on every backend, exactly one of them
-should pay it.
-`setIfAbsent` sets a key only when it is not set (`SET NX PX`), and of all the servers racing for one
-key exactly one gets `true`:
+should pay it. `ValkeyClaims` races the servers for a key, and of all of them exactly one gets `Won`:
 
 ```kotlin
-import studio.sculk.getOrElse
+import studio.sculk.valkey.ClaimOutcome
+import studio.sculk.valkey.ValkeyClaims
 import studio.sculk.valkey.ValkeyKeys
 import studio.sculk.votifier.Vote
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.seconds
 
 /** Pays [vote] on exactly one server, however many received it. */
 suspend fun payOnce(keys: ValkeyKeys, vote: Vote) {
+    val claims = ValkeyClaims(keys, holder = serverName)
     val claim = "vote:${vote.service}:${vote.username}:${vote.timestamp}"
-    val first = keys
-        .setIfAbsent(claim, serverName, ttl = 7.days)
-        .getOrElse { failure ->
-            // Valkey did not answer: whether another server claimed it is
-            // unknown, so pay nothing now.
-            logger.warning("Vote not paid: ${failure.describe()}")
-            return
-        }
-    if (first) reward(vote.username)
+    when (val outcome = claims.claim(claim, ttl = 7.days, hold = 30.seconds)) {
+        is ClaimOutcome.Won -> reward(vote.username)
+        is ClaimOutcome.HeldBy -> logger.info("Paid on ${outcome.holder}")
+        // Valkey did not answer for 30 seconds: whether another server
+        // claimed it is unknown, so pay nothing now.
+        is ClaimOutcome.Unavailable ->
+            logger.warning("Vote not paid: ${outcome.failure.describe()}")
+    }
 }
 ```
 
-The time to live has no default, so a claim that never expires is a choice you write (`ttl = null`).
-A server that crashes between the claim and the reward loses that reward; when a claim pays out money,
-keep the claim in your database instead, behind a [unique index](/guides/databases/#indexes-and-unique-columns).
+| Outcome | Means |
+| --- | --- |
+| `Won` | this call holds the key; `release(won)` gives it back early |
+| `HeldBy(holder)` | another claim holds it; `holder` is that server's name |
+| `Unavailable(failure)` | Valkey failed throughout `hold`; this call holds nothing |
+
+Each claim writes a token of its own, so a claim whose answer was lost in a timeout recognises its own
+write when it tries again, rather than taking it for another server's. While Valkey fails, `claim` tries
+again with a growing pause until `hold` has passed; without a `hold`, one failure is `Unavailable`. A
+claim that gives up, or is cancelled, deletes the token it may have written, so it does not block the
+next claim.
+
+A claim is not durable: a Valkey restart without persistence, or a failover, forgets it, and a server
+that crashes between `Won` and the reward loses that reward. When a claim pays out money, keep it in
+your database as well, behind a [unique index](/guides/databases/#indexes-and-unique-columns) or as
+a [pending grant](/guides/databases/#pay-later).
 
 | Function | Does |
 | --- | --- |
 | `find(key)` | the value, or null when the key is not set or expired |
 | `set(key, value, ttl)` | sets it, for `ttl` or until deleted |
-| `setIfAbsent(key, value, ttl)` | sets it only when not set; true for the one caller that did |
+| `setIfAbsent(key, value, ttl)` | sets it only when not set (`SET NX`); true for the one caller that did |
 | `delete(key)`, `compareAndDelete(key, expected)` | deletes it; the second only while it holds `expected` |
 | `expire(key, ttl)`, `compareAndExpire(key, expected, ttl)` | makes it expire `ttl` from now; the second only while it holds `expected` |
 | `increment(key, by, ttl)` | adds to a counter and returns it; `ttl` starts a window on the first increment |
 
 Every command suspends without blocking a thread. A command Valkey does not answer within
 `commandTimeout` fails with `Timeout` and may still have run; a key that is empty or over 1024
-characters fails with `InvalidInput`, since keys are often built from what players send.
+characters fails with `InvalidInput`, since keys are often built from what players send. A `ttl`
+left out means the key lives until deleted.
+
+## Where players are
+
+`NetworkPresence` from `sculk-network-valkey` records which server each player is on, so any server
+can find a player and message the server they are on. Record players from the join and quit events,
+and let `keepAlive` renew them every third of the time to live (90 seconds by default):
+
+```kotlin
+import org.bukkit.event.EventHandler
+import org.bukkit.event.Listener
+import org.bukkit.event.player.PlayerJoinEvent
+import org.bukkit.event.player.PlayerQuitEvent
+import studio.sculk.execution.SculkScope
+import studio.sculk.network.valkey.NetworkPresence
+
+class PresenceListener(
+    private val presence: NetworkPresence,
+    private val scope: SculkScope,
+) : Listener {
+    @EventHandler
+    fun join(event: PlayerJoinEvent) {
+        val player = event.player.uniqueId
+        online += player
+        scope.launch { presence.joined(player) }
+    }
+
+    @EventHandler
+    fun quit(event: PlayerQuitEvent) {
+        val player = event.player.uniqueId
+        online -= player
+        scope.launch { presence.left(player) }
+    }
+}
+
+suspend fun openPresence(
+    scope: SculkScope,
+    network: Network,
+    keys: ValkeyKeys,
+) {
+    val presence = NetworkPresence(network, keys)
+    presence.keepAlive(scope) { online.toList() }
+    // Anywhere on the network: the server Steve is on, or null.
+    val server = presence.serverOf(steve).getOrThrow()
+    logger.info("Steve is on $server")
+    // Sends to that server; null when Steve is on none.
+    presence.sendToPlayer(steve, PUNISHED, Punished("Steve", "Cheating"))
+}
+```
+
+A record only ever moves to the server the player joined last: `left` and the renewals change a record
+only while it names their own server, so a quit that arrives after the player already joined another
+server leaves the new record alone. A server that crashes stops claiming its players within the time
+to live. Presence is a hint for messages, which are at most once: for a moment after a move or a crash
+it can name a server the player just left, so move rewards and other state through a database.
+
+## When Valkey drops
+
+`valkey.status` reads `CONNECTED`, `DISCONNECTED` while Lettuce reconnects a dropped connection, or
+`CLOSED`. `valkey.onReconnect { }` runs a block each time every dropped connection is back, such as
+to send again what an outage held back; it runs off the game threads and never at the first connect.
+Both follow the sockets, so a server that stops answering without closing them reads `CONNECTED`
+until commands time out.
+
+```kotlin
+valkey.onReconnect {
+    logger.info("Valkey is back (${valkey.status})")
+}
+```
 
 ## Cross-server locks
 

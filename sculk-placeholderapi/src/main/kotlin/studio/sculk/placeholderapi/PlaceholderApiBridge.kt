@@ -10,6 +10,7 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.integration.IntegrationLoader
 import studio.sculk.paper.PaperIntegrationHost
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.placeholder.PlaceholderKey
 import studio.sculk.placeholder.PlaceholderRegistry
 
 /**
@@ -51,6 +52,16 @@ public interface PlaceholderApiBridge {
      * `%daisyvotes_top_monthly_1_name%`, answered by one placeholder with arguments; see
      * [PlaceholderAlias]. A registered name is tried first, then each alias in order.
      *
+     * Two fallbacks answer in place of "shown as written", so a migrating plugin keeps its documented
+     * output. [unknown] gets what followed the namespace's `_` when no name or alias in the namespace
+     * matches it; [noAudience] gets the key of an audience placeholder asked with no player, or for an
+     * offline player it does not answer offline. Both run on the thread that asks and must not block;
+     * null keeps PlaceholderAPI's "as written", the default. What they return is escaped as a value is:
+     *
+     * ```kotlin
+     * papi.export(registry, "daisyvotes", unknown = { "" }, noAudience = { "0" })
+     * ```
+     *
      * The expansion lasts until the handle or the runtime's scope closes. Exporting a namespace
      * another expansion already holds fails with [SculkFailure.InvalidInput].
      */
@@ -59,7 +70,18 @@ public interface PlaceholderApiBridge {
         namespace: String,
         escaping: ExportEscaping = ExportEscaping.MINIMESSAGE,
         aliases: List<PlaceholderAlias> = emptyList(),
+        unknown: (params: String) -> String? = { null },
+        noAudience: (key: PlaceholderKey) -> String? = { null },
     ): SculkResult<SculkHandle>
+
+    // Keeps the 6.2 signature, and its defaults, for plugins compiled against it.
+    @Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
+    public fun export(
+        registry: PlaceholderRegistry,
+        namespace: String,
+        escaping: ExportEscaping = ExportEscaping.MINIMESSAGE,
+        aliases: List<PlaceholderAlias> = emptyList(),
+    ): SculkResult<SculkHandle> = export(registry, namespace, escaping, aliases, { null }, { null })
 
     /** [TAG] for [player], or for no player when null: `<papi:'server_online'>`. */
     public fun resolver(player: OfflinePlayer?): TagResolver
@@ -74,6 +96,40 @@ public interface PlaceholderApiBridge {
 
         /** The tag reading one relational placeholder, named without `%rel_` and `%`. */
         public const val RELATIONAL_TAG: String = "papi_rel"
+
+        // An identifier, '_', then its parameters: no spaces, quotes, tag brackets or backslashes, which the tag's
+        // quoted argument could not carry. "50% off, 20% more" has no identifier and stays text.
+        private val PERCENT = Regex("%([A-Za-z0-9]+_[^%\\s<>'\"\\\\]+)%")
+        private val TAGS = Regex("<($TAG|$RELATIONAL_TAG):'([^']+)'>")
+        private const val RELATIONAL_PREFIX = "rel_"
+
+        /**
+         * [template], a trusted template an owner wrote with PlaceholderAPI's `%identifier_params%`, with each such
+         * placeholder written as the tag [resolver] answers: `%vault_eco_balance%` becomes `<papi:'vault_eco_balance'>`
+         * and `%rel_factions_relation%` becomes `<papi_rel:'factions_relation'>`. Only the template is rewritten, so a
+         * value inserted later that happens to hold `%x_y%` stays text. Pure; it needs no PlaceholderAPI.
+         */
+        public fun toTags(template: String): String = if ('%' !in template) {
+            template
+        } else {
+            PERCENT.replace(template) { match ->
+                val identifier = match.groupValues[1]
+                if (identifier.startsWith(RELATIONAL_PREFIX) && identifier.length > RELATIONAL_PREFIX.length + 1) {
+                    "<$RELATIONAL_TAG:'${identifier.removePrefix(RELATIONAL_PREFIX)}'>"
+                } else {
+                    "<$TAG:'$identifier'>"
+                }
+            }
+        }
+
+        /** [toTags] undone, for a surface with no PlaceholderAPI, so the owner sees what they wrote rather than a stray tag. */
+        public fun toPercent(template: String): String = TAGS.replace(template) { match ->
+            val (tag, identifier) = match.destructured
+            if (tag == RELATIONAL_TAG) "%$RELATIONAL_PREFIX$identifier%" else "%$identifier%"
+        }
+
+        /** The first `%identifier_params%` in [template], with its `%` signs, or null; for a "PlaceholderAPI is missing" note. */
+        public fun findPercent(template: String): String? = PERCENT.find(template)?.value
     }
 }
 

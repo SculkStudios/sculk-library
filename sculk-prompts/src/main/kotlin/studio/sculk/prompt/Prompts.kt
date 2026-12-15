@@ -41,6 +41,13 @@ public interface Prompts {
      * as [text] does; ends as [text] does.
      */
     public suspend fun <T> choose(player: Player, question: ChoiceQuestion<T>): Answer<T>
+
+    /**
+     * Whether [player] is asked through Bedrock forms: they joined from Bedrock, Floodgate is installed and enabled,
+     * and `sculk-prompts-floodgate` is shaded with [PromptSurface.BEDROCK_FORM] among the surfaces. False by default.
+     * Any thread, without blocking; a Floodgate that enables late is found on a later call.
+     */
+    public fun usesBedrockForms(player: Player): Boolean = false
 }
 
 /** Asks [player] for text titled [title], configured by [build]; see [Prompts.text]. */
@@ -110,6 +117,8 @@ internal class PaperPrompts(private val surfaces: List<PromptSurfaceAdapter>) : 
             is Answer.Given -> Answer.Given(question.options[index.value].value)
             is Answer.Cancelled -> index
         }
+
+    override fun usesBedrockForms(player: Player): Boolean = surfaces.any { it.asksWithForms(player) }
 
     // A surface that turns out not to exist here answers UNSUPPORTED at once, and the next one is tried.
     private suspend fun <T> ask(question: PromptQuestion<*>, ask: suspend (PromptSurfaceAdapter) -> Answer<T>): Answer<T> {

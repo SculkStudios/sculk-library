@@ -38,7 +38,11 @@ internal object PostgresDialect : Dialect {
     override fun upsert(table: String, columns: List<String>, key: String): String =
         DriverSupport.onConflictUpsert(this, table, columns, key)
 
+    override fun insertIfAbsent(table: String, columns: List<String>): String = DriverSupport.onConflictIgnore(this, table, columns)
+
     override fun returning(key: String): String = "RETURNING ${quote(key)}"
+
+    override fun updateReturning(columns: List<String>): String = "RETURNING ${columns.joinToString(", ", transform = ::quote)}"
 
     // The database's default collation follows the locale; "C" compares by code point as the other engines do.
     override fun ordered(column: String, type: ColumnType): String = if (type == ColumnType.TEXT) "$column COLLATE \"C\"" else column

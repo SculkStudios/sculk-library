@@ -1,0 +1,4 @@
+public final class studio/sculk/update/paper/PaperUpdatesKt {
+	public static final fun greetOnJoin (Lstudio/sculk/update/UpdateNotices;Lstudio/sculk/paper/PaperRuntime;)Lstudio/sculk/SculkHandle;
+}
+

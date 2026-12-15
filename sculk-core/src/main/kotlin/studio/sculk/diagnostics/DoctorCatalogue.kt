@@ -11,9 +11,32 @@ import studio.sculk.annotation.SculkExperimental
 @SculkExperimental
 public enum class Severity { INFO, WARNING, ERROR }
 
-/** One problem a Doctor check found, with the one-line change that fixes it. */
+/**
+ * One problem a Doctor check found, with the one-line change that fixes it. [message] and [fix] are English for
+ * people; code that sorts or folds findings reads [kind] and [subject] instead, which keep their values when the
+ * wording changes.
+ */
 @SculkExperimental
-public data class Finding(val checkId: String, val severity: Severity, val message: String, val fix: String)
+public data class Finding(
+    val checkId: String,
+    val severity: Severity,
+    val message: String,
+    val fix: String,
+    /**
+     * What the finding is about, such as the integration module `sculk-vault`, a plugin or a jar file; null when it
+     * is about the server or the plugin as a whole. Each check's documentation says what its subjects are.
+     */
+    val subject: String? = null,
+    /**
+     * What was found, as a stable kebab-case name within the check, such as `integration-absent` for SD107; null for
+     * a check that reports one kind only. A view can fold or hide findings by it without reading [message].
+     */
+    val kind: String? = null,
+) {
+    /** A finding with neither subject nor kind, as before they existed. */
+    public constructor(checkId: String, severity: Severity, message: String, fix: String) :
+        this(checkId, severity, message, fix, null, null)
+}
 
 /**
  * One entry of the Doctor catalogue, run over facts of type [F]: build facts for the Gradle and Maven

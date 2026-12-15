@@ -52,6 +52,7 @@ public final class studio/sculk/tooling/doctor/PluginJar {
 	public final fun getClassNames ()Ljava/util/Set;
 	public final fun getEntries ()Ljava/util/Set;
 	public final fun getMetadata ()Lstudio/sculk/tooling/doctor/MetadataFile;
+	public final fun getMetadataFiles ()Ljava/util/List;
 	public final fun getName ()Ljava/lang/String;
 	public final fun hasPackage (Ljava/lang/String;)Z
 	public final fun strings (Ljava/lang/String;)Ljava/util/Set;

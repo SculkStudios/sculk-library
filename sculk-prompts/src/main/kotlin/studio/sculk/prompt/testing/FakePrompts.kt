@@ -10,12 +10,15 @@ import studio.sculk.prompt.Prompts
 import studio.sculk.prompt.TextQuestion
 import studio.sculk.task.Answer
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * A [Prompts] without a server: every question waits in [open] until the test answers it as the player would.
  * Answers go through the same rules a server applies: a text answer the question refuses leaves it open, and an
  * option the question does not offer throws. The timeout is not modelled; cancel with [Answer.Reason.TIMED_OUT].
+ * The players in [bedrock] are asked through Bedrock forms, as [Prompts.usesBedrockForms] answers. `FakePlayer` in
+ * `sculk-testkit-paper` is a player to ask.
  *
  * ```kotlin
  * val prompts = FakePrompts()
@@ -25,7 +28,12 @@ import java.util.concurrent.CopyOnWriteArrayList
  * ```
  */
 @SculkExperimental
-public class FakePrompts : Prompts {
+public class FakePrompts(bedrock: Collection<UUID> = emptyList()) : Prompts {
+    /** The players asked through Bedrock forms; add one as they would join from Bedrock. */
+    public val bedrock: MutableSet<UUID> = ConcurrentHashMap.newKeySet<UUID>().apply { addAll(bedrock) }
+
+    override fun usesBedrockForms(player: Player): Boolean = player.uniqueId in bedrock
+
     /** One question asked of [player], still open until answered or cancelled. */
     @SculkExperimental
     public sealed class Asked<T>(public val player: UUID, public open val question: PromptQuestion<T>) {

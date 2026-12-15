@@ -33,9 +33,12 @@ import studio.sculk.data.Query
 import studio.sculk.data.TransactionOptions
 import studio.sculk.data.TransactionRetry
 import studio.sculk.data.RepositoryOptions
+import studio.sculk.data.Aggregate
+import studio.sculk.data.Aggregation
 import studio.sculk.data.Backfill
 import studio.sculk.data.ColumnFill
 import studio.sculk.data.DatabaseEngine
+import studio.sculk.data.aggregate
 import studio.sculk.data.caseWhen
 import studio.sculk.data.plan
 import studio.sculk.data.tableIndexes
@@ -44,6 +47,7 @@ import studio.sculk.data.findBy
 import studio.sculk.data.like
 import studio.sculk.data.likeLiteral
 import studio.sculk.data.repository
+import studio.sculk.data.sum
 import studio.sculk.data.testing.FakeDatabase
 import studio.sculk.getOrThrow
 import studio.sculk.map
@@ -238,6 +242,52 @@ abstract class EngineContract {
 
         assertEquals(1, spent.sum())
         assertEquals(40, players.findById("steve").getOrThrow()?.coins)
+    }
+
+    @Test
+    fun `a hundred concurrent increments that return their row each get their own count and none is lost`() = real {
+        val players = database.repository<Player, String>(table("votes")).getOrThrow()
+        players.insert(Player("steve", 0)).getOrThrow()
+        val id = field<String>("id")
+        val coins = field<Int>("coins")
+
+        val counts = (1..100).map {
+            async { players.updateAndGet(id eq "steve", coins plus 1).getOrThrow().single().coins }
+        }.awaitAll()
+
+        assertEquals((1..100).toList(), counts.sorted())
+        assertEquals(100, players.findById("steve").getOrThrow()?.coins)
+        assertEquals(emptyList<Player>(), players.updateAndGet(id eq "alex", coins plus 1).getOrThrow())
+    }
+
+    @Test
+    fun `of a hundred concurrent guarded withdrawals that return their row exactly one gets it`() = real {
+        val players = database.repository<Player, String>(table("wallets")).getOrThrow()
+        players.insert(Player("steve", 100)).getOrThrow()
+        val id = field<String>("id")
+        val coins = field<Int>("coins")
+
+        val spent = (1..100).map {
+            async { players.updateAndGet((id eq "steve") and (coins ge 60), coins minus 60).getOrThrow() }
+        }.awaitAll()
+
+        assertEquals(listOf(listOf(Player("steve", 40))), spent.filter { it.isNotEmpty() })
+    }
+
+    @Test
+    fun `an update that returns its row is undone with the transaction it ran in`() = real {
+        val players = database.repository<Player, String>(table("wallets")).getOrThrow()
+        players.insert(Player("steve", 1)).getOrThrow()
+        val id = field<String>("id")
+        val coins = field<Int>("coins")
+
+        val failed = database.transaction {
+            assertEquals(2, players.updateAndGet(id eq "steve", coins plus 1).getOrThrow().single().coins)
+            throw IllegalStateException("abort")
+        }
+
+        assertInstanceOf(SculkFailure::class.java, failed)
+        assertEquals(1, players.findById("steve").getOrThrow()?.coins)
     }
 
     @Test
@@ -510,6 +560,12 @@ abstract class EngineContract {
         assertEquals(3, engine.delete((amount eq 1) or (weight lt 0f)).getOrThrow())
         fake.delete((amount eq 1) or (weight lt 0f)).getOrThrow()
         assertEquals(fake.select(queries.first()).getOrThrow(), engine.select(queries.first()).getOrThrow())
+        val raise = (active eq true) or owner.isNull()
+        assertEquals(
+            fake.updateAndGet(raise, amount plus 10L, owner setTo "raised").getOrThrow().sortedBy { it.id },
+            engine.updateAndGet(raise, amount plus 10L, owner setTo "raised").getOrThrow().sortedBy { it.id },
+        )
+        assertEquals(fake.select(queries.first()).getOrThrow(), engine.select(queries.first()).getOrThrow())
     }
 
     @Test
@@ -744,5 +800,94 @@ abstract class EngineContract {
         assertEquals(RewardedPlayer("alex", 0, veteran = false, rank = "member"), players.findById("alex").getOrThrow())
         assertEquals(RewardedPlayer("new", 9), players.findById("new").getOrThrow())
         assertTrue(current.isCurrent, current.toString())
+    }
+
+    @Test
+    fun `an aggregation groups text by exact value and ranks groups by what it computed`() = real {
+        val entries = database.repository<Entry, Long>(table("entries")).getOrThrow()
+        entries.insertAll(
+            listOf(Entry(1, "steve", 10), Entry(2, "Steve", 4), Entry(3, "steve ", 1), Entry(4, "steve", 7), Entry(5, "alex", 30)),
+        ).getOrThrow()
+        val account = field<String>("account")
+        val amount = field<Long>("amount")
+        val rows = Aggregate.count()
+        val total = amount.sum()
+        val largest = amount.max()
+
+        val ranked = entries.aggregate(
+            Aggregation.of(rows, total, largest).groupBy(account).orderBy(rows.descending(), account.ascending()),
+        ).getOrThrow()
+
+        assertEquals(listOf("steve", "Steve", "alex", "steve "), ranked.map { it[account] })
+        assertEquals(listOf(2L, 1L, 1L, 1L), ranked.map { it[rows] })
+        assertEquals(listOf(17L, 4L, 30L, 1L), ranked.map { it[total] })
+        assertEquals(listOf<Long?>(10, 4, 30, 1), ranked.map { it[largest] })
+        assertEquals("steve ", entries.aggregate(account.max()).getOrThrow())
+        assertEquals(0L, entries.aggregate(amount.sum(), account eq "nobody").getOrThrow())
+        assertNull(entries.aggregate(amount.min(), account eq "nobody").getOrThrow())
+    }
+
+    @Test
+    fun `of many racing inserts of one key exactly one is added, and inside a transaction a taken key does not fail it`() = real {
+        val entries = database.repository<Entry, Long>(table("entries")) { unique("account") }.getOrThrow()
+
+        val added = (1..40).map { attempt -> async { entries.insertIfAbsent(Entry(1, "racer-$attempt", 1)).getOrThrow() } }.awaitAll()
+        val inside = database.transaction {
+            val taken = entries.insertIfAbsent(Entry(2, entries.findById(1).getOrThrow()?.account ?: "none", 5)).getOrThrow()
+            entries.insert(Entry(3, "after", 3)).getOrThrow()
+            taken
+        }.getOrThrow()
+
+        assertEquals(1, added.count { it })
+        assertFalse(inside)
+        assertEquals(2L, entries.count().getOrThrow())
+    }
+
+    @Test
+    fun `a transaction that lost a race to insert a row runs again with onConstraint and finds it`() = real {
+        val entries = database.repository<Entry, Long>(table("entries")).getOrThrow()
+        entries.insert(Entry(1, "steve", 5)).getOrThrow()
+        val amount = field<Long>("amount")
+        val runs = AtomicInteger()
+        val options = TransactionOptions(retry = TransactionRetry(maxAttempts = 3, initialBackoff = 1.milliseconds, onConstraint = true))
+
+        database.transaction(options) {
+            if (runs.incrementAndGet() == 1) {
+                entries.insert(Entry(1, "steve", 1)).getOrThrow()
+            } else {
+                entries.update(field<Long>("id") eq 1L, amount plus 1L).getOrThrow()
+            }
+        }.getOrThrow()
+
+        assertEquals(2, runs.get())
+        assertEquals(Entry(1, "steve", 6), entries.findById(1).getOrThrow())
+    }
+
+    @Test
+    fun `tables are found and counted by name, and renamed all or none, their derived indexes following them`() = real {
+        val live = table("live")
+        val archive = table("archive")
+        val spare = table("spare")
+        database.repository<Entry, Long>(live) { unique("account") }.getOrThrow().insert(Entry(1, "steve", 5)).getOrThrow()
+        database.repository<Entry, Long>(spare).getOrThrow()
+
+        assertTrue(database.tableExists(live).getOrThrow())
+        assertFalse(database.tableExists(archive).getOrThrow())
+        assertEquals(1L, database.rowCount(live).getOrThrow())
+        assertInstanceOf(SculkFailure.InvalidInput::class.java, database.renameTables(live to archive, spare to archive))
+        assertTrue(database.tableExists(live).getOrThrow())
+
+        database.renameTables(live to archive).getOrThrow()
+        val fresh = database.repository<Entry, Long>(live) { unique("account") }.getOrThrow()
+        fresh.insert(Entry(9, "steve", 1)).getOrThrow()
+        val archived = database.repository<Entry, Long>(archive) { unique("account") }.getOrThrow()
+
+        assertEquals(listOf(Entry(1, "steve", 5)), archived.findAll().getOrThrow())
+        assertEquals(1L, database.rowCount(live).getOrThrow())
+        assertInstanceOf(DatabaseFailure.ConstraintViolated::class.java, archived.insert(Entry(2, "steve", 1)))
+        if (database.engine == DatabaseEngine.MYSQL || database.engine == DatabaseEngine.MARIADB) {
+            val inside = database.transaction { database.renameTables(archive to spare) }
+            assertInstanceOf(IllegalStateException::class.java, assertInstanceOf(SculkFailure.OperationFailed::class.java, inside).cause)
+        }
     }
 }

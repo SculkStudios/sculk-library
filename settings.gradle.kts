@@ -205,6 +205,7 @@ include(
     ":sculk-connection-paper",
     ":sculk-connection-velocity",
     ":sculk-updates",
+    ":sculk-updates-paper",
     ":sculk-playerdata",
     ":sculk-playerdata-paper",
     ":sculk-playerdata-velocity",

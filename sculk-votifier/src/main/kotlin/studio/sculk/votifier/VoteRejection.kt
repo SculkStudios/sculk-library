@@ -73,6 +73,57 @@ public class VoteRejection(
 
         /** A valid vote the [VoteReceiver.acknowledge] handler threw on, or stopped answering because its scope closed. */
         HANDLER_FAILED,
+        ;
+
+        /**
+         * What a server owner can do about a rejection for this reason, as one plain English sentence that
+         * names no plugin's file or key: a plugin adds its own where the fix lives in its configuration.
+         */
+        @SculkExperimental
+        public val remedy: String
+            get() = when (this) {
+                BAD_RSA_BLOCK -> "The list encrypted the vote with another public key: give it this receiver's public key."
+
+                BAD_SIGNATURE ->
+                    "The list signed the vote with another token: give it the token this receiver holds for it, " +
+                        "or the default token."
+
+                UNKNOWN_SERVICE -> "The list's service name has no token and there is no default token: add a token for it."
+
+                BAD_CHALLENGE ->
+                    "The vote answered another connection's challenge: a replayed vote or a broken client; " +
+                        "nothing to change unless a list reports failed votes."
+
+                PAYLOAD_TOO_LARGE ->
+                    "The vote was larger than the receiver accepts: raise the message limit only if a " +
+                        "trusted list sends long votes."
+
+                RATE_LIMITED ->
+                    "Too many connections came from that address: raise the per-address limit only if a " +
+                        "trusted list sends many votes at once."
+
+                TIMEOUT -> "The connection did not finish sending in time: check the network between the list and the server."
+
+                MALFORMED ->
+                    "The bytes were not a Votifier vote, often a port scanner, or the voter name was longer than " +
+                        "16 characters; nothing to change unless a list reports failed votes."
+
+                CONNECTION_CAP -> "Too many connections were open at once: raise the connection limit if votes arrive in bursts."
+
+                PROTOCOL_DISABLED ->
+                    "The list used a Votifier protocol the receiver has switched off: switch it on, or " +
+                        "give the list the other protocol's key or token."
+
+                REFUSED -> "The plugin could not take the vote, so the list was told it failed; the console names the cause."
+
+                HANDLER_TIMEOUT ->
+                    "The plugin did not take the vote in time, so the list was told it failed; a slow " +
+                        "database is the usual cause."
+
+                HANDLER_FAILED ->
+                    "The plugin failed while taking the vote, or was shutting down, so the list was told " +
+                        "it failed; the console names the cause."
+            }
     }
 
     override fun equals(other: Any?): Boolean = other is VoteRejection &&

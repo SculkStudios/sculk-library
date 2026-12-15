@@ -2,10 +2,13 @@ package studio.sculk.text
 
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.TextComponent
+import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.Style
 import net.kyori.adventure.text.format.TextColor
 import net.kyori.adventure.text.format.TextDecoration
+import net.kyori.adventure.text.minimessage.MiniMessage
+import net.kyori.adventure.text.minimessage.tag.Tag
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
@@ -15,6 +18,10 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.getOrThrow
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -103,9 +110,52 @@ class TextTest {
     }
 
     @Test
+    fun `a result passed as a value is a wiring bug, never the text Success`() {
+        val text = Text(Theme.DEFAULT)
+        val success = assertThrows<IllegalArgumentException> { text.render("<name>", "name" to SculkResult.success("Steve")) }
+        assertTrue("unwrap" in success.message.orEmpty(), success.message)
+        assertThrows<IllegalArgumentException> { text.render("<name>", mapOf("name" to SculkFailure.Closed("store"))) }
+    }
+
+    @Test
     fun `a placeholder name outside lower-case letters, digits, underscore and hyphen is a wiring bug`() {
         val failure = assertThrows<IllegalArgumentException> { text.render("<Name>", "Name" to "x") }
         assertEquals("Placeholder 'Name' must be lower-case letters, digits, '_' or '-'.", failure.message)
+    }
+
+    @Test
+    fun `names outside the rule are refused whatever the character, and every allowed one is accepted`() {
+        for (name in listOf("", "a b", "é", "A", "a.b", "a:b", "<a>", "a/")) {
+            assertThrows<IllegalArgumentException>(name) { text.render("x", name to "x") }
+        }
+        assertEquals("ok", plain.serialize(text.render("<a-z_0-9>", "a-z_0-9" to "ok")))
+    }
+
+    @Test
+    @OptIn(SculkExperimental::class)
+    fun `values resolve exactly as Adventure's placeholders do, a name given twice taking its last value`() {
+        val parsedText = Text(text.theme, MiniMessage.builder().build())
+        val values = listOf(
+            "name" to "Steve<red>",
+            "amount" to 1_250,
+            "built" to Component.text("built", NamedTextColor.GOLD),
+            "none" to null,
+            "name" to "Alex",
+            "link" to TextActions.suggest("/spawn").getOrThrow(),
+        )
+        val adventure = TagResolver.resolver(
+            Placeholder.unparsed("name", "Steve<red>"),
+            Placeholder.unparsed("amount", "1250"),
+            Placeholder.component("built", Component.text("built", NamedTextColor.GOLD)),
+            Placeholder.component("none", Component.empty()),
+            Placeholder.unparsed("name", "Alex"),
+            TagResolver.resolver("link", Tag.styling(ClickEvent.suggestCommand("/spawn"))),
+        )
+        val template = "<primary><name> paid <amount> <built><none> <link>here</link> <name:arg> <unknown>"
+        for (renderer in listOf(text, parsedText)) {
+            assertEquals(renderer.render(template, adventure), renderer.render(template, *values.toTypedArray()))
+            assertEquals(renderer.render(template, adventure), renderer.render(template, values.toMap()))
+        }
     }
 
     @Test

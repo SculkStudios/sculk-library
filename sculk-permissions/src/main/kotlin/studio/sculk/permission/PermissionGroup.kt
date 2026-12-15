@@ -1,5 +1,6 @@
 package studio.sculk.permission
 
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -41,6 +42,18 @@ public abstract class PermissionGroup(public val prefix: String) {
         default: PermissionDefault = PermissionDefault.OPERATORS,
         children: Collection<Permission> = emptyList(),
     ): Permission = include(Permission("$prefix.$name", description, default, children.associate { it.node to true }))
+
+    /**
+     * A check passed by holding any permission declared in this group, so a command root or a menu entry
+     * shows for anyone who can use something under it. Reads [permissions] when called, so call it once
+     * the group is initialised, as any use outside the group's own body is. An empty group throws.
+     */
+    @SculkExperimental
+    public fun anyChild(): AnyOfPermission {
+        val declared = permissions
+        check(declared.isNotEmpty()) { "The $prefix group declares no permission for anyChild to check." }
+        return PermissionCheck.anyOf(declared)
+    }
 
     /** Adds a descriptor built with the full [Permission] constructor, such as one that denies a child. */
     protected fun include(permission: Permission): Permission {

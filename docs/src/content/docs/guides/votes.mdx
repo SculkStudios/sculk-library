@@ -160,22 +160,40 @@ different pairs, with a failure that never repeats the key.
 
 ### Moving from NuVotifier
 
-A server that ran NuVotifier keeps its lists working by reusing what NuVotifier made:
-
-1. **Keys.** `VotifierKeys.load(Path.of("plugins/Votifier/rsa"))` reads NuVotifier's own
-   `public.key` and `private.key`. Copy the folder into your plugin's data folder to keep it after
-   NuVotifier is removed; `VotifierKeys.save` writes the same layout, so the move works both ways.
-2. **Tokens.** Copy each entry of the `tokens:` section of NuVotifier's `config.yml` into your
-   config, `default` included, and pass them as `tokens`.
-3. **Port.** Use NuVotifier's `port`, then remove NuVotifier: two receivers cannot share a port, and
-   the second fails to open with a message saying so.
+A server that ran NuVotifier keeps its lists working by reusing what NuVotifier made: its key pair in
+`rsa/`, the tokens in its `config.yml`, and its port. `NuVotifierInstall.read` reads them from
+NuVotifier's data folder, and `toReceiverSettings` puts them in place of yours. Only the file layout is
+read; NuVotifier's code is never loaded.
 
 ```kotlin
-val migrated = VotifierKeys.load(Path.of("plugins", "Votifier", "rsa"))
-    .flatMap { keys ->
-        keys.save(dataFolder.toPath().resolve("rsa")).map { keys }
-    }
+val folder = Path.of("plugins", "Votifier")
+val install = withAsync { NuVotifierInstall.read(folder) }.getOrThrow()
+if (install != null) {
+    install.problems.forEach { logger.warning("NuVotifier import: $it") }
+    val ours = VoteReceiverSettings(tokens = mapOf("default" to Secret(token)))
+    val settings = install.toReceiverSettings(ours)
+    // Keep them: copy the key pair and write the tokens into your own config.
+    settings.keys?.save(dataPath.resolve("rsa"))
+}
 ```
+
+- **Keys.** `install.keys` is NuVotifier's pair, or null when `rsa/` holds no readable one. It
+  replaces yours, so v1 lists keep working; save it into your data folder to keep it after NuVotifier
+  is removed. `install.hasSameKeys(keys)` says whether a pair you already hold is NuVotifier's, and
+  `keys.matches(publicText, privateText)` compares a pair with key text from your config. Both compare
+  the keys, not the text, so NuVotifier's bare base64 and PEM with 64-column lines are the same key.
+- **Tokens.** NuVotifier's token replaces yours for every service it names, `default` included,
+  whatever the case of the name; services only you have keep their tokens.
+- **Port.** NuVotifier's `host` and `port` replace yours. Remove NuVotifier before opening the
+  receiver: two receivers cannot share a port, and the second fails to open with a message saying so.
+- **Protocol v1.** When NuVotifier's `disable-v1-protocol` is true, v1 stays off in the result even
+  if yours accepts it, so a takeover never reopens a protocol the owner closed.
+
+A part NuVotifier's folder has but that does not read, such as half a key pair or a port that is not
+a number, is left out and described in `install.problems`, which never quotes a key or a token. A
+`config.yml` that is not valid YAML fails the read with its line number and the problem, never the
+line itself, which may hold a token. A folder with no `config.yml` reads as null, so on a proxy whose NuVotifier keeps its settings in
+another file, load its `rsa` folder with `VotifierKeys.load` and copy the tokens by hand.
 
 ### Ports and firewalls
 
@@ -263,14 +281,16 @@ list holds another public key), `BAD_SIGNATURE` (another token), `UNKNOWN_SERVIC
 that list and no default), `BAD_CHALLENGE`, `PAYLOAD_TOO_LARGE`, `RATE_LIMITED`, `TIMEOUT`,
 `MALFORMED`, `CONNECTION_CAP` and `PROTOCOL_DISABLED`, and for a vote the
 [acknowledging handler](#storing-a-vote-before-the-list-is-answered) did not accept, `REFUSED`,
-`HANDLER_TIMEOUT` and `HANDLER_FAILED`. Rejections have the same `listen` and `observe` as votes; nothing about them is logged unless you log it:
+`HANDLER_TIMEOUT` and `HANDLER_FAILED`. Each reason has a `remedy`, one sentence telling the owner what
+to do, which names no file, so add where the fix lives in your configuration. Rejections have the same
+`listen` and `observe` as votes; nothing about them is logged unless you log it:
 
 ```kotlin
 receiver.rejections.listen { rejection ->
     if (rejection.reason == VoteRejection.Reason.BAD_SIGNATURE) {
         logger.warning(
-            "${rejection.service} sent a vote with the wrong token; " +
-                "check its token in config.yml.",
+            "${rejection.service}: ${rejection.reason.remedy} " +
+                "Tokens are in config.yml.",
         )
     }
 }

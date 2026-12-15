@@ -190,11 +190,36 @@ internal object YamlTree {
         else -> generated.also { copyComments(existing, it) }
     }
 
-    private fun copyComments(from: Node, to: Node) {
+    fun copyComments(from: Node, to: Node) {
         to.blockComments = from.blockComments
         to.inLineComments = from.inLineComments
         to.endComments = from.endComments
     }
+
+    /** A copy of [node] that shares nothing with it, comments included, so editing one never changes the other. */
+    fun copy(node: Node): Node = when (node) {
+        is ScalarNode -> ScalarNode(node.tag, node.value, node.scalarStyle)
+
+        is SequenceNode -> SequenceNode(node.tag, node.value.mapTo(ArrayList(), ::copy), node.flowStyle)
+
+        is MappingNode -> {
+            val tuples = node.value.mapTo(ArrayList()) { NodeTuple(copy(it.keyNode), copy(it.valueNode)) }
+            if (YamlEncoding.isMap(node)) YamlEncoding.map(tuples) else MappingNode(node.tag, tuples, node.flowStyle)
+        }
+
+        else -> node
+    }.also { copyComments(node, it) }
+
+    /** The value [step] reaches from [node]: a key of a mapping, matched as [resolve] reads it, or an index of a sequence. */
+    fun child(node: Node?, step: Step, resolve: (String) -> String): Node? = when {
+        node is MappingNode && step is Step.Key -> node.value.firstOrNull { keyOf(it)?.let(resolve) == step.name }?.valueNode
+        node is SequenceNode && step is Step.Index -> node.value.getOrNull(step.index)
+        else -> null
+    }
+
+    /** The node [steps] reach from [root], or null when one of them reaches nothing. */
+    fun at(root: Node, steps: List<Step>, resolve: (String) -> String): Node? =
+        steps.fold<Step, Node?>(root) { node, step -> child(node, step, resolve) }
 
     /**
      * Moves the value at [from] to [to], creating sections on the way. Returns false, changing
@@ -242,21 +267,34 @@ internal object YamlTree {
         val (parent, key) = parentOf(root, path, create = false) ?: return false
         val index = parent.value.indexOfFirst { keyOf(it) == key }
         if (index < 0) return false
-        val tuple = parent.value[index]
+        return transform(PatternMatch(parent, index, path), migration, change)
+    }
+
+    /** As [transform] by path, for the value [match] reached: an entry of a section or an item of a list. */
+    fun transform(match: PatternMatch, migration: Int, change: (Any?) -> Any?): Boolean {
+        val holder = match.holder
+        val node = when (holder) {
+            is MappingNode -> holder.value[match.index].valueNode
+            is SequenceNode -> holder.value[match.index]
+            else -> return false
+        }
         val before = try {
-            Sections.read(tuple.valueNode) { it }
+            Sections.read(node) { it }
         } catch (_: IllegalArgumentException) {
-            throw ConfigDecodingException(untransformable(path, tuple.valueNode, migration))
+            throw ConfigDecodingException(untransformable(match.path, node, migration))
         }
         val after = try {
             change(before)
         } catch (_: RuntimeException) {
             // The exception's message may quote the value, which may be a secret; only the value's shape is reported.
-            throw ConfigDecodingException(untransformable(path, tuple.valueNode, migration))
+            throw ConfigDecodingException(untransformable(match.path, node, migration))
         }
         if (after == before) return false
-        val merged = merge(tuple.valueNode, Sections.write(after) { it }) { it }
-        parent.value[index] = NodeTuple(tuple.keyNode, merged)
+        val merged = merge(node, Sections.write(after, text = { it })) { it }
+        when (holder) {
+            is MappingNode -> holder.value[match.index] = NodeTuple(holder.value[match.index].keyNode, merged)
+            is SequenceNode -> holder.value[match.index] = merged
+        }
         return true
     }
 

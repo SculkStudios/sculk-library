@@ -31,8 +31,10 @@ import studio.sculk.command.CommandResult
 import studio.sculk.command.CommandSpec
 import studio.sculk.command.LabelCase
 import studio.sculk.command.SuggestionRunner
+import studio.sculk.command.UnresolvedArgument
 import studio.sculk.command.closestWord
 import studio.sculk.command.didYouMean
+import studio.sculk.command.waitsForGate
 import studio.sculk.event.EventPriority
 import studio.sculk.event.listen
 import studio.sculk.execution.ExecutionContext
@@ -134,12 +136,15 @@ public class PaperCommands internal constructor(
 
     /**
      * Adds [spec]. Commands must be registered while the plugin enables, before the server builds
-     * its command tree; registering later is a wiring bug and throws. A requirement that reads the
-     * sender's world or game mode resends a player's tree when it changes.
+     * its command tree: in `start()` before its first suspension. Registering later is a wiring bug
+     * and throws. A command that needs what `start()` builds after it suspends is registered as
+     * [CommandSpec.gated] and answers that the plugin is starting until its gate opens. A requirement
+     * that reads the sender's world or game mode resends a player's tree when it changes.
      */
     public fun register(spec: CommandSpec) {
         check(!published) {
-            "/${spec.name} was registered after the server built its command tree; register commands in start(), or add() them later."
+            "/${spec.name} was registered after the server built its command tree; register commands in start() before it " +
+                "first suspends, gated() if they need what it builds later, or add() them later."
         }
         specs += spec
         followContext(spec.root)
@@ -230,10 +235,13 @@ public class PaperCommands internal constructor(
         val scope = runtime.scope
         scope.launch(scope.execution.dispatcher(source.executionContext)) {
             val resolved = try {
-                if (later.isEmpty()) {
-                    emptyMap()
-                } else {
-                    withContext(scope.execution.dispatcher(ExecutionContext.Async)) {
+                when {
+                    later.isEmpty() -> emptyMap()
+
+                    // A plugin's player lookup may read what a closed gate waits for, and the gate answers without the value.
+                    executor.waitsForGate -> later.associate { it.handle to UnresolvedArgument }
+
+                    else -> withContext(scope.execution.dispatcher(ExecutionContext.Async)) {
                         later.associate { it.handle to valueLater(it, context) }
                     }
                 }

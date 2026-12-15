@@ -59,9 +59,10 @@ class HandlerOptionsTest {
     @Test
     fun `a handler expires once its duration has passed`() {
         val seen = mutableListOf<String>()
-        bus.listen<Move>(expiry = Expiry(after = 20.milliseconds)) { seen += it.player }
+        // Wide enough that a slow CI runner never spends the whole life before the first event.
+        bus.listen<Move>(expiry = Expiry(after = 300.milliseconds)) { seen += it.player }
         fire(Move("Steve"))
-        Thread.sleep(40)
+        Thread.sleep(600)
         fire(Move("Alex"))
         assertEquals(listOf("Steve"), seen)
     }

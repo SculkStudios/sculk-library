@@ -6,6 +6,7 @@ import org.objectweb.asm.ClassVisitor
 import org.objectweb.asm.ClassWriter
 import org.objectweb.asm.Opcodes
 import studio.sculk.annotation.SculkInternal
+import studio.sculk.tooling.IntegrationUpstreams
 import studio.sculk.tooling.doctor.MetadataFile
 import java.io.File
 import java.util.zip.ZipEntry
@@ -106,7 +107,8 @@ public object Obfuscation {
     /**
      * The ProGuard configuration that renames the classes in [program] into [output] and writes [mapping]: no
      * shrinking and no optimisation, so string constants and unused members stay exactly as compiled. [libraries] are
-     * read, never changed. [entryPoints] and [probe] keep their names; [keeps] are class specifications kept whole
+     * read, never changed. [entryPoints] and [probe] keep their names; [upstreams], the packages shaded integration
+     * modules link against but the server provides, are not warned about; [keeps] are class specifications kept whole
      * (`com.example.api.**`), [rules] raw ProGuard rules and [ruleFiles] files of them, all applied after Sculk's own.
      */
     public fun configuration(
@@ -119,6 +121,7 @@ public object Obfuscation {
         keeps: List<String>,
         rules: List<String>,
         ruleFiles: List<File>,
+        upstreams: Collection<String> = emptyList(),
     ): String = buildString {
         appendLine("-injars ${quote(program)}")
         appendLine("-outjars ${quote(output)}")
@@ -132,6 +135,7 @@ public object Obfuscation {
         entryPoints.forEach { appendLine("-keep class $it { <init>(...); }") }
         probe?.let { appendLine("-keep class $it { *** run(...); public static ** INSTANCE; }") }
         append(BUILT_IN_RULES)
+        IntegrationUpstreams.dontWarn(upstreams).forEach(::appendLine)
         keeps.forEach { appendLine("-keep class $it { *; }") }
         rules.forEach(::appendLine)
         ruleFiles.forEach { appendLine("-include ${quote(it)}") }

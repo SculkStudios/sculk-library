@@ -1,5 +1,8 @@
 package studio.sculk.lifecycle
 
+import studio.sculk.SculkHandle
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
 import studio.sculk.closeAll
 
@@ -62,6 +65,43 @@ public class Lifecycle(initial: LifecyclePhase? = null) {
     }
 
     /**
+     * Runs [action] once [target] has been entered: at once on the calling thread when it already has,
+     * otherwise when it is, as [on] does. Deciding and registering happen under one lock, so an
+     * [advance] on another thread can never fall between them. An action for a startup phase never
+     * runs once [LifecyclePhase.STOPPING] has been entered, as [advance] discards those.
+     */
+    @SculkExperimental
+    public fun whenReached(target: LifecyclePhase, action: () -> Unit) {
+        whenReachedUntilClosed(target, action)
+    }
+
+    /**
+     * As [whenReached], and returns a handle whose close removes [action] while it has neither run nor been
+     * discarded, so a caller that stops waiting leaves nothing registered. Closing it later does nothing.
+     */
+    @SculkInternal
+    public fun whenReachedUntilClosed(target: LifecyclePhase, action: () -> Unit): SculkHandle {
+        val runNow = synchronized(lock) {
+            val now = current
+            if (now == null || target > now) {
+                actions.getOrPut(target) { mutableListOf() } += action
+                return SculkHandle { remove(target, action) }
+            }
+            !target.isStartup || now.isStartup
+        }
+        if (runNow) action()
+        return SculkHandle.NONE
+    }
+
+    private fun remove(target: LifecyclePhase, action: () -> Unit) {
+        synchronized(lock) {
+            val registered = actions[target] ?: return
+            registered.removeIf { it === action }
+            if (registered.isEmpty()) actions.remove(target)
+        }
+    }
+
+    /**
      * Enters [target]. Every due action runs even when one throws; the first failure is rethrown
      * afterwards with the rest suppressed. Going backwards is a wiring bug and throws.
      */
@@ -78,6 +118,13 @@ public class Lifecycle(initial: LifecyclePhase? = null) {
         closeAll(due.map { action -> AutoCloseable { action() } })
     }
 
-    /** True once [target] or a later phase has been entered. */
+    /**
+     * True once [target] or a later phase has been entered. To act on a phase, use [whenReached]: checking
+     * here and then calling [on] races with an [advance] on another thread.
+     */
     public fun hasReached(target: LifecyclePhase): Boolean = phase?.let { it >= target } ?: false
+
+    /** How many actions are registered and have neither run nor been discarded. */
+    @SculkInternal
+    public val pendingActions: Int get() = synchronized(lock) { actions.values.sumOf { it.size } }
 }

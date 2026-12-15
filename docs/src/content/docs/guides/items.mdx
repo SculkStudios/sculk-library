@@ -445,6 +445,8 @@ Names and lore saved as JSON components become MiniMessage templates.
 ```kotlin
 // stacks it; what does not fit drops at their feet
 Inventories.give(player, coin, amount = 200)
+// gives what fits and drops nothing: keep the rest for later
+val given = Inventories.tryGive(player, coin, amount = 200)
 // 200
 Inventories.count(player.inventory, coin)
 // all or nothing: false, and nothing taken, if short
@@ -457,6 +459,10 @@ coin.matches(stack, ItemMatch.TYPE)
 // exactly what coin.create() makes, amount aside
 coin.matches(stack, ItemMatch.EXACT)
 ```
+
+`tryGive` returns how many it gave, from zero when the inventory is full to the amount asked, and never
+drops an item, so a reward that must not be lost on the ground stays owed for the rest. It also takes any
+`Inventory`, such as a reward chest. Like the others, call it on the thread that owns the inventory.
 
 `ItemMatch.ID` is the default: a spec with an `id` matches any stack carrying that id, however its
 name or damage changed; a spec without one compares as `EXACT`. These read and change a live
@@ -594,6 +600,19 @@ namespace), one of your defined ids (`shop:sculk_blade`) or a plugin's (`nexo:ru
 not a valid key is an `InvalidInput` failure. `items.create(ref, amount)` builds a stack for any of
 them, `items.ref(stack)` names the item a stack is, and `items.matches(stack, ref)` tests one; a
 vanilla reference never matches a custom item of the same type.
+
+To check ids from configuration before a player is owed one, at startup or in a doctor check,
+`items.probe(ids)` makes one of each and returns an `ItemProbe`: `broken` maps each id that does not
+parse, that nothing knows, or whose stack the server cannot build to the failure saying why, and
+`untried` holds the ids of a plugin that has not loaded its items yet, named in `loading`, so probe
+again after its `onLoad`. It runs on any thread, as `create` does, and is experimental.
+
+```kotlin
+val probe = items.probe(listOf("diamond", "nexo:ruby", "shop:sculk_blade"))
+probe.broken.forEach { (id, failure) ->
+    logger.warning("Reward item $id: ${failure.describe()}")
+}
+```
 
 `sculk-items` ships `FakeCustomItemSource` in `studio.sculk.item.testing` for tests: it holds the
 ids you `define`, shows none until you call `load()`, and builds stacks with a factory you pass in,

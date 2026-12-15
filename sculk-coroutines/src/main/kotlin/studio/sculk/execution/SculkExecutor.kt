@@ -1,9 +1,13 @@
 package studio.sculk.execution
 
+import kotlinx.coroutines.Job
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.diagnostics.TaskSnapshot
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.time.Duration
 
 /**
  * The platform's scheduler, seen through ownership. Implemented once per platform; everything else
@@ -52,6 +56,19 @@ public interface SculkExecutor {
      */
     @SculkExperimental
     public fun liveTasks(): List<TaskSnapshot> = emptyList()
+
+    /**
+     * Blocks the calling thread until [job] completes or [timeout] passes, and returns whether it
+     * completed. A root [SculkScope] waits here for its close actions, which run in other contexts.
+     * An executor that runs work only when driven, as a test executor does, runs due work while it
+     * waits; one with threads of its own only waits.
+     */
+    @SculkExperimental
+    public fun awaitBlocking(job: Job, timeout: Duration): Boolean {
+        val done = CountDownLatch(1)
+        job.invokeOnCompletion { done.countDown() }
+        return done.await(timeout.inWholeNanoseconds, TimeUnit.NANOSECONDS)
+    }
 
     /** Work an executor runs. [retired] runs instead of [run] when an entity left before its turn. */
     @SculkStable

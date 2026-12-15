@@ -6,9 +6,13 @@ import studio.sculk.data.Database
 import studio.sculk.data.DriverSupport
 import studio.sculk.flatMap
 import studio.sculk.leaderboard.SqlLeaderboardStore.Engine
+import java.math.BigDecimal
+import java.math.BigInteger
 import java.sql.Connection
 import java.sql.PreparedStatement
+import java.sql.Timestamp
 import java.time.Instant
+import java.time.OffsetDateTime
 
 /** The plugin's table and columns a [QueryLeaderboardStore] ranks from, and the score a row must be above to rank. */
 internal class QueryColumns(
@@ -77,14 +81,18 @@ internal class QuerySql(private val engine: Engine, private val columns: QueryCo
             "SELECT COUNT(*) FROM $table WHERE $ranked AND ($score $above ? OR ($score = ? AND $tied))"
         }
 
-        /** Members, scores and names when there is a name column, in rank order: binds the count, then the offset. */
+        /**
+         * Members, scores, names when there is a name column and times when [byTime], in rank order: binds the
+         * count, then the offset.
+         */
         val range: String = run {
             val sorted = listOfNotNull(
                 "$score $direction",
                 if (byTime) "$time ${if (latest) "DESC" else "ASC"}" else null,
                 "$member $direction",
             ).joinToString(", ")
-            "SELECT $member, $score${name?.let { ", $it" }.orEmpty()} FROM $table WHERE $ranked ORDER BY $sorted LIMIT ? OFFSET ?"
+            val read = listOfNotNull(member, score, name, time.takeIf { byTime }).joinToString(", ")
+            "SELECT $read FROM $table WHERE $ranked ORDER BY $sorted LIMIT ? OFFSET ?"
         }
     }
 
@@ -216,9 +224,12 @@ internal class QueryLeaderboardStore private constructor(
                     connection.prepareStatement(ordering.range).use { statement ->
                         statement.bind(values + listOf(count, offset))
                         statement.executeQuery().use { rows ->
+                            val timeColumn = if (sql.hasName) 4 else 3
                             buildList {
                                 while (rows.next()) {
-                                    add(StoredScore(rows.getString(1), rows.getDouble(2), if (sql.hasName) rows.getString(3) else null))
+                                    val name = if (sql.hasName) rows.getString(3) else null
+                                    val reachedAt = if (ordering.byTime) instantOf(rows.getObject(timeColumn)) else null
+                                    add(StoredScore(rows.getString(1), rows.getDouble(2), name, reachedAt))
                                 }
                             }
                         }
@@ -238,6 +249,15 @@ internal class QueryLeaderboardStore private constructor(
     }
 
     private class Row(val score: Double, val time: Any?)
+
+    // The time column may be any type that sorts by time; only those that say which instant they are become one.
+    private fun instantOf(time: Any?): Instant? = when (time) {
+        is Long, is Int, is BigDecimal, is BigInteger -> Instant.ofEpochMilli((time as Number).toLong())
+        is Timestamp -> time.toInstant()
+        is Instant -> time
+        is OffsetDateTime -> time.toInstant()
+        else -> null
+    }
 
     /** [member]'s ranked row in the period [values] select, or null when it has none. */
     private fun Connection.row(values: List<Any>, member: String): Row? = prepareStatement(sql.row).use { statement ->

@@ -1,5 +1,9 @@
 package studio.sculk.data.testing
 
+import studio.sculk.data.Aggregate
+import studio.sculk.data.AggregateFunction
+import studio.sculk.data.Aggregation
+import studio.sculk.data.ColumnType
 import studio.sculk.data.Comparison
 import studio.sculk.data.Condition
 import studio.sculk.data.EntitySchema
@@ -20,6 +24,64 @@ internal class FakeQuery(private val schema: EntitySchema<*>) {
         val sorted = if (query.orders.isEmpty()) matched else matched.sortedWith(comparator(query.orders))
         val skipped = sorted.drop(query.offset.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
         return query.limit?.let { skipped.take(it) } ?: skipped
+    }
+
+    /**
+     * One result per group, the grouped values then the computed ones, in storage form. Groups come in
+     * the order their first row was inserted unless sorted, as rows that tie do in [select].
+     */
+    fun aggregate(rows: Collection<Row>, aggregation: Aggregation): List<List<Any?>> {
+        QueryRules.check(schema, aggregation)
+        val matched = rows.filter { row -> aggregation.where?.let { matches(row, it) } ?: true }
+        val keys = aggregation.groups.map { index(it.property) }
+        val groups = if (keys.isEmpty()) mapOf(emptyList<Any?>() to matched) else matched.groupBy { row -> keys.map { row[it] } }
+        val results = groups.map { (key, members) -> key + aggregation.values.map { compute(it, members) } }
+        val sorted = if (aggregation.orders.isEmpty()) {
+            results
+        } else {
+            results.sortedWith(
+                aggregation.orders.map { order ->
+                    val position = order.aggregate?.let { keys.size + aggregation.values.indexOf(it) }
+                        ?: aggregation.groups.indexOfFirst { it.property == order.property }
+                    sorting<List<Any?>>({ it[position] }, order.descending)
+                }.reduce { first, second -> first.thenComparing(second) },
+            )
+        }
+        val skipped = sorted.drop(aggregation.offset.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+        return aggregation.limit?.let { skipped.take(it) } ?: skipped
+    }
+
+    // Overflow throws, as MySQL, MariaDB and PostgreSQL fail the statement; a float adds as the double it binds as.
+    private fun compute(value: Aggregate<*>, rows: List<Row>): Any? {
+        val field = value.field ?: return rows.size.toLong()
+        val present = rows.mapNotNull { it[index(field.property)] }
+        return when (value.function) {
+            AggregateFunction.COUNT -> present.size.toLong()
+
+            AggregateFunction.MIN -> present.minWithOrNull { a, b -> order(a, b) }
+
+            AggregateFunction.MAX -> present.maxWithOrNull { a, b -> order(a, b) }
+
+            AggregateFunction.SUM -> if (value.result == ColumnType.BIGINT) {
+                present.fold(0L) { total, next -> Math.addExact(total, (next as Number).toLong()) }
+            } else {
+                present.sumOf { (it as Number).toDouble() }
+            }
+        }
+    }
+
+    private fun <R> sorting(value: (R) -> Any?, descending: Boolean): Comparator<R> {
+        val ascending = Comparator<R> { left, right ->
+            val a = value(left)
+            val b = value(right)
+            when {
+                a == null && b == null -> 0
+                a == null -> -1
+                b == null -> 1
+                else -> order(a, b)
+            }
+        }
+        return if (descending) Comparator { left, right -> ascending.compare(right, left) } else ascending
     }
 
     fun matches(row: Row, condition: Condition): Boolean = when (condition) {
@@ -50,17 +112,7 @@ internal class FakeQuery(private val schema: EntitySchema<*>) {
 
     private fun comparator(orders: List<Order>): Comparator<Row> = orders.map { order ->
         val index = index(order.property)
-        val ascending = Comparator<Row> { left, right ->
-            val a = left[index]
-            val b = right[index]
-            when {
-                a == null && b == null -> 0
-                a == null -> -1
-                b == null -> 1
-                else -> order(a, b)
-            }
-        }
-        if (order.descending) Comparator { left, right -> ascending.compare(right, left) } else ascending
+        sorting<Row>({ it[index] }, order.descending)
     }.reduce { first, second -> first.thenComparing(second) }
 
     private companion object {

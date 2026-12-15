@@ -492,6 +492,21 @@ changes world; `refresh()` asks it again for everyone after what it depends on c
 `add` adds sees the bar whatever the test says, until `remove`. Every call works from any thread; the
 bar closes with the scope given to `show`, the plugin's when there is none.
 
+A bar that should come down by itself takes a `duration`: `show(template, 30.seconds)` closes it once
+the time passes, and `expireAfter(duration)` on an open bar starts the time again. A "votes are coming
+in" bar that calls `expireAfter` on every vote stays up while votes keep arriving and closes 30 seconds
+after the last one:
+
+```kotlin
+import studio.sculk.presentation.BossBars
+import kotlin.time.Duration.Companion.seconds
+
+val streak = BossBars(sculk).show("<primary>Votes are coming in!", 30.seconds)
+
+// on every vote:
+streak.expireAfter(30.seconds)
+```
+
 `ActionBars` (`@SculkExperimental`) shows a message such as "+1 vote" in one player's action bar for a
 while, without the HUD's action bar line drawing over it: the line waits beneath the message and comes
 back when it ends.
@@ -520,6 +535,20 @@ does not fade it early. `show` returns a handle that ends it sooner. Every `Huds
 [warmup or countdown](/guides/countdowns/) of one plugin shares this order, a warmup's action bar
 holding it at priority 0; another plugin's action bar can still overwrite it until the next redraw.
 
+Messages that should not hide each other, such as a vote reward followed by a streak bonus, go in a
+queue instead. `queue` takes the same arguments as `show` and shows each message for its whole
+duration once its turn comes: after the messages queued before it, and while no message of its
+priority or above shows. Closing the handle before then takes it out of the queue.
+
+```kotlin
+import studio.sculk.presentation.ActionBars
+import kotlin.time.Duration.Companion.seconds
+
+val actionBars = ActionBars(sculk, placeholders)
+actionBars.queue(player, "<success>+1 vote")
+actionBars.queue(player, "<accent>3 day streak!", duration = 2.seconds)
+```
+
 ## Testing
 
 `FakeHud` (package `studio.sculk.presentation.testing`, `@SculkExperimental`) shows one layout to a
@@ -536,6 +565,6 @@ No other player sees it, so nametags and below-name lines render once for everyo
 
 `FakeBossBars` and `FakeActionBars`, in the same package, stand in for `BossBars` and `ActionBars`.
 `FakeBossBars` plays the server's part with `join`, `changeWorld` and `quit`, and each bar's `viewers`
-says who sees it. `FakeActionBars` keeps the same order of messages on its own clock: `hud` sets the
+says who sees it. `advance(ticks)` moves its clock and closes the bars whose time ran out. `FakeActionBars` keeps the same order of messages on its own clock: `hud` sets the
 line beneath, `advance(ticks)` moves time, and `showing(player)` and `sent(player)` say what the player
 sees now and what was sent.

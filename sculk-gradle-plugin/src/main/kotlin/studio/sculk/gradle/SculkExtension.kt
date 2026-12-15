@@ -240,6 +240,20 @@ public abstract class SculkExtension @Inject constructor(objects: ObjectFactory)
     public fun doctor(action: Action<DoctorSpec>) {
         action.execute(doctor)
     }
+
+    /** The class `sculkDocsManifest` runs from the test class path; set by [docsManifest]. */
+    @SculkExperimental
+    public abstract val docsManifestClass: Property<String>
+
+    /**
+     * Has `sculkDocsManifest` write `build/sculk/docs-manifest.json` from [className]'s public `manifest()`, a static
+     * method, a method of a Kotlin `object` or a top-level function of a file whose facade is [className], returning a
+     * `studio.sculk.docs.DocsManifest`. It runs on the test runtime class path, so it may live in test sources.
+     */
+    @SculkExperimental
+    public fun docsManifest(className: String) {
+        docsManifestClass.set(className)
+    }
 }
 
 /**

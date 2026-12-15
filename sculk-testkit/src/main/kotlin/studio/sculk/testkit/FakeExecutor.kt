@@ -3,6 +3,7 @@
 package studio.sculk.testkit
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.future.asCompletableFuture
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
@@ -22,6 +23,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * A deterministic [SculkExecutor] for tests. Nothing runs until the test calls [tick]; work then
@@ -204,6 +206,22 @@ public class FakeExecutor(
                 if (waited > maxWait.inWholeMilliseconds) throw AssertionError("The condition did not hold and nothing is scheduled.")
             }
         }
+    }
+
+    /**
+     * Ticks on the calling thread until [job] completes, waiting briefly whenever nothing is due, as
+     * when a root scope's close waits for its close actions: nothing else ticks while the test's own
+     * thread is blocked. Called from inside a tick it only waits, since ticks do not nest. Returns
+     * false once [timeout] of wall-clock time passes.
+     */
+    @SculkExperimental
+    override fun awaitBlocking(job: Job, timeout: Duration): Boolean {
+        val deadline = TimeSource.Monotonic.markNow() + timeout
+        while (!job.isCompleted) {
+            if (deadline.hasPassedNow()) return false
+            if (running.get() == null && pendingCount > 0) tick() else Thread.sleep(WAIT_STEP_MILLIS)
+        }
+        return true
     }
 
     /** Retires every pending task and makes further scheduling throw, as a stopping server does. */

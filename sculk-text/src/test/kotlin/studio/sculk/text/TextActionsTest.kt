@@ -32,6 +32,24 @@ class TextActionsTest {
     }
 
     @Test
+    fun `a link from config clicks when its url is good, and keeps its text without a click when it is not`() {
+        val good = Text.DEFAULT.render("Vote <site>here</site>!", "site" to TextActions.link("https://vote.example.org/a"))
+        val bad = Text.DEFAULT.render("Vote <site>here</site>!", "site" to TextActions.link("javascript:alert(1)"))
+
+        assertEquals("Vote here!", PlainTextComponentSerializer.plainText().serialize(good))
+        assertTrue("open_url" in good.serialized(), good.serialized())
+        assertEquals("Vote here!", PlainTextComponentSerializer.plainText().serialize(bad))
+        assertTrue(bad.flatten().all { it.clickEvent() == null }, bad.serialized())
+    }
+
+    @Test
+    fun `a refused link leaves a component's own click alone`() {
+        val own = TextActions.copy("code").getOrThrow()
+        val clicked = Component.text("docs").onClick(own)
+        assertEquals(clicked, clicked.onClick(TextActions.link("not a url")))
+    }
+
+    @Test
     fun `urls other than http and https are refused`() {
         for (url in listOf(
             "javascript:alert(1)",

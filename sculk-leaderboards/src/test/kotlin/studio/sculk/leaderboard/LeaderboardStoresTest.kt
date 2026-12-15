@@ -80,7 +80,7 @@ class SqlLeaderboardStatementsTest {
             sql.aboveDescending,
         )
         assertEquals(
-            "SELECT member, score FROM boards WHERE board = ? AND period = ? ORDER BY score ASC, tie ASC, member ASC LIMIT ? OFFSET ?",
+            "SELECT member, score, tie FROM boards WHERE board = ? AND period = ? ORDER BY score ASC, tie ASC, member ASC LIMIT ? OFFSET ?",
             sql.ascending,
         )
     }

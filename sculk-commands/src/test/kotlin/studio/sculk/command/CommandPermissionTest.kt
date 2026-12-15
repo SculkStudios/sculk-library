@@ -134,4 +134,32 @@ class CommandPermissionTest {
             }
         }
     }
+
+    private object StaffPermissions : PermissionGroup("staff") {
+        val kick = permission("kick", "Kick a player")
+        val mute = permission("mute", "Mute a player")
+    }
+
+    @OptIn(SculkExperimental::class)
+    @Test
+    fun `a root guarded by any child shows for a holder of one subcommand and not for anyone else`() = runTest {
+        dispatcher.register(
+            command("staff") {
+                permission(StaffPermissions.anyChild())
+                literal("kick") {
+                    permission(StaffPermissions.kick)
+                    executes { reply("<success>Kicked.") }
+                }
+                literal("mute") {
+                    permission(StaffPermissions.mute)
+                    executes { reply("<success>Muted.") }
+                }
+            },
+        )
+        assertTrue(dispatcher.execute(steve, "staff kick") is CommandResult.UnknownCommand)
+        steve.grant("staff.mute")
+        assertEquals(CommandResult.Success, dispatcher.execute(steve, "staff mute"))
+        assertTrue(dispatcher.execute(steve, "staff kick") is CommandResult.UnknownCommand)
+        assertEquals(listOf("/staff mute"), dispatcher.commands.single().usage(steve))
+    }
 }

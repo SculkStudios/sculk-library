@@ -270,6 +270,78 @@ or material, rows outside 1 to 6, a pattern that does not fit, a symbol the patt
 client would refuse, or an action the plugin never bound. `menu { }` takes everything else a menu
 does, and its render draws over the configured items, so code still decides what depends on state.
 
+## Items from item plugins
+
+An item's `material` may name a custom item, such as `nexo:ruby` or `itemsadder:pack:ruby`, and
+`head` a player name, UUID, skin URL or head-database value for a `player_head`; names and lore may
+use legacy `&` codes beside MiniMessage tags. `toSpec(resolver, onBroken)` resolves custom ids
+through `CustomItems` (`@SculkExperimental`) and never fails the menu: an item that cannot be made
+shows the `BrokenItems` marker instead, and the problem is reported once per item and reason, not on
+every render. The marker gets the configured material as its `<item>` value.
+
+```kotlin
+val brokenIcon = item(Material.BARRIER) { name = "<danger>Broken item: <item>" }
+val broken = BrokenItems(brokenIcon) { problem ->
+    logger.warning(problem)
+}
+val icon = rubyConfig.toSpec(
+    CustomItems(sculk),
+    broken,
+    where = "shop.items.ruby",
+)
+```
+
+`toSpec(resolver)` returns the `SculkResult` instead, for a caller that wants to refuse the file.
+Call `broken.forget()` after a reload, so a mistake still in the new file is reported again.
+
+## Buttons by slot
+
+Some plugins have a fixed set of buttons that operators move, turn off and restyle, rather than a
+pattern. `SlotMenuConfig` (`@SculkExperimental`) describes them by name: a slot, an item, an
+`inactive-item` for when the button cannot act, and a sound.
+
+```yaml
+vote:
+  title: "<primary>Vote"
+  rows: 3
+  buttons:
+    wheel:
+      slot: 13
+      item:
+        material: "nexo:wheel_icon"
+        name: "&dSpin the wheel"
+        lore: ["<muted>Spins left: <spins>"]
+      inactive-item: { material: gray_dye, name: "<muted>No spins left" }
+      sound: { sound: ui.button.click, volume: 0.5, pitch: 1.2 }
+    close: { slot: 22, item: { material: barrier, name: "<danger>Close" } }
+```
+
+```kotlin
+override suspend fun start() {
+    val items = CustomItems(sculk)
+    val vote = menuFrom<Spins>(voteSettings.value.vote, items, broken) {
+        button(
+            "wheel",
+            active = { it.left > 0 },
+            values = { mapOf("spins" to it.left) },
+        ) {
+            launchExclusive {
+                wheel.spin(player)?.let { update { spins -> spins.spent() } }
+            }
+        }
+        button("close") { close() }
+    }.getOrElse { failure ->
+        logger.warning(failure.describe())
+        return
+    }
+}
+```
+
+`menuFrom` fails with `SculkFailure.InvalidInput`, naming what to fix, for rows outside 1 to 6, a
+button the code does not bind, a slot outside the chest, two buttons on one slot, or a sound that
+cannot play. A button with slot `-1` or `enabled: false` is left out. A click plays the button's sound
+and runs its handler; `menu { }` takes everything else a menu does.
+
 ## Back and forward
 
 `push(menu, state)` (`@SculkExperimental`) opens another menu from a click and remembers this one at
@@ -405,6 +477,66 @@ val crate = menu<Crate>(MenuLayout.chest(3)) {
   placeholder the menu does not show. The menu records which tags each render resolved, the same way the
   HUD and scenes do.
 - `FakeMenu.tick(n)` lets ticks pass in a test and redraws as a server would.
+
+The interval may follow the state: `tickEvery { state -> }` returns the ticks until the next draw, and
+0 stops ticking until the state changes, as a reel that spins fast, slows down and stops wants.
+`onTick { }` runs on every tick before the draw, with the state, the player and `ticks`; an `update`
+there is that tick's only draw, and sounds it plays reach the player:
+
+```kotlin
+val reel = menu<Reel>(MenuLayout.chest(3)) {
+    tickEvery { reel -> if (reel.stopped) 0 else reel.delay }
+    onTick {
+        player.playSound(tickSound)
+        update { it.step() }
+    }
+    render { reel -> slot(13, reel.icon) }
+}
+```
+
+## Titles and layouts from the state
+
+`title(template, values)` with a template from the state, and `layout { state -> }`
+(`@SculkExperimental`), let the state choose what the chest shows. A new title or a new size reopens
+the inventory without leaving the view; until the new size is open, clicks act on nothing, so a click
+never lands on a slot the player cannot see. A layout from the state takes no pattern or input slots.
+
+```kotlin
+val bank = menu<Wallet>(MenuLayout.chest(1)) {
+    title({ wallet ->
+        if (wallet.coins == 0) "<danger>Empty" else "<primary><coins> coins"
+    }) { wallet ->
+        mapOf("coins" to wallet.coins)
+    }
+    layout { wallet -> MenuLayout.chest(if (wallet.coins > 100) 6 else 3) }
+    render { }
+}
+```
+
+## When a view ends
+
+`onLeave { state, player, reason -> }` (`@SculkExperimental`) runs exactly once per view, however it
+ends: `CLOSED` when the player closed it or a handler did, `LEFT` when they left the server,
+`REPLACED` when a click showed another menu, and `SHUT_DOWN` when the runtime closed. A retitle or a
+resize is the same view and does not leave. A prize presented "when the reel stops or the player
+leaves early" needs only this hook.
+
+```kotlin
+val spin = menu<Reel>(MenuLayout.chest(3)) {
+    render { reel -> slot(13, reel.icon) }
+    onLeave { reel, player, reason ->
+        if (reason != MenuLeaveReason.REPLACED) reel.present(player)
+    }
+}
+```
+
+`onClose` still runs as before; it does not run for a replaced view.
+
+A view that never opened still leaves once, so a stake reserved before `show` is always settled in
+`onLeave`: `LEFT` when the player quit before their next tick, `CLOSED` when another plugin refused
+the view or drawing it threw, and `SHUT_DOWN` when the server refused the hop to the player. For
+`LEFT` and `SHUT_DOWN` it runs on the thread that learned so, not the player's, and `onClose` never
+runs for a view that never opened.
 
 ## Menus without state
 
@@ -565,6 +697,31 @@ val shopMenu: MenuSpec<Shop> = menu<Shop>(MenuLayout.chest(3)) {
 `update { }` and `close()` reach the session from inside `launch`, and do nothing once it has
 closed. A `CancellationException` is never caught for you: let it propagate.
 
+## One purchase per click
+
+Two fast clicks run a handler twice, and with `launch` both purchases start before either has paid.
+`launchExclusive` (`@SculkExperimental`) starts the work only when no other exclusive work of the
+same key is running for the player, and otherwise returns null and runs nothing; the key is taken on
+the click itself, so no second click can slip in. The guard spans menus of the same `Menus`, so a
+click in the menu a handler opened does not start a second purchase either. Give different keys to
+work that may run side by side.
+
+```kotlin
+val store = menu<Wallet>(MenuLayout.chest(3)) {
+    render {
+        slot(13, item(Material.DIAMOND) { name = "Buy" }) {
+            launchExclusive("buy") {
+                bank.pay(player, 100)
+                update { it.buy() }
+            }
+        }
+    }
+}
+```
+
+`menus.sessions(player.uniqueId)` lists the sessions a player has open, and `session.spec` names the
+menu each shows, so a plugin can refresh only the menus a change concerns.
+
 ## Trading
 
 `tradeMenu` opens a villager's trading screen with your own offers. Vanilla moves the items; each
@@ -586,6 +743,29 @@ menus.trade(player, tradeMenu("<primary>Fisherman") {
     }
 })
 ```
+
+## Bedrock players
+
+Bedrock players can be shown a menu as a native form instead of a chest, with `sculk-prompts` and
+`sculk-prompts-floodgate` shaded (see [prompts](/guides/prompts/#bedrock-players)). Each step of the
+menu is a form: one button per slot a click acts on, in slot order, with its item's name and first
+lore line, under the text `formBody` gives. Choosing a button runs its handler as a click would, and
+the form then shows the state or menu that click led to:
+
+```kotlin
+val vote = menu<Spins>(MenuLayout.chest(3)) {
+    formBody("You have <spins> spins left.") { mapOf("spins" to it.left) }
+    render { slot(13, wheelIcon) { update { it.spent() } } }
+}
+menus.show(
+    player, vote, Spins(3),
+    bedrock = BedrockMode.FORM, prompts = prompts,
+)
+```
+
+Java players, and everyone on a server without Floodgate, get the chest. The call returns the chest's
+session, or null when the menu is shown as forms; work a handler launches finishes before the next
+form. Input slots, tabs and animations have no form; keep such menus as chests.
 
 ## Threads and lifetime
 
@@ -623,5 +803,19 @@ snapshot marks input slots `_` and lists their contents. Those calls take real i
 using them needs a server or a mock of one.
 
 It renders item specs, not item stacks, so the player is only handed to handlers. A handler's
-failure is thrown from `click`, and `launch` throws `UnsupportedOperationException`: test suspending
-work on its own, or on a server.
+failure is thrown from `click`. Give `FakeMenu` a scope to run what handlers `launch` and
+`launchExclusive` there, as `runTest` gives one; without a scope, `launch` throws
+`UnsupportedOperationException`. `tick(n)` runs `onTick` and the state's interval, and `leftWith`
+records the reason `onLeave` saw.
+
+`FakePlayer` (in `sculk-testkit-paper`, package `studio.sculk.testkit.paper`) is a `Player` that
+answers its name, UUID, permissions, messages and sounds, and refuses anything else with a message
+naming the method, so a menu or prompt test needs no server:
+
+```kotlin
+val steve = FakePlayer("Steve")
+val fake = FakeMenu(shop, 0, steve.player, scope = testScope)
+fake.click(13)
+assertEquals(1, fake.state)
+assertEquals(emptyList<Component>(), steve.messages)
+```

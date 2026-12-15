@@ -28,9 +28,11 @@ import studio.sculk.data.RowException
 import studio.sculk.data.SchemaIndex
 import studio.sculk.data.SchemaMode
 import studio.sculk.data.SchemaPlan
+import studio.sculk.data.TableRenames
 import studio.sculk.data.TableShape
 import studio.sculk.data.TransactionOptions
 import studio.sculk.data.TransactionRuns
+import studio.sculk.flatMap
 import studio.sculk.map
 import studio.sculk.testing.Faults
 import studio.sculk.time.SculkClock
@@ -171,6 +173,39 @@ public class FakeDatabase(
         require(table.isNotBlank()) { "A table name is not blank." }
         if (isClosed) return SculkFailure.Closed("Database $name")
         return SculkResult.success(tables[table.lowercase()]?.shape())
+    }
+
+    override suspend fun rowCount(table: String): SculkResult<Long> {
+        EntitySchema.identifier(table, "identifier")
+        return access("count $table") {
+            val stored = tables[table.lowercase()] ?: throw IllegalStateException("There is no table $table.")
+            stored.read { it.size.toLong() }
+        }
+    }
+
+    /**
+     * Renames tables as [Database.renameTables] does, all or none. A schema change does not roll back
+     * here, so it throws [IllegalStateException] inside [transaction]; test that on a real engine. A
+     * repository opened before a rename fails with [DatabaseFailure.QueryFailed] naming the old table.
+     */
+    override suspend fun renameTables(vararg renames: Pair<String, String>): SculkResult<Unit> {
+        val steps = renames.toList()
+        TableRenames.check(steps)
+        check(currentCoroutineContext()[key] == null) {
+            "FakeDatabase cannot roll a table rename back with its transaction; rename outside one, or test that on a real engine."
+        }
+        if (isClosed) return SculkFailure.Closed("Database $name")
+        return access("rename tables") {
+            synchronized(tables) {
+                try {
+                    TableRenames.walk(steps, { tables[it.lowercase()] }, { table, _ -> table })
+                } catch (refused: TableRenames.Refused) {
+                    return@access refused.failure
+                }
+                steps.forEach { (from, to) -> tables[to.lowercase()] = checkNotNull(tables.remove(from.lowercase())).moveTo(to) }
+                SculkResult.ok()
+            }
+        }.flatMap { it }
     }
 
     private fun checkModelled(stored: FakeTable, schema: EntitySchema<*>) {
@@ -358,17 +393,51 @@ internal class FakeTable(val entity: String, val schema: EntitySchema<*>) {
     // Indexes are schema, as on an engine: a rolled-back transaction keeps them.
     private val uniques = mutableListOf<Unique>()
 
-    fun <R> read(block: (Map<Any, Row>) -> R): R = synchronized(this) { block(rows) }
+    // Set once the table is renamed: its rows went with the new name, and a statement naming the old one fails, as on an engine.
+    private var moved = false
+
+    fun <R> read(block: (Map<Any, Row>) -> R): R = synchronized(this) {
+        checkPresent()
+        block(rows)
+    }
 
     /**
      * Applies [block] to a copy and keeps it only when [block] returns and the copy keeps every unique
      * index, so a failed batch leaves nothing behind.
      */
     fun <R> write(block: (LinkedHashMap<Any, Row>) -> R): R = synchronized(this) {
+        checkPresent()
         val copy = LinkedHashMap(rows)
         block(copy).also {
             uniques.forEach { unique -> checkUnique(copy, unique) }
             rows = copy
+        }
+    }
+
+    private fun checkPresent() {
+        check(!moved) { "There is no table ${schema.table}: it was renamed. Open the repository again under the new name." }
+    }
+
+    /**
+     * This table under the name [to], its rows, indexes and key counter with it, the indexes named after
+     * the old table renamed after the new one; this one is then gone.
+     */
+    fun moveTo(to: String): FakeTable = synchronized(this) {
+        checkPresent()
+        FakeTable(entity, schema.renamed(to)).also { table ->
+            table.rows = rows
+            table.lastKey = lastKey
+            table.declared += declared.map { it.renamed(schema.table, to) }
+            table.uniques += uniques.map { unique ->
+                val stored = unique.columns.map { schema.columns[it].stored }
+                val name = if (TableRenames.derived(schema.table, unique.name, stored, unique = true)) {
+                    SchemaIndex.named(to, stored, unique = true)
+                } else {
+                    unique.name
+                }
+                Unique(name, unique.columns)
+            }
+            moved = true
         }
     }
 

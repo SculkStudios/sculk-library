@@ -33,6 +33,7 @@ registerServerSuite(
         "environment-checks-pass",
         "missing-integration-is-reported",
         "modules-are-found-at-one-version",
+        "command-waits-for-its-gate",
         "command-shows-the-report",
         "command-needs-the-permission",
     ),

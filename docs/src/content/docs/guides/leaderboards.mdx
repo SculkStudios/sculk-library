@@ -117,6 +117,9 @@ val race = LeaderboardSettings(
 - The memory and SQL stores keep the time with each score, and the SQL store ranks by it with the same single index,
   so a tie order costs nothing at read time. They keep each tie as the board ranked it when written: change a
   board's `order` or `ties` and old ties rank the new way once they are written again.
+- On a board that ranks ties by time, every entry of `top`, `page` and `around` carries `reachedAt`, the instant
+  the key reached its score, so a page can show "first to 100 kills on 12 Dec" without a second read. Under
+  `TieOrder.KEY`, and from `entry(key)`, it is null.
 - The Valkey store ranks ties by key only, as sorted sets do. Opening a board with another tie order on it throws
   `IllegalArgumentException`; `store.supports(ties)` says beforehand, for a tie order read from a config.
 
@@ -145,7 +148,26 @@ val weekly = LeaderboardSettings(
 - `keepPeriods` periods are kept, the current one included, and older ones are cleared when a period starts.
   `nextReset()` says when the current one ends, for a "resets in" line with `toClock()` from
   [text](/guides/text/).
-- To show last week's winners, keep a second board with `AllTime` or read the store with the previous period's id.
+- Last period's board stays readable while it is kept: `top(count, back = 1)` is last week's winners on a weekly
+  board, as they stood when the week ended. `back` is below `keepPeriods`, and 0 on an `AllTime` board.
+
+```kotlin
+import studio.sculk.getOrNull
+import java.time.Instant
+
+suspend fun lastWeek(): String {
+    val winners = kills.top(3, back = 1).getOrNull().orEmpty()
+    // "w2026-12-07"
+    val id = kills.settings.period.idOf(Instant.now(), back = 1)
+    // 2026-12-07T00:00Z..<2026-12-14T00:00Z
+    val window = kills.settings.period.window(id)
+    return "Week of ${window?.start}: ${winners.size} winners"
+}
+```
+
+- `idOf(at, back)` names a period as stores and snapshots do, and `window(id)` gives its start and end, the end
+  excluded, for a "Week of 7 December" heading or to match the period of your own records. `window` is null for
+  `AllTime`.
 
 ## Placeholders
 
@@ -261,7 +283,8 @@ CREATE INDEX vote_players_rank ON vote_players (votes, lastVote, uuid);
   entry.
 - `time` is optional and is any column that sorts by time, such as epoch milliseconds or a timestamp. With it the
   board can rank ties by `EARLIEST_FIRST` or `LATEST_FIRST`, and a row whose time is null has no entry; without it
-  only `TieOrder.KEY` opens.
+  only `TieOrder.KEY` opens. A board ranking ties by it reads it with each entry as `reachedAt` when it holds epoch
+  milliseconds or a timestamp.
 - `period` is optional and names a column holding the board's period ids (`d2026-12-14`, `w2026-12-14`,
   `m2026-12`, or `all`), so one table serves a daily, weekly or monthly board. Without it the table is one all-time
   board, and a board with another period fails its reads. Old periods' rows are yours to keep or delete.

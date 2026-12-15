@@ -129,6 +129,50 @@ internal class JdbcDatabase private constructor(
         return withConnection("inspect table $table") { connection -> SchemaMigrator.inspect(connection, table) }
     }
 
+    override suspend fun rowCount(table: String): SculkResult<Long> {
+        val sql = "SELECT COUNT(*) FROM ${quote(table)}"
+        return withConnection("count $table") { connection ->
+            connection.createStatement().use { statement ->
+                statement.queryTimeout = queryTimeoutSeconds
+                statement.executeQuery(sql).use { result ->
+                    result.next()
+                    result.getLong(1)
+                }
+            }
+        }
+    }
+
+    override suspend fun renameTables(vararg renames: Pair<String, String>): SculkResult<Unit> {
+        val steps = renames.toList()
+        TableRenames.check(steps)
+        check(dialect.transactionalDdl || !inTransaction()) {
+            "${dialect.name} commits a schema change at once, so renameTables cannot run inside a transaction there."
+        }
+        val combined = dialect.renameTables(steps)
+        if (combined == null && !dialect.transactionalDdl && steps.size > 1) {
+            return SculkFailure.UnsupportedCapability(
+                "atomic table renames",
+                "${dialect.name} renames one table per statement and cannot roll a schema change back",
+            )
+        }
+        val operation = "rename tables ${steps.joinToString { "${it.first} to ${it.second}" }}"
+        val run = { connection: Connection ->
+            val shapes = TableRenames.walk(steps, { SchemaMigrator.inspect(connection, it) }, TableRenames::moved)
+            val indexes = steps.zip(shapes) { (_, to), shape -> TableRenames.indexes(dialect, shape, to) }
+            val sql = if (combined != null) {
+                listOf(combined) + indexes.flatten()
+            } else {
+                steps.zip(indexes) { (from, to), renamed -> listOf(dialect.renameTable(from, to)) + renamed }.flatten()
+            }
+            connection.createStatement().use { statement ->
+                statement.queryTimeout = queryTimeoutSeconds
+                sql.forEach(statement::execute)
+            }
+        }
+        // On an engine whose schema changes roll back, every rename and index change commits together or not at all.
+        return if (dialect.transactionalDdl) atomically(operation, run) else withConnection(operation, write = true, run)
+    }
+
     override suspend fun migrate(scripts: List<MigrationScript>, history: String): SculkResult<MigrationReport> {
         check(currentCoroutineContext()[transactionKey] == null) {
             "migrate commits each script itself, so it cannot run inside a transaction."
@@ -335,6 +379,7 @@ internal class JdbcDatabase private constructor(
 
     private fun failureOf(operation: String, error: Exception): SculkFailure = when {
         error is RowException -> SculkFailure.InvalidInput(error.column, error.expected, error.received, error.hint)
+        error is TableRenames.Refused -> error.failure
         error is SQLException && dialect.isConstraintViolation(error) -> DatabaseFailure.ConstraintViolated(name, operation, error)
         error is SQLException && dialect.isConflict(error) -> DatabaseFailure.Conflict(name, operation, error)
         isClosed -> SculkFailure.Closed("Database $name")

@@ -74,11 +74,53 @@ public interface Dialect {
     public fun upsert(table: String, columns: List<String>, key: String): String
 
     /**
+     * An insert of [columns] into [table] with one `?` per column in that order that adds nothing, and
+     * reports no row changed, when the row would repeat a primary key or unique index, such as
+     * `INSERT ... ON CONFLICT DO NOTHING`; any other error still fails it. Null, the default, when the
+     * engine has none: [Repository.insertIfAbsent] then runs a plain insert behind a savepoint and reads
+     * an error [isDuplicateKey] accepts as "already there".
+     */
+    public fun insertIfAbsent(table: String, columns: List<String>): String? = null
+
+    /**
+     * Whether [error] is a repeated primary key or unique index, and nothing else. By default SQLState
+     * `23505`, the standard's unique violation.
+     */
+    public fun isDuplicateKey(error: SQLException): Boolean = error.sqlState == "23505"
+
+    /** A statement renaming the table [from] to [to]; by default `ALTER TABLE ... RENAME TO ...`. */
+    public fun renameTable(from: String, to: String): String = "ALTER TABLE ${quote(from)} RENAME TO ${quote(to)}"
+
+    /**
+     * One statement renaming every table of [renames], from its first name to its second, in order and
+     * atomically, such as MySQL's `RENAME TABLE a TO b, c TO d`; null, the default, when the engine has
+     * none and [Database.renameTables] runs [renameTable] for each inside one transaction, which needs
+     * [transactionalDdl].
+     */
+    public fun renameTables(renames: List<Pair<String, String>>): String? = null
+
+    /**
+     * The statements giving the index [from] of [table] the name [to], [columns] in order and unique
+     * when [unique]; empty when the engine scopes index names to their table, so the old name can never
+     * clash. By default `ALTER INDEX ... RENAME TO ...`.
+     */
+    public fun renameIndex(table: String, from: String, to: String, columns: List<String>, unique: Boolean): List<String> =
+        listOf("ALTER INDEX ${quote(from)} RENAME TO ${quote(to)}")
+
+    /**
      * The clause appended to an insert so it returns the generated [key] as a one-column result, such
      * as `RETURNING "id"`; null when the engine reports it only through
      * [java.sql.Statement.getGeneratedKeys].
      */
     public fun returning(key: String): String?
+
+    /**
+     * The clause appended to an `UPDATE` so it returns [columns] of every row it changed, in that
+     * order and as they are after the change, such as `RETURNING "id", "coins"`; null, the default,
+     * when the engine's update returns nothing. [Repository.updateAndGet] then locks the matching rows
+     * with [forUpdate] in a transaction, updates them by key and reads them back.
+     */
+    public fun updateReturning(columns: List<String>): String? = null
 
     /**
      * A statement creating the index [name] on [columns] of [table], unique when [unique]. It runs

@@ -2,9 +2,11 @@ package studio.sculk.tooling.doctor
 
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.tooling.BuildTool
+import studio.sculk.tooling.IntegrationUpstreams
 import studio.sculk.tooling.MinecraftVersions
 import studio.sculk.tooling.PluginFlavour
 import studio.sculk.tooling.PluginLayout
+import studio.sculk.tooling.ProvidedApi
 import studio.sculk.tooling.ProvidedApis
 import studio.sculk.tooling.SculkModules
 
@@ -307,7 +309,17 @@ public object BuildChecks {
         val byPath = facts.pluginJar.entries.asSequence().filter { it.endsWith(".class") }
             .mapNotNull { path -> ProvidedApis.ofPath(path)?.let { path.substringBeforeLast('/') to it } }
             .distinctBy { it.second.owner }.toList()
-        (byCoordinates + byPath).distinctBy { it.second.owner }.map { (what, api) ->
+        val classes = facts.pluginJar.entries.filter { it.endsWith(".class") }
+        // A package a shaded integration module declares as provided, which ProvidedApis may not list.
+        val byUpstream = facts.pluginJar.upstreams.flatMap { (module, packages) ->
+            IntegrationUpstreams.paths(packages).mapNotNull { prefix ->
+                classes.firstOrNull { it.startsWith(prefix) }?.let { found ->
+                    found.substringBeforeLast('/') to
+                        ProvidedApi("a package $module links against", prefix, null, listOf(prefix), ProvidedApi.Reason.PLUGIN)
+                }
+            }
+        }.filter { (path, _) -> ProvidedApis.ofPath("$path/") == null }
+        (byCoordinates + byPath + byUpstream).distinctBy { it.second.owner }.map { (what, api) ->
             Finding(
                 "SD005",
                 Severity.ERROR,

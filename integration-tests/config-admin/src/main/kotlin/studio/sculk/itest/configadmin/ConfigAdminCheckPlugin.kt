@@ -7,11 +7,13 @@ import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.plugin.java.JavaPlugin
 import studio.sculk.ResourceScope
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.config.ConfigFile
 import studio.sculk.config.NotBlank
 import studio.sculk.config.Range
 import studio.sculk.config.SculkConfig
 import studio.sculk.config.admin.ConfigAdmin
+import studio.sculk.config.admin.ConfigAdminSurface
 import studio.sculk.dialog.Dialogs
 import studio.sculk.getOrThrow
 import studio.sculk.paper.PaperRuntime
@@ -27,6 +29,12 @@ import kotlin.concurrent.thread
 import studio.sculk.itest.harness.Scenarios
 
 enum class Mode { SURVIVAL, HARD_CORE }
+
+@Serializable
+data class Prize(val name: String = "prize", @Range(min = 1, max = 100) val weight: Int = 1)
+
+@Serializable
+data class RewardSettings(val prizes: List<Prize> = listOf(Prize("diamonds", 10), Prize("emeralds", 5)))
 
 @Serializable
 data class ShopSettings(
@@ -46,8 +54,10 @@ class ConfigAdminCheckPlugin : JavaPlugin(), Listener {
     private val joined = CompletableFuture<Player>()
     private lateinit var owner: PaperRuntime
     private lateinit var settings: ConfigFile<ShopSettings>
+    private lateinit var rewards: ConfigFile<RewardSettings>
     private lateinit var dialogs: Dialogs
     private lateinit var admin: ConfigAdmin
+    private lateinit var menus: Menus
     private lateinit var sculk: PaperRuntime
 
     override fun onEnable() {
@@ -56,9 +66,13 @@ class ConfigAdminCheckPlugin : JavaPlugin(), Listener {
         val file = dataFolder.toPath().resolve("shop.yml")
         Files.deleteIfExists(file)
         settings = SculkConfig.load<ShopSettings>(file).getOrThrow()
+        val rewardsFile = dataFolder.toPath().resolve("rewards.yml")
+        Files.deleteIfExists(rewardsFile)
+        rewards = SculkConfig.load<RewardSettings>(rewardsFile).getOrThrow()
         dialogs = Dialogs(sculk)
         owner = Sculk.attach(this)
-        admin = ConfigAdmin(sculk, dialogs, Menus(owner))
+        menus = Menus(owner)
+        admin = ConfigAdmin(sculk, dialogs, menus)
         server.pluginManager.registerEvents(this, this)
         server.globalRegionScheduler.runDelayed(this, { thread(name = "config-admin-check") { check() } }, 20)
     }
@@ -79,6 +93,7 @@ class ConfigAdminCheckPlugin : JavaPlugin(), Listener {
                 bot.await("JOINED", 60)
                 val player = joined.get(30, TimeUnit.SECONDS)
                 if (dialogs.isAvailable) dialogPath(bot, player) else menuPath(bot, player)
+                listPath(bot, player)
             }
         } catch (failure: Throwable) {
             results.putIfAbsent("editor-saves-changes", "FAIL: ${failure::class.simpleName}: ${failure.message}")
@@ -97,7 +112,7 @@ class ConfigAdminCheckPlugin : JavaPlugin(), Listener {
             bot.answerDialog("Save", "f0" to "Shop", "f1" to 45, "f2" to false, "f3" to "hard-core")
             val said = bot.await("CHAT") { it.fields[0].startsWith("Saved") || it.fields[0].startsWith("Not saved") }
             val value = settings.value
-            (said.fields[0] == "Saved 3 setting(s)." && value == ShopSettings("Shop", 45, false, Mode.HARD_CORE)) to "said '${said.fields[0]}', value $value"
+            (said.fields[0] == "Saved 3 change(s)." && value == ShopSettings("Shop", 45, false, Mode.HARD_CORE)) to "said '${said.fields[0]}', value $value"
         }
         results.verdict("invalid-changes-are-refused") {
             admin.open(player, settings).getOrThrow()
@@ -119,7 +134,7 @@ class ConfigAdminCheckPlugin : JavaPlugin(), Listener {
             check(settings.value.open) { "a click saved before Save" }
             bot.click(SAVE)
             val said = bot.await("CHAT") { it.fields[0].startsWith("Saved") || it.fields[0].startsWith("Not saved") }
-            (said.fields[0] == "Saved 1 setting(s)." && !settings.value.open) to "said '${said.fields[0]}', value ${settings.value}"
+            (said.fields[0] == "Saved 1 change(s)." && !settings.value.open) to "said '${said.fields[0]}', value ${settings.value}"
         }
         results.verdict("invalid-changes-are-refused") {
             bot.click(1, "DROP") // Q on a number asks for a value in an anvil
@@ -130,6 +145,30 @@ class ConfigAdminCheckPlugin : JavaPlugin(), Listener {
             val said = bot.await("CHAT") { it.fields[0].startsWith("Not changed") || it.fields[0].startsWith("Saved") }
             bot.closeWindow()
             (said.fields[0].startsWith("Not changed: shop.yml: slots") && settings.value.slots == 27) to "said '${said.fields[0]}'"
+        }
+    }
+
+    // The chest menu on every version: a list opens to its entries, which are copied, deleted and saved as one draft.
+    @OptIn(SculkExperimental::class)
+    private fun listPath(bot: BotDriver, player: Player) {
+        results.verdict("list-entries-are-edited") {
+            val menu = ConfigAdmin(sculk, dialogs, menus, surfaces = listOf(ConfigAdminSurface.MENU))
+            menu.open(player, rewards).getOrThrow()
+            val file = bot.await("WINDOW") { it.fields[2] == "rewards.yml" }.fields[0]
+            bot.awaitView(file) { it[0] == "prizes" }
+            // The list draws its entries, then reopens under its breadcrumb title; a click before that lands on the old window.
+            bot.click(0)
+            val list = bot.await("WINDOW") { it.fields[2] == "rewards.yml › prizes" }.fields[0]
+            bot.awaitView(list) { it[1] == "#2" }
+            bot.click(0, "SHIFT") // copies diamonds below itself
+            bot.awaitView(list) { it[2] == "#3" }
+            bot.click(2, "DROP") // the first Q only asks for a second
+            bot.click(2, "DROP") // deletes emeralds
+            bot.click(SAVE)
+            val said = bot.await("CHAT") { it.fields[0].startsWith("Saved") || it.fields[0].startsWith("Not saved") }
+            bot.closeWindow()
+            val names = rewards.value.prizes.map { it.name }
+            (said.fields[0] == "Saved 2 change(s)." && names == listOf("diamonds", "diamonds")) to "said '${said.fields[0]}', prizes $names"
         }
     }
 

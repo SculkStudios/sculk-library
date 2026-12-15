@@ -16,11 +16,47 @@ internal class JdbcRepository<T : Any, K : Any>(
 ) : Repository<T, K> {
     private val compiler = QueryCompiler(dialect, schema)
 
+    // Every column in schema order, so a returned row reads as a selected one.
+    private val updateReturning = dialect.updateReturning(schema.columns.map { it.stored })
+
     override val table: String get() = schema.table
 
     override suspend fun insert(entity: T): SculkResult<Unit> = write("insert into $table", statements.insert, listOf(entity))
 
     override suspend fun upsert(entity: T): SculkResult<Unit> = write("upsert into $table", statements.upsert, listOf(entity))
+
+    override suspend fun insertIfAbsent(entity: T): SculkResult<Boolean> {
+        val row = schema.encode(entity)
+        (checkKey(row[schema.key.index]) ?: indexedTextFailure(schema, row))?.let { return it }
+        val skipping = statements.insertIfAbsent
+        return database.withConnection("insert into $table", write = true) { connection ->
+            if (skipping != null) {
+                connection.bounded(skipping).use { statement ->
+                    bindRow(statement, row)
+                    statement.executeUpdate() > 0
+                }
+            } else {
+                insertUnlessDuplicate(connection, row)
+            }
+        }
+    }
+
+    // PostgreSQL aborts a transaction on any failed statement, so the insert runs behind a savepoint the duplicate rolls back to.
+    private fun insertUnlessDuplicate(connection: Connection, row: Row): Boolean {
+        val savepoint = if (connection.autoCommit) null else connection.setSavepoint()
+        try {
+            connection.bounded(statements.insert).use { statement ->
+                bindRow(statement, row)
+                statement.executeUpdate()
+            }
+        } catch (error: SQLException) {
+            if (!dialect.isDuplicateKey(error)) throw error
+            savepoint?.let(connection::rollback)
+            return false
+        }
+        savepoint?.let(connection::releaseSavepoint)
+        return true
+    }
 
     override suspend fun insertAll(entities: Collection<T>): SculkResult<Unit> = write("insert into $table", statements.insert, entities)
 
@@ -115,6 +151,18 @@ internal class JdbcRepository<T : Any, K : Any>(
         }
     }
 
+    override suspend fun aggregate(aggregation: Aggregation): SculkResult<List<AggregateRow>> {
+        val sql = compiler.aggregate(aggregation)
+        return database.withConnection("aggregate $table") { connection ->
+            connection.bounded(sql.text).use { statement ->
+                sql.bind(statement)
+                statement.executeQuery().use { result ->
+                    buildList { while (result.next()) add(aggregation.row(aggregation.read(result))) }
+                }
+            }
+        }
+    }
+
     override suspend fun count(where: Condition): SculkResult<Long> {
         val sql = compiler.count(where)
         return database.withConnection("count $table") { connection ->
@@ -142,6 +190,45 @@ internal class JdbcRepository<T : Any, K : Any>(
         val sql = compiler.update(where, assignments.toList())
         indexedAssignmentFailure(schema, assignments.toList())?.let { return it }
         return change("update $table", sql)
+    }
+
+    override suspend fun updateAndGet(where: Condition, vararg assignments: Assignment): SculkResult<List<T>> {
+        val changes = assignments.toList()
+        val update = compiler.update(where, changes)
+        indexedAssignmentFailure(schema, changes)?.let { return it }
+        if (updateReturning == null) {
+            val locking = compiler.select(Query.where(where).forUpdate())
+            return database.atomically("update $table") { connection -> lockedUpdate(connection, locking, changes) }
+        }
+        return database.withConnection("update $table", write = true) { connection ->
+            connection.bounded("${update.text} $updateReturning").use { statement ->
+                update.bind(statement)
+                select(statement)
+            }
+        }
+    }
+
+    // The rows stay locked until the transaction ends, so they still match [locking] when updated by key, and a
+    // row that starts matching meanwhile is neither changed nor returned.
+    private fun lockedUpdate(connection: Connection, locking: Sql, changes: List<Assignment>): List<T> {
+        val keys = connection.bounded(locking.text).use { statement ->
+            locking.bind(statement)
+            statement.executeQuery().use { result ->
+                buildList { while (result.next()) add(checkNotNull(result.row(schema)[schema.key.index])) }
+            }
+        }
+        return keys.chunked(BATCH).flatMap { chunk ->
+            val update = compiler.update(compiler.byKeys(chunk), changes)
+            connection.bounded(update.text).use { statement ->
+                update.bind(statement)
+                statement.executeUpdate()
+            }
+            val read = compiler.select(Query.where(compiler.byKeys(chunk)).forUpdate())
+            connection.bounded(read.text).use { statement ->
+                read.bind(statement)
+                select(statement)
+            }
+        }
     }
 
     override suspend fun delete(where: Condition): SculkResult<Int> = change("delete from $table", compiler.delete(where))

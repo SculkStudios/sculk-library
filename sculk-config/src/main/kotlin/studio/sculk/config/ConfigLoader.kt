@@ -4,6 +4,7 @@ import kotlinx.serialization.KSerializer
 import org.snakeyaml.engine.v2.exceptions.MarkedYamlEngineException
 import org.snakeyaml.engine.v2.exceptions.YamlEngineException
 import org.snakeyaml.engine.v2.nodes.MappingNode
+import org.snakeyaml.engine.v2.nodes.Node
 import org.snakeyaml.engine.v2.nodes.NodeTuple
 import org.snakeyaml.engine.v2.nodes.ScalarNode
 import org.snakeyaml.engine.v2.nodes.Tag
@@ -25,17 +26,33 @@ import kotlin.io.path.readText
 internal object ConfigLoader {
     class Loaded<T>(val value: T, val text: String)
 
-    fun <T : Any> read(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>): SculkResult<Loaded<T>> = guarded(path, "read") {
+    /**
+     * A file read, upgraded and checked, not yet written: [loaded] is what it holds once [write], when there is one,
+     * has written a generated file or the upgrade of an existing one.
+     */
+    class Staged<T>(val loaded: Loaded<T>, val write: (() -> Unit)?)
+
+    fun <T : Any> read(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>): SculkResult<Loaded<T>> =
+        stage(path, serializer, options).flatMap { commit(path, it) }
+
+    /** Writes what [staged] holds back, if anything, and returns what the file then holds. */
+    fun <T> commit(path: Path, staged: Staged<T>): SculkResult<Loaded<T>> = guarded(path, "read") {
+        staged.write?.invoke()
+        staged.loaded
+    }
+
+    /** What [read] would load, with its writes held back for [Staged.commit]. */
+    fun <T : Any> stage(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>): SculkResult<Staged<T>> = guarded(path, "read") {
         val context = DecodeContext(path.name, options.environment, options.module)
-        val loaded = if (path.exists()) upgrade(path, serializer, options, context) else generate(path, serializer, options, context)
+        val staged = if (path.exists()) upgrade(path, serializer, options, context) else generate(path, serializer, options, context)
         context.unknownKeys.forEach(options::unknownKey)
-        loaded
+        staged
     }
 
     /**
      * Merges [value] into the file and writes it only if the merged file loads back as valid, and only
      * if the file still holds [lastWritten]: anything else is an operator's edit, refused as a [ConfigConflict].
-     * A missing file is written anew.
+     * A missing file is written anew. [prepare] edits the file's tree before the merge.
      */
     fun <T : Any> save(
         path: Path,
@@ -43,6 +60,7 @@ internal object ConfigLoader {
         options: ConfigOptions<T>,
         value: T,
         lastWritten: String,
+        prepare: (MappingNode) -> Unit = {},
     ): SculkResult<Loaded<T>> {
         val onDisk = guarded(path, "save") {
             try {
@@ -54,7 +72,7 @@ internal object ConfigLoader {
         return onDisk.flatMap { original ->
             if (original != null && original != lastWritten) return@flatMap ConfigConflict(path.name)
             guarded(path, "save") {
-                val tree = original?.let(YamlTree::parse) ?: YamlTree.emptyMapping()
+                val tree = original?.let(YamlTree::parse)?.also(prepare) ?: YamlTree.emptyMapping()
                 YamlTree.merge(tree, YamlEncoding.encode(serializer, value, options.module)) { text ->
                     Placeholders.resolveLeniently(text, options.environment)
                 }
@@ -62,32 +80,102 @@ internal object ConfigLoader {
                 val saved = decode(tree, serializer, options, DecodeContext(path.name, options.environment, options.module))
                 val text = YamlTree.print(tree)
                 if (!YamlTree.readable(text)) throw ConfigDecodingException(unwritable(path))
-                write(path, text)
+                write(path, text, ownerOnly(serializer, options))
                 Loaded(saved, text)
             }
         }
     }
 
-    /**
-     * [current] with each path in [changes] set to its literal text, decoded and checked as a load would; nothing is written.
-     * A path in [text] is always text, so `null` or empty text there is that text rather than null.
-     */
+    /** An edited value, and the structural edits a save applies to the file's tree before merging it. */
+    class Edited<T>(val value: T, val replay: (MappingNode) -> Unit)
+
+    /** [current] with [edits] applied in order, decoded and checked as a load would; nothing is written. */
+    @OptIn(SculkExperimental::class)
     fun <T : Any> edit(
         path: Path,
         serializer: KSerializer<T>,
         options: ConfigOptions<T>,
         current: T,
-        changes: Map<String, String>,
-        text: Set<String>,
-    ): SculkResult<T> = guarded(path, "edit") {
-        val tree = YamlEncoding.encode(serializer, current, options.module) as MappingNode
-        changes.forEach { (key, value) ->
-            // Security boundary: edited text comes from players, so a placeholder in it must never read the environment.
-            val escaped = Placeholders.escape(value)
-            YamlTree.set(tree, key, if (key in text) YamlEncoding.text(escaped) else YamlEncoding.scalar(escaped))
-        }
-        decode(tree, serializer, options, DecodeContext(path.name, options.environment, options.module))
+        edits: List<ConfigEdit>,
+    ): SculkResult<Edited<T>> = guarded(path, "edit") {
+        val editing = editing(path, serializer, options, current, raw = null)
+        edits.forEach(editing::apply)
+        Edited(decode(editing.tree, serializer, options, DecodeContext(path.name, options.environment, options.module)), editing::replay)
     }
+
+    /**
+     * The settings and collections of [current] with [edits] applied, read against [text], the file as last written, for
+     * its placeholders. The result is not checked: an edit that cannot be applied fails, a value a load would refuse
+     * does not.
+     */
+    @OptIn(SculkExperimental::class)
+    fun <T : Any> preview(
+        path: Path,
+        serializer: KSerializer<T>,
+        options: ConfigOptions<T>,
+        current: T,
+        text: String,
+        edits: List<ConfigEdit>,
+    ): SculkResult<ConfigLayout> = guarded(path, "edit") {
+        val editing = editing(path, serializer, options, current, YamlTree.parse(text))
+        edits.forEach(editing::apply)
+        layout(serializer, options, editing.tree, editing.raw, collect = true)
+    }
+
+    /** The value at [at] of [current] with [edits] applied, read by [reader] without the annotations' checks. */
+    @OptIn(SculkExperimental::class)
+    fun <T : Any, E> get(
+        path: Path,
+        serializer: KSerializer<T>,
+        options: ConfigOptions<T>,
+        current: T,
+        at: String,
+        reader: KSerializer<E>,
+        edits: List<ConfigEdit>,
+    ): SculkResult<E> = guarded(path, "edit") {
+        val editing = editing(path, serializer, options, current, raw = null)
+        edits.forEach(editing::apply)
+        val steps = steps(at) ?: throw ConfigDecodingException(InvalidConfig(path.name, at, null, "a setting of this configuration", at))
+        val slot = ConfigSchema.at(ConfigSchema.root(serializer.descriptor, options.module), steps, options.module)
+        val wanted = ConfigSchema.slot(reader.descriptor, emptyList(), options.module)
+        if (slot == null || !slot.sameType(wanted)) {
+            val found = slot?.descriptor?.serialName?.removeSuffix("?") ?: "nothing"
+            throw ConfigDecodingException(InvalidConfig(path.name, at, null, "a value of ${wanted.descriptor.serialName}", found))
+        }
+        val node = YamlTree.at(editing.tree, steps, keys(options))
+            ?: throw ConfigDecodingException(InvalidConfig(path.name, at, null, "a value at $at", "none"))
+        val context = DecodeContext(path.name, options.environment, options.module, lenient = true)
+        ValueDecoder(context, node, at).decodeSerializableValue(reader)
+    }
+
+    /** What the type declares at [at], or null when it has nothing there; the top for an empty path. */
+    fun slot(serializer: KSerializer<*>, options: ConfigOptions<*>, at: String): Slot? {
+        val steps = steps(at) ?: return null
+        return ConfigSchema.at(ConfigSchema.root(serializer.descriptor, options.module), steps, options.module)
+    }
+
+    private fun steps(path: String): List<Step>? = if (path.isEmpty()) emptyList() else ConfigPaths.parse(path)
+
+    /** The settings, and with [collect] the collections, of [encoded], read against [raw], the file's tree, for placeholders. */
+    fun <T : Any> layout(serializer: KSerializer<T>, options: ConfigOptions<T>, encoded: Node, raw: Node?, collect: Boolean): ConfigLayout =
+        ConfigLayouts(options.module, keys(options), collect).of(ConfigSchema.root(serializer.descriptor, options.module), encoded, raw)
+
+    // A map key reads the environment as a value does; the encoded tree escapes its keys, so they read as written.
+    private fun keys(options: ConfigOptions<*>): (String) -> String = { text -> Placeholders.resolveLeniently(text, options.environment) }
+
+    private fun <T : Any> editing(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>, current: T, raw: MappingNode?) =
+        ConfigEditing(
+            path.name,
+            ConfigSchema.root(serializer.descriptor, options.module),
+            options.module,
+            keys(options),
+            YamlEncoding.encode(serializer, current, options.module) as MappingNode,
+            raw,
+        ) { tree ->
+            val context = DecodeContext(path.name, options.environment, options.module, lenient = true)
+            val value = ValueDecoder(context, tree, "", ignoredKeys = setOf(SculkConfig.VERSION_KEY)).decodeSerializableValue(serializer)
+            YamlEncoding.encode(serializer, value, options.module) as MappingNode
+        }
 
     private inline fun <T> guarded(path: Path, operation: String, block: () -> T): SculkResult<T> {
         val file = path.name
@@ -114,7 +202,7 @@ internal object ConfigLoader {
         }
     }
 
-    private fun <T : Any> generate(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>, context: DecodeContext): Loaded<T> {
+    private fun <T : Any> generate(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>, context: DecodeContext): Staged<T> {
         val defaults = try {
             decode(YamlTree.emptyMapping(), serializer, options, context)
         } catch (invalid: ConfigDecodingException) {
@@ -132,20 +220,21 @@ internal object ConfigLoader {
             version.blockComments = YamlEncoding.comments(options.header) + YamlEncoding.blankLine() + version.blockComments.orEmpty()
         }
         val text = YamlTree.print(tree)
-        write(path, text)
-        return Loaded(defaults, text)
+        val ownerOnly = ownerOnly(serializer, options)
+        return Staged(Loaded(defaults, text)) { write(path, text, ownerOnly) }
     }
 
-    private fun <T : Any> upgrade(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>, context: DecodeContext): Loaded<T> {
+    private fun <T : Any> upgrade(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>, context: DecodeContext): Staged<T> {
         val upgraded = upgraded(path, path.readText(), serializer, options, context)
-        if (!upgraded.rewrites) return Loaded(upgraded.value, upgraded.original)
-        if (upgraded.backsUp(options.version)) {
-            // Security boundary: the file may hold secrets, so its copy is no more readable than it is.
-            val backup = path.resolveSibling("${path.name}.v${upgraded.fileVersion}.bak")
-            Files.copy(path, backup, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES)
+        if (!upgraded.rewrites) return Staged(Loaded(upgraded.value, upgraded.original), null)
+        return Staged(Loaded(upgraded.value, upgraded.text)) {
+            if (upgraded.backsUp(options.version)) {
+                // Security boundary: the file may hold secrets, so its copy is no more readable than it is.
+                val backup = path.resolveSibling("${path.name}.v${upgraded.fileVersion}.bak")
+                Files.copy(path, backup, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES)
+            }
+            write(path, upgraded.text)
         }
-        write(path, upgraded.text)
-        return Loaded(upgraded.value, upgraded.text)
     }
 
     /** The plain values of [path], as [Sections] reads them with text as written; nothing is written. */
@@ -159,6 +248,24 @@ internal object ConfigLoader {
             )
         }
         (values as Map<*, *>).entries.associateTo(LinkedHashMap()) { (key, value) -> key as String to value }
+    }
+
+    /**
+     * Writes [values] to [path] as [SculkConfig.write] describes. A value of a kind a section cannot hold throws
+     * [IllegalArgumentException] before anything is written.
+     */
+    fun writeValues(path: Path, values: Map<String, Any?>, header: List<String>, fileText: Boolean, ownerOnly: Boolean): SculkResult<Unit> {
+        val written: (String) -> String = if (fileText) { text -> text } else Placeholders::escape
+        val tree = Sections.write(values, written, written) as MappingNode
+        if (header.isNotEmpty()) {
+            val first = tree.value.firstOrNull()?.keyNode ?: tree
+            first.blockComments = YamlEncoding.comments(header) + YamlEncoding.blankLine() + first.blockComments.orEmpty()
+        }
+        return guarded(path, "write") {
+            val text = YamlTree.print(tree)
+            if (!YamlTree.readable(text)) throw ConfigDecodingException(unwritable(path))
+            write(path, text, ownerOnly)
+        }
     }
 
     /** What [read] would do to [path], worked out on its text without writing anything. */
@@ -232,6 +339,7 @@ internal object ConfigLoader {
         for (from in fileVersion until options.version) {
             options.migrations[from]?.steps?.forEach { step -> step(tree, from)?.let(changes::add) }
         }
+        mergeDefaults(path, tree, serializer, options) { key, node -> changes += ConfigChange.Added(key, (node as? ScalarNode)?.value) }
         val value = decode(tree, serializer, options, context)
         if (options.strict) {
             context.unknownKeys.minByOrNull { it.line ?: Int.MAX_VALUE }?.let { throw ConfigDecodingException(unknown(path, it)) }
@@ -247,6 +355,29 @@ internal object ConfigLoader {
         // The writer re-emits the whole tree: a file it would not print as it stands was laid out by someone else.
         val reformats = rewrites && YamlTree.print(YamlTree.parse(original)) != original
         return Upgraded(value, original, text, fileVersion, changes, rewrites, versionAssumed = versionNode == null, reformats)
+    }
+
+    /** Adds the shipped entries of every [MergeDefaults] map that [tree] lacks; the defaults are decoded only when one has some. */
+    private fun <T : Any> mergeDefaults(
+        path: Path,
+        tree: MappingNode,
+        serializer: KSerializer<T>,
+        options: ConfigOptions<T>,
+        added: (String, Node) -> Unit,
+    ) {
+        val merger = ConfigDefaults(options.module) { text -> Placeholders.resolveLeniently(text, options.environment) }
+        merger.merge(ConfigSchema.root(serializer.descriptor, options.module), tree, {
+            val defaults = try {
+                decode(YamlTree.emptyMapping(), serializer, options, DecodeContext(path.name, options.environment, options.module))
+            } catch (invalid: ConfigDecodingException) {
+                throw IllegalStateException(
+                    "${serializer.descriptor.serialName} needs a valid default for every property to merge shipped entries: " +
+                        invalid.failure.message,
+                    invalid,
+                )
+            }
+            YamlEncoding.encode(serializer, defaults, options.module) as MappingNode
+        }, added)
     }
 
     private fun unknown(path: Path, key: UnknownKey) = InvalidConfig(
@@ -298,10 +429,25 @@ internal object ConfigLoader {
         tree.value.add(if (first) 0 else tree.value.size, NodeTuple(key, node))
     }
 
-    /** Replaces [path] with [text] through [DurableFiles.replace], keeping the old file's permissions. */
-    fun write(path: Path, text: String, replace: (from: Path, to: Path) -> Unit = DurableFiles::moveAtomically) {
-        DurableFiles.replace(path, text.toByteArray(Charsets.UTF_8), move = replace)
+    /**
+     * Replaces [path] with [text] through [DurableFiles.replace], keeping the old file's permissions; a new
+     * file is created owner-only when [ownerOnly].
+     */
+    fun write(
+        path: Path,
+        text: String,
+        ownerOnly: Boolean = false,
+        replace: (from: Path, to: Path) -> Unit = DurableFiles::moveAtomically,
+    ) {
+        // Security boundary: a file that will hold secrets is never created readable by others, not even for a moment.
+        val permissions = DurableFiles.permissionsOf(path) ?: DurableFiles.OWNER_ONLY.takeIf { ownerOnly }
+        DurableFiles.replace(path, text.toByteArray(Charsets.UTF_8), permissions, replace)
     }
+
+    /** Whether a new file for [serializer] is created owner-only: when asked, or when the type holds a [ConfigSecret]. */
+    @OptIn(SculkExperimental::class)
+    private fun <T : Any> ownerOnly(serializer: KSerializer<T>, options: ConfigOptions<T>): Boolean =
+        options.ownerOnly || ConfigSchema.holdsSecret(serializer.descriptor, options.module)
 
     private const val VERSION_COMMENT = "Used by the plugin to upgrade this file. Do not change it."
 }

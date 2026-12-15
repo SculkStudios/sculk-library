@@ -16,6 +16,7 @@ import studio.sculk.event.EventPriority
 import studio.sculk.event.SculkEvents
 import studio.sculk.event.listen
 import studio.sculk.execution.SculkScope
+import studio.sculk.execution.toTicks
 import studio.sculk.paper.OwnerTasks
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.requireSameOption
@@ -24,6 +25,8 @@ import studio.sculk.text.Text
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.time.Duration
 
 /**
  * The [BossBars] of [runtime]'s plugin: made on the first call, the same instance on every later one,
@@ -64,6 +67,23 @@ public interface BossBars {
         values: Map<String, Any?> = emptyMap(),
         scope: SculkScope? = null,
     ): SharedBossBar
+
+    /**
+     * As [show], and closes the bar once [duration] passes, as [SharedBossBar.expireAfter] does: for a bar that
+     * stays up while something keeps happening, such as votes coming in, call [SharedBossBar.expireAfter] again
+     * on each update to restart the time.
+     */
+    @SculkExperimental
+    public fun show(
+        template: String,
+        duration: Duration,
+        viewers: BarViewers = BarViewers.Everyone,
+        progress: Float = 1f,
+        color: BossBar.Color = BossBar.Color.WHITE,
+        overlay: BossBar.Overlay = BossBar.Overlay.PROGRESS,
+        values: Map<String, Any?> = emptyMap(),
+        scope: SculkScope? = null,
+    ): SharedBossBar = show(template, viewers, progress, color, overlay, values, scope).also { it.expireAfter(duration) }
 }
 
 /** Who sees a [SharedBossBar] besides the players [SharedBossBar.add] adds. */
@@ -129,6 +149,14 @@ public interface SharedBossBar : SculkHandle {
 
     /** Asks [BarViewers.Matching] again of every online player, showing or hiding it as the answer changed. */
     public fun refresh()
+
+    /**
+     * Closes it once [duration] passes, measured in server ticks, unless this is called again first: each call
+     * restarts the time, so a bar refreshed on every update closes [duration] after the last one. A duration under a
+     * tick closes it on the next tick. Does nothing once it is closed. Any thread.
+     */
+    @SculkExperimental
+    public fun expireAfter(duration: Duration)
 }
 
 internal class PaperBossBars(
@@ -185,6 +213,9 @@ internal class PaperSharedBossBar(
     // Added by hand: kept by Chosen, and by the others until the player leaves.
     private val chosen = ConcurrentHashMap.newKeySet<UUID>()
 
+    // Each expireAfter takes the next number; a timer closes the bar only while its number is still the latest.
+    private val expiry = AtomicLong()
+
     @Volatile override var isOpen: Boolean = true
         private set
 
@@ -228,6 +259,12 @@ internal class PaperSharedBossBar(
     override fun refresh() {
         if (audience == BarViewers.Chosen) return
         online().forEach { player -> tasks.onEntity(player) { decide(player) } }
+    }
+
+    override fun expireAfter(duration: Duration) {
+        if (!isOpen) return
+        val mine = expiry.incrementAndGet()
+        tasks.onGlobal(delayTicks = duration.toTicks().coerceAtLeast(1), refused = ::close) { if (expiry.get() == mine) close() }
     }
 
     // Player thread: join and world change.

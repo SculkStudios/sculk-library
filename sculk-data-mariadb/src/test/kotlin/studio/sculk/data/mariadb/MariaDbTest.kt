@@ -55,6 +55,12 @@ class MariaDbTest {
     }
 
     @Test
+    fun `an update has no RETURNING before MariaDB 13, so it is read back under row locks`() {
+        assertEquals(null, MariaDbDialect.updateReturning(listOf("id", "votes")))
+        assertEquals("FOR UPDATE", MariaDbDialect.forUpdate)
+    }
+
+    @Test
     fun `an index statement quotes its names and needs no IF NOT EXISTS`() {
         assertEquals(
             "CREATE UNIQUE INDEX `votes_player_site_key` ON `votes` (`player`, `site`)",

@@ -1,5 +1,7 @@
 package studio.sculk.random
 
+import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import kotlin.random.Random
 
@@ -9,9 +11,10 @@ import kotlin.random.Random
  * draws with, so the odds a menu shows are the odds players get.
  *
  * Built from [entries] in order, each item once with a positive weight; an empty table, a duplicate
- * item, or a weight of zero or less throws [IllegalArgumentException]. A config section of item names
- * to weights is already the `Map` the second constructor takes. Immutable and thread-safe; a pick
- * costs O(log n).
+ * item, or a weight of zero or less throws [IllegalArgumentException]. For weights from a config file
+ * or a player, use [of], which answers those as a [SculkFailure.InvalidInput] instead. A config section
+ * of item names to weights is already the `Map` the second constructor takes. Immutable and
+ * thread-safe; a pick costs O(log n).
  */
 @SculkExperimental
 public class WeightedTable<T>(entries: List<Pair<T, Int>>) {
@@ -30,18 +33,18 @@ public class WeightedTable<T>(entries: List<Pair<T, Int>>) {
     private val bounds: LongArray
 
     init {
-        require(this.entries.isNotEmpty()) { "A weighted table has at least one entry." }
-        val seen = HashSet<T>()
+        problemOf(this.entries)?.let { throw IllegalArgumentException(it.sentence) }
         var total = 0L
         bounds = LongArray(this.entries.size) { index ->
-            val (item, weight) = this.entries[index]
-            require(weight > 0) { "Every weight is positive; $item has $weight." }
-            require(seen.add(item)) { "$item is in the table twice." }
-            total += weight
+            total += this.entries[index].second
             total
         }
         totalWeight = total
     }
+
+    // The table a forced pity pick draws from, kept for the last rule seen: a gacha asks with one rule every time.
+    @Volatile
+    private var pityTable: Pair<Set<T>, WeightedTable<T>>? = null
 
     /** The number of items. */
     public val size: Int get() = items.size
@@ -103,14 +106,53 @@ public class WeightedTable<T>(entries: List<Pair<T, Int>>) {
      */
     public fun pickWithPity(rule: PityRule<T>, sincePity: Int, random: Random = Random.Default): PityPick<T> {
         require(sincePity >= 0) { "A pity count is zero or more, not $sincePity." }
-        val missing = rule.guaranteed.filterNot { it in items }
-        require(missing.isEmpty()) { "The pity rule names items the table lacks: $missing." }
-        if (sincePity + 1 >= rule.within) return PityPick(filter { it in rule.guaranteed }.pick(random), sincePity = 0, forced = true)
+        val guaranteed = guaranteedTable(rule.guaranteed)
+        if (sincePity + 1 >= rule.within) return PityPick(guaranteed.pick(random), sincePity = 0, forced = true)
         val item = pick(random)
         return PityPick(item, sincePity = if (item in rule.guaranteed) 0 else sincePity + 1, forced = false)
     }
 
+    /** `filter { it in guaranteed }`, built once per rule and checked to name only items of this table. */
+    private fun guaranteedTable(guaranteed: Set<T>): WeightedTable<T> {
+        pityTable?.let { (kept, table) -> if (kept == guaranteed) return table }
+        val missing = guaranteed.filterNot { it in items }
+        require(missing.isEmpty()) { "The pity rule names items the table lacks: $missing." }
+        return filter { it in guaranteed }.also { pityTable = guaranteed to it }
+    }
+
     override fun toString(): String = "WeightedTable(${entries.joinToString { (item, weight) -> "$item=$weight" }})"
+
+    private class Problem(val expected: String, val received: String, val sentence: String)
+
+    @SculkExperimental
+    public companion object {
+        /**
+         * A table of [entries] read from a config file or a player: an empty list, a duplicate item or a
+         * weight of zero or less is a [SculkFailure.InvalidInput] at [location], such as the file and key
+         * it came from, never an exception.
+         */
+        public fun <T> of(entries: List<Pair<T, Int>>, location: String = "weighted table"): SculkResult<WeightedTable<T>> {
+            val problem = problemOf(entries) ?: return SculkResult.success(WeightedTable(entries))
+            return SculkFailure.InvalidInput(location, problem.expected, problem.received)
+        }
+
+        /** A table of [weights], in the map's iteration order, as the list overload reads them. */
+        public fun <T> of(weights: Map<T, Int>, location: String = "weighted table"): SculkResult<WeightedTable<T>> =
+            of(weights.toList(), location)
+
+        /** The first reason [entries] cannot be a table, or null when they can. */
+        private fun <T> problemOf(entries: List<Pair<T, Int>>): Problem? {
+            if (entries.isEmpty()) return Problem("at least one entry", "none", "A weighted table has at least one entry.")
+            val seen = HashSet<T>()
+            for ((item, weight) in entries) {
+                if (weight <= 0) {
+                    return Problem("a positive weight for every item", "$item=$weight", "Every weight is positive; $item has $weight.")
+                }
+                if (!seen.add(item)) return Problem("each item once", "$item twice", "$item is in the table twice.")
+            }
+            return null
+        }
+    }
 }
 
 /**

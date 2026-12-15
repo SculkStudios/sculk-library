@@ -2,6 +2,8 @@ package studio.sculk.data.testing
 
 import kotlinx.serialization.KSerializer
 import studio.sculk.SculkResult
+import studio.sculk.data.AggregateRow
+import studio.sculk.data.Aggregation
 import studio.sculk.data.Assignment
 import studio.sculk.data.Change
 import studio.sculk.data.ColumnType
@@ -44,6 +46,25 @@ internal class FakeRepository<T : Any, K : Any>(
 
     override suspend fun upsertAll(entities: Collection<T>): SculkResult<Unit> = write("upsert into $table", entities) { stored, key, row ->
         stored[key] = row
+    }
+
+    // A repeated unique index throws from the write, which then keeps nothing, as ON CONFLICT DO NOTHING skips the row.
+    override suspend fun insertIfAbsent(entity: T): SculkResult<Boolean> {
+        val row = schema.encode(entity)
+        (textKeyFailure(schema, row[schema.key.index]) ?: indexedTextFailure(schema, row))?.let { return it }
+        val key = keyOf(row[schema.key.index])
+        return database.access("insert into $table", write = true) {
+            try {
+                rows.write { stored -> stored.putIfAbsent(key, row) == null }
+            } catch (repeated: SQLIntegrityConstraintViolationException) {
+                false
+            }
+        }
+    }
+
+    override suspend fun aggregate(aggregation: Aggregation): SculkResult<List<AggregateRow>> {
+        QueryRules.check(schema, aggregation)
+        return database.access("read from $table") { rows.read { evaluator.aggregate(it.values, aggregation) }.map(aggregation::row) }
     }
 
     override suspend fun findById(id: K): SculkResult<T?> {
@@ -110,22 +131,30 @@ internal class FakeRepository<T : Any, K : Any>(
         return database.access("read from $table") { rows.read { stored -> stored.values.any { evaluator.matches(it, where) } } }
     }
 
-    override suspend fun update(where: Condition, vararg assignments: Assignment): SculkResult<Int> {
+    override suspend fun update(where: Condition, vararg assignments: Assignment): SculkResult<Int> =
+        change(where, assignments.toList()) { it.size }
+
+    override suspend fun updateAndGet(where: Condition, vararg assignments: Assignment): SculkResult<List<T>> =
+        change(where, assignments.toList()) { it.map(schema::decode) }
+
+    // One write holds the table, so the rows [result] receives are exactly the ones this change produced.
+    private suspend fun <R> change(where: Condition, assignments: List<Assignment>, result: (List<Row>) -> R): SculkResult<R> {
         QueryRules.check(schema, where)
-        val columns = QueryRules.check(schema, assignments.toList())
-        indexedAssignmentFailure(schema, assignments.toList())?.let { return it }
+        val columns = QueryRules.check(schema, assignments)
+        indexedAssignmentFailure(schema, assignments)?.let { return it }
         return database.access("update $table", write = true) {
-            rows.write { stored ->
-                val matched = stored.filterValues { evaluator.matches(it, where) }
-                matched.forEach { (key, row) ->
-                    stored[key] = row.toMutableList().also { updated ->
+            val changed = rows.write { stored ->
+                stored.filterValues { evaluator.matches(it, where) }.map { (key, row) ->
+                    val updated = row.toMutableList().also { updated ->
                         columns.zip(assignments).forEach { (column, assignment) ->
                             updated[column.index] = apply(row, column.index, assignment)
                         }
                     }
+                    stored[key] = updated
+                    updated
                 }
-                matched.size
             }
+            result(changed)
         }
     }
 

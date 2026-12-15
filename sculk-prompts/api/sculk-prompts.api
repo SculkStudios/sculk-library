@@ -1,10 +1,21 @@
+public final class studio/sculk/prompt/BedrockMode : java/lang/Enum {
+	public static final field CHEST Lstudio/sculk/prompt/BedrockMode;
+	public static final field FORM Lstudio/sculk/prompt/BedrockMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/prompt/BedrockMode;
+	public static fun values ()[Lstudio/sculk/prompt/BedrockMode;
+}
+
 public final class studio/sculk/prompt/ChoiceQuestion : studio/sculk/prompt/PromptQuestion {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Map;JLjava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBody ()Ljava/lang/String;
 	public final fun getCancel ()Ljava/lang/String;
 	public final fun getChoose ()Ljava/lang/String;
 	public final fun getOptions ()Ljava/util/List;
 }
 
 public final class studio/sculk/prompt/ChoiceQuestionBuilder {
+	public final fun getBody ()Ljava/lang/String;
 	public final fun getCancel ()Ljava/lang/String;
 	public final fun getChoose ()Ljava/lang/String;
 	public final fun getTimeout-UwyO8pc ()J
@@ -13,6 +24,7 @@ public final class studio/sculk/prompt/ChoiceQuestionBuilder {
 	public final fun option (Ljava/lang/Object;Lnet/kyori/adventure/text/Component;Lstudio/sculk/item/ItemSpec;)V
 	public static synthetic fun option$default (Lstudio/sculk/prompt/ChoiceQuestionBuilder;Ljava/lang/Object;Ljava/lang/String;Lstudio/sculk/item/ItemSpec;ILjava/lang/Object;)V
 	public static synthetic fun option$default (Lstudio/sculk/prompt/ChoiceQuestionBuilder;Ljava/lang/Object;Lnet/kyori/adventure/text/Component;Lstudio/sculk/item/ItemSpec;ILjava/lang/Object;)V
+	public final fun setBody (Ljava/lang/String;)V
 	public final fun setCancel (Ljava/lang/String;)V
 	public final fun setChoose (Ljava/lang/String;)V
 	public final fun setTimeout-LRDsOJo (J)V
@@ -36,6 +48,10 @@ public final class studio/sculk/prompt/ConfirmQuestionBuilder {
 	public final fun setTimeout-LRDsOJo (J)V
 	public final fun setValues (Ljava/util/Map;)V
 	public final fun setYes (Ljava/lang/String;)V
+}
+
+public final class studio/sculk/prompt/MenuFormsKt {
+	public static final fun show (Lstudio/sculk/inventory/Menus;Lorg/bukkit/entity/Player;Lstudio/sculk/inventory/MenuSpec;Ljava/lang/Object;Lstudio/sculk/prompt/BedrockMode;Lstudio/sculk/prompt/Prompts;)Lstudio/sculk/inventory/MenuSession;
 }
 
 public final class studio/sculk/prompt/PromptOption {
@@ -73,6 +89,11 @@ public abstract interface class studio/sculk/prompt/Prompts {
 	public abstract fun choose (Lorg/bukkit/entity/Player;Lstudio/sculk/prompt/ChoiceQuestion;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun confirm (Lorg/bukkit/entity/Player;Lstudio/sculk/prompt/ConfirmQuestion;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun text (Lorg/bukkit/entity/Player;Lstudio/sculk/prompt/TextQuestion;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun usesBedrockForms (Lorg/bukkit/entity/Player;)Z
+}
+
+public final class studio/sculk/prompt/Prompts$DefaultImpls {
+	public static fun usesBedrockForms (Lstudio/sculk/prompt/Prompts;Lorg/bukkit/entity/Player;)Z
 }
 
 public final class studio/sculk/prompt/PromptsKt {
@@ -130,15 +151,19 @@ public final class studio/sculk/prompt/TextQuestionBuilder {
 
 public final class studio/sculk/prompt/testing/FakePrompts : studio/sculk/prompt/Prompts {
 	public fun <init> ()V
+	public fun <init> (Ljava/util/Collection;)V
+	public synthetic fun <init> (Ljava/util/Collection;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun choose (Lorg/bukkit/entity/Player;Lstudio/sculk/prompt/ChoiceQuestion;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun confirm (Lorg/bukkit/entity/Player;Lstudio/sculk/prompt/ConfirmQuestion;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getAsked ()Ljava/util/List;
+	public final fun getBedrock ()Ljava/util/Set;
 	public final fun getChoices ()Ljava/util/List;
 	public final fun getConfirms ()Ljava/util/List;
 	public final fun getOpen ()Ljava/util/List;
 	public final fun getTexts ()Ljava/util/List;
 	public final fun snapshot ()Ljava/lang/String;
 	public fun text (Lorg/bukkit/entity/Player;Lstudio/sculk/prompt/TextQuestion;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun usesBedrockForms (Lorg/bukkit/entity/Player;)Z
 }
 
 public abstract class studio/sculk/prompt/testing/FakePrompts$Asked {

@@ -50,7 +50,9 @@ fireworks.
   `LinkageError`; `Cooldowns` and volatile `Metadata` (`studio.sculk.state`); live snapshots of scopes,
   tasks and handlers; the report and the Doctor's `Severity`, `Finding`, `DoctorCheck` and id scheme
   (ADR-0052). Since 6.2, `WeightedTable` (`studio.sculk.random`, experimental): one of several items by
-  weight, with its odds and an optional pity rule; pure, so the plugin keeps any pity count.
+  weight, with its odds and an optional pity rule; pure, so the plugin keeps any pity count. Since 6.3,
+  `AtomicFiles` (`studio.sculk.io`, experimental): the whole-file replace configs and the Doctor write
+  with, public over the internal `DurableFiles`, so there is one implementation.
 - `sculk-coroutines`: tasks are repeating, delayed, cron, debounce, throttle and batch, in ticks or
   durations, and loops bound to one entity; the thread checker is `ThreadChecker`. Since 6.2,
   `studio.sculk.economy` (experimental) holds `Balance`, anything players spend, and `purchase`, which takes
@@ -58,7 +60,9 @@ fireworks.
   the flow is execution ownership and needs nothing else, so a plugin's own points never bring Vault;
   `sculk-vault` adapts `Economy` to it with `toBalance`. `FakeBalance` is in `sculk-testkit`.
 - `sculk-platform-api`: live inspection is `inspect()`; plugin messaging is `studio.sculk.messaging`;
-  failure reporting with dedup, rate limits and redaction is `studio.sculk.failure`.
+  failure reporting with dedup, rate limits and redaction is `studio.sculk.failure`. Since 6.3,
+  `QuietLog` (once per key, once per window, a reloadable debug switch) and `Outage` (a warning when
+  something goes down and a line when it is back, nothing between) sit beside `SculkLog`, experimental.
 - `sculk-testkit`: other modules ship their fakes in their own `testing` package. The fake runtime
   asserts the required against the actual context; `assertClean()` audits leaks and
   `RecordingFailureSink` captures failures.
@@ -92,17 +96,18 @@ fireworks.
 | Module | Capability | Depends on | External | Neutral | Status |
 | --- | --- | --- | --- | --- | --- |
 | `sculk-text` | Themes, semantic styles, trusted-template rendering, translations and plurals, glyph metrics, wrapping, centring | core | adventure, minimessage, plain serializer (compileOnly) | yes | done |
-| `sculk-placeholders` | Typed placeholders as `TagResolver`s with refresh policy and change signals; global, audience, relational, contextual | text, coroutines | — | yes | done |
+| `sculk-placeholders` | Typed placeholders as `TagResolver`s with refresh policy and change signals; global, audience, relational, contextual | text, coroutines, platform-api | — | yes | done |
 | `sculk-config` | Typed YAML that keeps comments and unknown keys, with migrations, validation, transactional reload, environment placeholders and secrets | core, coroutines | kotlinx-serialization-core, snakeyaml-engine | yes | done |
 | `sculk-commands` | Immutable `CommandSpec`, DSL, neutral argument model, middleware, cooldowns, confirmation, flags, help and a server-free test runner (ADR-0022) | text, coroutines, permissions | — (no Brigadier) | yes | done |
 | `sculk-commands-paper` | Compiles a spec through Paper's Brigadier API, with Paper's argument catalogue | commands, paper | paper-api (compileOnly; brings Brigadier) | no | done |
 | `sculk-commands-velocity` | Compiles a spec into a `BrigadierCommand`, with the proxy catalogue | commands, velocity | velocity-api (compileOnly; brings velocity-brigadier) | no | done |
 | `sculk-events` | `listen` (immediate), `observe` (suspending), `next` (one-shot, suspending), filters, expiry, event nodes bound to a scope | coroutines, platform-api | — | yes | done |
 | `sculk-permissions` | Permission descriptors grouped per plugin, registered on each platform's native system, context-aware checks, command requirements (ADR-0027) | core | — | yes | done |
-| `sculk-doctor` | Runtime Doctor: checks SD101–SD110 over facts read from the live server, `/sculk doctor`, `doctor.json`, a startup summary (ADR-0052) | commands, platform-api | — | yes | done |
+| `sculk-doctor` | Runtime Doctor: checks SD101–SD110 over facts read from the live server, `/sculk doctor`, `doctor.json`, support bundles, a startup summary (ADR-0052) | commands, platform-api | — | yes | done |
 | `sculk-doctor-paper` | Fact source and `PaperRuntime.doctor()` for Paper, Folia and Canvas | doctor, paper | paper-api (compileOnly) | no | done |
 | `sculk-doctor-velocity` | Fact source and `VelocityRuntime.doctor()` | doctor, velocity | velocity-api (compileOnly) | no | done |
 | `sculk-updates` | Opt-in update checks against Modrinth, Hangar or GitHub, logged once per version and offered to permitted players (ADR-0060) | text, permissions, platform-api | kotlinx-serialization-json | yes | done: experimental |
+| `sculk-updates-paper` | `UpdateNotices.greetOnJoin(runtime)`: permitted players hear about an update as they join, once per version | updates, paper | paper-api (compileOnly) | no | done: experimental |
 | `sculk-games` | Minigames as typed states: per-state scopes, countdowns with a minimum-player rule, joins and refusals, rejoin policies, teams, pools of concurrent games fed by a queue, `GameTester` on a fake clock | coroutines, events, testkit (compileOnly) | adventure-api (compileOnly) | yes | done: experimental |
 | `sculk-games-paper` | `PaperGames`: player snapshots restored on leave, countdowns as boss bars, titles and sounds, team chat, friendly fire, arenas in loaded or template-copied worlds | games, paper, world, presentation | paper-api (compileOnly) | no | done: experimental |
 | `sculk-connection` | Login gates and preloads, configuration steps, signed cookies, transfers, server links, client information, MOTD and favicons, proxy routing (ADR-0055) | text, platform-api | — | yes | done |
@@ -111,6 +116,8 @@ fireworks.
 
 - `sculk-text`: translations run on Adventure's `GlobalTranslator`, with jar defaults, operator
   overrides and reload, and CLDR 49 plural rules for every locale (ADR-0024).
+- `sculk-placeholders`: since 6.3 it reaches `sculk-platform-api` for `Outage`, so a failing async load is
+  logged once per outage, and `audienceSnapshot` shares one load per player between placeholders.
 - `sculk-config`: new keys are added with their comments; migrations have a dry-run plan; a file
   watcher is owned by a scope.
 - `sculk-commands`: the argument model covers primitive types and validators; usage is generated
@@ -124,7 +131,9 @@ fireworks.
 - `sculk-doctor`: the facts are Java, the server version against the tested anchors, Folia support,
   other plugins' unrelocated Sculk and Kotlin, module versions, the packet backend, integrations,
   unloaded jars, logged API warnings and the plugin's command trees. It uses the finding model in
-  `sculk-core` that the build-time Doctor shares; `FakeFactSource` is in its `testing` package.
+  `sculk-core` that the build-time Doctor shares; `FakeFactSource` is in its `testing` package. Since 6.3 its
+  `Redactor` masks what leaves the server (`doctor.json`, support bundles) without reading `sculk-config`: a
+  plugin passes its secret field paths.
 - `sculk-doctor-paper`: `/sculk doctor` is run on Paper 1.21.4, 26.3, Folia 26.3 and Canvas 26.3.
 - `sculk-updates`: `UpdateChecker.http` reads Modrinth (by type and loader), Hangar (latest release or
   a channel) or GitHub (latest release) without blocking a thread, with a timeout and a cached answer.
@@ -133,6 +142,8 @@ fireworks.
   values. `UpdateSettings` belongs in the plugin's config; `-Dsculk.updates=false` turns checks off for
   the whole server. `FakeUpdateChecker` is in its `testing` package. Tested against a loopback HTTP
   server and the fake runtime.
+  Since 6.3 `open` also takes the settings as a function, read again before each check, so a reload
+  switches checks off or on, and `greet` tells each player about a version once.
 - `sculk-games`: a game changes under its own lock and runs its handlers to completion one at a time;
   a transition or end asked for inside a handler happens after it returns. Everything a state starts
   belongs to the state's scope and ends when the game leaves it. `GameHost` is what a platform
@@ -249,7 +260,7 @@ fireworks.
 | --- | --- | --- | --- |
 | `sculk-npcs` | Player-shaped NPCs on Paper's Mannequin entity (1.21.9+): skins, names, poses, equipment, clicks and click actions (ADR-0033, ADR-0047) | items, paper | done |
 | `sculk-npcs-packets` | Opt-in `PacketNpcs`: player NPCs drawn with packets where mannequins are missing, and per-viewer names (ADR-0047) | npcs, packets-api | done |
-| `sculk-scenes` | Scenes over display entities: text, item, block and click-box nodes, diffed updates, animation, clicks and per-viewer text (ADR-0032, ADR-0046) | items, placeholders, effects, paper | done |
+| `sculk-scenes` | Scenes over display entities: text, item, block and click-box nodes, diffed updates, animation, clicks and per-viewer text, and scenes placed in game and kept in a configuration file (ADR-0032, ADR-0046) | items, placeholders, effects, config, paper | done |
 | `sculk-effects` | Animation engine, particle shapes and emitters, sound cues, post effects and entity waypoints (ADR-0035) | paper, registry | done |
 | `sculk-scenes-packets` | Opt-in per-viewer scene text for everyone from one shared display (ADR-0046) | scenes, packets-api | done |
 | `sculk-effects-packets` | Opt-in waypoints at a place on chosen players' locator bars (1.21.6+) (ADR-0046) | effects, packets-api | done |
@@ -341,10 +352,10 @@ fireworks.
 | `sculk-data-sqlite` / `-mysql` / `-mariadb` / `-postgres` | Driver binding and dialect | data | driver (compileOnly) | yes | done |
 | `sculk-cache` | Cache contract, TTL, negative caching, stampede protection, invalidation (ADR-0037) | core, coroutines | — | yes | done |
 | `sculk-cache-caffeine` | Local backend | cache | Caffeine | yes | done |
-| `sculk-valkey` | One Valkey client a plugin configures once, shared by the cache and network modules; atomic key commands and cross-server locks | coroutines | Lettuce (compileOnly) | yes | done |
+| `sculk-valkey` | One Valkey client a plugin configures once, shared by the cache and network modules; atomic key commands, claims and cross-server locks | coroutines | Lettuce (compileOnly) | yes | done |
 | `sculk-cache-valkey` | Shared backend with pub/sub invalidation (ADR-0041) | cache, valkey | Lettuce (compileOnly) | yes | done |
 | `sculk-network` | Typed messages, RPC, frame security, transport SPI, and the plugin-messaging transport (ADR-0041) | core, coroutines, platform-api | kotlinx-serialization-cbor | yes | done |
-| `sculk-network-valkey` | Valkey pub/sub transport, which reaches servers with no players online | network, valkey | Lettuce (compileOnly) | yes | done |
+| `sculk-network-valkey` | Valkey pub/sub transport, which reaches servers with no players online, and player presence | network, valkey | Lettuce (compileOnly) | yes | done |
 | `sculk-playerdata` | One typed profile per player: `PlayerData` with a live copy while online, `update`, offline `load` and `edit`, autosave, save on quit and close with serialised writes per player; `PlayerStore.sql` (JSON per row), `rows` (mapped columns) and `files`; `PlayerCounter` increments in the database; `PlayerHandoff` leases for backends sharing a database; `FakePlayerData` and `FakePlayerStore` in its `testing` package | core, coroutines, data, network | kotlinx-serialization-json | yes | done: experimental |
 | `sculk-playerdata-paper` / `-velocity` | `PlayerData.open` for a server or a proxy: profiles loaded by the login preloads, held from join to quit, and loaded for players already online | playerdata, connection-paper / connection-velocity | paper-api / velocity-api (compileOnly) | no | done: experimental |
 | `sculk-profiles` | Mojang profiles: name to UUID, UUID to name and signed skin textures, batch lookups, cached, with rate-limit backoff | cache | kotlinx-serialization-json | yes | done: experimental |
@@ -365,7 +376,8 @@ fireworks.
 - `sculk-cache-caffeine`: `Cache.openCaffeine` passes the same contract tests as `Cache.open`.
 - `sculk-valkey`: `ValkeySettings` (password as a `Secret`, TLS, database, timeouts, queue limit) and
   `ValkeyConnection.open`; `ValkeyKeys` (find, set, set-if-absent, compare-and-delete, expire, increment
-  under a plugin prefix) and `ValkeyLocks` (leased, renewed, token-checked release) over it, with
+  under a plugin prefix), `ValkeyClaims` (won, held by, or unavailable, with lost answers recognised) and
+  `ValkeyLocks` (leased, renewed, token-checked release) over it, connection `status` and `onReconnect`, with
   `FakeValkey` in its `testing` package. No Lettuce type is in its API but the internal `client`. Unit
   tests use the fake on virtual time; the Valkey suite runs the commands and locks on a real Valkey.
 - `sculk-cache-valkey`: `ValkeyCaches.open` and `cache(name, ...)` keep a copy per server, replicated
@@ -377,7 +389,8 @@ fireworks.
   target server: with none, the transport reports no carrier as a capability and a send fails with
   `NoCarrier` rather than queueing silently. `FakeNetwork` and `FakePluginNetwork` are in the test kit.
   Proved between real Paper and Velocity servers.
-- `sculk-network-valkey`: `ValkeyTransport`, tested against a real Valkey.
+- `sculk-network-valkey`: `ValkeyTransport`, tested against a real Valkey; `NetworkPresence` (which server a player
+  is on, `sendToPlayer`), tested with `FakeValkey` and `FakeNetwork`.
 - `sculk-playerdata`: a login whose profile does not load in time is refused, so nobody plays on a
   default that would overwrite their saved profile; a profile stays in memory while a login, a session
   or an offline edit holds it and for `unloadAfter` after its last save, so a rejoin during a quit save

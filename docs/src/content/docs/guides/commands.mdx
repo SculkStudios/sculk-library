@@ -71,7 +71,9 @@ from a body gives the sender a short generic message and the full cause goes to 
 `permission = "economy.pay"` checks a raw node, as the platform checks any string. Pass a
 descriptor instead, `permission(EconomyPermissions.pay)`, so its default applies where nothing sets
 the node, or a contextual check that hides the command outside some worlds or game modes; see
-[Permissions](/guides/permissions/). A sender who fails a branch's permission never sees it.
+[Permissions](/guides/permissions/). A sender who fails a branch's permission never sees it. A root
+guarded by `permission(Group.anyChild())` shows for anyone who holds one of the group's permissions; see
+[any of several permissions](/guides/permissions/#any-of-several-permissions).
 
 ## One body per kind of sender
 
@@ -479,6 +481,67 @@ when (val added = sculk.commands().add(*fromConfig.toTypedArray())) {
 On Velocity, `register(spec)` works at any time and returns a handle that unregisters the command;
 every command is unregistered when the plugin's runtime closes.
 
+### Commands that wait for start()
+
+`start()` runs on the enabling thread only until it first suspends, and Paper takes commands only
+until then. A plugin whose startup waits on I/O first, such as a licence check, a config load or a
+database, has to declare its commands before anything they use exists. Declare them with
+`spec.gated(gate)` and open the gate once that is ready. The gate is experimental.
+
+```kotlin
+private val starting = CommandGate {
+    "<warning>Votes are still starting. Try again in a moment."
+}
+
+override suspend fun start() {
+    sculk.commands().register(vote.gated(starting), voteAdmin.gated(starting))
+    // Paper has the commands; from here start() may suspend.
+    val sites = withAsync { loadSites() }
+    votes = VoteService(sites)
+    starting.open()
+}
+```
+
+Until the gate opens, a gated command is in the tree and shown to whoever passes its requirements,
+so a player who joins early sees it and needs no new tree later. Running any form of it answers the
+gate's template, rendered with the registry's theme, and runs nothing; `CommandGate()` without a
+template answers `CommandGate.STARTING`. The template is a function of the sender, so it can come
+from a config read on each call or from [translations](/guides/text/) in the sender's locale.
+
+While the gate is closed, completion leaks nothing and cannot fail on state that does not exist yet:
+completions given with `suggests` and a `choice(name) { source -> … }` offer nothing, and that choice
+accepts any word, so the sender reads the reply rather than an invalid-argument error. Literal words,
+fixed choices and the built-in types complete as usual. On Paper, a player lookup given to
+`offlinePlayer` is not asked while the gate is closed.
+
+<Aside type="caution" title="Your own argument types run while the gate is closed">
+  The platform parses every argument before the gate can answer, so the `parse` and `suggest` of an
+  `ArgumentType` you wrote still run while the gate is closed. They must not read what the gate
+  waits for: a type that looks up a site in a config not yet loaded throws, or fails with an error
+  the gate was meant to replace. Read that state in the command's body, or offer the values with
+  `choice(name) { source -> … }`, which the gate holds back.
+</Aside>
+
+A gate opens once, from any thread, and stays open. One gate may hold several commands, and a plugin
+may keep several gates: a command that diagnoses a stalled start can open as soon as the licence
+check passes, before the rest. If `start()` refuses or fails, the gate never opens and the commands
+are removed with the plugin: Paper, Folia and Canvas disable it, and Velocity closes its runtime.
+
+Gating works the same on Velocity, where registration is not limited to startup, and in
+`CommandTester`:
+
+```kotlin
+val starting = CommandGate()
+val tester = CommandTester(vote.gated(starting))
+val steve = FakeCommandSource("Steve")
+
+tester.run(steve, "vote")
+    .fails("The plugin is still starting. Try again in a moment.")
+tester.suggest(steve, "vote site ").exactly()
+starting.open()
+tester.run(steve, "vote").succeeds()
+```
+
 ## Running a console command
 
 `sculk.dispatch(line)` runs a line as the server console, on the global thread, from any context,
@@ -568,6 +631,26 @@ every message it is sent. The tester's `clock` is a `FakeClock` that drives cool
 confirmations. `assertTreeSnapshot(spec, path)` compares a command's tree, as `spec.tree()` prints
 it, with a file in your tests. The first run writes the file; after a deliberate change, run the
 tests with `-Dsculk.updateSnapshots=true` to rewrite it.
+
+A source checks permissions as a server with a permissions plugin does. `deny(node)` is an explicit
+`false`: it refuses a node even when the descriptor's default is `EVERYONE` or the source holds `*`.
+Set `registered` to the descriptors your plugin registers, and a granted parent reaches the children
+it declares while a denial on a child still wins, by the rules of
+[`PermissionResolver`](/guides/permissions/#testing):
+
+```kotlin
+val tester = CommandTester(shop)
+val alex = FakeCommandSource("Alex", permissions = setOf("shop.admin"))
+alex.registered = ShopPermissions.permissions
+
+tester.run(alex, "shop prices set 5").succeeds()
+alex.deny("shop.admin.prices")
+tester.run(alex, "shop prices set 5")
+    .endsAs(CommandResult.UnknownCommand::class)
+```
+
+`grant` replaces a denial and `revoke` clears either. Without `registered`, only the node itself, `*`
+and the descriptor's own default decide, so a granted parent reaches no child.
 
 `CommandDispatcher` is the interpreter underneath, for tests that need it directly:
 

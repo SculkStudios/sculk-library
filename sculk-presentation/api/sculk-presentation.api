@@ -1,5 +1,7 @@
 public abstract interface class studio/sculk/presentation/ActionBars {
 	public static final field Companion Lstudio/sculk/presentation/ActionBars$Companion;
+	public abstract fun queue-WPi__2c (Lorg/bukkit/entity/Player;Ljava/lang/String;JILjava/util/Map;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun queue-WPi__2c$default (Lstudio/sculk/presentation/ActionBars;Lorg/bukkit/entity/Player;Ljava/lang/String;JILjava/util/Map;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
 	public abstract fun show-WPi__2c (Lorg/bukkit/entity/Player;Ljava/lang/String;JILjava/util/Map;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/SculkHandle;
 	public static synthetic fun show-WPi__2c$default (Lstudio/sculk/presentation/ActionBars;Lorg/bukkit/entity/Player;Ljava/lang/String;JILjava/util/Map;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
 }
@@ -9,6 +11,7 @@ public final class studio/sculk/presentation/ActionBars$Companion {
 }
 
 public final class studio/sculk/presentation/ActionBars$DefaultImpls {
+	public static synthetic fun queue-WPi__2c$default (Lstudio/sculk/presentation/ActionBars;Lorg/bukkit/entity/Player;Ljava/lang/String;JILjava/util/Map;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
 	public static synthetic fun show-WPi__2c$default (Lstudio/sculk/presentation/ActionBars;Lorg/bukkit/entity/Player;Ljava/lang/String;JILjava/util/Map;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
 }
 
@@ -56,10 +59,14 @@ public final class studio/sculk/presentation/BooksKt {
 public abstract interface class studio/sculk/presentation/BossBars {
 	public abstract fun show (Ljava/lang/String;Lstudio/sculk/presentation/BarViewers;FLnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Overlay;Ljava/util/Map;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/presentation/SharedBossBar;
 	public static synthetic fun show$default (Lstudio/sculk/presentation/BossBars;Ljava/lang/String;Lstudio/sculk/presentation/BarViewers;FLnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Overlay;Ljava/util/Map;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/presentation/SharedBossBar;
+	public fun show-5fuBHu4 (Ljava/lang/String;JLstudio/sculk/presentation/BarViewers;FLnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Overlay;Ljava/util/Map;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/presentation/SharedBossBar;
+	public static synthetic fun show-5fuBHu4$default (Lstudio/sculk/presentation/BossBars;Ljava/lang/String;JLstudio/sculk/presentation/BarViewers;FLnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Overlay;Ljava/util/Map;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/presentation/SharedBossBar;
 }
 
 public final class studio/sculk/presentation/BossBars$DefaultImpls {
 	public static synthetic fun show$default (Lstudio/sculk/presentation/BossBars;Ljava/lang/String;Lstudio/sculk/presentation/BarViewers;FLnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Overlay;Ljava/util/Map;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/presentation/SharedBossBar;
+	public static fun show-5fuBHu4 (Lstudio/sculk/presentation/BossBars;Ljava/lang/String;JLstudio/sculk/presentation/BarViewers;FLnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Overlay;Ljava/util/Map;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/presentation/SharedBossBar;
+	public static synthetic fun show-5fuBHu4$default (Lstudio/sculk/presentation/BossBars;Ljava/lang/String;JLstudio/sculk/presentation/BarViewers;FLnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Overlay;Ljava/util/Map;Lstudio/sculk/execution/SculkScope;ILjava/lang/Object;)Lstudio/sculk/presentation/SharedBossBar;
 }
 
 public final class studio/sculk/presentation/BossBarsKt {
@@ -256,6 +263,7 @@ public final class studio/sculk/presentation/PlayerHud {
 public abstract interface class studio/sculk/presentation/SharedBossBar : studio/sculk/SculkHandle {
 	public abstract fun add (Lorg/bukkit/entity/Player;)V
 	public abstract fun color (Lnet/kyori/adventure/bossbar/BossBar$Color;)V
+	public abstract fun expireAfter-LRDsOJo (J)V
 	public abstract fun getAudience ()Lstudio/sculk/presentation/BarViewers;
 	public abstract fun getColor ()Lnet/kyori/adventure/bossbar/BossBar$Color;
 	public abstract fun getOverlay ()Lnet/kyori/adventure/bossbar/BossBar$Overlay;
@@ -546,6 +554,7 @@ public final class studio/sculk/presentation/testing/FakeActionBars : studio/scu
 	public final fun advance (I)V
 	public final fun getTicks ()J
 	public final fun hud (Lorg/bukkit/entity/Player;Lnet/kyori/adventure/text/Component;)V
+	public fun queue-WPi__2c (Lorg/bukkit/entity/Player;Ljava/lang/String;JILjava/util/Map;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/SculkHandle;
 	public final fun quit (Lorg/bukkit/entity/Player;)V
 	public final fun sent (Lorg/bukkit/entity/Player;)Ljava/util/List;
 	public fun show-WPi__2c (Lorg/bukkit/entity/Player;Ljava/lang/String;JILjava/util/Map;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/SculkHandle;
@@ -570,12 +579,15 @@ public final class studio/sculk/presentation/testing/FakeBossBars : studio/sculk
 	public fun <init> ()V
 	public fun <init> (Lstudio/sculk/text/Text;)V
 	public synthetic fun <init> (Lstudio/sculk/text/Text;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun advance (I)V
 	public final fun changeWorld (Lorg/bukkit/entity/Player;)V
 	public final fun getBars ()Ljava/util/List;
 	public final fun getPlayers ()Ljava/util/List;
+	public final fun getTicks ()J
 	public final fun join (Lorg/bukkit/entity/Player;)V
 	public final fun quit (Lorg/bukkit/entity/Player;)V
 	public fun show (Ljava/lang/String;Lstudio/sculk/presentation/BarViewers;FLnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Overlay;Ljava/util/Map;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/presentation/SharedBossBar;
+	public fun show-5fuBHu4 (Ljava/lang/String;JLstudio/sculk/presentation/BarViewers;FLnet/kyori/adventure/bossbar/BossBar$Color;Lnet/kyori/adventure/bossbar/BossBar$Overlay;Ljava/util/Map;Lstudio/sculk/execution/SculkScope;)Lstudio/sculk/presentation/SharedBossBar;
 }
 
 public final class studio/sculk/presentation/testing/FakeCountdowns : studio/sculk/presentation/Countdowns {
@@ -622,6 +634,7 @@ public final class studio/sculk/presentation/testing/FakeSharedBossBar : studio/
 	public fun add (Lorg/bukkit/entity/Player;)V
 	public fun close ()V
 	public fun color (Lnet/kyori/adventure/bossbar/BossBar$Color;)V
+	public fun expireAfter-LRDsOJo (J)V
 	public fun getAudience ()Lstudio/sculk/presentation/BarViewers;
 	public fun getColor ()Lnet/kyori/adventure/bossbar/BossBar$Color;
 	public fun getOverlay ()Lnet/kyori/adventure/bossbar/BossBar$Overlay;

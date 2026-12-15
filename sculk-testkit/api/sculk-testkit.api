@@ -114,6 +114,7 @@ public final class studio/sculk/testkit/FakeCommandSource : studio/sculk/command
 	public fun <init> (Ljava/lang/String;Lstudio/sculk/command/SenderKind;Ljava/util/Set;Lstudio/sculk/execution/ExecutionContext;Ljava/util/UUID;Lstudio/sculk/permission/PermissionContext;Ljava/util/Locale;)V
 	public synthetic fun <init> (Ljava/lang/String;Lstudio/sculk/command/SenderKind;Ljava/util/Set;Lstudio/sculk/execution/ExecutionContext;Ljava/util/UUID;Lstudio/sculk/permission/PermissionContext;Ljava/util/Locale;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun clearMessages ()V
+	public final fun deny (Ljava/lang/String;)V
 	public fun getAudience ()Lnet/kyori/adventure/audience/Audience;
 	public fun getExecutionContext ()Lstudio/sculk/execution/ExecutionContext;
 	public fun getKind ()Lstudio/sculk/command/SenderKind;
@@ -123,12 +124,14 @@ public final class studio/sculk/testkit/FakeCommandSource : studio/sculk/command
 	public fun getPermissionContext ()Lstudio/sculk/permission/PermissionContext;
 	public final fun getPlainMessages ()Ljava/util/List;
 	public fun getPlatformSender ()Ljava/lang/Object;
+	public final fun getRegistered ()Ljava/util/List;
 	public fun getUniqueId ()Ljava/util/UUID;
 	public final fun grant (Ljava/lang/String;)V
 	public fun hasPermission (Ljava/lang/String;)Z
 	public fun hasPermission (Lstudio/sculk/permission/Permission;)Z
 	public final fun revoke (Ljava/lang/String;)V
 	public fun setPermissionContext (Lstudio/sculk/permission/PermissionContext;)V
+	public final fun setRegistered (Ljava/util/List;)V
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -238,6 +241,7 @@ public final class studio/sculk/testkit/FakeExecutor : studio/sculk/execution/Sc
 	public fun <init> ()V
 	public fun <init> (Lstudio/sculk/testkit/FakeExecutor$ThreadModel;ILjava/lang/String;)V
 	public synthetic fun <init> (Lstudio/sculk/testkit/FakeExecutor$ThreadModel;ILjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun awaitBlocking-HG0u8IE (Lkotlinx/coroutines/Job;J)Z
 	public final fun getCurrentTick ()J
 	public final fun getHistory ()Ljava/util/List;
 	public final fun getModel ()Lstudio/sculk/testkit/FakeExecutor$ThreadModel;

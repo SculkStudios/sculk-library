@@ -14,6 +14,10 @@ import net.kyori.adventure.key.Key
 import studio.sculk.annotation.SculkStable
 import java.nio.file.InvalidPathException
 import java.nio.file.Path
+import java.time.DateTimeException
+import java.time.DayOfWeek
+import java.time.LocalTime
+import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
 import kotlin.io.path.invariantSeparatorsPathString
@@ -31,6 +35,9 @@ import kotlin.time.toKotlinDuration
  *   with `/` separators;
  * - an Adventure `Key` as `namespace:value`, when Adventure is on the classpath, as it is on every
  *   Paper and Velocity server.
+ * - `ZoneId` as a region or offset (`Europe/Amsterdam`, `UTC`, `+02:00`), `LocalTime` as `09:30` or
+ *   `21:00:15` (`9:30` also read), and `DayOfWeek` as `monday`, read in any case and also as `mon`; a
+ *   `DayOfWeek` property not marked `@Contextual` is read as any enum is, by its full name.
  *
  * A `kotlin.time.Duration` property needs nothing more. The others have no serializer of their own,
  * so the property is marked `@Contextual`, or the file declares
@@ -55,6 +62,9 @@ public object ConfigSerializers {
         contextual(UUID::class, UuidSerializer)
         contextual(Locale::class, LocaleSerializer)
         contextual(Path::class, PathSerializer)
+        contextual(ZoneId::class, ZoneIdSerializer)
+        contextual(LocalTime::class, LocalTimeSerializer)
+        contextual(DayOfWeek::class, DayOfWeekSerializer)
         if (ADVENTURE) addKey()
     }
 
@@ -153,4 +163,46 @@ internal object KeySerializer : TextSerializer<Key>("Key") {
     }
 
     override fun write(value: Key): String = value.asString()
+}
+
+internal object ZoneIdSerializer : TextSerializer<ZoneId>("ZoneId") {
+    private const val EXPECTED = "a time zone such as Europe/Amsterdam, UTC or +02:00"
+
+    override fun read(text: String): ZoneId {
+        require(text.isNotEmpty()) { EXPECTED }
+        return try {
+            ZoneId.of(text)
+        } catch (_: DateTimeException) {
+            throw IllegalArgumentException(EXPECTED)
+        }
+    }
+
+    override fun write(value: ZoneId): String = value.id
+}
+
+internal object LocalTimeSerializer : TextSerializer<LocalTime>("LocalTime") {
+    private val FORM = Regex("""\d{1,2}:\d{2}(:\d{2})?""")
+
+    override fun read(text: String): LocalTime {
+        val expected = "a time of day such as 09:30 or 21:00:15"
+        require(FORM.matches(text)) { expected }
+        return try {
+            LocalTime.parse(if (text.indexOf(':') == 1) "0$text" else text)
+        } catch (_: DateTimeException) {
+            throw IllegalArgumentException(expected)
+        }
+    }
+
+    // LocalTime writes seconds only when they are not zero, and never a fraction a file was not given.
+    override fun write(value: LocalTime): String = value.withNano(0).toString()
+}
+
+internal object DayOfWeekSerializer : TextSerializer<DayOfWeek>("DayOfWeek") {
+    override fun read(text: String): DayOfWeek {
+        val name = text.uppercase(Locale.ROOT)
+        val day = DayOfWeek.entries.firstOrNull { it.name == name || (name.length == 3 && it.name.startsWith(name)) }
+        return requireNotNull(day) { "a day of the week such as monday or mon" }
+    }
+
+    override fun write(value: DayOfWeek): String = value.name.lowercase(Locale.ROOT)
 }

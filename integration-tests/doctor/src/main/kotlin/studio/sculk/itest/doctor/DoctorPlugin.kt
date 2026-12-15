@@ -2,6 +2,7 @@ package studio.sculk.itest.doctor
 
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+import studio.sculk.command.CommandGate
 import studio.sculk.command.paper.commands
 import studio.sculk.diagnostics.Severity
 import studio.sculk.doctor.Doctor
@@ -22,10 +23,12 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 class DoctorPlugin : SculkPaperPlugin() {
     private val results = Scenarios()
+    private val ready = CommandGate()
 
     override suspend fun start() {
         val doctor = sculk.doctor()
-        sculk.commands().register(doctor.command())
+        // Declared while the plugin enables and held until the scenarios below open it, as a licence-gated plugin does.
+        sculk.commands().register(doctor.command().gated(ready))
         sculk.scope.launch {
             delayTicks(20)
             results.scenario("startup-run-wrote-the-dump") {
@@ -53,6 +56,23 @@ class DoctorPlugin : SculkPaperPlugin() {
                 val json = File(dataFolder, Doctor.JSON_FILE).readText()
                 passIf("SD105" !in report.findings.map { it.checkId } && "\"id\": \"SD105\"" in json) { summary }
             }
+            results.scenario("command-waits-for-its-gate") {
+                val before = doctor.latest
+                val feedback = CopyOnWriteArrayList<Component>()
+                withGlobal {
+                    val sender = server.createCommandSender { feedback += it }
+                    sender.addAttachment(this@DoctorPlugin, Doctor.PERMISSION, true)
+                    server.dispatchCommand(sender, "sculk doctor")
+                }
+                var waited = 0
+                while (feedback.isEmpty() && waited < 200) {
+                    withGlobal { delayTicks(5) }
+                    waited += 5
+                }
+                val shown = feedback.joinToString("\n") { PlainTextComponentSerializer.plainText().serialize(it) }
+                passIf(doctor.latest === before && "still starting" in shown && "Sculk Doctor" !in shown) { "shown: '$shown'" }
+            }
+            ready.open()
             results.scenario("command-shows-the-report") {
                 val feedback = CopyOnWriteArrayList<Component>()
                 withGlobal {

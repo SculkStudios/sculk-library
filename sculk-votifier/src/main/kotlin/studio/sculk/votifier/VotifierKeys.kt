@@ -4,6 +4,7 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.flatMap
+import studio.sculk.getOrNull
 import studio.sculk.io.DurableFiles
 import studio.sculk.map
 import java.nio.file.Files
@@ -59,6 +60,13 @@ public class VotifierKeys private constructor(
         val privateText = Base64.getEncoder().encodeToString(privateKey.encoded)
         DurableFiles.replace(directory.resolve(PRIVATE_KEY_FILE), privateText.toByteArray(Charsets.US_ASCII), DurableFiles.OWNER_ONLY)
     }
+
+    /**
+     * Whether [publicKey] and [privateKey], written as [parse] reads them, are this pair, however each is
+     * encoded: bare base64 as NuVotifier writes it and PEM with 64-column lines compare equal. False when
+     * the text does not read. Two [VotifierKeys] compare the same way with [equals].
+     */
+    public fun matches(publicKey: String, privateKey: String): Boolean = parse(publicKey, privateKey).getOrNull() == this
 
     override fun equals(other: Any?): Boolean = other is VotifierKeys && other.publicKey == publicKey && other.privateKey == privateKey
 

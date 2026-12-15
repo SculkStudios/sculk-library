@@ -1,8 +1,46 @@
+public abstract interface class studio/sculk/valkey/ClaimOutcome {
+	public abstract fun getKey ()Ljava/lang/String;
+}
+
+public final class studio/sculk/valkey/ClaimOutcome$HeldBy : studio/sculk/valkey/ClaimOutcome {
+	public final fun getHolder ()Ljava/lang/String;
+	public fun getKey ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/valkey/ClaimOutcome$Unavailable : studio/sculk/valkey/ClaimOutcome {
+	public final fun getFailure ()Lstudio/sculk/SculkFailure;
+	public fun getKey ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/valkey/ClaimOutcome$Won : studio/sculk/valkey/ClaimOutcome {
+	public fun getKey ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/valkey/ValkeyClaims {
+	public static final field Companion Lstudio/sculk/valkey/ValkeyClaims$Companion;
+	public static final field MAX_HOLDER I
+	public fun <init> (Lstudio/sculk/valkey/ValkeyKeys;Ljava/lang/String;Lstudio/sculk/time/SculkClock;)V
+	public synthetic fun <init> (Lstudio/sculk/valkey/ValkeyKeys;Ljava/lang/String;Lstudio/sculk/time/SculkClock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun claim-QixZCJU (Ljava/lang/String;Lkotlin/time/Duration;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun claim-QixZCJU$default (Lstudio/sculk/valkey/ValkeyClaims;Ljava/lang/String;Lkotlin/time/Duration;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun getHolder ()Ljava/lang/String;
+	public final fun release (Lstudio/sculk/valkey/ClaimOutcome$Won;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/valkey/ValkeyClaims$Companion {
+}
+
 public final class studio/sculk/valkey/ValkeyConnection : studio/sculk/SculkHandle {
 	public static final field Companion Lstudio/sculk/valkey/ValkeyConnection$Companion;
 	public fun close ()V
 	public final fun getSettings ()Lstudio/sculk/valkey/ValkeySettings;
+	public final fun getStatus ()Lstudio/sculk/valkey/ValkeyStatus;
 	public final fun isClosed ()Z
+	public final fun onReconnect (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
 	public static final fun openAsync (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/valkey/ValkeySettings;)Ljava/util/concurrent/CompletableFuture;
 	public fun toString ()Ljava/lang/String;
 }
@@ -28,6 +66,7 @@ public abstract interface class studio/sculk/valkey/ValkeyKeys : studio/sculk/Sc
 	public abstract fun set-5_5nbZA (Ljava/lang/String;Ljava/lang/String;Lkotlin/time/Duration;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun set-5_5nbZA$default (Lstudio/sculk/valkey/ValkeyKeys;Ljava/lang/String;Ljava/lang/String;Lkotlin/time/Duration;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun setIfAbsent-5_5nbZA (Ljava/lang/String;Ljava/lang/String;Lkotlin/time/Duration;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun setIfAbsent-5_5nbZA$default (Lstudio/sculk/valkey/ValkeyKeys;Ljava/lang/String;Ljava/lang/String;Lkotlin/time/Duration;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/valkey/ValkeyKeys$Companion {
@@ -39,6 +78,7 @@ public final class studio/sculk/valkey/ValkeyKeys$Companion {
 public final class studio/sculk/valkey/ValkeyKeys$DefaultImpls {
 	public static synthetic fun increment-5_5nbZA$default (Lstudio/sculk/valkey/ValkeyKeys;Ljava/lang/String;JLkotlin/time/Duration;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun set-5_5nbZA$default (Lstudio/sculk/valkey/ValkeyKeys;Ljava/lang/String;Ljava/lang/String;Lkotlin/time/Duration;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun setIfAbsent-5_5nbZA$default (Lstudio/sculk/valkey/ValkeyKeys;Ljava/lang/String;Ljava/lang/String;Lkotlin/time/Duration;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class studio/sculk/valkey/ValkeyLock : studio/sculk/SculkHandle {
@@ -76,6 +116,15 @@ public final class studio/sculk/valkey/ValkeySettings {
 	public final fun getTls ()Z
 	public final fun getUsername ()Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/valkey/ValkeyStatus : java/lang/Enum {
+	public static final field CLOSED Lstudio/sculk/valkey/ValkeyStatus;
+	public static final field CONNECTED Lstudio/sculk/valkey/ValkeyStatus;
+	public static final field DISCONNECTED Lstudio/sculk/valkey/ValkeyStatus;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/valkey/ValkeyStatus;
+	public static fun values ()[Lstudio/sculk/valkey/ValkeyStatus;
 }
 
 public final class studio/sculk/valkey/testing/FakeValkey {

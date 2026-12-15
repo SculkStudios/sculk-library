@@ -29,8 +29,8 @@ internal class TextForm(val title: String, val problem: String?, val label: Stri
 /** A form with two buttons, [yes] first. */
 internal class ConfirmForm(val title: String, val body: String, val yes: String, val no: String)
 
-/** A form with one button per option, in order. */
-internal class ChoiceForm(val title: String, val options: List<String>)
+/** A form with one button per option, in order, under [content]; empty content shows none. */
+internal class ChoiceForm(val title: String, val options: List<String>, val content: String = "")
 
 /**
  * Bedrock forms sent to one player, without a Cumulus type in any signature, so the surface loads on servers
@@ -50,11 +50,17 @@ internal interface BedrockForms {
 
 /**
  * Asks Bedrock players with Floodgate's forms, which their client draws natively; a Java player is
- * [PromptSurfaceAdapter.UNSUPPORTED] here, so the next surface asks them. [bedrock] is resolved on the first
- * question, once every plugin has enabled; null means Floodgate is missing and the surface never asks.
+ * [PromptSurfaceAdapter.UNSUPPORTED] here, so the next surface asks them. [bedrock] is looked up on the first
+ * question, once every plugin has enabled; null means Floodgate is missing or not enabled yet, and the lookup is
+ * tried again once [retryNanos] of [now] have passed, so a Floodgate that enables late is found. A find is kept.
  * `Prompts` constructs it by name with the runtime and text, when this module is shaded.
  */
-internal class BedrockFormSurface(bedrock: () -> Bedrock?, private val text: Text) : PromptSurfaceAdapter {
+internal class BedrockFormSurface(
+    private val bedrock: () -> Bedrock?,
+    private val text: Text,
+    private val now: () -> Long = System::nanoTime,
+    private val retryNanos: Long = RETRY_NANOS,
+) : PromptSurfaceAdapter {
     class Bedrock(val players: BedrockPlayers, val forms: BedrockForms)
 
     constructor(runtime: PaperRuntime, text: Text) : this(::load, text) {
@@ -71,14 +77,27 @@ internal class BedrockFormSurface(bedrock: () -> Bedrock?, private val text: Tex
         }
     }
 
-    private val bedrock by lazy(bedrock)
+    // A find is kept for good; a miss is remembered until the retry interval passes. Races only repeat a lookup.
+    @Volatile private var kept: Bedrock? = null
+
+    @Volatile private var missedAt: Long? = null
+
+    private fun found(): Bedrock? {
+        kept?.let { return it }
+        missedAt?.let { if (now() - it < retryNanos) return null }
+        val looked = bedrock()
+        if (looked == null) missedAt = now() else kept = looked
+        return looked
+    }
 
     // One open form per player: Bedrock shows one at a time, so a newer ask replaces the older.
     private val asking = ConcurrentHashMap<UUID, AnswerOnce<*>>()
 
     @Volatile private var closed = false
 
-    override fun canAsk(question: PromptQuestion<*>): Boolean = !closed && bedrock != null
+    override fun canAsk(question: PromptQuestion<*>): Boolean = !closed && found() != null
+
+    override fun asksWithForms(player: Player): Boolean = !closed && formsFor(player) != null
 
     override suspend fun text(player: Player, question: TextQuestion): Answer<String> {
         val forms = formsFor(player) ?: return PromptSurfaceAdapter.UNSUPPORTED
@@ -112,7 +131,11 @@ internal class BedrockFormSurface(bedrock: () -> Bedrock?, private val text: Tex
 
     override suspend fun choose(player: Player, question: ChoiceQuestion<*>): Answer<Int> {
         val forms = formsFor(player) ?: return PromptSurfaceAdapter.UNSUPPORTED
-        val form = ChoiceForm(legacy(question.title, question.values), question.options.map { LEGACY.serialize(it.label) })
+        val form = ChoiceForm(
+            title = legacy(question.title, question.values),
+            options = question.options.map { LEGACY.serialize(it.label) },
+            content = question.body?.let { legacy(it, question.values) }.orEmpty(),
+        )
         return when (val answer = ask<Int>(player, forms) { id, done -> forms.choose(id, form, done) }) {
             // Only a modified client answers a button the form never had; it is treated as closing the form.
             is Answer.Given -> if (answer.value in question.options.indices) answer else Answer.Cancelled(Answer.Reason.CLOSED)
@@ -134,7 +157,7 @@ internal class BedrockFormSurface(bedrock: () -> Bedrock?, private val text: Tex
     }
 
     private fun formsFor(player: Player): BedrockForms? {
-        val found = bedrock ?: return null
+        val found = found() ?: return null
         return found.forms.takeIf { found.players.isBedrock(player.uniqueId) }
     }
 
@@ -157,6 +180,9 @@ internal class BedrockFormSurface(bedrock: () -> Bedrock?, private val text: Tex
 
     companion object {
         private val LEGACY = LegacyComponentSerializer.legacySection()
+
+        /** How long a Floodgate that was not there is taken as missing before it is looked up again: 30 seconds. */
+        const val RETRY_NANOS: Long = 30_000_000_000L
 
         /** Floodgate's players and forms, or null when Floodgate is missing or has not enabled. */
         fun load(): Bedrock? {

@@ -3,6 +3,7 @@
 package studio.sculk.inventory
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import org.bukkit.Bukkit
@@ -121,10 +122,16 @@ public class Menus internal constructor(
      * Starts [block] on [player]'s thread in their coroutine scope of this `Menus`; see [MenuClick.launch].
      * Throws [IllegalStateException] once the runtime has closed.
      */
-    internal fun launch(player: Player, block: suspend CoroutineScope.() -> Unit): Job {
+    internal fun launch(player: Player, block: suspend CoroutineScope.() -> Unit, start: CoroutineStart = CoroutineStart.DEFAULT): Job {
         val owner = players.computeIfAbsent(player.uniqueId) { scope.child("menus-${player.name}") }
-        return owner.launch(owner.execution.dispatcher(ExecutionContext.Entity(player.ref)), block = block)
+        return owner.launch(owner.execution.dispatcher(ExecutionContext.Entity(player.ref)), start, block)
     }
+
+    private val exclusive = ExclusiveJobs()
+
+    /** Starts [block] as [launch] does unless [player]'s work under [key] still runs; see [MenuClick.launchExclusive]. */
+    internal fun launchExclusive(player: Player, key: Any, block: suspend CoroutineScope.() -> Unit): Job? =
+        exclusive.start(player.uniqueId, key) { start -> launch(player, block, start) }
 
     private fun left(player: Player) {
         players.remove(player.uniqueId)?.close()
@@ -156,6 +163,13 @@ public class Menus internal constructor(
 
     /** The open sessions, for diagnostics. */
     public val open: Collection<MenuSession<*>> get() = sessions.toList()
+
+    /**
+     * The sessions open for the player [player] now, usually one or none: to find a menu built from configuration
+     * that was just reloaded, by its [MenuSession.spec], and show it again. Any thread; a snapshot.
+     */
+    @SculkExperimental
+    public fun sessions(player: UUID): List<MenuSession<*>> = sessions.filter { it.player.uniqueId == player }
 
     /**
      * Opens [prompt] in an anvil for [player] on their next tick, from any thread, in place of what they have open. Safe to
@@ -247,7 +261,7 @@ public class Menus internal constructor(
 
     internal fun <S : Any> show(player: Player, menu: MenuSpec<S>, state: S, history: MenuHistory): MenuSession<S> {
         val session = MenuSession(this, player, menu, state, history)
-        session.onPlayer(later = ClickDispatch.active) { session.show() }
+        session.open(later = ClickDispatch.active)
         return session
     }
 
@@ -422,6 +436,8 @@ public class MenuSession<S : Any> internal constructor(
 
         override fun launch(block: suspend CoroutineScope.() -> Unit): Job = menus.launch(player, block)
 
+        override fun launchExclusive(key: Any, block: suspend CoroutineScope.() -> Unit): Job? = menus.launchExclusive(player, key, block)
+
         override fun items(input: MenuInput): List<ItemStack> = this@MenuSession.items(input)
 
         override fun take(input: MenuInput): List<ItemStack> = this@MenuSession.take(input)
@@ -462,7 +478,20 @@ public class MenuSession<S : Any> internal constructor(
 
     public val state: S get() = current
 
-    internal val size: Int get() = menu.layout.size
+    /** The menu this session shows; a menu another plugin opened in its place has its own session. */
+    @SculkExperimental
+    public val spec: MenuSpec<S> get() = menu
+
+    // Player thread only: the layout the open window has, which a menu whose layout follows its state changes.
+    private var layout: MenuLayout = menu.layout
+
+    // Runs the end of the session once, however many of the close paths reach it.
+    private val ended = AtomicBoolean()
+
+    // Player thread only: draws so far, so a tick knows whether its hook already drew.
+    private var draws = 0L
+
+    internal val size: Int get() = layout.size
     internal val allowsPlayerInventory: Boolean get() = menu.allowPlayerInventory
 
     /** Replaces the state with [transform] of it and redraws what changed, on the player's thread. */
@@ -526,11 +555,42 @@ public class MenuSession<S : Any> internal constructor(
         }
     }
 
+    // The first show. A session that never opens still ends, so onLeave runs once: SHUT_DOWN when the platform refuses the
+    // hop, LEFT when the player left before it ran, CLOSED when it ran and did not open.
+    internal fun open(later: Boolean) {
+        // Written on the player's thread; settled reads it there after the work, or on the retiring thread instead of it.
+        var ran = false
+        menus.tasks.onEntity(
+            player,
+            delayTicks = if (later) 1 else 0,
+            refused = { finish(MenuLeaveReason.SHUT_DOWN, closeHandler = false) },
+            settled = { if (!isOpen) finish(if (ran) MenuLeaveReason.CLOSED else MenuLeaveReason.LEFT, closeHandler = false) },
+        ) {
+            ran = true
+            try {
+                show()
+            } catch (failure: Exception) {
+                failedToOpen()
+                throw failure
+            }
+        }
+    }
+
+    // show() threw part way: the session is dropped, and a window it may already have put up is closed.
+    private fun failedToOpen() {
+        if (isOpen) {
+            isOpen = false
+            menus.ended(this)
+        }
+        if ((player.openInventory.topInventory.getHolder(false) as? MenuHolder)?.session === this) player.closeInventory()
+    }
+
     @OptIn(SculkExperimental::class)
     internal fun show() {
         menus.requireOwner(player, "Opening a menu")
         val resolver = resolver()
         val newTitle = menu.title(current)
+        val newLayout = menu.layoutFor(current)
         val holder = MenuHolder(this)
         // The window being replaced keeps no copy of what the inputs hold.
         this.holder?.contents?.let { old -> menu.inputSlots.keys.forEach { old.setItem(it, null) } }
@@ -538,12 +598,13 @@ public class MenuSession<S : Any> internal constructor(
             newTitle.template,
             TagResolver.resolver(menu.text.placeholders(newTitle.values), RecordingResolver(resolver, showing)),
         )
-        holder.contents = when (menu.layout.kind) {
-            MenuLayout.Kind.CHEST -> Bukkit.createInventory(holder, menu.layout.size, component)
+        holder.contents = when (newLayout.kind) {
+            MenuLayout.Kind.CHEST -> Bukkit.createInventory(holder, newLayout.size, component)
             MenuLayout.Kind.HOPPER -> Bukkit.createInventory(holder, InventoryType.HOPPER, component)
             MenuLayout.Kind.DISPENSER -> Bukkit.createInventory(holder, InventoryType.DISPENSER, component)
         }
         this.holder = holder
+        layout = newLayout
         title = newTitle
         rendered = emptyMap()
         // A new window: a click the client sent to the old one never reaches this one, so nothing here is fresh.
@@ -555,7 +616,7 @@ public class MenuSession<S : Any> internal constructor(
         // closing from another thread in that moment must find the session.
         val first = !isOpen
         isOpen = true
-        if (first && menu.tickEvery > 0) tickLater()
+        scheduleTicks()
         val live = !first || menus.opened(this)
         // The replaced view's close event names the old inventory, which closed() ignores from here on.
         val view = player.openInventory(holder.contents)
@@ -563,7 +624,7 @@ public class MenuSession<S : Any> internal constructor(
             view == null && first -> {
                 isOpen = false
                 menus.ended(this)
-                onEnd?.invoke(Answer.Reason.CLOSED)
+                finish(MenuLeaveReason.CLOSED, closeHandler = false)
             }
 
             // Another plugin refused the reopen: the session ends, and the old window, which no longer
@@ -586,29 +647,64 @@ public class MenuSession<S : Any> internal constructor(
     /** Placeholder tags a title or item of this menu resolved; a change to one rebuilds the items. */
     internal val showing: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
-    // Player thread only: ticks since the menu opened, advanced by the tick loop.
+    // Player thread only: the ticks ticked through since the menu opened, the interval the running loop keeps, and
+    // that loop's generation; a loop whose generation is stale stops, so one loop runs per session at a time.
     private var ticks = 0L
+    private var tickInterval = 0
+    private var tickGeneration = 0
 
-    // One loop per session, stopping itself once the menu has closed.
-    private fun tickLater() {
-        menus.tasks.onEntity(player, delayTicks = menu.tickEvery) {
-            if (!isOpen) return@onEntity
-            ticks += menu.tickEvery
-            repaint()
-            tickLater()
+    // Asked after every draw: an interval the state changed starts a new loop counting from now.
+    private fun scheduleTicks() {
+        if (!isOpen) return
+        val interval = menu.intervalFor(current)
+        if (interval == tickInterval) return
+        tickInterval = interval
+        val generation = ++tickGeneration
+        if (interval > 0) tickLater(generation, interval)
+    }
+
+    private fun tickLater(generation: Int, interval: Int) {
+        menus.tasks.onEntity(player, delayTicks = interval) {
+            if (!isOpen || generation != tickGeneration) return@onEntity
+            ticks += interval
+            tick()
+            if (generation == tickGeneration) tickLater(generation, interval)
         }
     }
 
+    // The hook runs once per tick, never from a render; an update it makes is the tick's draw.
+    private fun tick() {
+        val hook = menu.onTick
+        if (hook != null) {
+            val before = draws
+            try {
+                MenuTick(player, current, ticks, control).hook()
+            } catch (failure: Exception) {
+                menus.plugin.logger.log(Level.SEVERE, "A menu tick handler failed for ${player.name}", failure)
+            }
+            if (!isOpen || draws != before) return
+        }
+        repaint()
+    }
+
     // Draws at once, so a second click in this tick finds the new render's handlers; Paper cannot
-    // retitle an open inventory, so a new title reopens the view after this tick's click.
+    // retitle or resize an open inventory, so a new title or layout reopens the view after this tick's click.
     private fun repaint(rebuild: Boolean = false) {
-        draw(menu.draw(current, player, history, ticks), resolver(), rebuild)
-        if (menu.title(current) == title || retitling) return
+        draws++
+        val render = menu.draw(current, player, history, ticks)
+        if (render.layout == layout) {
+            draw(render, resolver(), rebuild)
+        } else {
+            // The window cannot show the new layout's slots: until it reopens, no click acts on a state it does not show.
+            handlers = emptyMap()
+        }
+        scheduleTicks()
+        if ((menu.title(current) == title && render.layout == layout) || retitling) return
         retitling = true
         onPlayer(later = true) {
             retitling = false
-            // A later update in the same tick may have restored the title.
-            if (isOpen && menu.title(current) != title) show()
+            // A later update in the same tick may have restored the title and layout.
+            if (isOpen && (menu.title(current) != title || menu.layoutFor(current) != layout)) show()
         }
     }
 
@@ -758,18 +854,30 @@ public class MenuSession<S : Any> internal constructor(
         isOpen = false
         menus.ended(this)
         giveBack(inventory)
-        onEnd?.invoke(
-            when {
-                menus.shutDown -> Answer.Reason.SHUT_DOWN
-                reason == InventoryCloseEvent.Reason.DISCONNECT -> Answer.Reason.LEFT
-                reason == InventoryCloseEvent.Reason.OPEN_NEW -> Answer.Reason.REPLACED
-                else -> Answer.Reason.CLOSED
-            },
-        )
+        val left = when {
+            menus.shutDown -> MenuLeaveReason.SHUT_DOWN
+            reason == InventoryCloseEvent.Reason.DISCONNECT -> MenuLeaveReason.LEFT
+            reason == InventoryCloseEvent.Reason.OPEN_NEW -> MenuLeaveReason.REPLACED
+            else -> MenuLeaveReason.CLOSED
+        }
+        finish(left, closeHandler = true)
+    }
+
+    // Every way a session ends comes here; the first one ends it, and the hooks run once.
+    private fun finish(reason: MenuLeaveReason, closeHandler: Boolean) {
+        if (!ended.compareAndSet(false, true)) return
+        onEnd?.invoke(reason.toAnswer())
+        if (closeHandler) {
+            try {
+                menu.onClose?.invoke(current, player)
+            } catch (failure: Exception) {
+                menus.plugin.logger.log(Level.SEVERE, "A menu close handler failed for ${player.name}", failure)
+            }
+        }
         try {
-            menu.onClose?.invoke(current, player)
+            menu.onLeave?.invoke(current, player, reason)
         } catch (failure: Exception) {
-            menus.plugin.logger.log(Level.SEVERE, "A menu close handler failed for ${player.name}", failure)
+            menus.plugin.logger.log(Level.SEVERE, "A menu leave handler failed for ${player.name}", failure)
         }
     }
 
@@ -783,7 +891,9 @@ public class MenuSession<S : Any> internal constructor(
             refused = {
                 holder?.contents?.clear()
                 giveBack(null)
-                onEnd?.invoke(Answer.Reason.SHUT_DOWN)
+                isOpen = false
+                menus.ended(this)
+                finish(MenuLeaveReason.SHUT_DOWN, closeHandler = false)
             },
             settled = settled,
             action = {

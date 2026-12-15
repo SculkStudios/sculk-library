@@ -55,6 +55,11 @@ public data class PluginFacts(
     val apiVersion: String?,
     /** Whether the plugin's metadata sets `folia-supported: true`. */
     val foliaSupported: Boolean,
+    /**
+     * The plugins its metadata lists as optional: `softdepend`, a `paper-plugin.yml` dependency with
+     * `required: false` (the Gradle plugin's `pluginDependency { required = false }`), or an optional Velocity one.
+     */
+    val optionalDependencies: Set<String> = emptySet(),
 )
 
 /**
@@ -93,8 +98,9 @@ public data class UnloadedPlugin(
 )
 
 /**
- * What the plugin needs beyond what the Doctor can see for itself. The defaults judge integrations and
- * packet backends optional: their absence is a warning, because each module degrades to a typed failure.
+ * What the plugin needs beyond what the Doctor can see for itself. By default an integration whose plugin is
+ * absent, and packet modules without a backend, are warnings, because each module degrades to a typed failure.
+ * An integration the plugin lists as an optional dependency, or names in [optionalIntegrations], is a note instead.
  */
 @SculkExperimental
 public data class DoctorOptions(
@@ -106,6 +112,12 @@ public data class DoctorOptions(
     val supportedMinecraft: ClosedRange<MinecraftVersion>? = null,
     /** Whether to run once when the runtime is READY, log a summary and write the JSON dump. */
     val runAtStartup: Boolean = true,
+    /**
+     * Integration modules the plugin uses only when their plugin is installed, so an absent one is a note, not a
+     * warning. An integration whose plugin the metadata lists as an optional dependency counts as one without being
+     * named here; [requiredIntegrations] wins over both.
+     */
+    val optionalIntegrations: Set<String> = emptySet(),
 )
 
 /**

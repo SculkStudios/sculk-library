@@ -28,6 +28,9 @@ public interface PromptSurfaceAdapter {
     /** Whether this surface can ask [question] on this server at all; asked before every question. */
     public fun canAsk(question: PromptQuestion<*>): Boolean
 
+    /** Whether this surface asks [player] through Bedrock forms now; false by default. Any thread, without blocking. */
+    public fun asksWithForms(player: Player): Boolean = false
+
     /** Asks [player] [question] and suspends until they answer, cancel or time out; unsupported by default. */
     public suspend fun text(player: Player, question: TextQuestion): Answer<String> = UNSUPPORTED
 
@@ -84,6 +87,7 @@ internal class DialogSurface(private val dialogs: Dialogs, private val text: Tex
 
     override suspend fun choose(player: Player, question: ChoiceQuestion<*>): Answer<Int> {
         val spec = dialog(question.title) {
+            question.body?.let { paragraph(it) }
             choice(CHOICE, "", question.options.indices.map { "$it" to "<prompt_option_$it>" })
             button(question.choose)
             button(question.cancel)
@@ -170,7 +174,10 @@ internal class MenuSurface(private val menus: Menus, private val text: Text) : P
         question.options.indices.toList(),
         { index -> question.options[index].icon ?: item(Material.PAPER) { name = "<prompt_option_$index>" } },
         question.optionValues(),
-    ) { text = this@MenuSurface.text }
+    ) {
+        text = this@MenuSurface.text
+        info = question.body?.let { body -> item(Material.PAPER) { name = body } }
+    }
 }
 
 internal class ChatSurface(private val chat: ChatInputs, private val text: Text) : PromptSurfaceAdapter {
@@ -208,6 +215,7 @@ internal class ChatSurface(private val chat: ChatInputs, private val text: Text)
             values = question.values
             timeout = question.timeout
             text = this@ChatSurface.text
+            hint = question.body
             question.options.forEachIndexed { index, option -> choice(option.label, "${index + 1}") }
         }
         return when (val answer = chat.ask(player, asked)) {

@@ -7,7 +7,9 @@ import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import studio.sculk.annotation.SculkExperimental
 import java.io.IOException
+import java.util.concurrent.ExecutionException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.seconds
 
@@ -104,5 +106,15 @@ class SculkResultTest {
         } finally {
             Thread.interrupted()
         }
+    }
+
+    @OptIn(SculkExperimental::class)
+    @Test
+    fun `toFuture completes with the value, or exceptionally with the failure it carries`() {
+        assertEquals(5, SculkResult.success(5).toFuture().join())
+        val failed = (failure as SculkResult<Int>).toFuture()
+        assertTrue(failed.isCompletedExceptionally)
+        val thrown = assertThrows<ExecutionException> { failed.get() }
+        assertSame(failure, (thrown.cause as SculkFailureException).failure)
     }
 }

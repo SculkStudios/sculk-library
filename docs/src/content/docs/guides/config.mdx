@@ -86,7 +86,7 @@ of the two it means, and Bukkit habits such as `config.getString(...)` stop comp
   lines and a `config-version` key. Keys the file lacks, such as settings a new plugin version
   adds, are added with their defaults and `@Comment` lines after the operator's own keys; the
   operator's values and comments stay as they were. A map the operator already has is never
-  extended.
+  extended, unless it is marked `@MergeDefaults` (see [Shipped map entries](#shipped-map-entries)).
 - **Keeps what the operator wrote.** Comments, key order and unknown keys survive loading and
   saving. Saves are atomic.
 - **kebab-case keys.** `maxPlayers` is written `max-players`. Sealed hierarchies are selected with a
@@ -100,7 +100,8 @@ of the two it means, and Bukkit habits such as `config.getString(...)` stop comp
   load runs, keep comments, order and unknown keys, and write atomically. If the file changed on
   disk since it was last read, they fail with `ConfigConflict` and write nothing. Text is quoted
   wherever YAML would read it as something else, so empty text, `null`, `no` or `123` written from
-  code reads back as that text, and a list written again keeps each item's comments by position.
+  code reads back as that text, and a list written again keeps each item's comments by position;
+  the [edits](#editing-lists-and-maps) that insert, move or remove entries keep them with their entries.
   In `update`, `null` or empty text clears a nullable text setting. `reload`, `save` and `update`
   block on file I/O, so never call them on a tick thread. `check(changes)` (experimental) runs the
   checks `update` would and returns the value it would save, writing nothing and reading no file, for
@@ -134,7 +135,14 @@ of the two it means, and Bukkit habits such as `config.getString(...)` stop comp
   Set `onUnknownKey` to handle it yourself, or to `{ _, _ -> }` to stay silent. With `strict = true`
   the first unknown key fails the load or reload instead, as an `InvalidConfig` naming the same key,
   line and guess, and nothing is written.
-- **Secrets.** A value typed `ConfigSecret` (a `Secret`) is never echoed in an error message.
+- **Secrets.** A value typed `ConfigSecret` (a `Secret`) is never echoed in an error message, and a
+  file whose type holds one anywhere, in a section, a list, a map or a sealed subtype, is created readable
+  and writable by its owner alone (`rw-------`) where the file system has POSIX permissions. A
+  property your code reads as plain text, such as a private key, or a list or map of them, such as
+  tokens by name, is marked `@SecretValue` (experimental) and treated the same way: every value inside
+  it is a secret, a map's keys are not. Set `ownerOnly = true` for a file that holds credentials as
+  plain `String`s you have not marked. Either way only a new file is affected: an existing file keeps
+  whatever permissions the operator gave it. See [Secrets](#secrets) for what else knows about them.
 
 The options are set in the trailing block of `load`:
 
@@ -162,6 +170,130 @@ config.yml would change:
   add max-players: 100
   unknown key max-playres is kept but not read
 ```
+
+## Editing lists and maps
+
+An editor, such as an in-game menu, edits the entries of lists and maps as well as plain settings.
+`fields()` lists the settings inside every entry, at paths such as `wheel-rewards[2].weight`, and
+the experimental `collections()` lists the lists and maps themselves, and the sections that may be
+null: each `ConfigCollection` has its `path`, its `shape` (`LIST`, `MAP` or `SECTION`), its
+`entries` (the path of each) and a map's `keys`, and what an entry is: a section of settings, a
+single value with its `entryKind`, or a list or map of its own, and whether it may be null.
+
+Paths join keys with `.` and put list indices in brackets. A key that is not only letters, digits,
+`-` and `_` is quoted, with `\"` and `\\` inside the quotes, so `site-rewards."planet.mc"[0].chance`
+names the first reward of the site `planet.mc`. `ConfigCollection.pathOf(key)` and `pathOf(index)`
+write them for you.
+
+The experimental `update(edits)` and `check(edits)` take a list of `ConfigEdit`s, applied in order,
+each to what the ones before it left:
+
+| Edit | Does |
+| --- | --- |
+| `Set(path, value)` | sets one setting, as `update(changes)` does |
+| `Insert(path, value?)` | adds an entry at a list index (its size appends) or under a new map key, or sets a null section to its defaults |
+| `Copy(from, path)` | adds a copy of an entry where `Insert` would |
+| `Remove(path)` | removes a list or map entry |
+| `Move(path, to)` | moves a list or map entry to position `to` |
+| `Rename(path, key)` | gives a map entry a new key |
+| `Clear(path)` | sets a section, list, map or value that may be null to null |
+| `Replace(path, serializer, value)` | replaces an entry, section or value with a whole value of its type |
+| `collection.unchanged()` | refuses the change set if that collection changed since it was read |
+
+A new section entry takes its class's defaults; a property without one starts empty, at zero (or
+the bottom of its `@Range`) or at its first choice, for the edits after it to fill in. The change
+set is checked as one, with every check a load runs, and saved as one or not at all: a value out of
+range inside an entry fails naming its whole path, `site-rewards."planet.mc"[0].chance`. An index
+past the end of its list, or a key a map already has, is refused naming the path. Updates are made
+to the value as it is when the file is held, so two editors' change sets both land; put
+`unchanged()` first when an index you showed must still mean the same entry.
+
+```kotlin
+import kotlinx.serialization.Serializable
+import studio.sculk.SculkResult
+import studio.sculk.config.ConfigEdit
+import studio.sculk.config.ConfigFile
+import studio.sculk.config.DecimalRange
+
+@Serializable
+data class RewardStep(
+    val command: String = "",
+    @DecimalRange(min = 0.0, max = 1.0)
+    val chance: Double = 1.0,
+)
+
+@Serializable
+data class VoteRewards(
+    val rewards: List<RewardStep> = listOf(RewardStep("give %player% diamond")),
+    val siteRewards: Map<String, List<RewardStep>> = emptyMap(),
+)
+
+fun addSiteReward(
+    file: ConfigFile<VoteRewards>,
+    site: String,
+): SculkResult<VoteRewards> {
+    val sites = file.collections().single { it.path == "site-rewards" }
+    val list = sites.pathOf(site)
+    return file.update(
+        listOf(
+            sites.unchanged(),
+            ConfigEdit.Insert(list),
+            ConfigEdit.Insert("$list[0]"),
+            ConfigEdit.Set("$list[0].command", "give %player% emerald"),
+            ConfigEdit.Set("$list[0].chance", "0.5"),
+        ),
+    )
+}
+```
+
+The operator's comments stay with their entries: an entry moved or renamed keeps its own, a removed
+entry's go with it, and an inserted entry carries its class's `@Comment` lines, as a generated file
+would. Text in an edit, a value or a map key, is literal, so `${NAME}` is never read from the
+environment, and a moved entry whose value the file reads from the environment keeps its
+placeholder. `fields(edits)` and `collections(edits)` show what a change set would leave without
+saving it or checking it, such as the settings of an entry just inserted, for an editor that saves
+later. `get(path, serializer, edits)` reads one entry of that result as its type, for an icon or
+a summary; `holds(path, serializer)` says from the type alone whether a place holds that type, so
+`rewards[0]` answers for every entry even of an empty list; and `keysOf(path)` lists a section's keys
+in the order its class declares them, lists and maps included whether or not they hold anything.
+
+## Documenting the file
+
+The [docs manifest](/guides/docs-manifest/) lists every key of a config type for a docs site, from the
+serializer and its defaults alone: `config("config.yml", Settings.serializer(), Settings())` inside
+`DocsManifest.build { }`. Each key carries its type, its typed default and its `@Comment`, and
+`@ConfigHistory(since, deprecated, removed)` on a property records when it changed.
+
+## Shipped map entries
+
+A map is the operator's: once the file has it, a load never adds to it. Mark a map whose entries
+the plugin ships, such as menu buttons or vote sites, with the experimental `@MergeDefaults`, and a
+load adds each entry of the property's default whose key the file lacks, so a button a new version
+ships reaches servers that already have the file. Entries the file has keep their values, and keys
+the operator added stay. Each entry added is listed by `plan()` as any added key is.
+
+```kotlin
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.config.MergeDefaults
+
+@Serializable
+data class Button(val command: String = "", val enabled: Boolean = true)
+
+@OptIn(SculkExperimental::class)
+@Serializable
+data class VoteMenu(
+    @MergeDefaults
+    val buttons: Map<String, Button> = mapOf(
+        "vote" to Button("vote"),
+        "top" to Button("vote top"),
+    ),
+)
+```
+
+A shipped key the operator deletes comes back on the next load, so give entries a value that turns
+one off, as `enabled` does here. The mark applies to a map in a section reached from the top of the
+file, not to one inside a list, another map or a sealed subtype, and the type needs a default for
+every property, as a generated file does.
 
 ## Upgrading files from an older plugin
 
@@ -195,6 +327,27 @@ SculkConfig.load<Settings>(path) {
                 name to url
             }
         }
+    }
+}
+```
+
+A path can reach many values. `*` is every key of a section or map, `[*]` every item of a list,
+`[2]` one item, and `**` any depth; a key other than letters, digits, `-` and `_` is quoted, as in
+`sounds."block.note"`. Each value reached is changed on its own, and one that cannot be fails the
+load at its own path, such as `menus.main.icon`. `transformAll(key)` is `transform("**.key")`: every
+value of that key, at any depth. The experimental `set(path, value)` writes a number, a boolean, null,
+a list or a section as the file would; a `String` is written exactly as given, as before.
+
+```kotlin
+SculkConfig.load<Settings>(path) {
+    version = 3
+    migration(from = 2) {
+        // icon: diamond becomes icon: { material: diamond }
+        transformAll("icon") { material -> mapOf("material" to material) }
+        transform("menus.*.buttons[*].command") { command ->
+            (command as String).removePrefix("/")
+        }
+        set("menus.shop.size", 54)
     }
 }
 ```
@@ -236,6 +389,35 @@ fun usesSsl(): Boolean {
 }
 ```
 
+`SculkConfig.write(path, values, header)` is the other half, for a file there is no type for yet, such
+as one an importer assembles from several old files before the first typed load. It takes the same
+kinds of value, any `Number` and `Collection` included, writes them in Sculk's layout with the
+`header` lines as comments on top, and replaces the file in one step. Text that YAML would read as
+something else is quoted, so `''`, `'no'` and `'123'` read back as text. Text is literal by default:
+`${NAME}` is written `$${NAME}` and never read from the environment. Pass `fileText = true` to write
+text as file text, as `read` returns it, so a placeholder stays one; `ownerOnly = true` creates a new
+file readable by its owner alone. A failure to write is an `OperationFailed`, and a value of another
+kind throws, writing nothing.
+
+```kotlin
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.getOrThrow
+
+@OptIn(SculkExperimental::class)
+fun importSites(staging: java.nio.file.Path) {
+    val legacy = SculkConfig.read(path).getOrThrow()
+    val sites = (legacy["sites"] as? List<*>).orEmpty().associate { site ->
+        val (name, url) = (site as String).split(';', limit = 2)
+        name to mapOf("url" to url)
+    }
+    SculkConfig.write(
+        staging.resolve("sites.yml"),
+        mapOf("sites" to sites),
+        header = listOf("Imported from 2.x."),
+    ).getOrThrow()
+}
+```
+
 
 ### Backups and layout
 
@@ -258,6 +440,27 @@ A backup keeps the original's permissions, and so does the file itself each time
 file an operator made readable by its owner only, because it holds a token or a key, stays that way,
 and so does its `.bak`. This holds wherever the file system has POSIX permissions; on Windows a
 rewritten file takes the permissions its folder gives new files.
+
+Every write goes to a temporary file beside the real one and then takes its place in one step, so a
+crash or a full disk leaves the old file or the new, never half of one. Files of your own that are not
+configs get the same with `AtomicFiles.replace` from `studio.sculk.io`, in `sculk-core`:
+
+```kotlin
+import studio.sculk.io.AtomicFiles
+import studio.sculk.onFailure
+
+// Off a tick thread: it writes and syncs to disk before it returns.
+AtomicFiles.replace(
+    path.resolveSibling("license.key"),
+    "key-text",
+    ownerOnly = true,
+)
+    .onFailure { failure -> logger.warning(failure.describe()) }
+```
+
+It returns the path or an `OperationFailed` naming the file, never throws for I/O, and with
+`ownerOnly` makes the file `rw-------` where POSIX permissions exist; otherwise an existing file keeps
+its permissions.
 
 ## Reload command
 
@@ -302,6 +505,92 @@ copy. Values are sent unparsed, so a `<` in the operator's file prints as text. 
 with `onChange` run on the sender's thread, so one that touches the world or global state hops to its
 own context first, as any code on Folia does.
 
+## Several files as one
+
+A plugin with a `config.yml`, a `messages.yml` and a `menus.yml` wants a reload command that takes all
+of them or none, so a typo in one never leaves it running half on new settings. The experimental
+`ConfigSet.load { }` loads the files you name, in that order, and keeps them together; the block
+returns your own holder, so each file keeps its type:
+
+```kotlin
+import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.config.ConfigSet
+
+@Serializable
+data class Messages(val welcome: String = "<primary>Welcome!")
+
+class PluginFiles(
+    val main: ConfigFile<Settings>,
+    val messages: ConfigFile<Messages>,
+)
+
+@OptIn(SculkExperimental::class)
+fun loadConfigs(folder: Path): SculkResult<ConfigSet<PluginFiles>> =
+    ConfigSet.load {
+        PluginFiles(
+            main = file(folder.resolve("config.yml")) { version = 2 },
+            messages = file(folder.resolve("messages.yml")),
+        )
+    }
+```
+
+- `reload()` reads, migrates and checks every file first, and applies them only when all of them
+  load. Otherwise nothing changes, and the failure names the file, key and line; `reloadOffThread()`
+  does the same from a command, as for one file.
+- `lastFailure` is why the last reload, or the last watched edit, was refused, until the set or that
+  file loads again, for a diagnostics command that says the old settings are still in use.
+- `onReload { }` runs once after the set reloads and once after any one file changes on its own, for
+  what holds something built from a setting, such as a schedule. `onChanged { file -> }` runs first
+  when one file changes on its own: saved, updated, or edited on disk under `watch`.
+- `watch(scope) { file, failure -> }` watches every file. An edit reloads that file alone, as each
+  file is always valid on its own, and a refused one names the file it concerns.
+
+Each `ConfigFile` stays the same instance for the life of the set, so the
+[in-game editor](/guides/config-admin/) and anything else holding one always see what is on disk.
+
+## Secrets
+
+Mark the settings that are credentials in the type, and every part of Sculk that shows a
+configuration leaves them out. A `ConfigSecret` is a `Secret` your code reveals on purpose; a property
+marked `@SecretValue` (experimental) stays a plain `String`, or a list or map of them, for code that
+needs the text as it is, such as a key in PEM:
+
+```kotlin
+import studio.sculk.Secret
+import studio.sculk.config.ConfigSecret
+import studio.sculk.config.SecretValue
+
+@Serializable
+data class Receiver(
+    val port: Int = 8192,
+    @SecretValue val tokens: Map<String, String> = emptyMap(),
+    val rsa: Keys = Keys(),
+    val webhook: ConfigSecret = Secret(""),
+)
+
+@Serializable
+data class Keys(
+    val publicKey: String = "",
+    @SecretValue val privateKey: String = "",
+)
+```
+
+- A value the file gets wrong is reported without echoing it: `found <redacted>`.
+- The file is created readable by its owner alone where POSIX permissions exist.
+- `fields()` marks each one `secret` and shows it empty, so [the in-game editor](/guides/config-admin/)
+  never shows it and keeps the old value when the operator leaves it empty.
+- `secretPaths()` lists where they are in the loaded value, such as `tokens.default` and
+  `rsa.private-key`, found through sections, lists, maps and sealed subtypes.
+- `redactedText()` is the file as last read or written with each of them replaced by `<redacted>`,
+  comments and unknown keys kept, for a support bundle. A secret that is empty or only names an
+  environment variable, `${RECEIVER_TOKEN}`, is kept, as it says how the secret is set without
+  revealing it.
+
+A map's keys are never secret: `tokens.default` names a token, not its value. Values under keys the
+type does not read are not known to be secret, so a support bundle that includes such text still
+needs its own check.
+
 ## Types
 
 Besides numbers, text, booleans, enums, lists, maps, nested classes and sealed hierarchies, every
@@ -314,12 +603,19 @@ file reads and writes the types in `ConfigSerializers.DEFAULT` in the form an op
 | `Locale` | `en-US`; `en_US` is read too |
 | `Path` | `data/backups`, with `/` on every system |
 | Adventure `Key` | `minecraft:stone` |
+| `ZoneId` | `Europe/Amsterdam`, `UTC`, `+02:00` |
+| `LocalTime` | `09:30`, `21:00:15`; `9:30` is read too |
+| `DayOfWeek` | `monday`, in any case; `mon` is read too |
 
 A `kotlin.time.Duration` property needs nothing more. The others have no kotlinx serializer of their
 own, so mark the property `@Contextual`, or name the types once per file with
 `@file:UseContextualSerialization(UUID::class, Path::class)`. Your own types work the same way with a
 serializer you register; a value it rejects with `require` is reported at its key and line, with the
 `require` message as what was expected.
+
+A zone kept as text, to let an operator leave it empty, is checked in `validate` with the experimental
+`zone("schedule.zone", it.schedule.zone)`. `DayOfWeek` is an enum, so without `@Contextual` it is read
+by its full name only.
 
 ```kotlin
 @Serializable

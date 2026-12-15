@@ -113,7 +113,8 @@ public sealed class BuiltinArgument<T : Any> : ArgumentType<T> {
         override val expected: String get() = "a number${rangeText(min, max, -Double.MAX_VALUE, Double.MAX_VALUE)}"
 
         override fun parse(text: String, source: CommandSource): SculkResult<Double> {
-            val value = if (DECIMAL.matches(text)) text.toDoubleOrNull() else null
+            // DECIMAL admits only what toDouble parses, so toDoubleOrNull would only validate the text a second time.
+            val value = if (DECIMAL.matches(text)) text.toDouble() else null
             return if (value != null && value.isFinite() && value in min..max) SculkResult.success(value) else invalid(text)
         }
     }

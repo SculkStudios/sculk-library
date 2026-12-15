@@ -11,7 +11,12 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
+import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.currentExecution
+import studio.sculk.execution.withEntity
 import studio.sculk.getOrThrow
+import studio.sculk.testkit.FakeEntity
+import studio.sculk.testkit.FakeExecutor
 import java.math.BigDecimal
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
@@ -166,6 +171,21 @@ class VaultEconomyTest {
         assertEquals(false, economy.createAccount(alex, "Alex").getOrThrow())
     }
 
+    @Test
+    fun `a legacy transfer whose caller's player leaves during the withdrawal still lands the money`() {
+        val executor = FakeExecutor()
+        val player = FakeEntity("Player Alex")
+        val legacy = Ledger(EconomyApi.VAULT, whileWithdrawing = { executor.remove(player) }).apply {
+            balances[alex] = BigDecimal("5")
+        }
+        executor.run {
+            val economy = VaultEconomy(currentExecution().dispatcher(ExecutionContext.Global), listOf(legacy))
+            launch { withEntity(player) { economy.transfer(alex, sam, BigDecimal("2")) } }.join()
+        }
+        assertEquals(BigDecimal("3"), legacy.balances[alex])
+        assertEquals(BigDecimal("2"), legacy.balances[sam], "the deposit ran although the caller's player had left")
+    }
+
     /** A backend over a map, standing in for a provider behind either API. */
     private class Ledger(
         override val api: EconomyApi,
@@ -173,6 +193,7 @@ class VaultEconomyTest {
         private val async: Boolean = false,
         private val broken: Boolean = false,
         private val depositGate: CompletableFuture<Unit>? = null,
+        private val whileWithdrawing: () -> Unit = {},
     ) : EconomyBackend {
         var lastDeposit: CompletableFuture<Outcome>? = null
 
@@ -206,6 +227,7 @@ class VaultEconomyTest {
         }
 
         override fun withdraw(account: UUID, amount: BigDecimal, currency: String?): Call<Outcome> = call {
+            whileWithdrawing()
             val balance = balances[account] ?: BigDecimal.ZERO
             if (balance <
                 amount

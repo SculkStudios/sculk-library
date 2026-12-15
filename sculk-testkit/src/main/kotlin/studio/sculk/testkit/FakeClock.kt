@@ -10,7 +10,8 @@ import kotlin.time.toJavaDuration
 
 /**
  * A [SculkClock] that moves only when the test moves it. Wall-clock and monotonic time advance
- * together. Thread-safe.
+ * together. Thread-safe. [asJavaClock][studio.sculk.time.asJavaClock] gives it to code that takes a
+ * `java.time.Clock`.
  */
 @SculkStable
 public class FakeClock(start: Instant = Instant.parse("2026-01-01T00:00:00Z")) : SculkClock {

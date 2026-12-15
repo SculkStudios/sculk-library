@@ -47,6 +47,9 @@ internal object MariaDbDialect : Dialect {
 
     override fun returning(key: String): String = "RETURNING ${quote(key)}"
 
+    // UPDATE ... RETURNING arrived in MariaDB 13.0, past the 10.5 this dialect supports, so updates take the locked read-back.
+    override fun updateReturning(columns: List<String>): String? = null
+
     // MariaDB takes OFFSET only after a LIMIT; this is its documented "no limit".
     override fun limit(limit: Boolean, offset: Boolean): String =
         if (!limit) "LIMIT 18446744073709551615 OFFSET ?" else super.limit(limit, offset)
@@ -57,4 +60,11 @@ internal object MariaDbDialect : Dialect {
     override fun unlockMigrations(connection: Connection, name: String) = DriverSupport.releaseLock(connection, name)
 
     override fun isConflict(error: SQLException): Boolean = DriverSupport.isLockConflict(error) || super.isConflict(error)
+
+    override fun isDuplicateKey(error: SQLException): Boolean = DriverSupport.isDuplicateEntry(error)
+
+    override fun renameTables(renames: List<Pair<String, String>>): String = DriverSupport.renameTables(this, renames)
+
+    // Index names belong to their table here, so an index left with its old table's name clashes with nothing.
+    override fun renameIndex(table: String, from: String, to: String, columns: List<String>, unique: Boolean): List<String> = emptyList()
 }

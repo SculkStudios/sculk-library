@@ -38,7 +38,7 @@ internal object IsolatedRunner {
     fun main(args: Array<String>) {
         val status = when (args.firstOrNull()) {
             JDK -> jdk(File(args[1]))
-            PROBE -> probe(File(args[1]), File(args[2]), args[3])
+            PROBE -> probe(File(args[1]), File(args[2]), args[3], args.getOrNull(4)?.let(::File))
             else -> PROBE_MISSING
         }
         System.out.flush()
@@ -69,23 +69,26 @@ internal object IsolatedRunner {
             }
     }
 
-    private fun probe(jar: File, libraryList: File, className: String): Int {
-        val libraries = libraryList.readLines().filter { it.isNotBlank() }.map { File(it).toURI().toURL() }
-        val parent = URLClassLoader(libraries.toTypedArray(), ClassLoader.getPlatformClassLoader())
+    private fun probe(jar: File, libraryList: File, className: String, probeList: File?): Int {
+        fun urls(list: File) = list.readLines().filter { it.isNotBlank() }.map { File(it).toURI().toURL() }.toTypedArray()
+        val parent = URLClassLoader(urls(libraryList), ClassLoader.getPlatformClassLoader())
         val plugin = URLClassLoader(arrayOf(jar.toURI().toURL()), parent)
+        // A probe from a source set sits above the jar, so it links against the plugin's classes as the jar names them.
+        val loader = probeList?.let { URLClassLoader(urls(it), plugin) } ?: plugin
         Thread.currentThread().contextClassLoader = plugin
         val type = try {
-            Class.forName(className, true, plugin)
+            Class.forName(className, true, loader)
         } catch (missing: ClassNotFoundException) {
-            System.err.println("The probe class $className is not in the jar.")
+            System.err.println("The probe class $className is not in the ${if (probeList == null) "jar" else "probe's source set"}.")
             return PROBE_MISSING
         } catch (failure: LinkageError) {
             failure.printStackTrace()
             return PROBE_FAILED
         }
-        val run = type.methods.firstOrNull { it.name == "run" && it.parameterCount == 0 }
+        val run = type.methods.firstOrNull { it.name == "run" && it.parameterTypes.contentEquals(arrayOf(Path::class.java)) }
+            ?: type.methods.firstOrNull { it.name == "run" && it.parameterCount == 0 }
         if (run == null) {
-            System.err.println("$className has no public run() method without parameters.")
+            System.err.println("$className has no public run() method, without parameters or taking the jar as a Path.")
             return PROBE_MISSING
         }
         val receiver = if (Modifier.isStatic(run.modifiers)) null else type.fields.firstOrNull { it.name == "INSTANCE" }?.get(null)
@@ -94,7 +97,7 @@ internal object IsolatedRunner {
             return PROBE_MISSING
         }
         return try {
-            run.invoke(receiver)
+            if (run.parameterCount == 0) run.invoke(receiver) else run.invoke(receiver, jar.toPath())
             0
         } catch (failure: InvocationTargetException) {
             (failure.cause ?: failure).printStackTrace()

@@ -3,6 +3,7 @@ package studio.sculk.text
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.NBTComponent
 import net.kyori.adventure.text.SelectorComponent
+import net.kyori.adventure.text.TextComponent
 import net.kyori.adventure.text.TranslatableComponent
 import net.kyori.adventure.text.event.HoverEvent
 import net.kyori.adventure.text.format.Style
@@ -33,12 +34,18 @@ internal class CompiledTemplate private constructor(
     // The arguments as MiniMessage parsed them: values only, so a template holds nothing of the render that compiled it.
     private class Dynamic(val name: String, val arguments: List<Tag.Argument>)
 
-    /** [resolver]'s render of the template, or null when it must be parsed in full: its tags or values differ in kind. */
-    fun render(contexts: RenderContexts, resolver: TagResolver, tags: TagResolver): Component? {
+    // The tree compacted once with a stand-in for each value, for renders whose values are all plain text; null when unsafe.
+    private val plain: PlainFill? = PlainFill.of(tree, markers, dynamics.size) { standIns -> substitute(tree, standIns).compact() }
+
+    /**
+     * [resolver]'s render of the template, with [others] beside it as in the parse, or null when it must be parsed in full:
+     * its tags or values differ in kind.
+     */
+    fun render(contexts: RenderContexts, resolver: TagResolver, others: TagResolver?): Component? {
         for (index in asked.indices) if (resolver.has(asked[index]) != claimed[index]) return null
         if (dynamics.isEmpty()) return tree
         val values = arrayOfNulls<Component>(dynamics.size)
-        val resolved = contexts.during(tags) { context ->
+        val resolved = contexts.during(resolver, others) { context ->
             for (index in dynamics.indices) {
                 val dynamic = dynamics[index]
                 // A resolver that fails or refuses is left to the full parse, which reports it exactly as MiniMessage does.
@@ -51,7 +58,9 @@ internal class CompiledTemplate private constructor(
             }
             true
         }
-        return if (resolved) substitute(tree, values).compact() else null
+        if (!resolved) return null
+        plain?.fill(values)?.let { return it }
+        return substitute(tree, values).compact()
     }
 
     private fun substitute(component: Component, values: Array<Component?>): Component {
@@ -228,12 +237,124 @@ internal class CompiledTemplate private constructor(
 }
 
 /**
+ * A compiled template compacted once with a stand-in text for each value, and where each stand-in landed. Adventure's
+ * compaction reads a text's content only to ask whether it is empty or all spaces, so for values that are plain text,
+ * unstyled, childless and not all spaces, compacting with them yields this tree with each stand-in replaced by its value:
+ * a render splices the values in without compacting again. Immutable, so renders share it across threads.
+ */
+internal class PlainFill private constructor(private val tree: Component, private val spine: Spine) {
+    /** Where stand-ins sit below one component: [segments] when its own content holds any, and the children that lead to more. */
+    private class Spine(val segments: Array<Any>?, val indices: IntArray, val children: Array<Spine>)
+
+    /** The template rendered with [values] spliced in, or null when one of them is not plain text and it must be compacted. */
+    fun fill(values: Array<Component?>): Component? {
+        for (value in values) if (!isPlain(value)) return null
+        return fill(tree, spine, values)
+    }
+
+    private fun fill(component: Component, spine: Spine, values: Array<Component?>): Component {
+        var drawn = component
+        if (spine.children.isNotEmpty()) {
+            val children = ArrayList(component.children())
+            for (index in spine.indices.indices) {
+                val at = spine.indices[index]
+                children[at] = fill(children[at], spine.children[index], values)
+            }
+            drawn = drawn.children(children)
+        }
+        val segments = spine.segments ?: return drawn
+        val content = StringBuilder()
+        for (segment in segments) content.append(if (segment is String) segment else (values[segment as Int] as TextComponent).content())
+        return (drawn as TextComponent).content(content.toString())
+    }
+
+    companion object {
+        // Stand-ins are U+100000 onwards, in supplementary private use area B: one high surrogate, then the value's index.
+        private const val HIGH = '\uDBC0'
+        private const val LOW = 0xDC00
+        private const val MOST = 1024
+        private val PLAIN: Class<*> = Component.text("plain").javaClass
+
+        /**
+         * The fill for [tree], whose [markers] stand for [count] values, compacting a copy with stand-ins through [compact];
+         * null when a stand-in would be ambiguous or was not kept exactly once per marker.
+         */
+        fun of(tree: Component, markers: Map<String, Int>, count: Int, compact: (Array<Component?>) -> Component): PlainFill? {
+            if (count == 0 || count > MOST) return null
+            val placed = IntArray(1)
+            if (!countMarkers(tree, markers, placed)) return null
+            val standIns = Array<Component?>(count) { Component.text(String(charArrayOf(HIGH, (LOW + it).toChar()))) }
+            val compacted = compact(standIns)
+            val found = IntArray(1)
+            val spine = spineOf(compacted, count, found) ?: return null
+            return if (found[0] == placed[0]) PlainFill(compacted, spine) else null
+        }
+
+        /** Counts into [placed] the markers in [component]'s text tree; false when its own text already holds a stand-in's mark. */
+        private fun countMarkers(component: Component, markers: Map<String, Int>, placed: IntArray): Boolean {
+            if (component is TranslatableComponent && component.key() in markers) placed[0]++
+            if (component is TextComponent && HIGH in component.content()) return false
+            return component.children().all { countMarkers(it, markers, placed) }
+        }
+
+        private fun spineOf(component: Component, count: Int, found: IntArray): Spine? {
+            val segments = (component as? TextComponent)?.content()?.let { segmentsOf(it, count, found) }
+            val indices = ArrayList<Int>()
+            val children = ArrayList<Spine>()
+            component.children().forEachIndexed { index, child ->
+                spineOf(child, count, found)?.let {
+                    indices += index
+                    children += it
+                }
+            }
+            if (segments == null && children.isEmpty()) return null
+            return Spine(segments, indices.toIntArray(), children.toTypedArray())
+        }
+
+        /** [content] as literal strings and value indices, or null when it holds no stand-in; a malformed one counts as none found. */
+        private fun segmentsOf(content: String, count: Int, found: IntArray): Array<Any>? {
+            if (HIGH !in content) return null
+            val segments = ArrayList<Any>()
+            var start = 0
+            var index = content.indexOf(HIGH)
+            while (index >= 0) {
+                val value = content.getOrNull(index + 1)?.code?.minus(LOW) ?: -1
+                if (value in 0 until count) {
+                    if (index > start) segments += content.substring(start, index)
+                    segments += value
+                    found[0]++
+                    start = index + 2
+                }
+                index = content.indexOf(HIGH, index + 1)
+            }
+            if (start < content.length) segments += content.substring(start)
+            return segments.toTypedArray()
+        }
+
+        // Compaction tells texts apart only by emptiness and all-space content; anything else in a value changes its decisions.
+        private fun isPlain(value: Component?): Boolean {
+            if (value == null || value.javaClass !== PLAIN || value.children().isNotEmpty() || !value.style().isEmpty) return false
+            val content = (value as TextComponent).content()
+            for (char in content) if (char != ' ') return true
+            return false
+        }
+    }
+}
+
+/**
  * The [Context] compiled renders hand their resolvers. Adventure 5 seals `Context`, so it is a real one, made once by a
  * tiny parse; its tags are whatever [during] set for the render on this thread, so a resolver that parses nested text
  * through it sees that render's tags, exactly as in a full parse. It holds no render's resolver. Thread-safe.
  */
 internal class RenderContexts(miniMessage: MiniMessage) {
-    private val current = ThreadLocal<TagResolver?>()
+    private val current = ThreadLocal<RenderTags?>()
+
+    // A render's resolver and the tags beside it, combined only once a nested parse asks, as few renders do. Confined to one render.
+    class RenderTags(private val resolver: TagResolver, private val others: TagResolver?) {
+        private var combined: TagResolver? = null
+
+        fun tags(): TagResolver = combined ?: (others?.let { TagResolver.resolver(resolver, it) } ?: resolver).also { combined = it }
+    }
 
     private val context: Context by lazy {
         var captured: Context? = null
@@ -245,9 +366,9 @@ internal class RenderContexts(miniMessage: MiniMessage) {
         checkNotNull(captured) { "MiniMessage resolved no tag in <$CAPTURE>" }
     }
 
-    /** Runs [action] with the shared context resolving [tags] on this thread; nested renders restore the outer ones. */
-    inline fun <T> during(tags: TagResolver, action: (Context) -> T): T {
-        val outer = enter(tags)
+    /** Runs [action] with the shared context resolving [resolver] and [others] on this thread; nested renders restore the outer ones. */
+    inline fun <T> during(resolver: TagResolver, others: TagResolver?, action: (Context) -> T): T {
+        val outer = enter(RenderTags(resolver, others))
         try {
             return action(context())
         } finally {
@@ -255,18 +376,19 @@ internal class RenderContexts(miniMessage: MiniMessage) {
         }
     }
 
-    fun enter(tags: TagResolver): TagResolver? = current.get().also { current.set(tags) }
+    fun enter(tags: RenderTags): RenderTags? = current.get().also { current.set(tags) }
 
-    fun exit(outer: TagResolver?) {
+    fun exit(outer: RenderTags?) {
         if (outer == null) current.remove() else current.set(outer)
     }
 
     fun context(): Context = context
 
     private inner class Current : TagResolver {
-        override fun resolve(name: String, arguments: ArgumentQueue, ctx: Context): Tag? = current.get()?.resolve(name, arguments, ctx)
+        override fun resolve(name: String, arguments: ArgumentQueue, ctx: Context): Tag? =
+            current.get()?.tags()?.resolve(name, arguments, ctx)
 
-        override fun has(name: String): Boolean = current.get()?.has(name) ?: false
+        override fun has(name: String): Boolean = current.get()?.tags()?.has(name) ?: false
     }
 
     private companion object {

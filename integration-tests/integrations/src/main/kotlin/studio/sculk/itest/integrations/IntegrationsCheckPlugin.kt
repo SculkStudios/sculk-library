@@ -235,7 +235,10 @@ class IntegrationsCheckPlugin : SculkPaperPlugin() {
         val sent = listOf(
             "text" to Class.forName("studio.sculk.prompt.floodgate.TextForm").constructors.single().newInstance("Title", "Problem", "Label", "typed"),
             "confirm" to Class.forName("studio.sculk.prompt.floodgate.ConfirmForm").constructors.single().newInstance("Title", "Body", "Yes", "No"),
-            "choose" to Class.forName("studio.sculk.prompt.floodgate.ChoiceForm").constructors.single().newInstance("Title", listOf("A", "B")),
+            // The constructor with every parameter: the default for the body adds a second, synthetic one.
+            "choose" to Class.forName("studio.sculk.prompt.floodgate.ChoiceForm")
+                .getDeclaredConstructor(String::class.java, List::class.java, String::class.java)
+                .newInstance("Title", listOf("A", "B"), "Body"),
         ).map { (name, form) ->
             val send = forms.javaClass.methods.single { it.name == name }
             name to send.invoke(forms, nobody, form, unanswered)

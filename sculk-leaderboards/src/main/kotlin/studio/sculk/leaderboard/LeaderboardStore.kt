@@ -7,10 +7,17 @@ import java.time.Instant
 
 /**
  * One member's score as a store holds it, and its display [name] when the store reads one with the score,
- * as [LeaderboardStore.query] with a name column does; null otherwise.
+ * as [LeaderboardStore.query] with a name column does; null otherwise. [reachedAt] is when the member
+ * reached the score, from a store that keeps it and a range read that ranks equal scores by time; null
+ * otherwise.
  */
 @SculkExperimental
-public data class StoredScore(public val member: String, public val score: Double, public val name: String? = null)
+public data class StoredScore(
+    public val member: String,
+    public val score: Double,
+    public val name: String? = null,
+    public val reachedAt: Instant? = null,
+)
 
 /**
  * Where boards keep their scores: [memory] in this process, [sql] in a database, Valkey with
@@ -163,4 +170,18 @@ internal fun tieOf(order: ScoreOrder, ties: TieOrder, at: Instant): Long {
         TieOrder.EARLIEST_FIRST -> false
     }
     return if (latestFirst == (order == ScoreOrder.HIGHEST_FIRST)) millis else -millis
+}
+
+/**
+ * When a score was reached, read back from the [tie] [tieOf] stored for it by [order] and [ties]; null for
+ * [TieOrder.KEY], and for a tie of 0 or the other sign, which a row written under another tie order holds.
+ */
+internal fun reachedAtOf(order: ScoreOrder, ties: TieOrder, tie: Long): Instant? {
+    val latestFirst = when (ties) {
+        TieOrder.KEY -> return null
+        TieOrder.LATEST_FIRST -> true
+        TieOrder.EARLIEST_FIRST -> false
+    }
+    val millis = if (latestFirst == (order == ScoreOrder.HIGHEST_FIRST)) tie else -tie
+    return if (millis > 0) Instant.ofEpochMilli(millis) else null
 }

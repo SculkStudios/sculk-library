@@ -3,8 +3,10 @@ package studio.sculk.itest.commands
 import net.kyori.adventure.audience.Audience
 import net.kyori.adventure.text.Component
 import org.bukkit.command.CommandException
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.command.Arguments
 import studio.sculk.command.CommandDispatcher
+import studio.sculk.command.CommandGate
 import studio.sculk.command.CommandResult
 import studio.sculk.command.CommandSource
 import studio.sculk.command.CommandSpec
@@ -31,6 +33,7 @@ import kotlin.time.Duration.Companion.hours
  * one server, and checks that every input reaches the same executor with the same values. Writes
  * `results.properties` and stops the server.
  */
+@OptIn(SculkExperimental::class)
 class CommandsPlugin : SculkPaperPlugin() {
     internal val results = Scenarios(trace = true)
     private val recorded = ConcurrentLinkedQueue<String>()
@@ -114,6 +117,17 @@ class CommandsPlugin : SculkPaperPlugin() {
         }
     }
 
+    // Declared before the tree is built and opened long after, as by a plugin whose start() waits on I/O first.
+    private val startup = CommandGate()
+
+    @Volatile
+    private var gatedSites: Map<String, String>? = null
+
+    private val gated = command("itest-gated") {
+        val site = choice("site") { _ -> checkNotNull(gatedSites) { "The sites were read before the gate opened." } }
+        executes { record("gated ${this[site]}") }
+    }.gated(startup)
+
     /** Inputs both paths must agree on, valid and invalid. */
     private val inputs = listOf(
         "itest-pay Alex 12.5",
@@ -158,6 +172,7 @@ class CommandsPlugin : SculkPaperPlugin() {
         val commands = sculk.commands()
         commands.register(*specs.toTypedArray())
         commands.register(nativeOnly, profiles)
+        commands.register(gated)
         commands.register(*permissionScenarios.specs.toTypedArray())
         commands.register(*clientScenarios.specs.toTypedArray())
         permissionScenarios.register()
@@ -185,6 +200,15 @@ class CommandsPlugin : SculkPaperPlugin() {
             results.scenario("console-commands-start-on-global") {
                 val outcome = runOnPaper("itest-context")
                 passIf(outcome == "global true") { "recorded '$outcome'" }
+            }
+            results.scenario("a-gated-command-runs-nothing-until-its-gate-opens-after-the-tree-is-built") {
+                val closed = runOnPaper("itest-gated planet")
+                gatedSites = mapOf("planet" to "https://planet.example")
+                startup.open()
+                val open = runOnPaper("itest-gated planet")
+                passIf(closed == null && open == "gated https://planet.example") {
+                    "recorded '$closed' while the gate was closed and '$open' once it opened"
+                }
             }
 
             results.scenario("help-for-a-command-lists-its-forms-with-descriptions") {

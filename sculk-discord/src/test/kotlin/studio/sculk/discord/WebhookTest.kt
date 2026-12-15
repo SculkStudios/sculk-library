@@ -154,6 +154,17 @@ class WebhookTest {
     }
 
     @Test
+    fun `a blank username and avatar are no override, neither refused nor sent`() = real {
+        val options = WebhookOptions(username = "  ", avatarUrl = "")
+
+        webhook().send(text("one"), options).getOrThrow()
+
+        val body = received.single().body
+        assertFalse("username" in body, body)
+        assertFalse("avatar_url" in body, body)
+    }
+
+    @Test
     fun `a 429 is retried after retry_after and then succeeds`() = real {
         answers +=
             Answer(429, """{"message":"You are being rate limited.","retry_after":0.2,"global":false}""", mapOf("Retry-After" to "1"))

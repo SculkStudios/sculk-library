@@ -13,6 +13,7 @@ import studio.sculk.SculkResult
 import studio.sculk.Secret
 import studio.sculk.config.SculkConfig
 import studio.sculk.data.Database
+import studio.sculk.data.GrantCodec
 import studio.sculk.data.Id
 import studio.sculk.data.Repository
 import studio.sculk.data.field
@@ -100,6 +101,9 @@ data class Vote(@Id val id: Long = 0, val player: String, val site: String, val 
 
 val voteRepository: Repository<Vote, Long> get() = unreachable()
 
+/** Where "Counts, totals and rankings" starts counting, in epoch milliseconds. */
+val since: Long get() = unreachable()
+
 /** The entity "Counters and conditional updates" counts votes in, its repository, and the day it is now. */
 @Serializable
 data class Voter(@Id val uuid: String, val votes: Int = 0, val dailyVotes: Int = 0, val day: String = "")
@@ -110,3 +114,11 @@ val today: String get() = unreachable()
 /** The entity "Values for rows already there" adds a property to. */
 @Serializable
 data class VotePlayer(@Id val uuid: String, val totalVotes: Long = 0, val firstVoteRewarded: Boolean = false)
+
+/** What "Pay later" queues, how it is stored, and how a player is given it. */
+@Serializable
+data class Reward(val item: String, val amount: Int)
+
+val rewardCodec: GrantCodec<Reward> get() = unreachable()
+
+fun Player.give(reward: Reward): SculkResult<Unit> = unreachable()
