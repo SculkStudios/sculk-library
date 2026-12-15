@@ -141,6 +141,45 @@ class ListEditorTest {
     }
 
     @Test
+    fun `an answer typed after the list changed underneath the entry clicked is refused, and no entry changes`() = runTest {
+        val rewards = editor()
+        rewards.open("wheel")
+        rewards.open("wheel[2]")
+        rewards.press("wheel[2].name")
+        runCurrent()
+        // While the question is open someone else puts an entry first, so index 2 now names emeralds, not coal.
+        rewards.config.update(listOf(ConfigEdit.Insert("wheel[0]"), ConfigEdit.Set("wheel[0].name", "gold"))).getOrThrow()
+        assertNull(rewards.prompts.texts.single().answer("charcoal"))
+        runCurrent()
+        assertStale(rewards.messages.last(), "Not changed")
+        assertTrue(rewards.prompts.texts.isEmpty(), "the stale question is not asked again")
+        assertEquals(EditorState().into("wheel").into("wheel[2]"), rewards.reopened.last())
+
+        rewards.menu.click(SAVE)
+        assertEquals("Nothing changed.", rewards.messages.last())
+        assertEquals(listOf("gold", "diamonds", "emeralds", "coal"), names(rewards()))
+    }
+
+    @Test
+    fun `a second Q press after the list changed underneath the first is refused, and no entry is deleted`() = runTest {
+        val rewards = editor()
+        rewards.open("wheel")
+        rewards.press("wheel[1]", ClickType.DROP)
+        rewards.config.update(listOf(ConfigEdit.Insert("wheel[0]"), ConfigEdit.Set("wheel[0].name", "gold"))).getOrThrow()
+        rewards.press("wheel[1]", ClickType.DROP)
+        assertStale(rewards.messages.last(), "Not changed")
+
+        rewards.menu.click(SAVE)
+        assertEquals("Nothing changed.", rewards.messages.last())
+        assertEquals(listOf("gold", "diamonds", "emeralds", "coal"), names(rewards()))
+    }
+
+    private fun assertStale(said: String, lead: String) {
+        assertTrue(said.startsWith("$lead: rewards.yml: wheel: expected wheel as it was when it was read"), said)
+        assertTrue(said.endsWith("Open it again and redo the change."), said)
+    }
+
+    @Test
     fun `a map key that is taken is refused before anything is staged, and asked again`() = runTest {
         val rewards = editor()
         rewards.open("sites")

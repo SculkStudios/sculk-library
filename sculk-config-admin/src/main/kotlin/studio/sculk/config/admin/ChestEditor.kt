@@ -88,7 +88,7 @@ internal class ChestEditor(
         }
     }
 
-    private class Armed(val path: String, val at: Long, val action: String)
+    private class Armed(val path: String, val at: Long, val action: String, val seen: Map<String, ConfigEdit>)
 
     /** One item of a section's page. */
     private sealed interface Item {
@@ -420,12 +420,15 @@ internal class ChestEditor(
 
     private fun fresh(armed: Armed): Boolean = host.now() - armed.at < CONFIRM_MILLIS
 
-    /** Deletes or clears with [edits] when [waiting] is the press before this one at [path]; otherwise waits for that press. */
+    /**
+     * Deletes or clears with [edits] when [waiting] is the press before this one at [path], guarded by the lists as that
+     * press saw them; otherwise waits for that press.
+     */
     private fun confirm(click: MenuClick<EditorState>, waiting: Armed?, path: String, action: String, edits: () -> List<ConfigEdit>) {
         if (waiting?.path == path) {
-            if (stageStructure(click.player, edits())) click.refresh()
+            if (stageStructure(click.player, edits(), waiting.seen)) click.refresh()
         } else {
-            armed = Armed(path, host.now(), action)
+            armed = Armed(path, host.now(), action, seen(listOf(path)))
             click.refresh()
         }
     }
@@ -585,9 +588,9 @@ internal class ChestEditor(
 
     /** Asks for a new entry of a list of values and adds it once it passes the configuration's checks. */
     private fun askValue(click: MenuClick<EditorState>, collection: ConfigCollection, path: String) {
-        prompt(click, "Add to <setting>", EditorPaths.label(collection.path), "", allowEmpty = true) { typed ->
+        prompt(click, path, "Add to <setting>", EditorPaths.label(collection.path), "", allowEmpty = true) { typed, seen ->
             val insert = ConfigEdit.Insert(path, typed)
-            if (stage(click.player, draft.changes() + insert, listOf(insert), strict = true)) click.state else null
+            if (stage(click.player, draft.changes() + insert, listOf(insert), strict = true, seen)) click.state else null
         }
     }
 
@@ -604,7 +607,7 @@ internal class ChestEditor(
         initial: String,
         edits: (String) -> Pair<List<ConfigEdit>, EditorState>,
     ) {
-        prompt(click, title, setting, initial, allowEmpty = false) { typed ->
+        prompt(click, collection.path, title, setting, initial, allowEmpty = false) { typed, seen ->
             val key = typed.trim()
             // The keys as the draft leaves them, read at the answer: the menu may have staged more since the question.
             val keys = view().collections[collection.path]?.keys ?: collection.keys
@@ -626,7 +629,7 @@ internal class ChestEditor(
                 return@prompt null
             }
             val (staged, then) = edits(key)
-            if (stage(click.player, draft.changes() + staged, staged, strict = false)) then else null
+            if (stage(click.player, draft.changes() + staged, staged, strict = false, seen)) then else null
         }
     }
 
@@ -654,10 +657,10 @@ internal class ChestEditor(
 
         override fun type(initial: String, allowEmpty: Boolean) {
             if (!typeable(initial)) return text.tell(click.player, messages.tooLong, "setting" to field.path)
-            prompt(click, "Set <setting>", field.path, initial, allowEmpty) { typed ->
-                // Read again at the answer: the entry may have moved while the question was open.
+            prompt(click, field.path, "Set <setting>", field.path, initial, allowEmpty) { typed, seen ->
+                // Read again at the answer: a reload may have changed the value while the question was open.
                 val now = view().fields[field.path] ?: field
-                if (setValue(click.player, now, typed)) click.state else null
+                if (setValue(click.player, now, typed, seen)) click.state else null
             }
         }
 
@@ -668,9 +671,10 @@ internal class ChestEditor(
 
     /**
      * Stages [value] for [field]: replacing the draft's last value for it when no entry has moved since, dropping it
-     * when the value is the one the setting would have without it, an empty secret keeping the old one.
+     * when the value is the one the setting would have without it, an empty secret keeping the old one. [seen] guards
+     * the lists as the operator saw them, as [stage] takes it.
      */
-    private fun setValue(player: Player, field: ConfigField, value: String): Boolean {
+    private fun setValue(player: Player, field: ConfigField, value: String, seen: Map<String, ConfigEdit> = emptyMap()): Boolean {
         val edits = draft.changes()
         val last = edits.indexOfLast { it !is ConfigEdit.Set || it.path == field.path }
         val replaces = last >= 0 && edits[last].let { it is ConfigEdit.Set && it.path == field.path }
@@ -683,26 +687,34 @@ internal class ChestEditor(
             else -> edits + set
         }
         if (next == edits) return true
-        return stage(player, next, if (next === without) emptyList() else listOf(set), strict = true)
+        return stage(player, next, if (next === without) emptyList() else listOf(set), strict = true, seen)
     }
 
     private fun valueAt(edits: List<ConfigEdit>, path: String): String? =
         file.fields(draft.with(edits, guards(edits))).getOrNull()?.firstOrNull { it.path == path }?.current
 
-    private fun stageStructure(player: Player, edits: List<ConfigEdit>): Boolean =
-        stage(player, draft.changes() + edits, edits, strict = false)
+    private fun stageStructure(player: Player, edits: List<ConfigEdit>, seen: Map<String, ConfigEdit> = emptyMap()): Boolean =
+        stage(player, draft.changes() + edits, edits, strict = false, seen)
 
     /**
-     * Makes [next] the draft's edits once it applies to the file, guarding each list and map [added] reaches into. A
-     * [strict] change is also checked as a save would check it, and refused when that finds a problem the draft did
-     * not have; a structural one only has to apply, and a problem it leaves shows on the entry in red.
+     * Makes [next] the draft's edits once it applies to the file, guarding each list and map [added] reaches into as
+     * the operator saw it: by [seen], taken at the click that started a change finished after a question or a second
+     * press, or else as the file is now. A [strict] change is also checked as a save would check it, and refused when
+     * that finds a problem the draft did not have; a structural one only has to apply, and a problem it leaves shows on
+     * the entry in red.
      */
-    private fun stage(player: Player, next: List<ConfigEdit>, added: List<ConfigEdit>, strict: Boolean): Boolean {
+    private fun stage(
+        player: Player,
+        next: List<ConfigEdit>,
+        added: List<ConfigEdit>,
+        strict: Boolean,
+        seen: Map<String, ConfigEdit> = emptyMap(),
+    ): Boolean {
         if (draft.saving) {
             text.tell(player, messages.saving)
             return false
         }
-        val guards = guards(added)
+        val guards = if (added.isEmpty()) emptyMap() else guards(added) + seen
         val candidate = draft.with(next, guards)
         val refusal = if (strict) {
             val checked = file.check(candidate) as? SculkFailure
@@ -719,38 +731,35 @@ internal class ChestEditor(
         return true
     }
 
-    /**
-     * An [ConfigEdit.Unchanged] for the outermost list or map, as the file is now, that each of [edits] reaches into
-     * and the draft does not guard yet: its fingerprint covers every entry inside, so one guard per list is enough.
-     */
-    private fun guards(edits: List<ConfigEdit>): Map<String, ConfigEdit> {
-        if (edits.isEmpty()) return emptyMap()
-        val held = file.collections().filter { it.shape == Shape.LIST || it.shape == Shape.MAP }
-        val guards = LinkedHashMap<String, ConfigEdit>()
-        for (edit in edits) {
-            val paths = listOfNotNull(edit.path, (edit as? ConfigEdit.Copy)?.from)
-            for (path in paths) {
-                val outer = held.filter { EditorPaths.within(path, it.path) }.minByOrNull { it.path.length } ?: continue
-                if (!draft.guarded(outer.path)) guards.putIfAbsent(outer.path, outer.unchanged())
-            }
-        }
-        return guards
-    }
+    /** The guards, as the file is now, of the lists and maps each of [edits] reaches into that the draft does not guard yet. */
+    private fun guards(edits: List<ConfigEdit>): Map<String, ConfigEdit> =
+        seen(edits.flatMap { edit -> listOfNotNull(edit.path, (edit as? ConfigEdit.Copy)?.from) })
+
+    /** The guards, as the file is now, of the lists and maps [paths] reach into that the draft does not guard yet; see [guardsOf]. */
+    private fun seen(paths: List<String>): Map<String, ConfigEdit> =
+        if (paths.isEmpty()) emptyMap() else guardsOf(file.collections(), paths).filterKeys { !draft.guarded(it) }
+
+    /** Why the draft's guards and [seen] no longer hold for the file, or null while they do. */
+    private fun changedSince(seen: Map<String, ConfigEdit>): SculkFailure? =
+        draft.with(emptyList(), seen).takeIf { it.isNotEmpty() }?.let { file.collections(it) as? SculkFailure }
 
     /**
-     * Asks for text under [title], a trusted template whose `<setting>` is [setting], and hands each answer to [accept],
-     * which returns where the menu opens after, or null to ask again.
+     * Asks for text under [title], a trusted template whose `<setting>` is [setting], and hands each answer to [accept]
+     * with the guards of the lists and maps [path] reaches into, taken at this click, which returns where the menu opens
+     * after, or null to ask again. An answer given after one of those lists changed is refused, and the menu comes back.
      */
     private fun prompt(
         click: MenuClick<EditorState>,
+        path: String,
         title: String,
         setting: String,
         initial: String,
         allowEmpty: Boolean,
-        accept: (String) -> EditorState?,
+        accept: (String, Map<String, ConfigEdit>) -> EditorState?,
     ) {
         val player = click.player
         val state = click.state
+        val seen = seen(listOf(path))
         val limit = minOf(host.textCapacity, textLimit(initial) ?: host.textCapacity)
         draft.asking = true
         host.launch(click) {
@@ -762,7 +771,12 @@ internal class ChestEditor(
                     when (val answer = host.ask(player, question(title, setting, typed, limit, allowEmpty))) {
                         is Answer.Given -> {
                             typed = answer.value
-                            reopen = accept(typed) ?: continue
+                            val changed = changedSince(seen)
+                            if (changed != null) {
+                                text.tell(player, messages.notChanged, "reason" to reason(changed))
+                                break
+                            }
+                            reopen = accept(typed, seen) ?: continue
                             break
                         }
 
