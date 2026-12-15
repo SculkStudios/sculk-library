@@ -224,6 +224,23 @@ class NetworkTest {
     }
 
     @Test
+    fun `a profile let go right after the join arrives, however long the login took before it`() = real {
+        val a = server("a", profiles("a")) { Profile() }
+        val b = server("b", profiles("b"), loadTimeout = 1.seconds) { Profile() }
+        val onA = a.join(steve)
+        a.update(steve) { it.copy(coins = 9) }
+
+        val login = b.claimLogin(steve).getOrThrow()
+        delay(1_500.milliseconds)
+        assertTrue(b.attach(Any(), steve) { failures += it })
+        a.quit(onA)
+
+        assertEquals(9, withTimeout(3.seconds) { b.load(steve) }.getOrThrow().coins)
+        login.close()
+        assertTrue(failures.isEmpty(), failures.toString())
+    }
+
+    @Test
     fun `a joined player waiting on a server that died loads once its lease runs out`() = real {
         // A server that took the player and stopped, without renewing or letting go.
         val dead = PlayerLeases.open(profiles("dead"), PlayerHandoff("dead", lease = 3.seconds), port = 25565).getOrThrow()

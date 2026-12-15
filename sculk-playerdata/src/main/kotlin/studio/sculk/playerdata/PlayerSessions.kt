@@ -553,10 +553,10 @@ public class PlayerSessions<T : Any>(
     }
 
     private suspend fun load(entry: Entry<T>) {
-        val started = clock.monotonicNanos()
         val outcome: SculkResult<Snapshot<T>> = try {
             leases?.let { takeLease(it, entry) } ?: run {
-                val left = settings.loadTimeout - (clock.monotonicNanos() - started).nanoseconds
+                // A login that waited for the lease before its join has not used up the time to read.
+                val left = minOf(timeLeft(entry), settings.loadTimeout)
                 val loaded = if (left.isPositive()) withTimeoutOrNull(left) { store.load(entry.id) } else null
                 when (loaded) {
                     null -> SculkFailure.Timeout("Loading the '$name' profile of ${entry.id}", settings.loadTimeout)
@@ -611,9 +611,7 @@ public class PlayerSessions<T : Any>(
                     is Take.Held -> {
                         entry.handingOver.complete(Unit)
                         if (entry.abandoned) return SculkFailure.Closed("The login waiting for the '$name' profile of ${entry.id}", null)
-                        val deadline = entry.deadline
-                        // Monotonic time may be negative, so the open deadline is never subtracted from.
-                        val left = if (deadline == Long.MAX_VALUE) Duration.INFINITE else (deadline - clock.monotonicNanos()).nanoseconds
+                        val left = timeLeft(entry)
                         if (!left.isPositive()) {
                             return SculkFailure.Timeout(
                                 "Waiting for server '${take.owner}' to hand over the '$name' profile of ${entry.id}",
@@ -632,6 +630,12 @@ public class PlayerSessions<T : Any>(
         } finally {
             released.remove(entry.id)
         }
+    }
+
+    private fun timeLeft(entry: Entry<T>): Duration {
+        val deadline = entry.deadline
+        // Monotonic time may be negative, so the open deadline is never subtracted from.
+        return if (deadline == Long.MAX_VALUE) Duration.INFINITE else (deadline - clock.monotonicNanos()).nanoseconds
     }
 
     /** Wakes the load of [playerId] waiting for a lease, if one is, to check it at once. */
