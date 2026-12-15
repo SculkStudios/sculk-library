@@ -396,6 +396,16 @@ sculk {
 | `renamed(...)` | `sculk:renamed` | A class still lies under a package that obfuscation should have emptied, with ProGuard's `-repackageclasses` |
 | `onlyPackages(...)` | `sculk:unexpected-package` | A class lies outside your own packages and the shaded ones you allow |
 
+Two switches in `sculk { doctor { } }` widen these checks. Both default to false.
+
+- `includeVersioned.set(true)` checks classes and package paths under `META-INF/versions/<java>/`
+  too. Each override is checked separately, even when a base class has the same name. This also
+  includes module descriptors in the string and class version checks. A library
+  can legitimately ship an override for a newer Java release than your server runs.
+- `includeResources.set(true)` also searches non-class entries as UTF-8 for both string checks.
+  A licence notice can mention a forbidden URL, and a resource can satisfy a required string
+  even when obfuscation removed it from the code.
+
 A check of your own has a namespaced id, `yourplugin:what-it-checks`, in lower case; `sculk:` is Sculk's. Its lambda
 gets a read-only `PluginJar` and returns one message per problem, each an error, or pass a `Severity`
 (`import studio.sculk.diagnostics.Severity`) and a fix:
@@ -403,7 +413,7 @@ gets a read-only `PluginJar` and returns one message per problem, each an error,
 
 | Member | Gives |
 | --- | --- |
-| `entries`, `classNames` | Every file entry; the binary name of every class |
+| `entries`, `classNames` | Every file entry and the binary names of base classes (excluding module descriptors) |
 | `bytes(entry)`, `text(entry)` | An entry's contents, or null |
 | `strings(className)` | Every string in a class's constant pool: literals, names, descriptors, annotation values |
 | `classVersion(className)` | Its class-file major version |

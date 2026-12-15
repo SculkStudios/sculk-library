@@ -60,38 +60,51 @@ public object JarChecks {
     }
 
     /** No entry lies under any of [prefixes], given as packages or paths. */
-    public fun forbiddenPackages(prefixes: Collection<String>): PluginJarCheck = builtIn(
+    @JvmOverloads
+    public fun forbiddenPackages(prefixes: Collection<String>, includeVersioned: Boolean = false): PluginJarCheck = builtIn(
         "forbidden-package",
         "Remove the dependency that brings it, or give it compileOnly scope.",
-        ForbiddenPackages(prefixes.map(PluginJar::asPath).sorted()),
+        ForbiddenPackages(prefixes.map(PluginJar::asPath).sorted(), includeVersioned),
     )
 
     /** No class's constant pool holds a string containing any of [values]. */
-    public fun forbiddenStrings(values: Collection<String>): PluginJarCheck = builtIn(
+    @JvmOverloads
+    public fun forbiddenStrings(
+        values: Collection<String>,
+        includeVersioned: Boolean = false,
+        includeResources: Boolean = false,
+    ): PluginJarCheck = builtIn(
         "forbidden-string",
-        "Remove the string from the plugin's classes.",
-        Strings(values.sorted(), required = false),
+        if (includeResources) "Remove the string from the plugin jar." else "Remove the string from the plugin's classes.",
+        Strings(values.sorted(), required = false, includeVersioned, includeResources),
     )
 
     /** Some class's constant pool holds a string containing each of [values]; obfuscation never folds or strips them. */
-    public fun requiredStrings(values: Collection<String>): PluginJarCheck = builtIn(
+    @JvmOverloads
+    public fun requiredStrings(
+        values: Collection<String>,
+        includeVersioned: Boolean = false,
+        includeResources: Boolean = false,
+    ): PluginJarCheck = builtIn(
         "required-string",
         "Keep the string as a literal in the plugin's code; a marketplace replaces it in the uploaded jar.",
-        Strings(values.sorted(), required = true),
+        Strings(values.sorted(), required = true, includeVersioned, includeResources),
     )
 
     /** For each pair, entries lie under the relocated package and none under the original one. */
-    public fun relocated(relocations: Map<String, String>): PluginJarCheck = builtIn(
+    @JvmOverloads
+    public fun relocated(relocations: Map<String, String>, includeVersioned: Boolean = false): PluginJarCheck = builtIn(
         "relocated",
         "Relocate the package while shading; the Sculk plugin relocates Sculk, Kotlin and kotlinx under SHADE.",
-        Relocated(relocations.toSortedMap()),
+        Relocated(relocations.toSortedMap(), includeVersioned),
     )
 
     /** No class is newer than the class-file major version [major] (65 is Java 21). */
-    public fun maxClassVersion(major: Int): PluginJarCheck = builtIn(
+    @JvmOverloads
+    public fun maxClassVersion(major: Int, includeVersioned: Boolean = false): PluginJarCheck = builtIn(
         "class-version",
         "Compile for an older Java (options.release / jvmTarget), or leave out the library that is newer.",
-        MaxClassVersion(major),
+        MaxClassVersion(major, includeVersioned),
     )
 
     /** Every plugin metadata file in the jar declares the version [expected]. */
@@ -113,61 +126,90 @@ public object JarChecks {
      * keeps its static `getHandlerList()`. A name ending in `.*` stands for every class in that package and below,
      * of which there must be at least one.
      */
-    public fun keptNames(classes: Collection<String>): PluginJarCheck = builtIn(
+    @JvmOverloads
+    public fun keptNames(classes: Collection<String>, includeVersioned: Boolean = false): PluginJarCheck = builtIn(
         "kept-name",
         "Keep the class from obfuscation with its name and, for an event, its getHandlerList method (sculk { obfuscate { keep() } }).",
-        KeptNames(classes.map { it.replace('/', '.') }.sorted()),
+        KeptNames(classes.map { it.replace('/', '.') }.sorted(), includeVersioned),
     )
 
     /** No class lies under any of [packages], which obfuscation must have renamed: proof that it ran. */
-    public fun renamed(packages: Collection<String>): PluginJarCheck = builtIn(
+    @JvmOverloads
+    public fun renamed(packages: Collection<String>, includeVersioned: Boolean = false): PluginJarCheck = builtIn(
         "renamed",
         "Obfuscate the jar, and keep only what must keep its name out of these packages.",
-        Renamed(packages.map(::dotted).sorted()),
+        Renamed(packages.map(::dotted).sorted(), includeVersioned),
     )
 
     /** Every class lies under one of [prefixes]: the plugin's own packages and the shaded ones it allows. */
-    public fun onlyPackages(prefixes: Collection<String>): PluginJarCheck = builtIn(
+    @JvmOverloads
+    public fun onlyPackages(prefixes: Collection<String>, includeVersioned: Boolean = false): PluginJarCheck = builtIn(
         "unexpected-package",
         "Remove the dependency that brings the classes, give it compileOnly scope, or allow its package in onlyPackages.",
-        OnlyPackages(prefixes.map(::dotted).sorted()),
+        OnlyPackages(prefixes.map(::dotted).sorted(), includeVersioned),
     )
 
     private fun dotted(prefix: String) = prefix.replace('/', '.').trimEnd('.')
 
     private fun builtIn(name: String, fix: String, check: JarCheck) = PluginJarCheck("$NAMESPACE:$name", Severity.ERROR, fix, check)
 
-    private class ForbiddenPackages(private val prefixes: List<String>) : JarCheck {
+    private class ForbiddenPackages(private val prefixes: List<String>, private val includeVersioned: Boolean) : JarCheck {
         override fun check(jar: PluginJar): List<String> = prefixes.mapNotNull { prefix ->
-            jar.entries.filter { it.startsWith(prefix) }.takeIf { it.isNotEmpty() }?.let { found ->
+            val found = jar.entries.filter { it.startsWith(prefix) || (includeVersioned && jar.logicalPath(it).startsWith(prefix)) }
+            if (found.isEmpty()) {
+                null
+            } else {
                 "The jar carries ${found.size} entries under $prefix, such as ${found.first()}."
             }
         }
     }
 
-    private class Strings(private val values: List<String>, private val required: Boolean) : JarCheck {
+    private class Strings(
+        private val values: List<String>,
+        private val required: Boolean,
+        private val includeVersioned: Boolean,
+        private val includeResources: Boolean,
+    ) : JarCheck {
         override fun check(jar: PluginJar): List<String> {
-            val holders = values.associateWith { value -> jar.classNames.filter { name -> jar.strings(name).any { value in it } } }
+            val holders = values.associateWith { mutableListOf<String>() }
+            for (file in jar.classes(includeVersioned, descriptors = includeVersioned)) {
+                val strings = file.strings()
+                holders.forEach { (value, found) -> if (strings.any { value in it }) found += file.toString() }
+            }
+            if (includeResources) {
+                for (entry in jar.entries) {
+                    if (entry.endsWith(".class")) continue
+                    val text = jar.text(entry).orEmpty()
+                    holders.forEach { (value, found) -> if (value in text) found += entry }
+                }
+            }
+            val what = if (includeResources) "entry" else "class"
             return if (required) {
-                holders.filterValues { it.isEmpty() }.keys.map { "No class holds the string '$it'." }
+                holders.filterValues { it.isEmpty() }.keys.map { "No $what holds the string '$it'." }
             } else {
                 holders.filterValues { it.isNotEmpty() }.map { (value, classes) -> "${classes.joinToString()} hold the string '$value'." }
             }
         }
     }
 
-    private class Relocated(private val relocations: Map<String, String>) : JarCheck {
+    private class Relocated(private val relocations: Map<String, String>, private val includeVersioned: Boolean) : JarCheck {
+        private fun contains(jar: PluginJar, name: String): Boolean {
+            val path = PluginJar.asPath(name)
+            return jar.hasPackage(name) || (includeVersioned && jar.entries.any { jar.logicalPath(it).startsWith(path) })
+        }
+
         override fun check(jar: PluginJar): List<String> = relocations.flatMap { (from, to) ->
             buildList {
-                if (!jar.hasPackage(to)) add("Nothing lies under $to, where $from should be relocated.")
-                if (jar.hasPackage(from)) add("$from is still in the jar unrelocated.")
+                if (!contains(jar, to)) add("Nothing lies under $to, where $from should be relocated.")
+                if (contains(jar, from)) add("$from is still in the jar unrelocated.")
             }
         }
     }
 
-    private class MaxClassVersion(private val major: Int) : JarCheck {
+    private class MaxClassVersion(private val major: Int, private val includeVersioned: Boolean) : JarCheck {
         override fun check(jar: PluginJar): List<String> {
-            val newer = jar.classNames.filter { (jar.classVersion(it) ?: 0) > major }
+            val newer = jar.classes(includeVersioned, descriptors = includeVersioned)
+                .filter { (it.majorVersion() ?: 0) > major }.toList()
             return if (newer.isEmpty()) {
                 emptyList()
             } else {
@@ -195,44 +237,47 @@ public object JarChecks {
             }
         }
 
-        // A version as a whole token, so 1.2 is not found inside 1.2.1 or 11.2.
+        // Allow the release prefix and qualifier, but never find 1.2 inside 1.2.1 or 11.2.
         private fun mentions(text: String, version: String) =
             Regex("""(?<![\w.-])[vV]?${Regex.escape(version)}(?!\w|\.\w)""").containsMatchIn(text)
     }
 
-    internal class KeptNames(private val names: List<String>) : JarCheck {
+    internal class KeptNames(private val names: List<String>, private val includeVersioned: Boolean) : JarCheck {
         override fun check(jar: PluginJar): List<String> = check(jar, null)
 
         fun check(jar: PluginJar, original: File?): List<String> {
-            val originals by lazy { original?.let { PluginJar.read(it).classNames } ?: jar.classNames }
+            val files = jar.classes(includeVersioned).groupBy { it.name }
+            val originals by lazy {
+                original?.let { file -> PluginJar.read(file).classes(includeVersioned).map { it.name }.toSortedSet() } ?: files.keys
+            }
             return names.flatMap { name ->
                 val classes = if (name.endsWith(".*")) originals.filter { it.startsWith(name.dropLast(1)) } else listOf(name)
                 if (classes.isEmpty()) {
                     listOf("No class lies under ${name.removeSuffix(".*")} under its name.")
                 } else {
-                    classes.mapNotNull {
-                        if (it !in jar.classNames) "$it is not in the jar under its name." else handlerListProblem(jar, it)
+                    classes.flatMap { kept ->
+                        files[kept]?.mapNotNull { handlerListProblem(jar, it) } ?: listOf("$kept is not in the jar under its name.")
                     }
                 }
             }
         }
 
-        private fun handlerListProblem(jar: PluginJar, name: String): String? {
-            val header = jar.header(name) ?: return null
-            if (header.access and Opcodes.ACC_ABSTRACT != 0 || !isEvent(jar, header)) return null
+        private fun handlerListProblem(jar: PluginJar, file: JarClass): String? {
+            val header = file.header() ?: return null
+            if (header.access and Opcodes.ACC_ABSTRACT != 0 || !isEvent(jar, header, file.release)) return null
             val kept = header.methods.any { (method, descriptor, access) ->
                 method == "getHandlerList" && descriptor == HANDLER_LIST && access and Opcodes.ACC_STATIC != 0
             }
-            return if (kept) null else "$name is a Bukkit event without a static getHandlerList(), so no listener can register for it."
+            return if (kept) null else "$file is a Bukkit event without a static getHandlerList(), so no listener can register for it."
         }
 
         // An event extends a server event class, perhaps through the plugin's own abstract events.
-        private fun isEvent(jar: PluginJar, header: ClassHeader): Boolean {
+        private fun isEvent(jar: PluginJar, header: ClassHeader, release: Int): Boolean {
             var parent = header.superName
             repeat(MAX_DEPTH) {
                 val current = parent ?: return false
                 if (EVENT_PACKAGES.any { current.startsWith(it) }) return true
-                parent = jar.header(current)?.superName ?: return false
+                parent = jar.header(current, release)?.superName ?: return false
             }
             return false
         }
@@ -244,18 +289,18 @@ public object JarChecks {
         }
     }
 
-    private class Renamed(private val packages: List<String>) : JarCheck {
+    private class Renamed(private val packages: List<String>, private val includeVersioned: Boolean) : JarCheck {
         override fun check(jar: PluginJar): List<String> = packages.mapNotNull { name ->
-            val left = jar.classNames.filter { it.startsWith("$name.") }
+            val left = jar.classes(includeVersioned).filter { it.name.startsWith("$name.") }.toList()
             if (left.isEmpty()) null else "${left.size} classes are still under $name, such as ${left.first()}."
         }
     }
 
-    private class OnlyPackages(private val prefixes: List<String>) : JarCheck {
+    private class OnlyPackages(private val prefixes: List<String>, private val includeVersioned: Boolean) : JarCheck {
         override fun check(jar: PluginJar): List<String> {
-            val outside = jar.classNames.filter { name -> prefixes.none { name.startsWith("$it.") } }
+            val outside = jar.classes(includeVersioned).filter { file -> prefixes.none { file.name.startsWith("$it.") } }.toList()
             if (outside.isEmpty()) return emptyList()
-            val packages = outside.map { it.substringBeforeLast('.', "the default package") }.distinct()
+            val packages = outside.map { it.name.substringBeforeLast('.', "the default package") }.distinct()
             val shown = packages.take(SHOWN).joinToString() + if (packages.size > SHOWN) " and ${packages.size - SHOWN} more" else ""
             return listOf("${outside.size} classes lie outside the allowed packages, in $shown, such as ${outside.first()}.")
         }
