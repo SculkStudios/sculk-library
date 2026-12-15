@@ -81,11 +81,12 @@ public class ConfigAdmin private constructor(
     private val prompts: Prompts?,
     private val look: ConfigAdminMenuConfig,
     private val entries: EntryLooks,
+    private val messages: ConfigAdminMessages,
     onSaved: ((ConfigAdminEdit) -> Unit)?,
 ) {
     /** An editor that checks no permission: call [show] only for players allowed to edit [runtime]'s plugin's configuration. */
     public constructor(runtime: PaperRuntime, dialogs: Dialogs, menus: Menus, text: Text = Text.DEFAULT) :
-        this(runtime, dialogs, menus, text, null, { true }, DIALOG_FIRST, null, ConfigAdminMenuConfig(), EntryLooks(), null)
+        this(runtime, dialogs, menus, text, null, { true }, DIALOG_FIRST, null, DEFAULT_LOOK, EntryLooks(), DEFAULT_MESSAGES, null)
 
     /**
      * An editor for players who pass [permission], checked when it opens and again on every save; it
@@ -99,7 +100,7 @@ public class ConfigAdmin private constructor(
         permission: PermissionCheck,
         text: Text = Text.DEFAULT,
         editable: (ConfigField) -> Boolean = { true },
-    ) : this(runtime, dialogs, menus, text, permission, editable, DIALOG_FIRST, null, ConfigAdminMenuConfig(), EntryLooks(), null)
+    ) : this(runtime, dialogs, menus, text, permission, editable, DIALOG_FIRST, null, DEFAULT_LOOK, EntryLooks(), DEFAULT_MESSAGES, null)
 
     /**
      * An editor shown on the first of [surfaces], in order, the server has: `listOf(ConfigAdminSurface.MENU)` always
@@ -110,8 +111,9 @@ public class ConfigAdmin private constructor(
      * one, in an anvil, which holds 50 characters. [menu] is the menu's look, usually read from the plugin's own
      * configuration so operators can restyle it; it is checked when the editor is shown. [permission] and [editable]
      * work as in the other constructors. [entries] gives the entries of lists and maps their icons and summaries and
-     * builds them from items; see [EntryLooks]. [onSaved] runs after every successful save from either surface, off
-     * the player's thread, as the file's `onChange` listeners do. Throws [IllegalArgumentException] for no surfaces
+     * builds them from items; see [EntryLooks]. [messages] are the chat replies, to restyle or translate. [onSaved] runs
+     * after every successful save from either surface, off the player's thread: first the file's `onChange` listeners
+     * run, inside the save, then the player is told, then [onSaved]. Throws [IllegalArgumentException] for no surfaces
      * or one named twice.
      */
     @SculkExperimental
@@ -126,8 +128,9 @@ public class ConfigAdmin private constructor(
         text: Text = Text.DEFAULT,
         editable: (ConfigField) -> Boolean = { true },
         entries: EntryLooks = EntryLooks(),
+        messages: ConfigAdminMessages = ConfigAdminMessages(),
         onSaved: ((ConfigAdminEdit) -> Unit)? = null,
-    ) : this(runtime, dialogs, menus, text, permission, editable, surfaces.toList(), prompts, menu, entries, onSaved)
+    ) : this(runtime, dialogs, menus, text, permission, editable, surfaces.toList(), prompts, menu, entries, messages, onSaved)
 
     init {
         require(surfaces.isNotEmpty() && surfaces.distinct().size == surfaces.size) { "name each editor surface once, not $surfaces" }
@@ -138,7 +141,12 @@ public class ConfigAdmin private constructor(
             // The plugin's lifetime bounds every save: a task that starts once it is disabling writes nothing.
             if (runtime.plugin.isEnabled) work()
         }
-    }, runtime.plugin.name)
+    }, runtime.plugin.name, messages)
+
+    private val sessions =
+        EditorSessions(text, messages, { message, failure -> runtime.plugin.logger.log(Level.SEVERE, message, failure) }) {
+            it.player.isOnline
+        }
 
     /**
      * Shows the editor for [file] to [player], from any thread. [title] is a trusted MiniMessage
@@ -168,6 +176,14 @@ public class ConfigAdmin private constructor(
         )
     }
 
+    /**
+     * The chest editors open on [file] now, one per player, from any thread; a dialog is not tracked, as it holds
+     * nothing once sent. Each editor is told and redrawn when the file changes, and a session ends when its player
+     * closes the editor or leaves.
+     */
+    @SculkExperimental
+    public fun openSessions(file: ConfigFile<*>): List<ConfigAdminSession> = sessions.of(file)
+
     /** Same as [show]. */
     public fun open(
         player: Player,
@@ -180,8 +196,10 @@ public class ConfigAdmin private constructor(
             is SculkResult.Success -> made.value
             is SculkFailure -> return made
         }
-        val editor = ChestEditor(file, title, resolved, text, editable, saves, host, entries)
-        menus.show(player, editor.spec, EditorState())
+        val editor = ChestEditor(file, title, resolved, text, editable, saves, host, entries, messages)
+        val session = ConfigAdminSession(player, file, editor)
+        sessions.opened(session)
+        session.shown(menus.show(player, editor.spec, EditorState())::refresh)
         return SculkResult.ok()
     }
 
@@ -205,7 +223,12 @@ public class ConfigAdmin private constructor(
         }
 
         override fun reopen(player: Player, spec: MenuSpec<EditorState>, state: EditorState) {
-            menus.show(player, spec, state)
+            val shown = menus.show(player, spec, state)
+            sessions.showing(spec)?.shown(shown::refresh)
+        }
+
+        override fun ended(editor: ChestEditor) {
+            sessions.ended(editor)
         }
 
         override fun cursor(player: Player): ItemStack? = player.itemOnCursor
@@ -298,6 +321,8 @@ public class ConfigAdmin private constructor(
 
     private companion object {
         val DIALOG_FIRST = listOf(ConfigAdminSurface.DIALOG, ConfigAdminSurface.MENU)
+        val DEFAULT_MESSAGES = ConfigAdminMessages()
+        val DEFAULT_LOOK = ConfigAdminMenuConfig()
         const val NANOS_PER_MILLI = 1_000_000L
     }
 }

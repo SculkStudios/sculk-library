@@ -170,7 +170,7 @@ class ChestEditorTest {
         assertTrue("slots: 28" in shop.config.path.readText())
         assertEquals(listOf(shop.config.value), reloaded)
         assertEquals(listOf("open", "slots"), shop.saved.single().paths)
-        assertEquals("Saved 2 setting(s).", shop.messages.single())
+        assertEquals("Saved 2 change(s).", shop.messages.single())
         assertEquals("false", shop.current("open"), "saved values show as saved")
     }
 

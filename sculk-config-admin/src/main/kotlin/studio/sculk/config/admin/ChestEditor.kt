@@ -41,8 +41,28 @@ internal class ChestEditor(
     private val saves: Saves,
     private val host: EditorHost,
     private val hooks: EntryLooks = EntryLooks(),
+    private val messages: ConfigAdminMessages = ConfigAdminMessages(),
 ) {
     private val draft = Draft()
+
+    // From the first show until the menu closes with no question of the editor's open in its place.
+    @Volatile private var live = true
+
+    /** Whether the player still has this editor: its menu, or a question it asked in its place. */
+    val isOpen: Boolean get() = live
+
+    /** How many changes wait to be saved. */
+    val unsaved: Int get() = draft.count()
+
+    /** Whether a save of this editor's draft is being written. */
+    val saving: Boolean get() = draft.saving
+
+    private fun end() {
+        if (!live) return
+        live = false
+        host.ended(this)
+    }
+
     private val rows = look.rows
     private val contentSlots = (0 until (rows - 1) * COLUMNS).toList()
     private val base = (rows - 1) * COLUMNS
@@ -62,8 +82,9 @@ internal class ChestEditor(
         onClose { _, player ->
             val count = draft.count()
             if (!draft.asking && !draft.saving && count > 0) {
-                player.sendMessage(text.render("<warning>Closed without saving: <count> change(s) discarded.", "count" to count))
+                text.tell(player, messages.closedUnsaved, "count" to count)
             }
+            if (!draft.asking) end()
         }
     }
 
@@ -446,7 +467,7 @@ internal class ChestEditor(
             ?: return false
         val edit = read(hook, path, stack)
         if (edit == null) {
-            click.player.sendMessage(text.render("<danger>That item cannot fill <setting>.", "setting" to EditorPaths.label(path)))
+            text.tell(click.player, messages.itemRefused, "setting" to EditorPaths.label(path))
             return true
         }
         if (stage(click.player, draft.changes() + first + edit, first + edit, strict = true)) click.refresh()
@@ -500,7 +521,7 @@ internal class ChestEditor(
     private fun valueEntry(click: MenuClick<EditorState>, path: String) {
         val field = view().fields[path] ?: return click.refresh()
         val locked = lockedReason(field)
-        if (locked != null) return inFile(click.player, field, locked)
+        if (locked != null) return inFile(click.player, field)
         when (field.kind) {
             ConfigField.Kind.TOGGLE, ConfigField.Kind.CHOICE -> FieldEditors.of(field).click(click.click, Edit(click, field))
             else -> Edit(click, field).type(if (field.secret) "" else field.current, allowEmpty = field.kind == ConfigField.Kind.TEXT)
@@ -588,19 +609,20 @@ internal class ChestEditor(
             // The keys as the draft leaves them, read at the answer: the menu may have staged more since the question.
             val keys = view().collections[collection.path]?.keys ?: collection.keys
             val refusal = when {
-                key.isEmpty() -> "a key must not be empty."
-
-                key in keys -> "${EditorPaths.label(collection.path)} already has '$key'."
-
-                collection.keyKind == ConfigField.Kind.CHOICE && key !in collection.keyChoices ->
-                    "a key must be one of ${collection.keyChoices.joinToString()}."
-
-                collection.keyKind == ConfigField.Kind.WHOLE && key.toLongOrNull() == null -> "a key must be a whole number."
-
+                key.isEmpty() -> messages.emptyKey
+                key in keys -> messages.takenKey
+                collection.keyKind == ConfigField.Kind.CHOICE && key !in collection.keyChoices -> messages.keyNotChoice
+                collection.keyKind == ConfigField.Kind.WHOLE && key.toLongOrNull() == null -> messages.keyNotWhole
                 else -> null
             }
             if (refusal != null) {
-                click.player.sendMessage(text.render("<danger>Not changed: <reason>", "reason" to refusal))
+                val values =
+                    arrayOf(
+                        "setting" to EditorPaths.label(collection.path),
+                        "key" to key,
+                        "choices" to collection.keyChoices.joinToString(),
+                    )
+                text.tell(click.player, refusal, *values)
                 return@prompt null
             }
             val (staged, then) = edits(key)
@@ -613,7 +635,7 @@ internal class ChestEditor(
         val field = view().fields[path] ?: return click.refresh()
         val locked = lockedReason(field)
         if (locked != null) {
-            inFile(click.player, field, locked)
+            inFile(click.player, field)
             return
         }
         FieldEditors.of(field).click(click.click, Edit(click, field))
@@ -626,12 +648,12 @@ internal class ChestEditor(
             if (setValue(click.player, field, value)) click.refresh()
         }
 
-        override fun refuse(template: String, vararg values: Pair<String, Any?>) {
-            click.player.sendMessage(text.render(template, *values))
+        override fun refuse(template: (ConfigAdminMessages) -> String, vararg values: Pair<String, Any?>) {
+            text.tell(click.player, template(messages), *values)
         }
 
         override fun type(initial: String, allowEmpty: Boolean) {
-            if (!typeable(initial)) return inFile(click.player, field, "edit it in the file.")
+            if (!typeable(initial)) return text.tell(click.player, messages.tooLong, "setting" to field.path)
             prompt(click, "Set <setting>", field.path, initial, allowEmpty) { typed ->
                 // Read again at the answer: the entry may have moved while the question was open.
                 val now = view().fields[field.path] ?: field
@@ -677,7 +699,7 @@ internal class ChestEditor(
      */
     private fun stage(player: Player, next: List<ConfigEdit>, added: List<ConfigEdit>, strict: Boolean): Boolean {
         if (draft.saving) {
-            player.sendMessage(text.render("<muted>Saving; try again in a moment."))
+            text.tell(player, messages.saving)
             return false
         }
         val guards = guards(added)
@@ -690,7 +712,7 @@ internal class ChestEditor(
             file.collections(candidate) as? SculkFailure
         }
         if (refusal != null) {
-            player.sendMessage(text.render("<danger>Not changed: <reason>", "reason" to reason(refusal)))
+            text.tell(player, messages.notChanged, "reason" to reason(refusal))
             return false
         }
         draft.commit(next, guards)
@@ -732,6 +754,7 @@ internal class ChestEditor(
         val limit = minOf(host.textCapacity, textLimit(initial) ?: host.textCapacity)
         draft.asking = true
         host.launch(click) {
+            var reopened = false
             try {
                 var typed = initial
                 var reopen = state
@@ -747,9 +770,7 @@ internal class ChestEditor(
                             Answer.Reason.CLOSED, Answer.Reason.TIMED_OUT -> break
 
                             Answer.Reason.UNSUPPORTED -> {
-                                player.sendMessage(
-                                    text.render("<muted><setting>: <reason>", "setting" to setting, "reason" to "edit it in the file."),
-                                )
+                                text.tell(player, messages.editInFile, "setting" to setting)
                                 break
                             }
 
@@ -758,8 +779,11 @@ internal class ChestEditor(
                     }
                 }
                 host.reopen(player, spec, reopen)
+                reopened = true
             } finally {
                 draft.asking = false
+                // The player left while asked, or the plugin is stopping: the menu never comes back.
+                if (!reopened) end()
             }
         }
     }
@@ -787,7 +811,7 @@ internal class ChestEditor(
 
     private fun discard(click: MenuClick<EditorState>) {
         val count = draft.clear()
-        click.player.sendMessage(text.render("<muted>Discarded <count> change(s).", "count" to count))
+        text.tell(click.player, messages.discarded, "count" to count)
         click.refresh()
     }
 
@@ -803,8 +827,10 @@ internal class ChestEditor(
 
     private fun typeable(value: String): Boolean = value.length <= host.textCapacity
 
-    private fun inFile(player: Player, field: ConfigField, reason: String) {
-        player.sendMessage(text.render("<muted><setting>: <reason>", "setting" to field.path, "reason" to reason))
+    // Says why [field] is edited only in the file; see [lockedReason].
+    private fun inFile(player: Player, field: ConfigField) {
+        val template = if (field.fromEnvironment) messages.fromEnvironment else messages.tooLong
+        text.tell(player, template, "setting" to field.path)
     }
 
     private fun reason(failure: SculkFailure): String = listOfNotNull(failure.message, failure.hint).joinToString(" ")

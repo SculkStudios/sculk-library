@@ -63,6 +63,10 @@ internal class EditorHarness<T : Any>(
     look: ConfigAdminMenuConfig = ConfigAdminMenuConfig(),
     editable: (ConfigField) -> Boolean = { true },
     hooks: EntryLooks = EntryLooks(),
+    chat: ConfigAdminMessages = ConfigAdminMessages(),
+    registry: EditorSessions? = null,
+    name: String = "Daisy",
+    id: UUID = ID,
 ) {
     val prompts = FakePrompts()
     val messages: MutableList<String> = CopyOnWriteArrayList()
@@ -81,11 +85,11 @@ internal class EditorHarness<T : Any>(
     // Answers only what the editor asks of a player; anything else is a test bug.
     val player: Player = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { proxy, method, args ->
         when (method.name) {
-            "getName", "toString" -> "Daisy"
+            "getName", "toString" -> name
 
-            "getUniqueId" -> ID
+            "getUniqueId" -> id
 
-            "hashCode" -> ID.hashCode()
+            "hashCode" -> id.hashCode()
 
             "equals" -> proxy === args?.first()
 
@@ -102,7 +106,8 @@ internal class EditorHarness<T : Any>(
         }
     } as Player
 
-    private val saves = Saves(Text.DEFAULT, { mayEdit(it, PermissionCheck.node(NODE)) }, { saved += it }, { work, _ -> work() }, "Shop")
+    private val saves =
+        Saves(Text.DEFAULT, { mayEdit(it, PermissionCheck.node(NODE)) }, { saved += it }, { work, _ -> work() }, "Shop", chat)
 
     private val host = object : EditorHost {
         override val textCapacity: Int = TextQuestion.MAX_LENGTH
@@ -126,11 +131,25 @@ internal class EditorHarness<T : Any>(
         override fun report(message: String, failure: Exception) {
             reported += message
         }
+
+        override fun ended(editor: ChestEditor) {
+            sessions.ended(editor)
+        }
     }
 
-    val editor = ChestEditor(config, config.path.fileName.toString(), lenient(look), Text.DEFAULT, editable, saves, host, hooks)
+    val sessions = registry ?: EditorSessions(Text.DEFAULT, chat, { message, _ -> reported += message })
+
+    val editor = ChestEditor(config, config.path.fileName.toString(), lenient(look), Text.DEFAULT, editable, saves, host, hooks, chat)
 
     val menu = FakeMenu(editor.spec, EditorState(), player)
+
+    /** The editor's session, as [ConfigAdmin.openSessions] lists it; a redraw it asks for counts in [redraws]. */
+    val session = ConfigAdminSession(player, config, editor).also {
+        sessions.opened(it)
+        it.shown { redraws += 1 }
+    }
+
+    @Volatile var redraws = 0
 
     /** The slot showing the setting or section at [path] on the page shown. */
     fun slotOf(path: String): Int = menu.items.entries.first { it.value.values["path"] == path }.key
