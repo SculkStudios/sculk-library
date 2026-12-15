@@ -10,9 +10,22 @@ import java.sql.DatabaseMetaData
 import java.sql.SQLException
 import kotlin.time.Duration
 
+/** A repository that knows whether the caller is inside a transaction on its database; see [DriverSupport.refuseInTransaction]. */
+internal interface TransactionBound {
+    suspend fun refuseInTransaction(failure: () -> SculkFailure): SculkFailure?
+}
+
 /** What the driver and store modules share: server URLs, identifier quoting, the two upsert shapes, patterns and locks. */
 @SculkInternal
 public object DriverSupport {
+    /**
+     * Inside an open transaction on the database [repository] was opened on, fails that transaction with
+     * [failure] and returns it; null, running nothing, anywhere else. For a module that keeps in memory
+     * what it stored: a transaction that may still roll back would leave its memory ahead of the table.
+     */
+    public suspend fun refuseInTransaction(repository: Repository<*, *>, failure: () -> SculkFailure): SculkFailure? =
+        (repository as? TransactionBound)?.refuseInTransaction(failure)
+
     private val HOST = Regex("[A-Za-z0-9.-]{1,253}|\\[[0-9A-Fa-f:.]{2,45}]")
     private val DATABASE = Regex("[A-Za-z0-9_-]{1,63}")
 

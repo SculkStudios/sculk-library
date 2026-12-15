@@ -51,6 +51,9 @@ internal interface SqlBacked {
     /** The database that runs this store's repository; null when the store was built without it. */
     val database: Database?
     val table: String
+
+    /** Inside an open transaction on the database the table is in, fails it with [failure] and returns that; null elsewhere. */
+    suspend fun refuseInTransaction(failure: () -> SculkFailure): SculkFailure?
 }
 
 /**

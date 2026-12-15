@@ -13,13 +13,17 @@ internal class JdbcRepository<T : Any, K : Any>(
     private val idSerializer: KSerializer<K>,
     private val statements: Statements,
     private val dialect: Dialect,
-) : Repository<T, K> {
+) : Repository<T, K>,
+    TransactionBound {
     private val compiler = QueryCompiler(dialect, schema)
 
     // Every column in schema order, so a returned row reads as a selected one.
     private val updateReturning = dialect.updateReturning(schema.columns.map { it.stored })
 
     override val table: String get() = schema.table
+
+    override suspend fun refuseInTransaction(failure: () -> SculkFailure): SculkFailure? =
+        if (database.inTransaction()) database.refuse(failure()) else null
 
     override suspend fun insert(entity: T): SculkResult<Unit> = write("insert into $table", statements.insert, listOf(entity))
 

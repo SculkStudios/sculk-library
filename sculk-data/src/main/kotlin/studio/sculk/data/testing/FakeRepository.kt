@@ -1,6 +1,7 @@
 package studio.sculk.data.testing
 
 import kotlinx.serialization.KSerializer
+import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.data.AggregateRow
 import studio.sculk.data.Aggregation
@@ -15,6 +16,7 @@ import studio.sculk.data.Query
 import studio.sculk.data.QueryRules
 import studio.sculk.data.Repository
 import studio.sculk.data.Row
+import studio.sculk.data.TransactionBound
 import studio.sculk.data.decode
 import studio.sculk.data.decodeValue
 import studio.sculk.data.encode
@@ -30,10 +32,14 @@ internal class FakeRepository<T : Any, K : Any>(
     private val schema: EntitySchema<T>,
     private val idSerializer: KSerializer<K>,
     private val rows: FakeTable,
-) : Repository<T, K> {
+) : Repository<T, K>,
+    TransactionBound {
     private val evaluator = FakeQuery(schema)
 
     override val table: String get() = schema.table
+
+    override suspend fun refuseInTransaction(failure: () -> SculkFailure): SculkFailure? =
+        if (database.inTransaction()) database.refuse(failure()) else null
 
     override suspend fun insert(entity: T): SculkResult<Unit> = insertAll(listOf(entity))
 

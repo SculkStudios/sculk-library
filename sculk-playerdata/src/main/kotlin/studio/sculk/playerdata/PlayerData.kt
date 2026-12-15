@@ -34,6 +34,12 @@ import java.util.UUID
  * [get] and [update] throw, and [load] waits for it. [increment] adds to a [PlayerCounter] from any
  * server, online or not, without owning the profile.
  *
+ * [edit], [save], [saveAll] and [increment] keep the copy in memory in step with what the store holds,
+ * so called inside an open transaction on the database the profiles are in, which may still roll back,
+ * they change nothing and fail with `SculkFailure.OperationFailed`, and the transaction with them; call
+ * them after it. This covers the stores of [PlayerStore.sql] and [PlayerStore.rows]; a store of your own
+ * must not be saved to inside a transaction either.
+ *
  * Closing it, directly or with its scope, saves every changed profile, holding the closing thread for
  * at most [PlayerDataSettings.closeTimeout] and only while there is something to save.
  */

@@ -412,6 +412,7 @@ public class PlayerSessions<T : Any>(
     }
 
     override suspend fun edit(playerId: UUID, transform: (T) -> T): SculkResult<T> {
+        refusedInTransaction("edit the '$name' profile of $playerId")?.let { return it }
         val claim = when (val result = acquire(playerId)) {
             is SculkResult.Success -> result.value
             is SculkFailure -> return result
@@ -435,12 +436,23 @@ public class PlayerSessions<T : Any>(
 
     override suspend fun save(playerId: UUID): SculkResult<Unit> {
         if (closed) return closedFailure()
+        refusedInTransaction("save the '$name' profile of $playerId")?.let { return it }
         return entries[playerId]?.let { save(it) } ?: SculkResult.ok()
     }
 
     override suspend fun saveAll(): SculkResult<Unit> {
         if (closed) return closedFailure()
+        refusedInTransaction("save the '$name' profiles")?.let { return it }
         return saveChanged(kept = true) ?: SculkResult.ok()
+    }
+
+    // The copy in memory would count as saved while the caller's transaction can still roll the save back.
+    private suspend fun refusedInTransaction(operation: String): SculkFailure? = (store as? SqlBacked)?.refuseInTransaction {
+        SculkFailure.OperationFailed(
+            operation,
+            IllegalStateException("it was called inside a transaction on the profiles' database, which may still roll back"),
+            "Call it after Database.transaction has returned.",
+        )
     }
 
     override suspend fun increment(playerId: UUID, counter: PlayerCounter<T>, by: Long): SculkResult<Unit> {
@@ -449,6 +461,7 @@ public class PlayerSessions<T : Any>(
             "$counter is not a counter of the '$name' store; give it to PlayerStore.rows with the database."
         }
         if (closed) return closedFailure()
+        refusedInTransaction("add to ${counter.column} of the '$name' profile of $playerId")?.let { return it }
         val entry = entries[playerId]?.takeIf { it.state.get()?.unloaded == false }
             ?: return addStored(counting, playerId, counter, by, default(playerId))
         // Under the save lock, so the store's row, the base a save measures from and the live copy move together.

@@ -176,6 +176,10 @@ playerData.edit(uuid) { it.copy(coins = it.coins + 100) }.getOrThrow()
   first, then saves before returning. A player who logs in while an edit runs sees the edit.
 - `save(uuid)` and `saveAll()` save now, for a `/save` command or before a backup. Neither is needed
   for correctness.
+- None of `edit`, `save`, `saveAll` and `increment` may be called inside `database.transaction { }` on
+  the database the profiles are in: the transaction could still roll back what the copy in memory
+  counts as saved. They change nothing there and fail, and the transaction with them. Call them once
+  it has returned.
 
 ## A complete example
 
