@@ -207,6 +207,16 @@ class NpcEngineTest {
     }
 
     @Test
+    fun `a viewer who comes back is named as they are named now`() {
+        engine.draw(body())
+        tickAt(steve.id, 1.0, 0.0, name = Component.text("Hi Steve"))
+        tickAt(steve.id, 100.0, 0.0)
+        received(steve.id)
+        tickAt(steve.id, 1.0, 0.0, name = Component.text("Welcome back"))
+        assertEquals(Component.text("Welcome back"), received(steve.id).filterIsInstance<ScoreboardTeam>().single().prefix)
+    }
+
+    @Test
     fun `a description is a text display above the player, shown and hidden with it`() {
         val npc = engine.draw(body(description = Component.text("Right-click me"), pose = EntityPose.CROUCHING))
         tickAt(steve.id, 1.0, 0.0)

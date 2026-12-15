@@ -226,7 +226,6 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
 
         // Viewer to the name they were shown; present while the viewer's client has the entity, entry and team.
         private val shown = HashMap<UUID, Named>()
-        private val names = ConcurrentHashMap<UUID, Named>()
         private val following = HashSet<UUID>()
         private var textures = body.textures
         private var ended = false
@@ -240,12 +239,8 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
             val distance = if (world == body.world) distanceSquared(at, x, y, z) else Double.MAX_VALUE
             val visible = synchronized(lock) { viewer in shown }
             when {
-                !visible && distance <= range * range -> {
-                    show(viewer, names.computeIfAbsent(viewer) { Named(render(body.id)) }.name)
-                }
-
+                !visible && distance <= range * range -> show(viewer, render(body.id))
                 visible && distance > (range + HYSTERESIS) * (range + HYSTERESIS) -> hide(viewer)
-
                 visible -> look(viewer, x, y, z, tick)
             }
         }
@@ -309,7 +304,6 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
         /** Shows [name] to [viewer] from now, if they see this NPC. */
         fun rename(viewer: UUID, name: Component?) {
             synchronized(lock) {
-                names[viewer] = Named(name)
                 if (ended || viewer !in shown) return
                 shown[viewer] = Named(name)
                 packets.send(viewer, team(ScoreboardTeam.Action.UPDATE, name), silently = true)
@@ -337,7 +331,6 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
             synchronized(lock) {
                 if (shown.remove(viewer) != null) hiddenFrom(viewer, this)
                 following.remove(viewer)
-                names.remove(viewer)
             }
         }
 
