@@ -75,6 +75,7 @@ public object Obfuscation {
                             named += METADATA_CLASS_KEYS.mapNotNull(metadata.values::get)
                         }
                         if (entry.name.startsWith(SERVICES) && entry.name.count { it == '/' } == 2) {
+                            named += entry.name.removePrefix(SERVICES)
                             named +=
                                 bytes.toString(Charsets.UTF_8).lineSequence().map { it.substringBefore('#').trim() }.filter {
                                     it.isNotEmpty()

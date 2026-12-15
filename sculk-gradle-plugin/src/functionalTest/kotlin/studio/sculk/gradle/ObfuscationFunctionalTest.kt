@@ -114,6 +114,10 @@ class ObfuscationFunctionalTest {
             """,
         )
         write(
+            "src/main/resources/META-INF/services/com.example.shop.PriceSource",
+            "com.example.shop.LocalPrice",
+        )
+        write(
             "src/main/kotlin/com/example/shop/Shop.kt",
             """
             package com.example.shop
@@ -174,8 +178,13 @@ class ObfuscationFunctionalTest {
                 }
             }
 
+            interface PriceSource { fun price(): Int }
+            class LocalPrice : PriceSource { override fun price() = 42 }
+
             object ConfigProbe {
                 fun run() {
+                    val service = PriceSource::class.java
+                    check(java.util.ServiceLoader.load(service, service.classLoader).single().price() == 42)
                     val settings = Settings("hello", 3, Mode.SAFE)
                     val text = Json.encodeToString(Settings.serializer(), settings)
                     check(text == ""${'"'}{"greeting":"hello","limit":3,"mode":"SAFE"}""${'"'}) { text }

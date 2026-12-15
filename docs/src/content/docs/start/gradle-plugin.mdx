@@ -215,7 +215,7 @@ publishing tasks and `sculkProbe` use, and `<name>-<version>-unobfuscated.jar`, 
 stay readable while you develop. Sculk keeps, without being asked:
 
 - the main class, a Paper `bootstrapper` and `loader` (the generated `SculkLibraryLoader` too): everything
-  `plugin.yml`, `paper-plugin.yml` or `velocity-plugin.json` names, and every class your `META-INF/services` files list;
+  `plugin.yml`, `paper-plugin.yml` or `velocity-plugin.json` names, and both the service types and providers named by `META-INF/services`;
 - `@EventHandler` methods of Bukkit listeners and `@Subscribe` methods on Velocity;
 - enum constants, `values()` and `valueOf()`, because configs and kotlinx.serialization read enums by name;
 - what kotlinx.serialization looks up by reflection, including under a custom `SHADE` prefix: the names of the static fields of every `@Serializable` class
