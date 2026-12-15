@@ -50,8 +50,11 @@ public class Text private constructor(
         MiniMessage.builder().tags(TagResolver.resolver(miniMessage.tags(), tags)).strict(miniMessage.strict()).build()
     }
 
-    // Keyed by the template alone, or by the template and the styles a render's placeholders hide.
-    private val expanded = BoundedCache<Any, String>(cacheSize)
+    // A template's Expansion, keyed by the template alone; or the text expanded with some styles hidden, keyed by both.
+    private val expanded = BoundedCache<Any, Any>(cacheSize)
+
+    // A template expanded, and the theme styles it names: only those can a render's placeholders hide.
+    private class Expansion(val source: String, val styles: Array<String>)
 
     // Expanded templates parsed once with their placeholders as markers (CompiledTemplate), or REFUSED. Only for the
     // stock MiniMessage, whose tags are fixed: a custom one may carry tags whose output changes between renders.
@@ -59,13 +62,18 @@ public class Text private constructor(
     private val contexts = RenderContexts(miniMessage)
 
     /** [template] with the theme's styles expanded into MiniMessage tags. */
-    internal fun expand(template: String): String = expanded.getOrPut(template) { theme.expand(template) }
+    internal fun expand(template: String): String = expansion(template).source
+
+    private fun expansion(template: String): Expansion =
+        expanded.getOrPut(template) { Expansion(theme.expand(template), theme.namesIn(template)) } as Expansion
 
     /** [template] expanded for a render through [resolver]; a style whose name [resolver] also has is left to it. */
     private fun expand(template: String, resolver: TagResolver): String {
-        if (theme.names.none(resolver::has)) return expand(template)
-        val hidden = theme.names.filterTo(HashSet(), resolver::has)
-        return expanded.getOrPut(template to hidden) { theme.expand(template, hidden) }
+        val expansion = expansion(template)
+        val styles = expansion.styles
+        if (styles.none(resolver::has)) return expansion.source
+        val hidden = styles.filterTo(HashSet(), resolver::has)
+        return expanded.getOrPut(template to hidden) { theme.expand(template, hidden) } as String
     }
 
     /**

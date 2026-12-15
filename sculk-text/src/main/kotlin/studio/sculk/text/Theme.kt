@@ -34,6 +34,12 @@ public class Theme private constructor(private val styles: Map<String, ThemeStyl
         }
     }
 
+    /** The names of the styles [template] opens or closes, each once: the only ones [expand] would replace there. */
+    internal fun namesIn(template: String): Array<String> {
+        if ('<' !in template) return emptyArray()
+        return TAG.findAll(template).map { it.groupValues[2] }.filter { it in styles }.distinct().toList().toTypedArray()
+    }
+
     @SculkStable
     public companion object {
         private val TAG = Regex("<(/?)(${TagNames.PATTERN})>")
