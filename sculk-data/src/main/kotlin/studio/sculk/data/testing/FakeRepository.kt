@@ -2,6 +2,8 @@ package studio.sculk.data.testing
 
 import kotlinx.serialization.KSerializer
 import studio.sculk.SculkResult
+import studio.sculk.data.AggregateRow
+import studio.sculk.data.Aggregation
 import studio.sculk.data.Assignment
 import studio.sculk.data.Change
 import studio.sculk.data.ColumnType
@@ -44,6 +46,25 @@ internal class FakeRepository<T : Any, K : Any>(
 
     override suspend fun upsertAll(entities: Collection<T>): SculkResult<Unit> = write("upsert into $table", entities) { stored, key, row ->
         stored[key] = row
+    }
+
+    // A repeated unique index throws from the write, which then keeps nothing, as ON CONFLICT DO NOTHING skips the row.
+    override suspend fun insertIfAbsent(entity: T): SculkResult<Boolean> {
+        val row = schema.encode(entity)
+        (textKeyFailure(schema, row[schema.key.index]) ?: indexedTextFailure(schema, row))?.let { return it }
+        val key = keyOf(row[schema.key.index])
+        return database.access("insert into $table", write = true) {
+            try {
+                rows.write { stored -> stored.putIfAbsent(key, row) == null }
+            } catch (repeated: SQLIntegrityConstraintViolationException) {
+                false
+            }
+        }
+    }
+
+    override suspend fun aggregate(aggregation: Aggregation): SculkResult<List<AggregateRow>> {
+        QueryRules.check(schema, aggregation)
+        return database.access("read from $table") { rows.read { evaluator.aggregate(it.values, aggregation) }.map(aggregation::row) }
     }
 
     override suspend fun findById(id: K): SculkResult<T?> {

@@ -89,6 +89,13 @@ public fun tableIndexes(build: TableIndexesBuilder.() -> Unit): List<TableIndex>
 
 /** A declared index checked against its entity: its columns, and the name every engine and the fake know it by. */
 internal class SchemaIndex(val name: String, val columns: List<Column>, val unique: Boolean) {
+    /** This index once its table [from] is renamed [to]: renamed after it when named after [from], else as it is. */
+    fun renamed(from: String, to: String): SchemaIndex {
+        val stored = columns.map { it.stored }
+        if (!TableRenames.derived(from, name, stored, unique)) return this
+        return SchemaIndex(named(to, stored, unique), columns, unique)
+    }
+
     companion object {
         private const val MAX_NAME = 63
         private const val HASHED_PREFIX = MAX_NAME - 9
@@ -136,8 +143,11 @@ internal class SchemaIndex(val name: String, val columns: List<Column>, val uniq
          * them; index names share one namespace per schema there, so the table is part of it. A name
          * past 63 characters keeps its start and ends in a hash of the whole.
          */
-        fun name(table: String, columns: List<Column>, unique: Boolean): String {
-            val full = "${table}_${columns.joinToString("_") { it.stored }}_${if (unique) "key" else "idx"}"
+        fun name(table: String, columns: List<Column>, unique: Boolean): String = named(table, columns.map { it.stored }, unique)
+
+        /** [name] of an index over the columns stored as [columns]. */
+        fun named(table: String, columns: List<String>, unique: Boolean): String {
+            val full = "${table}_${columns.joinToString("_")}_${if (unique) "key" else "idx"}"
             if (full.length <= MAX_NAME) return full
             val hash = CRC32().apply { update(full.toByteArray()) }.value
             return "${full.take(HASHED_PREFIX)}_${"%08x".format(hash)}"

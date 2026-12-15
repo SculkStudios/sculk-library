@@ -21,6 +21,10 @@ public class Field<V>(public val property: String, private val serializer: KSeri
 
     private fun encode(value: V): Any? = encodeValue(serializer, value)
 
+    /** [stored], a value of this property's column in storage form or null, as a [V]. */
+    @Suppress("UNCHECKED_CAST")
+    internal fun decode(stored: Any?): V = if (stored == null) null as V else decodeValue(serializer, stored)
+
     /** Rows where the property equals [value]; a null [value] matches rows where it is null. */
     public infix fun eq(value: V): Condition {
         val encoded = encode(value)
@@ -72,6 +76,15 @@ public class Field<V>(public val property: String, private val serializer: KSeri
 
     /** Sorts by the property, largest first and nulls after every value. */
     public fun descending(): Order = Order(property, type, descending = true)
+
+    /**
+     * The largest value of the property among the rows [Repository.aggregate] reads, compared as [gt]
+     * compares; null when there is none or every one is null.
+     */
+    public fun max(): Aggregate<V?> = Aggregate(AggregateFunction.MAX, this)
+
+    /** The smallest value of the property among the rows [Repository.aggregate] reads, as [max] takes the largest. */
+    public fun min(): Aggregate<V?> = Aggregate(AggregateFunction.MIN, this)
 
     /** Sets the property to [value] in [Repository.update]. */
     public infix fun setTo(value: V): Assignment = Assignment(property, type, encode(value), Change.SET)
@@ -198,10 +211,18 @@ public sealed class Condition {
     }
 }
 
-/** One key of a sort, from [Field.ascending] or [Field.descending]. */
+/**
+ * One key of a sort, from [Field.ascending] or [Field.descending], or from [Aggregate.ascending] or
+ * [Aggregate.descending], which only [Aggregation.orderBy] takes.
+ */
 @SculkExperimental
-public class Order internal constructor(internal val property: String, internal val type: ColumnType, internal val descending: Boolean) {
-    override fun toString(): String = "$property ${if (descending) "DESC" else "ASC"}"
+public class Order internal constructor(
+    internal val property: String,
+    internal val type: ColumnType,
+    internal val descending: Boolean,
+    internal val aggregate: Aggregate<*>? = null,
+) {
+    override fun toString(): String = "${aggregate ?: property} ${if (descending) "DESC" else "ASC"}"
 }
 
 /** How an [Assignment] changes its column. */

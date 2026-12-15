@@ -100,6 +100,9 @@ data class Vote(@Id val id: Long = 0, val player: String, val site: String, val 
 
 val voteRepository: Repository<Vote, Long> get() = unreachable()
 
+/** Where "Counts, totals and rankings" starts counting, in epoch milliseconds. */
+val since: Long get() = unreachable()
+
 /** The entity "Counters and conditional updates" counts votes in, its repository, and the day it is now. */
 @Serializable
 data class Voter(@Id val uuid: String, val votes: Int = 0, val dailyVotes: Int = 0, val day: String = "")

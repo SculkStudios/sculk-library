@@ -50,6 +50,25 @@ public object DriverSupport {
             "VALUES (${columns.joinToString(", ") { "?" }}) ON CONFLICT (${dialect.quote(key)}) $action"
     }
 
+    /** The SQLite and PostgreSQL insert that skips a repeated key or unique index: `INSERT ... ON CONFLICT DO NOTHING`. */
+    public fun onConflictIgnore(dialect: Dialect, table: String, columns: List<String>): String =
+        "INSERT INTO ${dialect.quote(table)} (${columns.joinToString(", ", transform = dialect::quote)}) " +
+            "VALUES (${columns.joinToString(", ") { "?" }}) ON CONFLICT DO NOTHING"
+
+    /**
+     * The MySQL and MariaDB duplicate-key errors: 1062, a repeated key, and 1586, the same naming the
+     * key. Both report SQLState `23000`, which every other constraint shares.
+     */
+    public fun isDuplicateEntry(error: SQLException): Boolean =
+        error.errorCode == ER_DUP_ENTRY || error.errorCode == ER_DUP_ENTRY_WITH_KEY_NAME
+
+    private const val ER_DUP_ENTRY = 1062
+    private const val ER_DUP_ENTRY_WITH_KEY_NAME = 1586
+
+    /** The MySQL and MariaDB atomic rename of several tables: `RENAME TABLE a TO b, c TO d`, applied left to right. */
+    public fun renameTables(dialect: Dialect, renames: List<Pair<String, String>>): String =
+        "RENAME TABLE " + renames.joinToString(", ") { (from, to) -> "${dialect.quote(from)} TO ${dialect.quote(to)}" }
+
     /**
      * [pattern], in the `%`, `_` and `\` syntax of [Dialect.like], as an SQLite `GLOB` pattern, which
      * is case-sensitive where SQLite's `LIKE` is not: `*` and `?` for the wildcards, and every

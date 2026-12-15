@@ -20,6 +20,9 @@ internal class Statements(private val dialect: Dialect, private val schema: Enti
 
     val upsert: String = dialect.upsert(schema.table, schema.columns.map { it.stored }, schema.key.stored)
 
+    /** The dialect's insert that skips a repeated key, or null when [insert] runs behind a savepoint instead. */
+    val insertIfAbsent: String? = dialect.insertIfAbsent(schema.table, schema.columns.map { it.stored })
+
     /** Inserts every column but the generated key, with the dialect's clause returning it when it has one. */
     val insertGenerated: String = buildString {
         val others = schema.columns.filter { it !== schema.key }

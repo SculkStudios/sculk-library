@@ -43,6 +43,10 @@ internal class EntitySchema<T>(
     fun withIndexes(declared: List<TableIndex>): EntitySchema<T> =
         if (declared.isEmpty()) this else EntitySchema(serializer, table, columns, key, generatedKey, SchemaIndex.of(this, declared))
 
+    /** This schema in the table [to], its indexes named after [table] renamed after [to], as [Database.renameTables] leaves them. */
+    fun renamed(to: String): EntitySchema<T> =
+        EntitySchema(serializer, to, columns, key, generatedKey, indexes.map { it.renamed(table, to) })
+
     /** The column of [property], checked to store values of [type]. Throws [IllegalArgumentException] otherwise. */
     fun column(property: String, type: ColumnType): Column {
         val column = requireNotNull(column(property)) {

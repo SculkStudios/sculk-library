@@ -6,6 +6,46 @@ public final class studio/sculk/data/AddedColumns : java/lang/Enum {
 	public static fun values ()[Lstudio/sculk/data/AddedColumns;
 }
 
+public final class studio/sculk/data/Aggregate {
+	public static final field Companion Lstudio/sculk/data/Aggregate$Companion;
+	public final fun ascending ()Lstudio/sculk/data/Order;
+	public final fun descending ()Lstudio/sculk/data/Order;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/data/Aggregate$Companion {
+	public final fun count ()Lstudio/sculk/data/Aggregate;
+}
+
+public final class studio/sculk/data/AggregateRow {
+	public final fun get (Lstudio/sculk/data/Aggregate;)Ljava/lang/Object;
+	public final fun get (Lstudio/sculk/data/Field;)Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/data/Aggregation {
+	public static final field Companion Lstudio/sculk/data/Aggregation$Companion;
+	public final fun groupBy ([Lstudio/sculk/data/Field;)Lstudio/sculk/data/Aggregation;
+	public final fun limit (I)Lstudio/sculk/data/Aggregation;
+	public final fun offset (J)Lstudio/sculk/data/Aggregation;
+	public final fun orderBy ([Lstudio/sculk/data/Order;)Lstudio/sculk/data/Aggregation;
+	public fun toString ()Ljava/lang/String;
+	public final fun where (Lstudio/sculk/data/Condition;)Lstudio/sculk/data/Aggregation;
+}
+
+public final class studio/sculk/data/Aggregation$Companion {
+	public final fun of ([Lstudio/sculk/data/Aggregate;)Lstudio/sculk/data/Aggregation;
+}
+
+public final class studio/sculk/data/AggregationKt {
+	public static final fun aggregate (Lstudio/sculk/data/Repository;Lstudio/sculk/data/Aggregate;Lstudio/sculk/data/Condition;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun aggregate$default (Lstudio/sculk/data/Repository;Lstudio/sculk/data/Aggregate;Lstudio/sculk/data/Condition;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun sum (Lstudio/sculk/data/Field;)Lstudio/sculk/data/Aggregate;
+	public static final fun sumOfDouble (Lstudio/sculk/data/Field;)Lstudio/sculk/data/Aggregate;
+	public static final fun sumOfFloat (Lstudio/sculk/data/Field;)Lstudio/sculk/data/Aggregate;
+	public static final fun sumOfInt (Lstudio/sculk/data/Field;)Lstudio/sculk/data/Aggregate;
+}
+
 public final class studio/sculk/data/Assignment {
 	public fun toString ()Ljava/lang/String;
 }
@@ -100,9 +140,12 @@ public abstract interface class studio/sculk/data/Database : studio/sculk/SculkH
 	public fun plan (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lstudio/sculk/data/RepositoryOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun plan$default (Lstudio/sculk/data/Database;Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lstudio/sculk/data/RepositoryOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public fun quote (Ljava/lang/String;)Ljava/lang/String;
+	public fun renameTables ([Lkotlin/Pair;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun repository (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun repository (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lstudio/sculk/data/RepositoryOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun rowCount (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun stats ()Lstudio/sculk/data/DatabaseStats;
+	public fun tableExists (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun transaction (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun transaction (Lstudio/sculk/data/TransactionOptions;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -125,7 +168,10 @@ public final class studio/sculk/data/Database$DefaultImpls {
 	public static fun plan (Lstudio/sculk/data/Database;Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lstudio/sculk/data/RepositoryOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun plan$default (Lstudio/sculk/data/Database;Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lstudio/sculk/data/RepositoryOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static fun quote (Lstudio/sculk/data/Database;Ljava/lang/String;)Ljava/lang/String;
+	public static fun renameTables (Lstudio/sculk/data/Database;[Lkotlin/Pair;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun repository (Lstudio/sculk/data/Database;Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lstudio/sculk/data/RepositoryOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun rowCount (Lstudio/sculk/data/Database;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun tableExists (Lstudio/sculk/data/Database;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun transaction (Lstudio/sculk/data/Database;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -353,8 +399,10 @@ public abstract interface class studio/sculk/data/Dialect {
 	public abstract fun getName ()Ljava/lang/String;
 	public fun getTableOptions ()Ljava/lang/String;
 	public abstract fun getTransactionalDdl ()Z
+	public fun insertIfAbsent (Ljava/lang/String;Ljava/util/List;)Ljava/lang/String;
 	public fun isConflict (Ljava/sql/SQLException;)Z
 	public fun isConstraintViolation (Ljava/sql/SQLException;)Z
+	public fun isDuplicateKey (Ljava/sql/SQLException;)Z
 	public fun isolationLevel (Lstudio/sculk/data/Isolation;)I
 	public fun like (Ljava/lang/String;)Ljava/lang/String;
 	public fun likePattern (Ljava/lang/String;)Ljava/lang/String;
@@ -364,6 +412,9 @@ public abstract interface class studio/sculk/data/Dialect {
 	public fun order (Ljava/lang/String;Z)Ljava/lang/String;
 	public fun ordered (Ljava/lang/String;Lstudio/sculk/data/ColumnType;)Ljava/lang/String;
 	public abstract fun quote (Ljava/lang/String;)Ljava/lang/String;
+	public fun renameIndex (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Z)Ljava/util/List;
+	public fun renameTable (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+	public fun renameTables (Ljava/util/List;)Ljava/lang/String;
 	public abstract fun returning (Ljava/lang/String;)Ljava/lang/String;
 	public fun setDefault (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/data/ColumnType;ZLjava/lang/Object;)Ljava/lang/String;
 	public abstract fun unlockMigrations (Ljava/sql/Connection;Ljava/lang/String;)V
@@ -378,8 +429,10 @@ public final class studio/sculk/data/Dialect$DefaultImpls {
 	public static fun endReadOnly (Lstudio/sculk/data/Dialect;Ljava/sql/Connection;)V
 	public static fun getForUpdate (Lstudio/sculk/data/Dialect;)Ljava/lang/String;
 	public static fun getTableOptions (Lstudio/sculk/data/Dialect;)Ljava/lang/String;
+	public static fun insertIfAbsent (Lstudio/sculk/data/Dialect;Ljava/lang/String;Ljava/util/List;)Ljava/lang/String;
 	public static fun isConflict (Lstudio/sculk/data/Dialect;Ljava/sql/SQLException;)Z
 	public static fun isConstraintViolation (Lstudio/sculk/data/Dialect;Ljava/sql/SQLException;)Z
+	public static fun isDuplicateKey (Lstudio/sculk/data/Dialect;Ljava/sql/SQLException;)Z
 	public static fun isolationLevel (Lstudio/sculk/data/Dialect;Lstudio/sculk/data/Isolation;)I
 	public static fun like (Lstudio/sculk/data/Dialect;Ljava/lang/String;)Ljava/lang/String;
 	public static fun likePattern (Lstudio/sculk/data/Dialect;Ljava/lang/String;)Ljava/lang/String;
@@ -387,6 +440,9 @@ public final class studio/sculk/data/Dialect$DefaultImpls {
 	public static fun modifyColumn (Lstudio/sculk/data/Dialect;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 	public static fun order (Lstudio/sculk/data/Dialect;Ljava/lang/String;Z)Ljava/lang/String;
 	public static fun ordered (Lstudio/sculk/data/Dialect;Ljava/lang/String;Lstudio/sculk/data/ColumnType;)Ljava/lang/String;
+	public static fun renameIndex (Lstudio/sculk/data/Dialect;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Z)Ljava/util/List;
+	public static fun renameTable (Lstudio/sculk/data/Dialect;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+	public static fun renameTables (Lstudio/sculk/data/Dialect;Ljava/util/List;)Ljava/lang/String;
 	public static fun setDefault (Lstudio/sculk/data/Dialect;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/data/ColumnType;ZLjava/lang/Object;)Ljava/lang/String;
 	public static fun updateReturning (Lstudio/sculk/data/Dialect;Ljava/util/List;)Ljava/lang/String;
 }
@@ -404,6 +460,8 @@ public final class studio/sculk/data/Field {
 	public final fun isNull ()Lstudio/sculk/data/Condition;
 	public final fun le (Ljava/lang/Object;)Lstudio/sculk/data/Condition;
 	public final fun lt (Ljava/lang/Object;)Lstudio/sculk/data/Condition;
+	public final fun max ()Lstudio/sculk/data/Aggregate;
+	public final fun min ()Lstudio/sculk/data/Aggregate;
 	public final fun minus (Ljava/lang/Object;)Lstudio/sculk/data/Assignment;
 	public final fun ne (Ljava/lang/Object;)Lstudio/sculk/data/Condition;
 	public final fun plus (Ljava/lang/Object;)Lstudio/sculk/data/Assignment;
@@ -517,6 +575,7 @@ public final class studio/sculk/data/QueryKt {
 }
 
 public abstract interface class studio/sculk/data/Repository {
+	public abstract fun aggregate (Lstudio/sculk/data/Aggregation;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun count (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun count (Lstudio/sculk/data/Condition;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun delete (Lstudio/sculk/data/Condition;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -531,6 +590,7 @@ public abstract interface class studio/sculk/data/Repository {
 	public abstract fun insert (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun insertAll (Ljava/util/Collection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun insertAndGetKey (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun insertIfAbsent (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun select (Lstudio/sculk/data/Condition;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun select (Lstudio/sculk/data/Query;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun update (Lstudio/sculk/data/Condition;[Lstudio/sculk/data/Assignment;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -646,9 +706,12 @@ public final class studio/sculk/data/TransactionRetry {
 	public static final field Companion Lstudio/sculk/data/TransactionRetry$Companion;
 	public synthetic fun <init> (IJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (IJJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (IJJZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (IJJZLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getInitialBackoff-UwyO8pc ()J
 	public final fun getMaxAttempts ()I
 	public final fun getMaxBackoff-UwyO8pc ()J
+	public final fun getOnConstraint ()Z
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -673,9 +736,12 @@ public final class studio/sculk/data/testing/FakeDatabase : studio/sculk/data/Da
 	public fun migrateAsync (Lstudio/sculk/execution/SculkScope;Ljava/util/List;Ljava/lang/String;)Ljava/util/concurrent/CompletableFuture;
 	public fun plan (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lstudio/sculk/data/RepositoryOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun quote (Ljava/lang/String;)Ljava/lang/String;
+	public fun renameTables ([Lkotlin/Pair;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun repository (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun repository (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Lstudio/sculk/data/RepositoryOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun rowCount (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun stats ()Lstudio/sculk/data/DatabaseStats;
+	public fun tableExists (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun toString ()Ljava/lang/String;
 	public fun transaction (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun transaction (Lstudio/sculk/data/TransactionOptions;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

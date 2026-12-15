@@ -60,4 +60,11 @@ internal object MariaDbDialect : Dialect {
     override fun unlockMigrations(connection: Connection, name: String) = DriverSupport.releaseLock(connection, name)
 
     override fun isConflict(error: SQLException): Boolean = DriverSupport.isLockConflict(error) || super.isConflict(error)
+
+    override fun isDuplicateKey(error: SQLException): Boolean = DriverSupport.isDuplicateEntry(error)
+
+    override fun renameTables(renames: List<Pair<String, String>>): String = DriverSupport.renameTables(this, renames)
+
+    // Index names belong to their table here, so an index left with its old table's name clashes with nothing.
+    override fun renameIndex(table: String, from: String, to: String, columns: List<String>, unique: Boolean): List<String> = emptyList()
 }

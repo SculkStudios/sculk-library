@@ -43,7 +43,21 @@ internal object QueryRules {
 
     fun check(schema: EntitySchema<*>, query: Query) {
         query.where?.let { check(schema, it) }
-        query.orders.forEach { schema.column(it.property, it.type) }
+        query.orders.forEach { order ->
+            require(order.aggregate == null) { "A query sorts by properties; sort by ${order.aggregate} in an Aggregation." }
+            schema.column(order.property, order.type)
+        }
+    }
+
+    /** Checks [aggregation] against [schema]: its condition, its groups and aggregates, and that it sorts by them only. */
+    fun check(schema: EntitySchema<*>, aggregation: Aggregation) {
+        aggregation.where?.let { check(schema, it) }
+        aggregation.groups.forEach { schema.column(it.property, it.type) }
+        aggregation.values.forEach { value -> value.field?.let { schema.column(it.property, it.type) } }
+        aggregation.orders.forEach { order ->
+            val sorted = order.aggregate?.let { it in aggregation.values } ?: aggregation.groups.any { it.property == order.property }
+            require(sorted) { "An aggregation sorts by what it groups by or computes, not by $order." }
+        }
     }
 
     /**
@@ -103,6 +117,49 @@ internal class QueryCompiler(private val dialect: Dialect, private val schema: E
             if (query.locking) dialect.forUpdate?.let { append(' ').append(it) }
         }
         return Sql(text, parameters)
+    }
+
+    /** Selects the grouped columns, then each aggregate under an alias that its sort keys name. */
+    fun aggregate(aggregation: Aggregation): Sql {
+        QueryRules.check(schema, aggregation)
+        val parameters = mutableListOf<Parameter>()
+        val keys = aggregation.groups.map { column(it.property) }
+        val aliases = aggregation.values.indices.map { dialect.quote("sculk_aggregate_${it + 1}") }
+        val text = buildString {
+            val computed = aggregation.values.mapIndexed { position, value -> "${expression(value)} AS ${aliases[position]}" }
+            append("SELECT ").append((keys + computed).joinToString(", ")).append(" FROM ").append(table)
+            aggregation.where?.let { append(" WHERE ").append(condition(it, parameters)) }
+            if (keys.isNotEmpty()) append(" GROUP BY ").append(keys.joinToString(", "))
+            if (aggregation.orders.isNotEmpty()) {
+                append(" ORDER BY ")
+                append(
+                    aggregation.orders.joinToString(", ") { order ->
+                        val sorted = order.aggregate?.let { aliases[aggregation.values.indexOf(it)] }
+                            ?: dialect.ordered(column(order.property), order.type)
+                        dialect.order(sorted, order.descending)
+                    },
+                )
+            }
+            val offset = aggregation.offset > 0
+            if (aggregation.limit != null || offset) {
+                append(' ').append(dialect.limit(aggregation.limit != null, offset))
+                aggregation.limit?.let { parameters += Parameter(ColumnType.INTEGER, it) }
+                if (offset) parameters += Parameter(ColumnType.BIGINT, aggregation.offset)
+            }
+        }
+        return Sql(text, parameters)
+    }
+
+    // A sum of only nulls is NULL in SQL; zero is what a total of nothing is.
+    private fun expression(value: Aggregate<*>): String {
+        val field = value.field ?: return "COUNT(*)"
+        val name = column(field.property)
+        return when (value.function) {
+            AggregateFunction.COUNT -> "COUNT($name)"
+            AggregateFunction.SUM -> "COALESCE(SUM($name), 0)"
+            AggregateFunction.MIN -> "MIN(${dialect.ordered(name, field.type)})"
+            AggregateFunction.MAX -> "MAX(${dialect.ordered(name, field.type)})"
+        }
     }
 
     fun count(where: Condition): Sql = filtered("SELECT COUNT(*) FROM $table", where)
