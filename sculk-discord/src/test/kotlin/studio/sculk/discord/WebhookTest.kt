@@ -185,6 +185,36 @@ class WebhookTest {
     }
 
     @Test
+    fun `a rate limit longer than allowed also holds back the sends after it, without asking Discord`() = real {
+        val hook = webhook()
+        answers += Answer(429, """{"message":"You are being rate limited.","retry_after":120.0,"global":true}""")
+        assertInstanceOf(DiscordFailure.RateLimited::class.java, hook.send(text("one")))
+        assertTrue((hook.send(text("two")) as DiscordFailure.RateLimited).global)
+        assertEquals(1, received.size)
+
+        val other = webhook()
+        answers += Answer(200, """{"id":"1","channel_id":"2"}""", mapOf("X-RateLimit-Remaining" to "0", "X-RateLimit-Reset-After" to "120"))
+        other.send(text("one")).getOrThrow()
+        assertInstanceOf(DiscordFailure.RateLimited::class.java, other.send(text("two")))
+        assertEquals(2, received.size)
+    }
+
+    @Test
+    fun `a request prints without the webhook's token, whatever it does`() = real {
+        val printed = CopyOnWriteArrayList<String>()
+        val http = DiscordHttp { request ->
+            printed += "$request"
+            DiscordHttpResponse(200, emptyList(), """{"id":"900","channel_id":"800"}""".toByteArray())
+        }
+        val hook = DiscordWebhook.parse(Secret("https://discord.com/api/webhooks/123456789/$token"), http = http).getOrThrow()
+        hook.send(text("one"))
+        hook.edit(Snowflake(900), text("two"))
+        hook.delete(Snowflake(900))
+        assertEquals(3, printed.size)
+        printed.forEach { assertTrue(token !in it && "/webhooks/123456789/…" in it, it) }
+    }
+
+    @Test
     fun `an exhausted bucket is slept out before the next request instead of earning a 429`() = real {
         answers += Answer(200, """{"id":"1","channel_id":"2"}""", mapOf("X-RateLimit-Remaining" to "0", "X-RateLimit-Reset-After" to "0.3"))
         val hook = webhook()

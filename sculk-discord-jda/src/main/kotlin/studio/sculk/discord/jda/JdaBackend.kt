@@ -94,8 +94,11 @@ public class JdaBackend(
     override val name: String get() = "JDA"
 
     override suspend fun connect(sink: InteractionSink): SculkResult<DiscordConnection> {
+        val secret = token.reveal().trim()
+        // Security boundary: JDA quotes a token with a blank in it in its error, which would end up in the log.
+        if (secret.any(Char::isWhitespace)) return DiscordFailure.Rejected(401, null, "the bot token holds a space or line break")
         val builder = JDABuilder.createLight(
-            token.reveal(),
+            secret,
             if (intents.isEmpty()) EnumSet.noneOf(GatewayIntent::class.java) else EnumSet.copyOf(intents),
         )
             .addEventListeners(Listener(sink))
@@ -105,7 +108,7 @@ public class JdaBackend(
         } catch (_: InvalidTokenException) {
             return DiscordFailure.Rejected(401, null, "the bot token is not valid")
         } catch (error: IllegalArgumentException) {
-            return DiscordFailure.Rejected(400, null, error.message ?: "JDA refused its configuration")
+            return DiscordFailure.Rejected(400, null, withoutToken(error.message ?: "JDA refused its configuration", secret))
         }
         try {
             // awaitReady waits forever but honours interrupts, which runInterruptible delivers at the timeout.
@@ -116,13 +119,16 @@ public class JdaBackend(
             }
         } catch (error: IllegalStateException) {
             jda.shutdownNow()
-            return DiscordFailure.Unreachable(error.message ?: "JDA could not log in")
+            return DiscordFailure.Unreachable(withoutToken(error.message ?: "JDA could not log in", secret))
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             jda.shutdownNow()
             throw cancelled
         }
         return SculkResult.success(JdaConnection(jda))
     }
+
+    private fun withoutToken(message: String, secret: String): String =
+        if (secret.isEmpty()) message else message.replace(secret, "<token>")
 
     override fun toString(): String = "JdaBackend(intents=$intents)"
 }
