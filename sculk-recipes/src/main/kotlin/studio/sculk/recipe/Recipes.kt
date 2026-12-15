@@ -1,3 +1,5 @@
+@file:OptIn(SculkInternal::class, SculkExperimental::class)
+
 package studio.sculk.recipe
 
 import io.papermc.paper.potion.PotionMix
@@ -29,7 +31,10 @@ import org.bukkit.inventory.meta.trim.TrimPattern
 import org.bukkit.plugin.Plugin
 import studio.sculk.ResourceScope
 import studio.sculk.SculkHandle
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
+import studio.sculk.paper.OwnerTasks
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.service
 import java.lang.invoke.MethodHandle
@@ -43,10 +48,19 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * Recipes are server-wide state: call [register] in the global context (the main thread on Paper,
  * the global region on Folia and Canvas), as a plugin's start does. Players see new recipes as
- * soon as they are registered; closing the scope removes them.
+ * soon as they are registered. Closing the handle or scope removes them inline on the global owner
+ * or during server shutdown. From any other context removal waits for the next global tick.
  */
 @SculkStable
-public class Recipes internal constructor(private val plugin: Plugin, private val pluginScope: ResourceScope) {
+public class Recipes internal constructor(
+    private val plugin: Plugin,
+    private val pluginScope: ResourceScope,
+    private val tasks: OwnerTasks,
+) {
+    // Global owner only. A spec can be registered again, so only the registration identifies its removal.
+    private class Registration(val spec: RecipeSpec)
+
+    private val installed = HashMap<NamespacedKey, Registration>()
     private val server: Server = plugin.server
 
     /** This instance's potion mixes, newest first as Paper tries them; empty where brewing is data-driven. */
@@ -71,7 +85,11 @@ public class Recipes internal constructor(private val plugin: Plugin, private va
     }
 
     init {
-        pluginScope.onClose { HandlerList.unregisterAll(mixResults) }
+        pluginScope.onClose {
+            HandlerList.unregisterAll(mixResults)
+            // Runtime shutdown can retire a removal queued before the plugin began closing.
+            tasks.onGlobal { installed.values.toList().forEach(::unregister) }
+        }
     }
 
     /**
@@ -91,12 +109,19 @@ public class Recipes internal constructor(private val plugin: Plugin, private va
             added.forEach(::remove)
             throw failure
         }
-        val removal = SculkHandle.once { added.forEach(::remove) }
-        val owned = scope.onClose(removal::close)
-        return SculkHandle.once {
-            owned.close()
-            removal.close()
+        return own(added, scope)
+    }
+
+    internal fun own(added: List<RecipeSpec>, scope: ResourceScope): SculkHandle {
+        val registrations = added.map { spec -> Registration(spec).also { installed[spec.key] = it } }
+        return scope.ownedHandle {
+            tasks.onGlobal { registrations.forEach(::unregister) }
         }
+    }
+
+    private fun unregister(registration: Registration) {
+        val spec = registration.spec
+        if (installed.remove(spec.key, registration)) remove(spec)
     }
 
     private fun add(spec: RecipeSpec) {
@@ -257,4 +282,6 @@ public class Recipes internal constructor(private val plugin: Plugin, private va
 
 /** The [Recipes] of [runtime]'s plugin: made on the first call, the same instance on every later one. */
 @SculkStable
-public fun Recipes(runtime: PaperRuntime): Recipes = runtime.service(Recipes::class) { Recipes(runtime.plugin, runtime.scope.resources) }
+public fun Recipes(runtime: PaperRuntime): Recipes = runtime.service(Recipes::class) {
+    Recipes(runtime.plugin, runtime.scope.resources, runtime.ownerTasks)
+}
