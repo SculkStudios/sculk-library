@@ -5,6 +5,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -30,9 +31,9 @@ public enum class Isolation {
  *
  * [isolation] null keeps the engine's default. An engine without the level asked for runs a stronger
  * one: SQLite always runs serializable. [readOnly] makes the engine refuse every write in the
- * transaction with [DatabaseFailure.QueryFailed]. [timeout] bounds the whole call, retries and
- * the waits between them included; the block is cancelled and rolled back when it runs out, and
- * the call fails with [SculkFailure.Timeout]. A statement already running is not cut short by it:
+ * transaction with [DatabaseFailure.QueryFailed]. [timeout] bounds the whole call, the wait for a
+ * connection, retries and the waits between them included; the block is cancelled and rolled back
+ * when it runs out, or never started, and the call fails with [SculkFailure.Timeout]. A statement already running is not cut short by it:
  * [DatabaseSettings.queryTimeout] bounds each statement. A commit that started always finishes and is
  * reported. [retry] runs the whole transaction again after a [DatabaseFailure.Conflict].
  *
@@ -147,13 +148,22 @@ internal object TransactionRuns {
         }
     }
 
+    /** The time until [deadline], zero or less once it passed, or infinite without one. */
+    fun left(deadline: TimeMark?): Duration = deadline?.let { -it.elapsedNow() } ?: Duration.INFINITE
+
     /** [block]'s value in a [Ran], or null once [deadline] passes first, having cancelled it. */
     suspend fun <R> bounded(deadline: TimeMark?, block: suspend () -> R): Ran<R>? {
         if (deadline == null) return Ran(block())
-        val left = -deadline.elapsedNow()
+        val left = left(deadline)
         if (!left.isPositive()) return null
         return withTimeoutOrNull(left) { Ran(block()) }
     }
+
+    fun neverBegan(database: String, options: TransactionOptions): SculkFailure = SculkFailure.Timeout(
+        "Waiting to begin a transaction on database $database",
+        options.timeout ?: Duration.INFINITE,
+        hint = "It never began, so nothing changed; shorten the transactions before it or raise TransactionOptions.timeout.",
+    )
 
     fun timeout(database: String, options: TransactionOptions): SculkFailure = SculkFailure.Timeout(
         "A transaction on database $database",
@@ -162,4 +172,22 @@ internal object TransactionRuns {
     )
 
     class Ran<out R>(val value: R)
+}
+
+/**
+ * Waits at most [limit] for [take]: true once it took what it waits for, false without it. A caller cancelled
+ * just after it took gives that back with [giveBack], as nobody else could.
+ */
+internal suspend fun withinOrNot(limit: Duration, take: suspend () -> Unit, giveBack: () -> Unit): Boolean {
+    var taken = false
+    try {
+        withTimeoutOrNull(limit) {
+            take()
+            taken = true
+        }
+    } catch (cancelled: CancellationException) {
+        if (taken) giveBack()
+        throw cancelled
+    }
+    return taken
 }

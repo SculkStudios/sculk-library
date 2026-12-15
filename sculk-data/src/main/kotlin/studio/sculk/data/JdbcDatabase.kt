@@ -12,7 +12,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.KSerializer
 import studio.sculk.FailureReporter
 import studio.sculk.ResourceScope
@@ -32,6 +31,7 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 
@@ -190,7 +190,8 @@ internal class JdbcDatabase private constructor(
 
     private suspend fun <R> once(options: TransactionOptions, deadline: TimeMark?, block: suspend () -> R): SculkResult<R> {
         if (isClosed) return SculkFailure.Closed("Database $name")
-        if (!acquire()) return exhausted()
+        val left = TransactionRuns.left(deadline)
+        if (!acquire(left)) return if (left < settings.connectionTimeout) TransactionRuns.neverBegan(name, options) else exhausted()
         try {
             // Non-cancellable so a connection taken from the pool always reaches the finally that returns it.
             val transaction = when (val opened = onDispatcher("begin a transaction", NonCancellable) { begin(options) }) {
@@ -289,11 +290,12 @@ internal class JdbcDatabase private constructor(
         }
     }
 
-    private suspend fun acquire(): Boolean {
+    /** Takes a permit, waiting at most [limit] and never past the connection timeout; false without one. */
+    private suspend fun acquire(limit: Duration = Duration.INFINITE): Boolean {
         if (permits.tryAcquire()) return true
         waiting.incrementAndGet()
         try {
-            return withTimeoutOrNull(settings.connectionTimeout) { permits.acquire() } != null
+            return withinOrNot(minOf(limit, settings.connectionTimeout), permits::acquire, permits::release)
         } finally {
             waiting.decrementAndGet()
         }

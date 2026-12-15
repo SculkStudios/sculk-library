@@ -699,7 +699,7 @@ if (outcome.getOrNull() == true) player.sendMessage("Bought.")
 | --- | --- |
 | `isolation` | `READ_COMMITTED`, `REPEATABLE_READ` or `SERIALIZABLE`; `null` keeps the engine's default. An engine without the level runs a stronger one: SQLite is always serializable. |
 | `readOnly` | Every write in the transaction fails with `DatabaseFailure.QueryFailed`. |
-| `timeout` | Bounds the whole call, retries and their waits included. The block is cancelled and rolled back, and the call fails with `SculkFailure.Timeout`. A statement already running is bounded by `queryTimeout` instead; a commit that started always finishes. |
+| `timeout` | Bounds the whole call: the wait for a connection, retries and their waits included. The block is cancelled and rolled back, or never starts, and the call fails with `SculkFailure.Timeout`. A statement already running is bounded by `queryTimeout` instead; a commit that started always finishes. |
 | `retry` | Runs the whole transaction again after a `DatabaseFailure.Conflict`, at most `maxAttempts` runs, with a random wait before each that doubles up to `maxBackoff`. With `onConstraint = true` it also runs again after a `DatabaseFailure.ConstraintViolated`. |
 
 A conflict is a deadlock or a serialization failure: the engine rolled the transaction back so

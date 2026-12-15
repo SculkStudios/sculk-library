@@ -32,6 +32,7 @@ import studio.sculk.data.TableRenames
 import studio.sculk.data.TableShape
 import studio.sculk.data.TransactionOptions
 import studio.sculk.data.TransactionRuns
+import studio.sculk.data.withinOrNot
 import studio.sculk.flatMap
 import studio.sculk.map
 import studio.sculk.testing.Faults
@@ -251,11 +252,12 @@ public class FakeDatabase(
         if (isClosed) return SculkFailure.Closed("Database $name")
         injected("begin a transaction")?.let { return it }
         waiting.incrementAndGet()
-        try {
-            transactions.lock()
+        val began = try {
+            withinOrNot(TransactionRuns.left(deadline), { transactions.lock() }, { transactions.unlock() })
         } finally {
             waiting.decrementAndGet()
         }
+        if (!began) return TransactionRuns.neverBegan(name, options)
         try {
             val transaction = FakeTransaction(key, snapshot(), options.readOnly)
             open.set(transaction)
@@ -271,7 +273,7 @@ public class FakeDatabase(
 
     /**
      * One connection, as the fake runs one transaction at a time: active while a transaction is open,
-     * with [DatabaseStats.waiting] the transactions queued behind it. Nothing times out waiting.
+     * with [DatabaseStats.waiting] the transactions queued behind it. Only [TransactionOptions.timeout] ends a wait.
      */
     override fun stats(): DatabaseStats {
         val active = if (open.get() != null) 1 else 0
