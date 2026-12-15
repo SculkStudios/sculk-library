@@ -62,6 +62,24 @@ class CronExpressionTest {
     }
 
     @Test
+    fun `a step in a day field is kept when the other day field is open`() {
+        val oddDays = CronExpression.parse("0 9 */2 * *").getOrThrow()
+        assertEquals(at("2026-01-01T09:00:00"), oddDays.nextAfter(at("2026-01-01T00:00:00")))
+        assertEquals(at("2026-01-03T09:00:00"), oddDays.nextAfter(at("2026-01-01T09:00:00")))
+        // Sunday, Tuesday, Thursday and Saturday: 4 January 2026 is a Sunday, so Monday the 5th is skipped.
+        val everyOtherWeekday = CronExpression.parse("0 9 * * */2").getOrThrow()
+        assertEquals(at("2026-01-06T09:00:00"), everyOtherWeekday.nextAfter(at("2026-01-04T09:00:00")))
+        val both = CronExpression.parse("0 9 */2 * */2").getOrThrow()
+        assertEquals(at("2026-01-11T09:00:00"), both.nextAfter(at("2026-01-03T09:00:00").plusDays(5)))
+    }
+
+    @Test
+    fun `two open day fields match every day`() {
+        val daily = CronExpression.parse("0 9 * * *").getOrThrow()
+        assertEquals(at("2026-01-02T09:00:00"), daily.nextAfter(at("2026-01-01T09:00:00")))
+    }
+
+    @Test
     fun `an invalid field explains itself`() {
         val failure = CronExpression.parse("61 * * * *") as SculkFailure.InvalidInput
         assertEquals("cron expression '61 * * * *': expected a valid cron field, found value 61 is outside 0-59.", failure.message)

@@ -13,8 +13,12 @@ import java.util.BitSet
  * A five-field cron schedule: minute, hour, day of month, month, day of week.
  *
  * Fields accept `*`, numbers, `a-b` ranges, `/n` steps and comma lists; months and days of the
- * week also accept three-letter English names, and day of week 7 is Sunday like 0. When both day
- * fields are restricted (neither starts with `*`), a day matches if either does, as in Vixie cron.
+ * week also accept three-letter English names, and day of week 7 is Sunday like 0.
+ *
+ * A day field that starts with `*`, with a step or without, leaves the day to the other one. When
+ * neither does, a day matches if either field does, as in Vixie cron. When one does, only the other
+ * counts and a step of its own is ignored. When both do, a day must match both, so a step of 2 in the
+ * day of month beside a bare `*` is every odd day of the month.
  *
  * Times are wall-clock times in the zone of the time passed to [nextAfter]. A time skipped by a
  * daylight-saving jump runs that many minutes after the jump; a time repeated when the clocks go
@@ -61,9 +65,13 @@ public class CronExpression private constructor(
         val dow = daysOfWeek[time.dayOfWeek.value % 7]
         return when {
             dayOfMonthRestricted && dayOfWeekRestricted -> dom || dow
+
             dayOfMonthRestricted -> dom
+
             dayOfWeekRestricted -> dow
-            else -> true
+
+            // Both start with `*`, yet either may carry a step.
+            else -> dom && dow
         }
     }
 
