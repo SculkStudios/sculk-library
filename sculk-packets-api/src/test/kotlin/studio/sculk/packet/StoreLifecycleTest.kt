@@ -9,10 +9,13 @@ import org.junit.jupiter.api.assertThrows
 import studio.sculk.SculkHandle
 import studio.sculk.execution.EntityRef
 import studio.sculk.execution.WorldKey
+import studio.sculk.getOrThrow
+import studio.sculk.packet.spi.EntityLayout
 import studio.sculk.packet.spi.PacketBackend
 import studio.sculk.packet.spi.PacketSink
 import studio.sculk.packet.spi.ViewerReach
 import studio.sculk.testkit.FakeRuntime
+import studio.sculk.version.MinecraftVersion
 import java.util.UUID
 
 /** What virtual entities and client blocks leave on a client and in their scopes, whatever a close or a world change interrupts. */
@@ -41,6 +44,24 @@ class StoreLifecycleTest {
         entities.close()
         assertTrue(left.isClosed)
         assertEquals(listOf<Class<*>>(SpawnEntity::class.java), backend.sent.map { it.javaClass })
+    }
+
+    @Test
+    fun `changing one flag keeps the others on the client as a fresh spawn would show them`() {
+        val version = MinecraftVersion.parse("26.3").getOrThrow()
+        backend.worlds[steve] = OVERWORLD
+        val invisible = EntityValues.of { set(EntityField.INVISIBLE, true) }
+        val entity = packets.entities(runtime.scope).spawn("minecraft:armor_stand", OVERWORLD, HERE, invisible, listOf(steve))
+        fun lastFlags() = EntityLayout.encode((backend.sent.last() as EntityMetadata).values, version).single().value
+
+        entity.update(EntityValues.of { set(EntityField.GLOWING, true) })
+        assertEquals(0x60.toByte(), lastFlags())
+        backend.sink.chunkSent(steve, OVERWORLD, 0, 0)
+        assertEquals(0x60.toByte(), lastFlags())
+        entity.update(EntityValues.of { set(EntityField.GLOWING, false) })
+        assertEquals(0x20.toByte(), lastFlags())
+        entity.update(EntityValues.of { set(EntityField.SILENT, true) })
+        assertEquals(listOf(EntityField.SILENT), (backend.sent.last() as EntityMetadata).values.fields)
     }
 
     @Test

@@ -168,7 +168,14 @@ internal class VirtualEntityImpl(
         check(!closed) { "Virtual entity $entityId is closed." }
         EntityStore.checkFields(entityType, values)
         current = current.merge(values)
-        if (values.fields.isNotEmpty()) forViewersHere { engine.source.send(it, EntityMetadata(entityId, values), silently = true) }
+        val change = EntityMetadata(entityId, withWholeFlags(values))
+        if (values.fields.isNotEmpty()) forViewersHere { engine.source.send(it, change, silently = true) }
+    }
+
+    // The flags share one byte on the wire, where a flag left out is cleared: one that changes takes the others along.
+    private fun withWholeFlags(values: EntityValues): EntityValues {
+        if (EntityField.FLAGS.none(values::has)) return values
+        return EntityField.FLAGS.filter(current::has).fold(values) { all, flag -> all.with(flag, current.value(flag)) }
     }
 
     override fun onClick(checkReach: Boolean, handler: (VirtualClick) -> Unit) {
