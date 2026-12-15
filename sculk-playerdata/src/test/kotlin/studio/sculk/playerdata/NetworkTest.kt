@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
@@ -31,6 +32,8 @@ import studio.sculk.data.repository
 import studio.sculk.data.sqlite.Sqlite
 import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
+import studio.sculk.network.MessageType
+import studio.sculk.network.Network
 import studio.sculk.testkit.FakeExecutor
 import studio.sculk.testkit.FakeNetwork
 import studio.sculk.time.SculkClock
@@ -280,6 +283,29 @@ class NetworkTest {
     }
 
     @Test
+    fun `a stalled handoff message never costs another player's lease`() = real {
+        val network = FakeNetwork(background)
+        val stalled = object : Network by network.node("a") {
+            override suspend fun <T : Any> broadcast(type: MessageType<T>, message: T): SculkResult<Unit> = awaitCancellation()
+        }
+        val failing = FailingStore(profiles("a"), steve)
+        val a = server("a", failing, handoff = PlayerHandoff("a", lease = 3.seconds, network = stalled)) { Profile() }
+        a.join(alex)
+        val session = a.join(steve)
+        a.update(steve) { it.copy(coins = 1) }
+        // The quit save fails, so the next round saves and hands the profile over, message included.
+        a.quit(session)
+        delay(300.milliseconds)
+        failing.player = null
+        delay(5.seconds)
+
+        assertEquals(1, profiles("check").load(steve).getOrThrow()?.coins)
+        val b = PlayerLeases.open(profiles("b"), PlayerHandoff("b", lease = 3.seconds), port = 25565).getOrThrow()
+        assertInstanceOf(Take.Taken::class.java, b.take(steve).getOrThrow())
+        assertInstanceOf(Take.Held::class.java, b.take(alex).getOrThrow())
+    }
+
+    @Test
     fun `an offline load of a player on another server gives up after the load timeout`() = real {
         val a = server("a", profiles("a")) { Profile() }
         val b = server("b", profiles("b"), loadTimeout = 1.seconds) { Profile() }
@@ -360,6 +386,16 @@ class NetworkTest {
         // An offline player's first increment stores their default with it added.
         b.increment(alex, votesOnB, 4).getOrThrow()
         assertEquals(Voter(alex.toString(), votes = 4), storeA.load(alex).getOrThrow())
+    }
+
+    /** A store whose saves of [player] fail. */
+    private class FailingStore<T : Any>(private val inner: PlayerStore<T>, @Volatile var player: UUID?) :
+        PlayerStore<T> by inner,
+        SqlBacked by (inner as SqlBacked) {
+        override suspend fun save(playerId: UUID, profile: T): SculkResult<Unit> {
+            if (playerId == player) return SculkFailure.OperationFailed("save", IllegalStateException("disk full"))
+            return inner.save(playerId, profile)
+        }
     }
 
     /** A store whose saves wait for [gate], to hold a quit save in flight. */

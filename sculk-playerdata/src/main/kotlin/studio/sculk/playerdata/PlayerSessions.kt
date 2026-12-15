@@ -163,7 +163,9 @@ public class PlayerSessions<T : Any>(
                 }
             }
         } else {
-            scope.launch(work) { keepLeases(leases) }
+            // Apart, so a slow save or handover never keeps the leases of everyone else from being renewed.
+            scope.launch(work) { renewLeases(leases) }
+            scope.launch(work) { handOffIdle(leases) }
             leases.network?.let { network ->
                 scope.resources.own(
                     network.listen(leases.releasedType, ExecutionContext.Async) { _, message ->
@@ -783,11 +785,14 @@ public class PlayerSessions<T : Any>(
             onFailure.report(released)
             return
         }
-        leases.network?.broadcast(leases.releasedType, Released(entry.id.toString()))
+        // Only a hint, as the next server also checks by itself, so nothing waits for it and it is given up on soon.
+        leases.network?.let { network ->
+            background { withTimeoutOrNull(HINT_TIMEOUT) { network.broadcast(leases.releasedType, Released(entry.id.toString())) } }
+        }
     }
 
-    /** Network mode: renews the leases of profiles in memory, and saves and hands over those nobody holds. */
-    private suspend fun keepLeases(leases: PlayerLeases) {
+    /** Network mode: renews the leases of the profiles in memory. */
+    private suspend fun renewLeases(leases: PlayerLeases) {
         var failing = false
         while (true) {
             delay(leases.lease / RENEWALS_PER_LEASE)
@@ -798,6 +803,13 @@ public class PlayerSessions<T : Any>(
                 if (renewed is SculkFailure && !failing) onFailure.report(renewed)
                 failing = renewed is SculkFailure
             }
+        }
+    }
+
+    /** Network mode: saves and hands over the profiles nobody holds any more that their quit did not. */
+    private suspend fun handOffIdle(leases: PlayerLeases) {
+        while (true) {
+            delay(leases.lease / RENEWALS_PER_LEASE)
             for (entry in entries.values.toList()) {
                 if (entry.holders != 0 || entry.state.get() == null) continue
                 // A quit save that failed is tried again here, quietly; the autosave reports failures.
@@ -862,6 +874,7 @@ public class PlayerSessions<T : Any>(
 
     private companion object {
         val FIRST_WAIT = 50.milliseconds
+        val HINT_TIMEOUT = 1.seconds
         const val RENEWALS_PER_LEASE = 3
         const val ATTEMPTS = 3
     }
