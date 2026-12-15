@@ -443,8 +443,10 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
     // value and an int write cannot tear: the String.hashCode idiom, without a lock.
     private var hash: Int = 0
 
+    // state.equals, not ==: == calls Intrinsics.areEqual, whose one equals call site every Kotlin == shares, so
+    // the JIT cannot bind State.equals through it; the direct call binds statically, as State is final.
     override fun equals(other: Any?): Boolean =
-        this === other || (other is ItemSpec && (hash == 0 || other.hash == 0 || hash == other.hash) && state == other.state)
+        this === other || (other is ItemSpec && (hash == 0 || other.hash == 0 || hash == other.hash) && state.equals(other.state))
 
     override fun hashCode(): Int = hash.takeIf { it != 0 } ?: state.hashCode().also { hash = it }
 

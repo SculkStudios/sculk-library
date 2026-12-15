@@ -125,6 +125,9 @@ public sealed class CommandNode {
         children.filter { it is Argument<*> && it.handle.isOptional && it.children.isNotEmpty() }.flatMap { it.children } + children
     }
 
+    // [routes] with literals first, the order the dispatcher tries them in; worked out once, as the tree never changes.
+    internal val parseOrder: List<CommandNode> by lazy { routes.sortedBy { it is Argument<*> } }
+
     /** What this word or argument is for, shown in help; null when it has no description of its own. */
     public abstract val description: String?
 
