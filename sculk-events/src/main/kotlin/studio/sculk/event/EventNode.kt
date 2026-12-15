@@ -2,17 +2,27 @@
 
 package studio.sculk.event
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.diagnostics.HandlerSnapshot
 import studio.sculk.execution.SculkScope
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.reflect.KClass
 
 /**
  * A view of these events whose handlers belong to [scope] and see only the events [accepts] lets
  * through. Closing [scope], a player's session or a minigame round, unregisters every handler made
- * through the view, and nothing of it stays behind in the parent's scope; closing the parent's scope
- * ends them too. [accepts] runs before each handler, on the thread that runs it, and must be thread-safe.
+ * through the view, cancels the [observe][SculkEvents.observe] handlers still running, and leaves nothing
+ * of it behind in the parent's scope; closing the parent's scope ends them too. [accepts] runs before each
+ * handler, on the thread that runs it, and must be thread-safe.
  *
  * The view's [SculkEvents.scope] is [scope], so one-shot waits and expiry timers made through it
  * end with it as well. Views nest: a view of a view applies both filters.
@@ -26,7 +36,24 @@ private class EventNode(private val parent: SculkEvents, override val scope: Scu
         own(parent.listen(type, priority, includeCancelled) { event -> if (accepts(event)) handler(event) })
 
     override fun <E : Any> observe(type: KClass<E>, includeCancelled: Boolean, handler: suspend (E) -> Unit): SculkHandle =
-        own(parent.observe(type, includeCancelled) { event -> if (accepts(event)) handler(event) })
+        own(parent.observe(type, includeCancelled) { event -> if (accepts(event)) whileOpen { handler(event) } })
+
+    /**
+     * Runs [handler] as a coroutine of [scope], inside the one the parent started for it, so closing either ends it. It
+     * keeps that one's context and starts at once, and its failure is thrown here, where the parent reports it.
+     */
+    private suspend fun whileOpen(handler: suspend () -> Unit) {
+        if (scope.isClosed) return
+        // The extension rather than SculkScope.async, which throws when the scope closes between the check and the start.
+        val owner: CoroutineScope = scope
+        val running = owner.async(currentCoroutineContext().minusKey(Job), CoroutineStart.UNDISPATCHED) { handler() }
+        try {
+            running.await()
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) { running.cancelAndJoin() }
+            throw cancelled
+        }
+    }
 
     // On a closed scope ownedHandle() closes the registration at once and throws, as registering on a closed scope must.
     private fun own(registration: SculkHandle): SculkHandle = scope.resources.ownedHandle(registration::close)
