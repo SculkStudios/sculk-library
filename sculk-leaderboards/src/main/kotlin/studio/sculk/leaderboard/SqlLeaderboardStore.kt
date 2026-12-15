@@ -58,8 +58,8 @@ internal class SqlLeaderboardStore private constructor(
         /** Binds board and period, then score, tie and member; on MySQL and MariaDB score and tie twice each. */
         val aboveDescending = "SELECT COUNT(*) $inPeriod AND ${above(">")}"
         val aboveAscending = "SELECT COUNT(*) $inPeriod AND ${above("<")}"
-        val descending = "SELECT member, score $inPeriod ORDER BY score DESC, tie DESC, member DESC LIMIT ? OFFSET ?"
-        val ascending = "SELECT member, score $inPeriod ORDER BY score ASC, tie ASC, member ASC LIMIT ? OFFSET ?"
+        val descending = "SELECT member, score, tie $inPeriod ORDER BY score DESC, tie DESC, member DESC LIMIT ? OFFSET ?"
+        val ascending = "SELECT member, score, tie $inPeriod ORDER BY score ASC, tie ASC, member ASC LIMIT ? OFFSET ?"
     }
 
     private val sql = Statements(table, engine)
@@ -144,7 +144,12 @@ internal class SqlLeaderboardStore private constructor(
             connection.prepareStatement(if (order == ScoreOrder.HIGHEST_FIRST) sql.descending else sql.ascending).use { statement ->
                 statement.bind(board, period, count, offset)
                 statement.executeQuery().use { rows ->
-                    buildList { while (rows.next()) add(StoredScore(rows.getString(1), rows.getDouble(2))) }
+                    buildList {
+                        while (rows.next()) {
+                            val reachedAt = reachedAtOf(order, ties, rows.getLong(3))
+                            add(StoredScore(rows.getString(1), rows.getDouble(2), reachedAt = reachedAt))
+                        }
+                    }
                 }
             }
         }

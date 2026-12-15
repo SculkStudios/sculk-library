@@ -70,12 +70,14 @@ class QueryLeaderboardStoreTest {
         val store = LeaderboardStore.query(votes(), "vote_players", member = "uuid", score = "votes", time = "lastVote").getOrThrow()
         val latest = board(store, TieOrder.LATEST_FIRST)
         assertEquals(listOf("c", "d", "b", "a"), latest.top(10).getOrThrow().map { it.key })
+        assertEquals(listOf(50L, 200L, 200L, 100L), latest.top(10).getOrThrow().map { it.reachedAt?.toEpochMilli() })
         assertEquals(LeaderboardEntry(3, "b", 5.0), latest.entry("b").getOrThrow())
         assertEquals(listOf("d", "b", "a"), latest.around("b", 1).getOrThrow().map { it.key })
         assertEquals(listOf(3L, 4L), latest.page(3, 5).getOrThrow().map { it.rank })
         assertEquals(4L, latest.size().getOrThrow())
         assertEquals(listOf("c", "a", "d", "b"), board(store, TieOrder.EARLIEST_FIRST).top(10).getOrThrow().map { it.key })
         assertEquals(listOf("c", "d", "b", "a"), board(store, TieOrder.KEY).top(10).getOrThrow().map { it.key })
+        assertEquals(listOf(null), board(store, TieOrder.KEY).top(10).getOrThrow().map { it.reachedAt }.distinct())
         val lowest = board(store, TieOrder.LATEST_FIRST, ScoreOrder.LOWEST_FIRST)
         assertEquals(listOf("b", "d", "a", "c"), lowest.top(10).getOrThrow().map { it.key })
         assertEquals(3L, lowest.rank("a").getOrThrow())
@@ -225,7 +227,7 @@ class QuerySqlTest {
     fun `MySQL and MariaDB quote with backticks and rank earliest first against the score's direction`() {
         val sql = QuerySql(Engine.MYSQL, timed).at(ScoreOrder.HIGHEST_FIRST, TieOrder.EARLIEST_FIRST)
         assertEquals(
-            "SELECT `uuid`, `votes` FROM `vote_players` WHERE `votes` IS NOT NULL AND `lastVote` IS NOT NULL " +
+            "SELECT `uuid`, `votes`, `lastVote` FROM `vote_players` WHERE `votes` IS NOT NULL AND `lastVote` IS NOT NULL " +
                 "ORDER BY `votes` DESC, `lastVote` ASC, `uuid` DESC LIMIT ? OFFSET ?",
             sql.range,
         )

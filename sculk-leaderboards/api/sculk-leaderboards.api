@@ -16,6 +16,7 @@ public abstract interface class studio/sculk/leaderboard/Leaderboard : studio/sc
 	public abstract fun reset (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun score (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun size (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun top (IILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun top (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -26,18 +27,20 @@ public final class studio/sculk/leaderboard/Leaderboard$Companion {
 }
 
 public final class studio/sculk/leaderboard/LeaderboardEntry {
-	public fun <init> (JLjava/lang/Object;DLjava/lang/String;)V
-	public synthetic fun <init> (JLjava/lang/Object;DLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (JLjava/lang/Object;DLjava/lang/String;Ljava/time/Instant;)V
+	public synthetic fun <init> (JLjava/lang/Object;DLjava/lang/String;Ljava/time/Instant;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()J
 	public final fun component2 ()Ljava/lang/Object;
 	public final fun component3 ()D
 	public final fun component4 ()Ljava/lang/String;
-	public final fun copy (JLjava/lang/Object;DLjava/lang/String;)Lstudio/sculk/leaderboard/LeaderboardEntry;
-	public static synthetic fun copy$default (Lstudio/sculk/leaderboard/LeaderboardEntry;JLjava/lang/Object;DLjava/lang/String;ILjava/lang/Object;)Lstudio/sculk/leaderboard/LeaderboardEntry;
+	public final fun component5 ()Ljava/time/Instant;
+	public final fun copy (JLjava/lang/Object;DLjava/lang/String;Ljava/time/Instant;)Lstudio/sculk/leaderboard/LeaderboardEntry;
+	public static synthetic fun copy$default (Lstudio/sculk/leaderboard/LeaderboardEntry;JLjava/lang/Object;DLjava/lang/String;Ljava/time/Instant;ILjava/lang/Object;)Lstudio/sculk/leaderboard/LeaderboardEntry;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getKey ()Ljava/lang/Object;
 	public final fun getName ()Ljava/lang/String;
 	public final fun getRank ()J
+	public final fun getReachedAt ()Ljava/time/Instant;
 	public final fun getScore ()D
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -54,7 +57,10 @@ public final class studio/sculk/leaderboard/LeaderboardKey$Companion {
 }
 
 public abstract class studio/sculk/leaderboard/LeaderboardPeriod {
+	public final fun idOf (Ljava/time/Instant;I)Ljava/lang/String;
+	public static synthetic fun idOf$default (Lstudio/sculk/leaderboard/LeaderboardPeriod;Ljava/time/Instant;IILjava/lang/Object;)Ljava/lang/String;
 	public abstract fun next (Ljava/time/Instant;)Ljava/time/Instant;
+	public abstract fun window (Ljava/lang/String;)Lkotlin/ranges/OpenEndRange;
 }
 
 public final class studio/sculk/leaderboard/LeaderboardPeriod$AllTime : studio/sculk/leaderboard/LeaderboardPeriod {
@@ -63,6 +69,7 @@ public final class studio/sculk/leaderboard/LeaderboardPeriod$AllTime : studio/s
 	public fun hashCode ()I
 	public fun next (Ljava/time/Instant;)Ljava/time/Instant;
 	public fun toString ()Ljava/lang/String;
+	public fun window (Ljava/lang/String;)Lkotlin/ranges/OpenEndRange;
 }
 
 public final class studio/sculk/leaderboard/LeaderboardPeriod$Daily : studio/sculk/leaderboard/LeaderboardPeriod {
@@ -77,6 +84,7 @@ public final class studio/sculk/leaderboard/LeaderboardPeriod$Daily : studio/scu
 	public fun hashCode ()I
 	public fun next (Ljava/time/Instant;)Ljava/time/Instant;
 	public fun toString ()Ljava/lang/String;
+	public fun window (Ljava/lang/String;)Lkotlin/ranges/OpenEndRange;
 }
 
 public final class studio/sculk/leaderboard/LeaderboardPeriod$Monthly : studio/sculk/leaderboard/LeaderboardPeriod {
@@ -91,6 +99,7 @@ public final class studio/sculk/leaderboard/LeaderboardPeriod$Monthly : studio/s
 	public fun hashCode ()I
 	public fun next (Ljava/time/Instant;)Ljava/time/Instant;
 	public fun toString ()Ljava/lang/String;
+	public fun window (Ljava/lang/String;)Lkotlin/ranges/OpenEndRange;
 }
 
 public final class studio/sculk/leaderboard/LeaderboardPeriod$Weekly : studio/sculk/leaderboard/LeaderboardPeriod {
@@ -107,6 +116,7 @@ public final class studio/sculk/leaderboard/LeaderboardPeriod$Weekly : studio/sc
 	public fun hashCode ()I
 	public fun next (Ljava/time/Instant;)Ljava/time/Instant;
 	public fun toString ()Ljava/lang/String;
+	public fun window (Ljava/lang/String;)Lkotlin/ranges/OpenEndRange;
 }
 
 public final class studio/sculk/leaderboard/LeaderboardPlaceholders : studio/sculk/SculkHandle {
@@ -195,16 +205,18 @@ public final class studio/sculk/leaderboard/ScoreOrder : java/lang/Enum {
 }
 
 public final class studio/sculk/leaderboard/StoredScore {
-	public fun <init> (Ljava/lang/String;DLjava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;DLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;DLjava/lang/String;Ljava/time/Instant;)V
+	public synthetic fun <init> (Ljava/lang/String;DLjava/lang/String;Ljava/time/Instant;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()D
 	public final fun component3 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;DLjava/lang/String;)Lstudio/sculk/leaderboard/StoredScore;
-	public static synthetic fun copy$default (Lstudio/sculk/leaderboard/StoredScore;Ljava/lang/String;DLjava/lang/String;ILjava/lang/Object;)Lstudio/sculk/leaderboard/StoredScore;
+	public final fun component4 ()Ljava/time/Instant;
+	public final fun copy (Ljava/lang/String;DLjava/lang/String;Ljava/time/Instant;)Lstudio/sculk/leaderboard/StoredScore;
+	public static synthetic fun copy$default (Lstudio/sculk/leaderboard/StoredScore;Ljava/lang/String;DLjava/lang/String;Ljava/time/Instant;ILjava/lang/Object;)Lstudio/sculk/leaderboard/StoredScore;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getMember ()Ljava/lang/String;
 	public final fun getName ()Ljava/lang/String;
+	public final fun getReachedAt ()Ljava/time/Instant;
 	public final fun getScore ()D
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -239,6 +251,7 @@ public final class studio/sculk/leaderboard/testing/FakeLeaderboard : studio/scu
 	public fun reset (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun score (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun size (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun top (IILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun top (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 

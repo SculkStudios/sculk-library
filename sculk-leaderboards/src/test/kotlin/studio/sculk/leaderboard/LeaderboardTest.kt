@@ -176,6 +176,46 @@ class LeaderboardTest {
     }
 
     @Test
+    fun `a period's id and window are public, and every instant of the window has that id`() {
+        val at = Instant.parse("2026-12-14T23:30:00Z")
+        val amsterdam = ZoneId.of("Europe/Amsterdam")
+        val periods = listOf(
+            LeaderboardPeriod.Daily(amsterdam),
+            LeaderboardPeriod.Weekly(firstDay = DayOfWeek.SUNDAY),
+            LeaderboardPeriod.Monthly(amsterdam),
+        )
+        for (period in periods) {
+            val id = period.idOf(at, back = 1)
+            val window = checkNotNull(period.window(id))
+            assertEquals(id, period.idOf(window.start))
+            assertEquals(id, period.idOf(window.endExclusive.minusMillis(1)))
+            assertEquals(period.idOf(at), period.idOf(window.endExclusive))
+        }
+        assertEquals(Instant.parse("2026-12-13T23:00:00Z")..<Instant.parse("2026-12-14T23:00:00Z"), periods[0].window("d2026-12-14"))
+        assertEquals("all", LeaderboardPeriod.AllTime.idOf(at, back = 3))
+        assertNull(LeaderboardPeriod.AllTime.window("all"))
+    }
+
+    @Test
+    fun `a window of an id another period names, or a negative back, is a programming error`() {
+        assertThrows<IllegalArgumentException> { LeaderboardPeriod.Daily().window("w2026-12-14") }
+        assertThrows<IllegalArgumentException> { LeaderboardPeriod.Daily().window("d2026-13-40") }
+        assertThrows<IllegalArgumentException> { LeaderboardPeriod.Weekly().window("w2026-12-15") }
+        assertThrows<IllegalArgumentException> { LeaderboardPeriod.Monthly().window("m2026") }
+        assertThrows<IllegalArgumentException> { LeaderboardPeriod.AllTime.window("d2026-12-14") }
+        assertThrows<IllegalArgumentException> { LeaderboardPeriod.Daily().idOf(Instant.EPOCH, back = -1) }
+    }
+
+    @Test
+    fun `reading further back than the board keeps, or back on an all-time board, is a programming error`() = runTest {
+        val weekly = board(period = LeaderboardPeriod.Weekly())
+        assertThrows<IllegalArgumentException> { weekly.top(10, back = 2) }
+        assertThrows<IllegalArgumentException> { weekly.top(10, back = -1) }
+        assertThrows<IllegalArgumentException> { board().top(10, back = 1) }
+        assertEquals(emptyList<LeaderboardEntry<String>>(), weekly.top(10, back = 1).getOrThrow())
+    }
+
+    @Test
     fun `older period ids sort before newer ones, as clearing relies on`() {
         val daily = LeaderboardPeriod.Daily()
         val ids = (0..400L).map { daily.id(Instant.parse("2026-01-01T00:00:00Z").plusSeconds(it * 86_400)) }
