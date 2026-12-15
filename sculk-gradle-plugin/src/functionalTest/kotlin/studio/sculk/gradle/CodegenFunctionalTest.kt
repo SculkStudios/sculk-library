@@ -214,6 +214,28 @@ class CodegenFunctionalTest {
     }
 
     @Test
+    fun `nested and top level listeners compile independently when one is removed`() {
+        fixture(withKsp = true)
+        val source = "src/main/kotlin/com/example/shop"
+        val imports = "package com.example.shop\nimport studio.sculk.codegen.Listen\n"
+        val listener = "{ @Listen fun on(event: String) = Unit }"
+        write("$source/Nested.kt", imports + "class Outer { class Listener $listener }")
+        write("$source/OuterListener.kt", imports + "class OuterListener $listener")
+        val directory = projectDir.resolve("build/generated/ksp/main/kotlin/com/example/shop")
+        val aggregate = directory.resolve("SculkGenerated.kt")
+        runner(gradleVersionsUnderTest().last(), "compileKotlin").build()
+        assertTrue(directory.resolve("OuterListenerSculkListeners.kt").isFile)
+        assertTrue(aggregate.readText().contains("com.example.shop.Outer.Listener"))
+        assertTrue(aggregate.readText().contains("com.example.shop.OuterListener"))
+
+        assertTrue(projectDir.resolve("$source/Nested.kt").delete())
+        runner(gradleVersionsUnderTest().last(), "compileKotlin").build()
+        assertTrue(directory.resolve("OuterListenerSculkListeners.kt").isFile)
+        assertTrue(aggregate.readText().contains("com.example.shop.OuterListener"))
+        assertFalse(aggregate.readText().contains("com.example.shop.Outer.Listener"))
+    }
+
+    @Test
     fun `codegen without the KSP plugin fails the build and says what to add`() {
         fixture(withKsp = false)
         val result = runner(gradleVersionsUnderTest().last(), "help").buildAndFail()
