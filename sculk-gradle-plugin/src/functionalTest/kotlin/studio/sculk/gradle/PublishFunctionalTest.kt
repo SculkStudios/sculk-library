@@ -2,6 +2,7 @@ package studio.sculk.gradle
 
 import com.sun.net.httpserver.HttpServer
 import org.gradle.testkit.runner.GradleRunner
+import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -64,7 +65,7 @@ class PublishFunctionalTest {
         file.writeText(text.trimIndent() + "\n")
     }
 
-    private fun fixture(extraProperties: String = "") {
+    private fun fixture(extraProperties: String = "", release: String = "") {
         write("gradle.properties", "org.gradle.jvmargs=-Xmx768m\norg.gradle.daemon.idletimeout=120000\n$extraProperties")
         write(
             "settings.gradle.kts",
@@ -120,6 +121,7 @@ class PublishFunctionalTest {
                 mainClass = "com.example.ExamplePlugin"
                 foliaSupported = true
                 modules("paper")
+                $release
                 publish {
                     channel = ReleaseChannel.BETA
                     changelog = layout.projectDirectory.file("CHANGELOG.md")
@@ -154,7 +156,7 @@ class PublishFunctionalTest {
 
     @Test
     fun `a dry run reports both uploads, needs no token and sends nothing`() {
-        fixture()
+        fixture(release = "doctor { requireStrings(\"missing-marker\") }")
         val result = runner("sculkPublish", "-Psculk.publish.dryRun=true").build()
         assertTrue(result.output.contains("Dry run: would upload example-1.0.jar to Modrinth project example"), result.output)
         assertTrue(result.output.contains("Dry run: would upload example-1.0.jar to Hangar project Example"), result.output)
@@ -170,11 +172,44 @@ class PublishFunctionalTest {
     }
 
     @Test
+    fun `every upload waits for the jar assertions and the probe before contacting either service`() {
+        val failures = mapOf(
+            "sculkDoctor" to "requireStrings(\"missing-marker\")",
+            "sculkProbe" to "probe(\"com.example.BrokenProbe\")",
+        )
+        write(
+            "src/main/java/com/example/BrokenProbe.java",
+            """
+            package com.example;
+            public final class BrokenProbe {
+                public static void run() { throw new IllegalStateException("broken release"); }
+            }
+            """,
+        )
+        for ((validator, check) in failures) {
+            fixture(release = "doctor { $check }")
+            val tasks = listOf("publishModrinth", "publishHangar", "sculkPublish", "sculkPublish")
+            for ((index, task) in tasks.withIndex()) {
+                val result = runner(task, "-Pmodrinth.token=mrp_secret", "-Phangar.token=hangar-key").buildAndFail()
+                val detail = "$task with $validator: ${received.map { it.path }}\n${result.output}"
+                if (index == tasks.lastIndex) assertTrue(result.output.contains("Reusing configuration cache"), detail)
+                assertEquals(TaskOutcome.FAILED, result.task(":$validator")?.outcome, detail)
+                assertTrue(received.isEmpty(), detail)
+                assertTrue(result.tasks.none { it.path == ":publishModrinth" || it.path == ":publishHangar" }, detail)
+            }
+        }
+    }
+
+    @Test
     fun `Modrinth gets the jar and its metadata with the token from a Gradle property`() {
-        fixture()
+        fixture(release = "obfuscate()")
         val result = runner("publishModrinth", "-Pmodrinth.token=mrp_secret").build()
+        assertEquals(TaskOutcome.SUCCESS, result.task(":sculkObfuscate")?.outcome, result.output)
+        assertEquals(TaskOutcome.SUCCESS, result.task(":sculkDoctor")?.outcome, result.output)
         assertTrue(result.output.contains("Published 1.0 to Modrinth: AbCd1234"), result.output)
         val upload = received.single()
+        val checked = projectDir.resolve("build/libs/example-1.0.jar").readBytes()
+        assertTrue(upload.body.contains(checked.toString(Charsets.ISO_8859_1)))
         assertEquals("POST", upload.method)
         assertEquals("/modrinth/version", upload.path)
         assertEquals("mrp_secret", upload.headers["authorization"])

@@ -57,7 +57,7 @@ public abstract class SculkPublishExtension @Inject constructor(objects: ObjectF
     /** A Markdown file whose text is the changelog. Empty when unset. */
     public abstract val changelog: RegularFileProperty
 
-    /** The file uploaded. Defaults to the plugin jar. */
+    /** The file uploaded. Doctor and the probe always check the default finished jar, even when this file is overridden. */
     public abstract val file: RegularFileProperty
 
     /** Whether the tasks only write what they would send to `build/reports/sculk/`. Defaults to false. */
@@ -296,6 +296,7 @@ internal object SculkPublishing {
             task.changelog.set(publish.changelog)
             task.file.set(publish.file)
             task.dryRun.convention(publish.dryRun)
+            task.dependsOn(project.provider { if (task.dryRun.get()) emptyList() else listOf(project.tasks.named("check")) })
             task.userAgent.set(userAgent)
             task.checkedIn.from(checkedIn)
             task.tokenSource.set(variable.map { "the environment variable $it or the Gradle property $property" })
