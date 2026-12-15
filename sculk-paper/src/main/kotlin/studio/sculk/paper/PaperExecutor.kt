@@ -186,12 +186,14 @@ public class PaperExecutor(
         repeating: Boolean,
         context: ExecutionContext,
         start: (TaskTracker.Task) -> (() -> Unit)?,
-    ): SculkHandle = try {
-        tasks.submit(work, repeating, context, start)
-    } catch (refused: IllegalPluginAccessException) {
-        throw IllegalStateException("$platform refused the work: ${plugin.name} is disabled.", refused)
-    } catch (refused: RejectedExecutionException) {
-        throw IllegalStateException("$platform refused the work: the executor for ${plugin.name} has shut down.", refused)
+    ): SculkHandle = tasks.submit(work, repeating, context) { task ->
+        try {
+            start(task)
+        } catch (refused: IllegalPluginAccessException) {
+            throw IllegalStateException("$platform refused the work: ${plugin.name} is disabled.", refused)
+        } catch (refused: RejectedExecutionException) {
+            throw IllegalStateException("$platform refused the work: the executor for ${plugin.name} has shut down.", refused)
+        }
     }
 
     private fun ScheduledTask.canceller(): () -> Unit = { cancel() }

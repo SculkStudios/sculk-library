@@ -76,10 +76,12 @@ public class VelocityExecutor(private val proxy: ProxyServer, private val contai
         repeating: Boolean,
         context: ExecutionContext,
         start: (TaskTracker.Task) -> (() -> Unit)?,
-    ): SculkHandle = try {
-        tasks.submit(work, repeating, context, start)
-    } catch (refused: RejectedExecutionException) {
-        throw IllegalStateException("$platform refused the work: its executors have shut down.", refused)
+    ): SculkHandle = tasks.submit(work, repeating, context) { task ->
+        try {
+            start(task)
+        } catch (refused: RejectedExecutionException) {
+            throw IllegalStateException("$platform refused the work: its executors have shut down.", refused)
+        }
     }
 
     private fun mark(task: TaskTracker.Task) {

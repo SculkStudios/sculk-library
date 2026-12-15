@@ -1,10 +1,16 @@
 package studio.sculk.execution
 
+import kotlinx.coroutines.Job
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import studio.sculk.SculkHandle
+import studio.sculk.testkit.FakeExecutor
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.EmptyCoroutineContext
 
 class TaskTrackerTest {
     private val events = mutableListOf<String>()
@@ -97,6 +103,56 @@ class TaskTrackerTest {
         assertEquals(1, platformCancelled)
         assertEquals(listOf("pulse retired"), events)
         assertEquals(0, tracker.size)
+    }
+
+    @Test
+    fun `a coroutine whose dispatch is refused during a shutdown resumes once, whichever of the two comes first`() {
+        assertEquals(1, resumes(shutdownFirst = true), "the shutdown retired the work, then the platform refused it")
+        assertEquals(1, resumes(shutdownFirst = false), "the platform refused the work, then the executor shut down")
+    }
+
+    @Test
+    fun `a refusal after a shutdown retired the work is not reported again, while any other error still is`() {
+        val work = object : SculkExecutor.Work {
+            override fun run() = Unit
+
+            override fun retired() {
+                events += "retired"
+            }
+        }
+        val closing = TaskTracker("Closing executor")
+        closing.submit(work, repeating = false) {
+            closing.shutdown()
+            throw IllegalStateException("plugin disabled")
+        }
+        assertEquals(listOf("retired"), events)
+        val broken = TaskTracker("Broken executor")
+        assertThrows<IllegalArgumentException> {
+            broken.submit(work, repeating = false) {
+                broken.shutdown()
+                throw IllegalArgumentException("not a Paper entity")
+            }
+        }
+    }
+
+    /** How often a coroutine's block runs when the platform refuses its dispatch just after or just before a shutdown. */
+    private fun resumes(shutdownFirst: Boolean): Int {
+        val tracker = TaskTracker("Closing executor")
+        val executor = object : SculkExecutor by FakeExecutor() {
+            override fun schedule(context: ExecutionContext, delayTicks: Int, work: SculkExecutor.Work): SculkHandle =
+                tracker.submit(work, repeating = false, context) {
+                    if (shutdownFirst) tracker.shutdown()
+                    throw IllegalStateException("plugin disabled")
+                }
+        }
+        val runs = AtomicInteger()
+        ContextDispatcher(executor, ExecutionContext.Global).dispatch(Job(), Runnable { runs.incrementAndGet() })
+        if (!shutdownFirst) tracker.shutdown()
+        // Abandoned work runs one at a time in order, so once this has run every earlier resume has too.
+        val settled = CountDownLatch(1)
+        ContextDispatcher.ABANDONED.dispatch(EmptyCoroutineContext, Runnable(settled::countDown))
+        assertTrue(settled.await(10, TimeUnit.SECONDS))
+        return runs.get()
     }
 
     @Test

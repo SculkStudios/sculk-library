@@ -81,7 +81,9 @@ public class TaskTracker(private val description: String, private val recordSite
     /**
      * Tracks [work] and starts it with [start], which returns how to cancel the platform's task, or
      * null when the platform refused it because its entity is already gone; the work is then retired
-     * at once. Throws [IllegalStateException] once [shutdown] has run. With site recording on, the task
+     * at once. Throws [IllegalStateException] once [shutdown] has run, and whatever [start] throws. A refusal,
+     * which [start] reports as [IllegalStateException], is not thrown when a [shutdown] racing it has retired
+     * the work already, so a caller never hears of one task twice. With site recording on, the task
      * remembers the first plugin frame that scheduled it.
      */
     public fun submit(
@@ -96,8 +98,9 @@ public class TaskTracker(private val description: String, private val recordSite
         val cancel = try {
             start(task)
         } catch (failure: Throwable) {
-            live.remove(task)
-            throw failure
+            // Whoever claims the task tells its work how it ended, once: a shutdown that retired it meanwhile already has.
+            if (task.claim() || failure !is IllegalStateException) throw failure
+            return SculkHandle.NONE
         }
         if (cancel == null) {
             task.retire()
