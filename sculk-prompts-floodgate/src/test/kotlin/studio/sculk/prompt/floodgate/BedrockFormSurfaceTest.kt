@@ -128,6 +128,57 @@ class BedrockFormSurfaceTest {
     }
 
     @Test
+    fun `a choice body is the form's content, rendered with the question's values`() = runTest {
+        val question = choiceQuestion<String>("Shop") {
+            values = mapOf("coins" to "<red>12")
+            body = "You have <coins> coins."
+            option("sword", "Sword")
+        }
+        val chosen = async(start = CoroutineStart.UNDISPATCHED) { surface.choose(bedrock, question) }
+        assertEquals("You have <red>12 coins.", plain((forms.sent.single() as ChoiceForm).content))
+        forms.answer?.invoke(0)
+        chosen.await()
+        assertEquals("", ChoiceForm("Warp", listOf("Spawn")).content, "a choice without a body shows no content")
+    }
+
+    @Test
+    fun `a Floodgate missing at the first question is looked up again after the retry interval and then kept`() {
+        var clock = 0L
+        var lookups = 0
+        var installed = false
+        val late = BedrockFormSurface(
+            bedrock = {
+                lookups++
+                if (installed) BedrockFormSurface.Bedrock(players, forms) else null
+            },
+            text = Text.DEFAULT,
+            now = { clock },
+            retryNanos = 100,
+        )
+        assertFalse(late.canAsk(confirmQuestion("Sure?")))
+        installed = true
+        clock = 99
+        assertFalse(late.canAsk(confirmQuestion("Sure?")), "a miss is remembered within the interval")
+        assertFalse(late.asksWithForms(bedrock))
+        assertEquals(1, lookups)
+        clock = 100
+        assertTrue(late.canAsk(confirmQuestion("Sure?")))
+        assertTrue(late.asksWithForms(bedrock))
+        assertFalse(late.asksWithForms(java))
+        installed = false
+        clock = 10_000
+        assertTrue(late.canAsk(confirmQuestion("Sure?")), "a find is kept")
+        assertEquals(2, lookups)
+    }
+
+    @Test
+    fun `a closed surface asks no one with forms`() {
+        assertTrue(surface.asksWithForms(bedrock))
+        surface.shutDown()
+        assertFalse(surface.asksWithForms(bedrock))
+    }
+
+    @Test
     fun `leaving, a newer form, a refused send and the runtime closing each end the ask once`() = runTest {
         val left = async(start = CoroutineStart.UNDISPATCHED) { surface.confirm(bedrock, confirmQuestion("A?")) }
         surface.left(bedrockId)
@@ -191,6 +242,7 @@ class BedrockFormSurfaceTest {
         chosen = -1
         respond(simple, "9")
         assertTrue(chosen == null || chosen == -1, "a button the form never had is never answered: $chosen")
+        assertEquals("Pick one", CumulusForms.choose(ChoiceForm("Warp", listOf("Spawn"), "Pick one")) {}.content())
     }
 
     // What Floodgate does with the client's response: the form's own definition parses it and runs its handlers.
