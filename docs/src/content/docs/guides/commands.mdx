@@ -479,6 +479,57 @@ when (val added = sculk.commands().add(*fromConfig.toTypedArray())) {
 On Velocity, `register(spec)` works at any time and returns a handle that unregisters the command;
 every command is unregistered when the plugin's runtime closes.
 
+### Commands that wait for start()
+
+`start()` runs on the enabling thread only until it first suspends, and Paper takes commands only
+until then. A plugin whose startup waits on I/O first, such as a licence check, a config load or a
+database, has to declare its commands before anything they use exists. Declare them with
+`spec.gated(gate)` and open the gate once that is ready. The gate is experimental.
+
+```kotlin
+private val starting = CommandGate { "<warning>Votes are still starting. Try again in a moment." }
+
+override suspend fun start() {
+    sculk.commands().register(vote.gated(starting), voteAdmin.gated(starting))
+    // Paper has the commands; from here start() may suspend.
+    val sites = withAsync { loadSites() }
+    votes = VoteService(sites)
+    starting.open()
+}
+```
+
+Until the gate opens, a gated command is in the tree and shown to whoever passes its requirements,
+so a player who joins early sees it and needs no new tree later. Running any form of it answers the
+gate's template, rendered with the registry's theme, and runs nothing; `CommandGate()` without a
+template answers `CommandGate.STARTING`. The template is a function of the sender, so it can come
+from a config read on each call or from [translations](/guides/text/) in the sender's locale.
+
+While the gate is closed, completion leaks nothing and cannot fail on state that does not exist yet:
+completions given with `suggests` and a `choice(name) { source -> … }` offer nothing, and that choice
+accepts any word, so the sender reads the reply rather than an invalid-argument error. Literal words,
+fixed choices and the built-in types complete as usual. An argument type of your own still parses and
+completes, so it must not read what the gate waits for. On Paper, a player lookup given to
+`offlinePlayer` is not asked while the gate is closed.
+
+A gate opens once, from any thread, and stays open. One gate may hold several commands, and a plugin
+may keep several gates: a command that diagnoses a stalled start can open as soon as the licence
+check passes, before the rest. If `start()` refuses or fails, the gate never opens and the commands
+are removed with the plugin: Paper, Folia and Canvas disable it, and Velocity closes its runtime.
+
+Gating works the same on Velocity, where registration is not limited to startup, and in
+`CommandTester`:
+
+```kotlin
+val starting = CommandGate()
+val tester = CommandTester(vote.gated(starting))
+val steve = FakeCommandSource("Steve")
+
+tester.run(steve, "vote").fails("The plugin is still starting. Try again in a moment.")
+tester.suggest(steve, "vote site ").exactly()
+starting.open()
+tester.run(steve, "vote").succeeds()
+```
+
 ## Running a console command
 
 `sculk.dispatch(line)` runs a line as the server console, on the global thread, from any context,

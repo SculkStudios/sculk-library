@@ -99,6 +99,22 @@ helpers (`repeating`, `delayed`, `cron`, `batches`) each take the context to run
     bar, titles and tab header and footer stay native on Folia. Canvas restores scoreboards with
     writes on `Global` and team membership on the entity. Paper allows either.
 
+## Startup
+
+`start()` begins on the enabling thread and runs there until its first suspension, then resumes in
+its coroutine's context, in practice on a later tick. Paper, Folia and Canvas take a plugin's
+commands only until then: the server builds its command tree from what plugins registered while
+they enabled. `READY` is entered on the first global tick whether or not `start()` has finished, so
+it does not mean the plugin's own services exist.
+
+A plugin whose startup suspends before its services exist declares its commands first with
+`CommandSpec.gated(gate)` and opens the `CommandGate` itself once they do. Until then a gated
+command answers the gate's reply in the sender's context and runs nothing, and its suggestion
+providers and dynamic choices offer nothing. `open()` is a volatile write, safe from any thread. A
+refused or failed start never opens the gate: the plugin is disabled, or on Velocity its runtime
+closed, and its commands are removed. Velocity takes commands at any time; a gate behaves the same
+there.
+
 ## Coroutines
 
 Dispatchers implement `isDispatchNeeded` as "not already owned" and `dispatch` through the matching

@@ -89,6 +89,17 @@ public class CommandSpec internal constructor(
         line(root, 0)
     }
 
+    /**
+     * This command held behind [gate], for a command declared before what it uses exists: it is
+     * registered and shown like any other, but until the gate opens every form answers the gate's
+     * reply and runs nothing, its `suggests` providers and dynamic choices offer nothing, and a
+     * dynamic choice accepts any word, so the sender reads the reply rather than a refusal. Other
+     * argument types parse and complete as usual, so a type of the plugin's own must not read what
+     * the gate waits for. Once the gate is open it runs as this command does.
+     */
+    @SculkExperimental
+    public fun gated(gate: CommandGate): CommandSpec = CommandSpec(GatedTree(gate).literal(root), aliases, description)
+
     override fun toString(): String = "CommandSpec(/$name)"
 }
 
@@ -200,7 +211,7 @@ public class CommandExecutor internal constructor(
     /** The handlers declared with `onError` here and in the blocks around it, nearest first. */
     public val errorHandlers: List<ErrorHandler<*>> = errorHandlers.toList()
 
-    private val handlers: List<SenderHandler> = handlers.toList()
+    internal val handlers: List<SenderHandler> = handlers.toList()
 
     /** The kinds of sender this executor runs for. */
     public val accepts: Set<SenderKind>

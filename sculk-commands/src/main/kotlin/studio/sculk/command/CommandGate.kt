@@ -1,0 +1,104 @@
+@file:OptIn(SculkExperimental::class)
+
+package studio.sculk.command
+
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
+import java.util.IdentityHashMap
+
+/**
+ * Holds back the commands made with [CommandSpec.gated] until [open] is called. Paper takes commands
+ * only until `start()` first suspends, so a plugin whose startup waits on I/O declares its commands
+ * gated before that and opens the gate once what they use exists. Until then each sender is answered
+ * with the template [reply] gives for them, rendered with the registry's theme, as the outcome of a
+ * command that failed. One gate may hold any number of commands, and a plugin may keep several, each
+ * opened when what its commands need is ready.
+ *
+ * A gate opens once and stays open. Thread-safe: open it from any thread; a command already answered
+ * is not run later. A start that is refused never opens it: the plugin is disabled on Paper, Folia and
+ * Canvas, and its runtime closed on Velocity, which removes its commands.
+ */
+@SculkExperimental
+public class CommandGate(private val template: (CommandSource) -> String = { STARTING }) {
+    @Volatile
+    private var opened = false
+
+    /** True once [open] has been called. */
+    public val isOpen: Boolean get() = opened
+
+    /** Lets the gated commands run from now on. Calling it again does nothing. */
+    public fun open() {
+        opened = true
+    }
+
+    /** The template [source] is answered with while the gate is closed. */
+    public fun reply(source: CommandSource): String = template(source)
+
+    override fun toString(): String = if (opened) "CommandGate(open)" else "CommandGate(closed)"
+
+    @SculkExperimental
+    public companion object {
+        /** What a gated command answers until its gate opens, unless the gate names another template. */
+        public const val STARTING: String = "<warning>The plugin is still starting. Try again in a moment."
+    }
+}
+
+/**
+ * Stands for an argument a platform left unresolved because its command's gate was closed: resolving it
+ * may need what the gate waits for. The gated executor answers before any body could read it.
+ */
+@SculkInternal
+public object UnresolvedArgument
+
+/** True when this executor belongs to a gated command whose gate is still closed, so its arguments need not be resolved. */
+@SculkInternal
+public val CommandExecutor.waitsForGate: Boolean get() = middleware.any { it is GateMiddleware && !it.gate.isOpen }
+
+/** Answers the gate's reply instead of running, while the gate is closed or a value was read while it was. */
+internal class GateMiddleware(val gate: CommandGate) : CommandMiddleware {
+    override suspend fun intercept(context: CommandContext, proceed: suspend () -> Unit) {
+        if (!gate.isOpen || context.holdsUnresolved()) context.fail(gate.reply(context.source))
+        proceed()
+    }
+}
+
+/** Copies a command tree with every executor, suggestion provider and dynamic choice behind [gate]. */
+internal class GatedTree(private val gate: CommandGate) {
+    // A node that inherits an optional child's executor shares it; the copies must share theirs too.
+    private val executors = IdentityHashMap<CommandExecutor, CommandExecutor>()
+
+    fun literal(node: CommandNode.Literal): CommandNode.Literal = CommandNode.Literal(
+        node.name,
+        node.aliases,
+        node.children.map(::node),
+        node.executor?.let(::executor),
+        node.requirement,
+        node.description,
+    )
+
+    private fun node(node: CommandNode): CommandNode = when (node) {
+        is CommandNode.Literal -> literal(node)
+        is CommandNode.Argument<*> -> argument(node)
+    }
+
+    private fun <T : Any> argument(node: CommandNode.Argument<T>): CommandNode.Argument<T> {
+        val type = node.type
+        return CommandNode.Argument(
+            node.handle,
+            if (type is DynamicChoiceArgument<T>) type.gated(gate) else type,
+            node.suggestions?.let(::suggestions),
+            node.children.map(::node),
+            node.executor?.let(::executor),
+            node.requirement,
+            node.description,
+        )
+    }
+
+    private fun suggestions(provider: SuggestionProvider): SuggestionProvider = SuggestionProvider { suggestions ->
+        if (gate.isOpen) provider.suggest(suggestions)
+    }
+
+    private fun executor(executor: CommandExecutor): CommandExecutor = executors.getOrPut(executor) {
+        CommandExecutor(listOf(GateMiddleware(gate)) + executor.middleware, executor.handlers, executor.origin, executor.errorHandlers)
+    }
+}
