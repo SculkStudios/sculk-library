@@ -151,8 +151,8 @@ public data class ChunkArea(public val minX: Int, public val minZ: Int, public v
         require(minX <= maxX && minZ <= maxZ) { "A chunk area's minimum corner is below its maximum, but was $this." }
     }
 
-    /** How many chunks it holds. */
-    public val size: Long get() = (maxX - minX + 1L) * (maxZ - minZ + 1L)
+    /** How many chunks it holds, or [Long.MAX_VALUE] when that does not fit a `Long`. */
+    public val size: Long get() = saturatedProduct(span(minX, maxX), span(minZ, maxZ))
 
     /** Whether it holds [chunk]. */
     public operator fun contains(chunk: ChunkPosition): Boolean = chunk.x in minX..maxX && chunk.z in minZ..maxZ

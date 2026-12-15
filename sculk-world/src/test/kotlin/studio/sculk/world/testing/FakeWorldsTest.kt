@@ -204,6 +204,18 @@ class FakeWorldsTest {
     }
 
     @Test
+    fun `a ticket accepts exactly the limit and refuses an area whose size no int holds`() {
+        val worlds = worlds()
+        executor.run {
+            assertEquals(1024, worlds.ticket(arena, ChunkArea(0, 0, 31, 31)).getOrThrow().area.size)
+            val everything = ChunkArea(Int.MIN_VALUE, Int.MIN_VALUE, Int.MAX_VALUE, Int.MAX_VALUE)
+            assertTrue(worlds.ticket(arena, everything) is SculkFailure.InvalidInput)
+            assertTrue(worlds.ticket(arena, ChunkArea(Int.MIN_VALUE, 0, Int.MAX_VALUE, 0)) is SculkFailure.InvalidInput)
+        }
+        assertEquals(1024, worlds.heldChunks(arena).size)
+    }
+
+    @Test
     fun `creating loads the world once, and a refusing server fails as Folia does`() {
         val worlds = worlds()
         val spec = WorldSpec(WorldKey("sculk:lobby"))

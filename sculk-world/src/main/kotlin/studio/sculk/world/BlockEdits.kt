@@ -21,8 +21,8 @@ public data class BlockBox(
         require(minX <= maxX && minY <= maxY && minZ <= maxZ) { "A box's minimum corner is below its maximum, but was $this." }
     }
 
-    /** How many blocks it holds. */
-    public val volume: Long get() = (maxX - minX + 1L) * (maxY - minY + 1L) * (maxZ - minZ + 1L)
+    /** How many blocks it holds, or [Long.MAX_VALUE] when that does not fit a `Long`. */
+    public val volume: Long get() = saturatedProduct(saturatedProduct(span(minX, maxX), span(minY, maxY)), span(minZ, maxZ))
 
     @SculkExperimental
     public companion object {
@@ -41,8 +41,8 @@ public data class BlockBox(
  */
 @SculkExperimental
 public class BlockEdits private constructor(internal val operations: List<Operation>) {
-    /** How many block writes it makes, counting a block written twice twice. */
-    public val volume: Long = operations.sumOf { it.box.volume }
+    /** How many block writes it makes, counting a block written twice twice, or [Long.MAX_VALUE] when that does not fit a `Long`. */
+    public val volume: Long = operations.fold(0L) { sum, operation -> sum + minOf(operation.box.volume, Long.MAX_VALUE - sum) }
 
     /** The box around every change, or null when there are none. */
     public val bounds: BlockBox? = operations.takeIf { it.isNotEmpty() }?.let { all ->

@@ -1,5 +1,6 @@
 package studio.sculk.world
 
+import org.bukkit.block.data.BlockData
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -7,6 +8,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import studio.sculk.execution.SectionPosition
 import studio.sculk.execution.WorldKey
+import java.lang.reflect.Proxy
 
 class WorldValuesTest {
     private val world = WorldKey("minecraft:overworld")
@@ -119,3 +121,18 @@ class WorldValuesTest {
         assertThrows<IllegalArgumentException> { RayOptions(raySize = -1.0) }
     }
 }
+    @Test
+    fun `areas, boxes and edits too large to count measure the largest number instead of wrapping`() {
+        val all = Int.MIN_VALUE..Int.MAX_VALUE
+        assertEquals(1L shl 32, ChunkArea(all.first, 0, all.last, 0).size)
+        assertEquals(Long.MAX_VALUE, ChunkArea(all.first, all.first, all.last, all.last).size)
+        val box = BlockBox(all.first, all.first, all.first, all.last, all.last, all.last)
+        assertEquals(Long.MAX_VALUE, box.volume)
+        assertEquals(Long.MAX_VALUE, BlockEdits.of { repeat(2) { fill(box, blockData()) } }.volume)
+    }
+
+    private fun blockData(): BlockData = Proxy.newProxyInstance(
+        BlockData::class.java.classLoader,
+        arrayOf(BlockData::class.java),
+    ) { _, method, _ -> throw UnsupportedOperationException(method.name) } as BlockData
+
