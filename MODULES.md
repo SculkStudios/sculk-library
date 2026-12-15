@@ -107,6 +107,7 @@ fireworks.
 | `sculk-doctor-paper` | Fact source and `PaperRuntime.doctor()` for Paper, Folia and Canvas | doctor, paper | paper-api (compileOnly) | no | done |
 | `sculk-doctor-velocity` | Fact source and `VelocityRuntime.doctor()` | doctor, velocity | velocity-api (compileOnly) | no | done |
 | `sculk-updates` | Opt-in update checks against Modrinth, Hangar or GitHub, logged once per version and offered to permitted players (ADR-0060) | text, permissions, platform-api | kotlinx-serialization-json | yes | done: experimental |
+| `sculk-updates-paper` | `UpdateNotices.greetOnJoin(runtime)`: permitted players hear about an update as they join, once per version | updates, paper | paper-api (compileOnly) | no | done: experimental |
 | `sculk-games` | Minigames as typed states: per-state scopes, countdowns with a minimum-player rule, joins and refusals, rejoin policies, teams, pools of concurrent games fed by a queue, `GameTester` on a fake clock | coroutines, events, testkit (compileOnly) | adventure-api (compileOnly) | yes | done: experimental |
 | `sculk-games-paper` | `PaperGames`: player snapshots restored on leave, countdowns as boss bars, titles and sounds, team chat, friendly fire, arenas in loaded or template-copied worlds | games, paper, world, presentation | paper-api (compileOnly) | no | done: experimental |
 | `sculk-connection` | Login gates and preloads, configuration steps, signed cookies, transfers, server links, client information, MOTD and favicons, proxy routing (ADR-0055) | text, platform-api | — | yes | done |
@@ -141,6 +142,8 @@ fireworks.
   values. `UpdateSettings` belongs in the plugin's config; `-Dsculk.updates=false` turns checks off for
   the whole server. `FakeUpdateChecker` is in its `testing` package. Tested against a loopback HTTP
   server and the fake runtime.
+  Since 6.3 `open` also takes the settings as a function, read again before each check, so a reload
+  switches checks off or on, and `greet` tells each player about a version once.
 - `sculk-games`: a game changes under its own lock and runs its handlers to completion one at a time;
   a transition or end asked for inside a handler happens after it returns. Everything a state starts
   belongs to the state's scope and ends when the game leaves it. `GameHost` is what a platform
