@@ -156,6 +156,64 @@ class CodegenFunctionalTest {
     }
 
     @Test
+    fun `distinct flag spellings reach the right parameters in either sender order`() {
+        fixture(withKsp = true)
+        projectDir.resolve("build.gradle.kts").appendText(
+            """
+            tasks.register<JavaExec>("exerciseFlags") {
+                classpath = sourceSets.main.get().output + configurations.compileClasspath.get()
+                mainClass = "com.example.shop.ShopKt"
+            }
+            """.trimIndent(),
+        )
+        write(
+            "src/main/kotlin/com/example/shop/Shop.kt",
+            """
+            package com.example.shop
+
+            import studio.sculk.codegen.*
+            import studio.sculk.command.*
+
+            @Command("shop")
+            class Shop {
+                var called = ""
+                @Executes
+                fun player(context: PlayerContext, @Arg("dry-run") @Flag(short = "d") dash: Boolean, @Arg("dry_run") @Flag under: Boolean) {
+                    called = "player:" + dash + ":" + under
+                }
+                @Executes
+                fun other(@Arg("dry_run") @Flag under: Boolean, @Arg("dry-run") @Flag(short = "d") dash: Boolean) {
+                    called = "other:" + dash + ":" + under
+                }
+            }
+
+            class Source(override val kind: SenderKind) : CommandSource {
+                override val name = "Test"
+                override val uniqueId = java.util.UUID.randomUUID()
+                override val audience = net.kyori.adventure.audience.Audience.empty()
+                override val executionContext = studio.sculk.execution.ExecutionContext.Global
+                override val platformSender = this
+                override fun hasPermission(permission: String) = true
+            }
+
+            suspend fun main() {
+                val shop = Shop()
+                val dispatcher = CommandDispatcher()
+                dispatcher.register(sculkCommand(shop))
+                for ((kind, who) in listOf(SenderKind.PLAYER to "player", SenderKind.CONSOLE to "other")) {
+                    dispatcher.execute(Source(kind), "shop --dry-run")
+                    check(shop.called == who + ":true:false") { shop.called }
+                    dispatcher.execute(Source(kind), "shop --dry_run")
+                    check(shop.called == who + ":false:true") { shop.called }
+                }
+            }
+            """,
+        )
+        val result = runner(gradleVersionsUnderTest().last(), "exerciseFlags").build()
+        assertEquals(TaskOutcome.SUCCESS, result.task(":exerciseFlags")?.outcome, result.output)
+    }
+
+    @Test
     fun `codegen without the KSP plugin fails the build and says what to add`() {
         fixture(withKsp = false)
         val result = runner(gradleVersionsUnderTest().last(), "help").buildAndFail()
