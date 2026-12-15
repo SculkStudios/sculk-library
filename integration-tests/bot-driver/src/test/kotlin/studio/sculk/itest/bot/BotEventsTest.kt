@@ -34,11 +34,28 @@ class BotEventsTest {
                 events.receive(if (tick == 350) BotEvent("SLOT", listOf("7", "0", "1", "late")) else BotEvent("CHAT", listOf("$tick")))
             }
             val failure = assertThrows(IllegalStateException::class.java) {
-                if (slot) events.awaitSlot(1, "late") else events.await("SLOT")
+                if (slot) events.awaitSlotPacket("7", 1, "late") else events.await("SLOT")
             }
             assertEquals(30_000_000_000L, time)
             assertTrue("CHAT 298" in failure.message.orEmpty(), failure.message)
         }
+    }
+
+    @Test
+    fun `slot waits use only the open window and remember a matching update consumed by another wait`() {
+        val events = BotEvents("bot")
+        events.receive(BotEvent("WINDOW", listOf("7")))
+        events.await("WINDOW")
+        events.receive(BotEvent("CONTENT", listOf("7", "0", "13:Count 0")))
+        events.receive(BotEvent("SLOT", listOf("0", "0", "13", "Count 1")))
+        events.receive(BotEvent("CONTENT", listOf("0", "0", "13:Count 1")))
+        events.receive(BotEvent("SLOT", listOf("7", "1", "13", "Count 1")))
+        assertEquals("7", events.awaitSlot(13, "Count 1").fields.first())
+        events.receive(BotEvent("CONTENT", listOf("7", "2", "13:Count 2")))
+        events.receive(BotEvent("CHAT", listOf("after")))
+        events.await("CHAT")
+        assertEquals("7", events.awaitSlot(13, "Count 2", 0).fields.first())
+        assertThrows(IllegalStateException::class.java) { events.awaitSlotPacket("7", 13, "Count 2", 0) }
     }
 
     @Test

@@ -24,6 +24,7 @@ open class BotEvents internal constructor(private val name: String, private val 
     private val latest = HashMap<String, BotEvent>()
 
     // What each window shows as the client was told, by window id, from every CONTENT and SLOT event seen.
+    private var openWindow: String? = null
     private val windows = HashMap<String, MutableMap<Int, String>>()
     private val eof = BotEvent("EOF", emptyList())
     private var terminal: String? = null
@@ -81,6 +82,11 @@ open class BotEvents internal constructor(private val name: String, private val 
         seen += event
         event.fields.firstOrNull()?.let { latest["${event.kind}\t$it"] = event }
         when (event.kind) {
+            "WINDOW" -> {
+                openWindow = event.fields.first()
+                windows.remove(event.fields.first())
+            }
+            "CLOSED" -> if (openWindow == event.fields.first()) openWindow = null
             "CONTENT" -> windows[event.fields[0]] = event.slots().toMutableMap()
             "SLOT" -> windows.getOrPut(event.fields[0]) { mutableMapOf() }[event.fields[2].toInt()] = event.fields.getOrElse(3) { "" }
         }
@@ -88,13 +94,13 @@ open class BotEvents internal constructor(private val name: String, private val 
 
     /**
      * Waits until [window], as the client has been told so far, satisfies [matches], and returns its slots by
-     * name. Unlike [awaitSlot] it loses no update: every slot event, including those earlier waits skipped past,
+     * name. Every slot event, including those earlier waits skipped past,
      * goes into the view.
      */
     fun awaitView(window: String, seconds: Long = 30, matches: (Map<Int, String>) -> Boolean): Map<Int, String> {
         windows[window]?.let { if (matches(it)) return it.toMap() }
         observe(now() + TimeUnit.SECONDS.toNanos(seconds)) { windows[window]?.let(matches) == true }
-            ?: error("window $window never matched; the client shows ${windows[window]}")
+            ?: error("window $window never matched; the client shows ${windows[window]}; last ${seen.takeLast(6)}")
         return windows.getValue(window).toMap()
     }
 
@@ -117,14 +123,22 @@ open class BotEvents internal constructor(private val name: String, private val 
      * Waits until the open window shows [name] in [slot], whether the server sent that slot alone or
      * the whole window, as it does when it resynchronises after a refused click.
      */
-    fun awaitSlot(slot: Int, name: String, seconds: Long = 30): BotEvent =
-        observe(now() + TimeUnit.SECONDS.toNanos(seconds)) { event ->
-            when (event.kind) {
-                "SLOT" -> event.fields[2].toInt() == slot && event.fields[3] == name
-                "CONTENT" -> event.slots()[slot] == name
-                else -> false
-            }
-        } ?: error("$name never showed in slot $slot; last ${seen.takeLast(6)}")
+    fun awaitSlot(slot: Int, name: String, seconds: Long = 30): BotEvent {
+        val window = checkNotNull(openWindow) { "No window is open for slot $slot" }
+        awaitView(window, seconds) { it[slot] == name }
+        return seen.last { it.shows(window, slot, name) }
+    }
+
+    /** Waits for a fresh slot or content packet for [window], even if the current view already matches. */
+    fun awaitSlotPacket(window: String, slot: Int, name: String, seconds: Long = 30): BotEvent =
+        observe(now() + TimeUnit.SECONDS.toNanos(seconds)) { it.shows(window, slot, name) }
+            ?: error("$name never showed in window $window slot $slot; last ${seen.takeLast(6)}")
+
+    private fun BotEvent.shows(window: String, slot: Int, name: String): Boolean = fields.firstOrNull() == window && when (kind) {
+        "SLOT" -> fields[2].toInt() == slot && fields.getOrElse(3) { "" } == name
+        "CONTENT" -> slots()[slot] == name
+        else -> false
+    }
 }
 
 /**
