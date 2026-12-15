@@ -22,7 +22,7 @@ internal class BoundResolver(private val registry: PlaceholderRegistry, private 
 
     override fun resolve(name: String, arguments: ArgumentQueue, ctx: Context): Tag? {
         val placeholder = registry.find(name)?.takeIf { it.accepts(bound) } ?: return null
-        val raw = buildList { while (arguments.hasNext()) add(arguments.pop().value()) }
+        val raw = if (arguments.hasNext()) buildList { while (arguments.hasNext()) add(arguments.pop().value()) } else emptyList()
         // Arguments reach the placeholder as strings; the component it returns is inserted as built, never parsed.
         val result = try {
             placeholder.component(bound, raw)

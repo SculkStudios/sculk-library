@@ -35,6 +35,12 @@ benchmark {
     }
 }
 
+// kotlinx-benchmark adds the compiled benchmarks to its jar by asking, at configuration time, which classpath entries are
+// directories. With the configuration cache a fresh checkout has none yet, and the jar would ship without the benchmarks.
+tasks.withType<Jar>().configureEach {
+    if (name == "mainBenchmarkJar") from(extensions.getByType<SourceSetContainer>().named("main").map { it.output })
+}
+
 // Compiling the JMH harness on every build keeps the suite from rotting between runs.
 tasks.named("check") {
     dependsOn("assembleBenchmarks")
@@ -42,9 +48,11 @@ tasks.named("check") {
 
 // The settings every recorded number uses: one fork with a 1 GiB heap, average time in nanoseconds and
 // the GC profiler's bytes per operation. -Pbenchmarks.quick shortens the iterations for a local look;
-// -Pbenchmarks.include=<regex> runs only the matching benchmarks.
+// -Pbenchmarks.include=<regex> runs only the matching benchmarks; -Pbenchmarks.profiler=<name> adds a JMH profiler, such as
+// stack or jfr, to look at one.
 val quick = providers.gradleProperty("benchmarks.quick").isPresent
 val include = providers.gradleProperty("benchmarks.include").orElse(".*")
+val profiler = providers.gradleProperty("benchmarks.profiler")
 val resultsFile = layout.buildDirectory.file("reports/benchmarks/results.json")
 
 val runBenchmarks = tasks.register<JavaExec>("benchmarks") {
@@ -60,6 +68,7 @@ val runBenchmarks = tasks.register<JavaExec>("benchmarks") {
     val iterations = if (quick) "2" else "5"
     // Locals, so the actions capture providers and not the script (configuration cache).
     val filter = include
+    val extra = profiler
     val output = resultsFile
     argumentProviders.add {
         listOf(
@@ -68,7 +77,7 @@ val runBenchmarks = tasks.register<JavaExec>("benchmarks") {
             "-bm", "avgt", "-tu", "ns", "-prof", "gc",
             "-jvmArgs", "-Xms1g -Xmx1g",
             "-rf", "json", "-rff", output.get().asFile.absolutePath,
-        )
+        ) + extra.map { listOf("-prof", it) }.getOrElse(emptyList())
     }
     outputs.file(output)
     outputs.upToDateWhen { false }
