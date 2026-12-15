@@ -59,6 +59,7 @@ class ItemSpecTest {
             { name = "<primary>Other" },
             { lore("<muted>More") },
             { enchant(Key.key("minecraft:smite"), 1) },
+            { storeEnchantment(Key.key("minecraft:smite"), 1) },
             { glint = false },
             { unbreakable = true },
             { hideTooltip = true },
