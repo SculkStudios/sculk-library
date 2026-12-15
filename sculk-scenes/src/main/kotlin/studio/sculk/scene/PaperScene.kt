@@ -74,6 +74,9 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
     // Every live entity: written by the driver, read by close and by the follow loop.
     private val live = ConcurrentHashMap<UUID, Entity>()
 
+    // Despawned, but still in the world until their own thread removes them: written by the driver, read by close.
+    private val leaving = ConcurrentHashMap<UUID, Entity>()
+
     // Interactions stand at the anchor plus their offset; displays carry theirs in the transform.
     private val offsets = ConcurrentHashMap<UUID, Vec3>()
 
@@ -510,9 +513,14 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
 
     private suspend fun despawn(slot: SceneSlot, keepSlot: Boolean = false) {
         val entity = slot.entity
+        // Before it leaves live, so a close in between always finds it in one of the two.
+        if (entity != null) leaving[entity.uniqueId] = entity
         forget(slot)
         if (!keepSlot) slots.remove(slot.key)
-        if (entity != null) withEntity(entity) { entity.remove() }
+        if (entity == null) return
+        withEntity(entity) { entity.remove() }
+        // Not reached when the close cancels the removal, which leaves the entity to shutDown.
+        leaving.remove(entity.uniqueId)
     }
 
     private fun forget(slot: SceneSlot) {
@@ -627,7 +635,8 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         awaited.forEach(::stopAwaiting)
         drawnPerViewer.toList().forEach { it.close() }
         drawnPerViewer.clear()
-        for (entity in live.values.toList()) {
+        // In this order, since the driver moves an entity from live to leaving.
+        for (entity in live.values.toSet() + leaving.values) {
             live.remove(entity.uniqueId)
             scenes.disown(entity.uniqueId)
             try {

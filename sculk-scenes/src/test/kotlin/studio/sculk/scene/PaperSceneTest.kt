@@ -60,6 +60,20 @@ class PaperSceneTest {
     }
 
     @Test
+    fun `closing a scene while a node is being removed still removes its entity`() {
+        server.load(15)
+        val scene = server.spawn(scene { text("label", "Click") }, border)
+        server.settle()
+        scene.update(SceneSpec.EMPTY)
+        // One tick for the driver, which asks the entity's thread to remove it; that runs the tick after.
+        server.runtime.executor.tick()
+        assertEquals(1, server.entities.size)
+        scene.close()
+        server.settle()
+        assertEquals(0, server.entities.size)
+    }
+
+    @Test
     fun `a waiting node follows a short move to a chunk that is already loaded`() {
         server.load(15)
         val scene = server.spawn(acrossRegions, border)
