@@ -189,7 +189,10 @@ override suspend fun start() {
         is SculkResult.Success -> database.recovered()
         is SculkFailure -> database.failed(read)
     }
-    log.warnOnce("vault", "Vault is not installed; paid rewards wait in /vote claim.")
+    log.warnOnce(
+        "vault",
+        "Vault is not installed; paid rewards wait in /vote claim.",
+    )
     log.debug { "Connected to the vote database." }
 }
 ```

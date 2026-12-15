@@ -235,7 +235,8 @@ fun `twelve tags about one player cost one load`() {
     voter.prime(steve.uniqueId)
     executor.tick()
     val resolver = placeholders.resolver(steve)
-    val line = text.render("<votes_total> votes, <votes_streak> in a row", resolver)
+    val template = "<votes_total> votes, <votes_streak> in a row"
+    val line = text.render(template, resolver)
     assertEquals("12 votes, 3 in a row", line.toPlainText())
     assertEquals(1, loads)
 }

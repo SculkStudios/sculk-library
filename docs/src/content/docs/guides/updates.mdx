@@ -107,9 +107,10 @@ val source = UpdateSource.Json(
     extraFields = listOf("minimumSupported", "notice"),
 )
 
-fun unsupported(status: UpdateStatus, running: String): Boolean =
-    status.fields["minimumSupported"]
-        ?.let { PluginVersion.parse(running) < PluginVersion.parse(it) } ?: false
+fun unsupported(status: UpdateStatus, running: String): Boolean {
+    val minimum = status.fields["minimumSupported"] ?: return false
+    return PluginVersion.parse(running) < PluginVersion.parse(minimum)
+}
 ```
 
 ## Let the owner switch it off
