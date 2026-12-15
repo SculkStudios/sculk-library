@@ -111,7 +111,7 @@ Maven still tries Central for anything the mirror lacks.
 
 | Goal | Bound to | Does |
 | --- | --- | --- |
-| `sculk:metadata` | `generate-resources` | Writes the metadata file into `target/generated-resources/sculk` (a resource directory) and, for a Paper plugin that loads libraries, the loader source into `target/generated-sources/sculk` (a compile source root) |
+| `sculk:metadata` | `generate-resources` | On a flavour change removes the previous generated descriptor from the classes directory if unchanged. Writes the metadata file into `target/generated-resources/sculk` (a resource directory) and, for a Paper plugin that loads libraries, the loader source into `target/generated-sources/sculk` (a compile source root) |
 | `sculk:doctor` | `verify` | Runs the six build-time checks over the jar and the resolved dependencies; writes `target/sculk/doctor.txt` and `doctor.json`; fails on errors |
 | `sculk:relocations` | not bound | Prints the `maven-shade-plugin` configuration this plugin needs and writes it to `target/sculk/maven-shade-plugin.xml` |
 

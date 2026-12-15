@@ -279,6 +279,35 @@ class SculkMavenPluginFunctionalTest {
         }
     }
 
+    @ParameterizedTest(name = "Maven {0}")
+    @MethodSource("mavens")
+    fun `switching flavours removes only the previous generated descriptor without cleaning`(maven: Maven) {
+        write("src/main/java/com/example/hud/HudPlugin.java", bukkitMain)
+        fun assemble(flavour: String) {
+            pom(paperApi + dependency("sculk-paper"), "<mainClass>com.example.hud.HudPlugin</mainClass><flavour>$flavour</flavour>")
+            build(maven.launcher, "package")
+        }
+        for (flavour in listOf("BUKKIT", "PAPER", "BUKKIT")) {
+            assemble(flavour)
+            for (descriptor in listOf("plugin.yml", "paper-plugin.yml")) {
+                val expected = (flavour == "PAPER") == (descriptor == "paper-plugin.yml")
+                assertEquals(expected, projectDir.resolve("target/classes/$descriptor").exists(), "$flavour output $descriptor")
+                assertEquals(expected, descriptor in jarEntries(), "$flavour jar $descriptor")
+            }
+        }
+        write("src/main/resources/plugin.yml", "name: Custom")
+        assemble("PAPER")
+        assertEquals("name: Custom\n", jarText("plugin.yml"))
+        assertTrue("paper-plugin.yml" in jarEntries())
+
+        write("target/classes/paper-plugin.yml", "name: Edited")
+        pom(paperApi, "<mainClass>com.example.hud.HudPlugin</mainClass>")
+        val conflict = mvn(maven.launcher, "generate-resources")
+        assertFalse(conflict.success, conflict.output)
+        assertTrue(conflict.output.contains("clean package"), conflict.output)
+        assertEquals("name: Edited\n", projectDir.resolve("target/classes/paper-plugin.yml").readText())
+    }
+
     @Test
     fun `Doctor rejects missing jars and directories before reporting success`() {
         write("src/main/java/com/example/hud/HudPlugin.java", bukkitMain)
