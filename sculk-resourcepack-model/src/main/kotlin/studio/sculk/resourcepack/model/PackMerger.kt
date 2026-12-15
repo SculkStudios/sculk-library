@@ -68,7 +68,8 @@ public object PackMerger {
 
     private fun mergeFile(path: String, versions: List<Pair<String, ByteArray>>, conflicts: MutableList<PackConflict>): ByteArray {
         val (firstOwner, firstBytes) = versions.first()
-        val distinct = versions.distinctBy { it.second.toList() }
+        if (versions.size == 1) return firstBytes
+        val distinct = versions.distinctBy { Content(it.second) }
         if (distinct.size == 1) return firstBytes
         val kind = kindOf(path)
         if (kind == Kind.OPAQUE) {
@@ -88,6 +89,12 @@ public object PackMerger {
             Kind.OPAQUE -> parsed.first().second
         }
         return merged.toBytes()
+    }
+
+    private class Content(private val bytes: ByteArray) {
+        override fun hashCode(): Int = bytes.contentHashCode()
+
+        override fun equals(other: Any?): Boolean = other is Content && bytes.contentEquals(other.bytes)
     }
 
     private enum class Kind { FONT, ATLAS, KEYED, OPAQUE }
