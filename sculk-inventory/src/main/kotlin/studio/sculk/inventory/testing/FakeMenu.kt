@@ -2,18 +2,23 @@ package studio.sculk.inventory.testing
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import org.bukkit.entity.Player
 import org.bukkit.event.inventory.ClickType
 import org.bukkit.inventory.ItemStack
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.inventory.ExclusiveJobs
 import studio.sculk.inventory.InputMoves
 import studio.sculk.inventory.MenuClick
 import studio.sculk.inventory.MenuControl
 import studio.sculk.inventory.MenuHistory
 import studio.sculk.inventory.MenuInput
+import studio.sculk.inventory.MenuLayout
+import studio.sculk.inventory.MenuLeaveReason
 import studio.sculk.inventory.MenuNavigation
 import studio.sculk.inventory.MenuRender
 import studio.sculk.inventory.MenuSpec
+import studio.sculk.inventory.MenuTick
 import studio.sculk.inventory.PlayerStacks
 import studio.sculk.inventory.Visit
 import studio.sculk.item.ItemSpec
@@ -21,32 +26,46 @@ import studio.sculk.item.ItemSpec
 /**
  * One [MenuSpec] open for [player] at a state, without a server, for tests of what a menu shows and
  * what its buttons do: [click] runs a slot's handler as a real click would, and [snapshot] draws the
- * menu as text for a golden test.
+ * menu as text for a golden test. `FakePlayer` in `sculk-testkit-paper` is a player to hand it.
  *
  * ```kotlin
- * val shop = FakeMenu(shopMenu, ShopState(), player)
+ * val shop = FakeMenu(shopMenu, ShopState(), FakePlayer("Steve").player, scope = this) // inside runTest
  * shop.click(53)
+ * advanceUntilIdle()
  * assertEquals(1, shop.state.page)
  * ```
+ *
+ * Work a handler starts with `launch` or `launchExclusive` runs on [scope], which a test supplies, such as
+ * `runTest`'s own; without one, `launch` throws [UnsupportedOperationException]. `launchExclusive` keeps one
+ * guard per player across this menu and every menu [next] hands over, as a server does.
  *
  * Input slots are modelled: [put] places a stack as the player would from their cursor, checked against the
  * input's `accepts` and cap, [inputs] shows what they hold, and closing hands it all to [returned]. Those
  * calls need real item stacks, so a test using them needs a server or a mock of one.
  *
  * It renders [ItemSpec]s, never item stacks, so it needs no server; [player] is only handed to handlers.
- * A handler's failure is thrown from [click] rather than logged. It has no clock, so the real menu's
- * refusal of a click on a slot redrawn in the same tick is not modelled. It refuses what it cannot run:
- * `launch` throws [UnsupportedOperationException], as suspending work needs the player's thread; test
- * that work on its own. Not thread-safe; drive it from the test's thread.
+ * A handler's failure is thrown from [click] rather than logged. Ticks pass only through [tick]; the real menu's
+ * refusal of a click on a slot redrawn in the same tick is not modelled. Not thread-safe; drive it from the test's
+ * thread, and let the work [scope] runs reach it on that thread too, as `runTest` does.
  */
 @SculkExperimental
-public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public val player: Player) {
+public class FakeMenu<S : Any>(
+    public val spec: MenuSpec<S>,
+    state: S,
+    public val player: Player,
+    /** Where work a handler launches runs; null refuses it. */
+    public val scope: CoroutineScope? = null,
+) {
     /** The state the menu shows now. */
     public var state: S = state
         private set
 
     /** Whether the menu is still open: false once a handler closed it or opened another. */
     public var isOpen: Boolean = true
+        private set
+
+    /** Why the menu ended, as `onLeave` was told; null while it is open. */
+    public var leftWith: MenuLeaveReason? = null
         private set
 
     /** How often a handler asked for a [MenuClick.refresh]. */
@@ -61,36 +80,78 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
     public var ticks: Long = 0
         private set
 
-    /**
-     * Lets [ticks] pass: a menu that ticks draws again with its render's ticks advanced, as on a server, at every
-     * interval it crosses. Throws [IllegalArgumentException] for fewer than one tick.
-     */
-    public fun tick(ticks: Int = 1) {
-        require(ticks >= 1) { "tick at least once, not $ticks" }
-        val every = spec.tickEvery
-        if (every == 0) {
-            this.ticks += ticks
-            return
-        }
-        val until = this.ticks + ticks
-        while (isOpen && this.ticks + every - this.ticks % every <= until) {
-            this.ticks += every - this.ticks % every
-            render = spec.draw(state, player, history, this.ticks)
-        }
-        this.ticks = until
-    }
+    /** The layout the menu shows now, which follows the state for a menu that declares `layout { }`. */
+    public val layout: MenuLayout get() = spec.layoutFor(state)
+
+    // Shared with the menus next() hands over, as the real guard belongs to the player.
+    internal var exclusive = ExclusiveJobs()
+
+    // As the real session counts: the intervals ticked through, the interval the loop keeps, when it fires next,
+    // and a generation that changes whenever a draw changes the interval.
+    private var ticked = 0L
+    private var interval = 0
+    private var nextTickAt = 0L
+    private var tickGeneration = 0
+    private var draws = 0L
 
     // Navigation a push chain carried here, handed on by next.
     private var history: MenuHistory = MenuHistory.NONE
         set(value) {
             field = value
-            render = spec.draw(state, player, value)
+            redraw()
         }
 
     private var render: MenuRender<S> = spec.draw(state, player, MenuHistory.NONE)
     private val control = Control()
     private val held = HashMap<Int, ItemStack>()
     private val handedBack = mutableListOf<ItemStack>()
+
+    init {
+        scheduleTicks()
+    }
+
+    /**
+     * Lets [ticks] pass: a menu that ticks runs its `onTick` and draws again with its render's ticks advanced, as on
+     * a server, at every interval it crosses, its interval asked from the state after every draw. Throws
+     * [IllegalArgumentException] for fewer than one tick.
+     */
+    public fun tick(ticks: Int = 1) {
+        require(ticks >= 1) { "tick at least once, not $ticks" }
+        val until = this.ticks + ticks
+        while (isOpen && interval > 0 && nextTickAt <= until) {
+            this.ticks = nextTickAt
+            ticked += interval
+            val generation = tickGeneration
+            val running = interval
+            runTick()
+            if (generation == tickGeneration) nextTickAt += running
+        }
+        this.ticks = until
+    }
+
+    private fun runTick() {
+        val hook = spec.onTick
+        if (hook != null) {
+            val before = draws
+            MenuTick(player, state, ticked, control).hook()
+            if (!isOpen || draws != before) return
+        }
+        redraw()
+    }
+
+    private fun redraw() {
+        render = spec.draw(state, player, history, ticked)
+        draws++
+        scheduleTicks()
+    }
+
+    private fun scheduleTicks() {
+        val now = spec.intervalFor(state)
+        if (now == interval) return
+        interval = now
+        tickGeneration++
+        nextTickAt = ticks + now
+    }
 
     /** What each input slot holds now, by slot. */
     public val inputs: Map<Int, ItemStack> get() = held.toSortedMap().mapValues { it.value.clone() }
@@ -116,7 +177,7 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
      */
     public fun click(slot: Int, type: ClickType = ClickType.LEFT): Boolean {
         check(isOpen) { "the menu has closed" }
-        require(slot in 0 until spec.layout.size) { "slot $slot is outside ${spec.layout}" }
+        require(slot in 0 until layout.size) { "slot $slot is outside $layout" }
         val handler = render.handlers[slot] ?: return false
         MenuClick(player, state, slot, type, control).handler()
         return true
@@ -147,9 +208,23 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
         MenuClick(player, state, slot, type, control).handler()
     }
 
-    /** Closes the menu as the player pressing Escape would, running its close handler. */
+    /** Closes the menu as the player pressing Escape would, running its close and leave handlers. */
     public fun close() {
-        control.close()
+        leave(MenuLeaveReason.CLOSED)
+    }
+
+    /**
+     * Ends the menu as [reason] would on a server, the player leaving or the runtime closing, running its close
+     * and leave handlers once; nothing happens once it has ended.
+     */
+    public fun leave(reason: MenuLeaveReason) {
+        if (!isOpen) return
+        isOpen = false
+        leftWith = reason
+        handedBack += held.toSortedMap().values
+        held.clear()
+        spec.onClose?.invoke(state, player)
+        spec.onLeave?.invoke(state, player, reason)
     }
 
     /**
@@ -161,7 +236,10 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
         check(next.spec === menu) { "another menu was opened" }
         // The opened spec is this menu, checked above, so its state has this menu's type.
         @Suppress("UNCHECKED_CAST")
-        return FakeMenu(menu, next.state as T, player).also { it.history = next.history }
+        return FakeMenu(menu, next.state as T, player, scope).also {
+            it.exclusive = exclusive
+            it.history = next.history
+        }
     }
 
     /**
@@ -172,16 +250,17 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
      */
     public fun snapshot(): String = buildString {
         val icons = render.icons
+        val shown = render.layout
         val letters = LinkedHashMap<ItemSpec, Char>()
-        for (slot in 0 until spec.layout.size) {
+        for (slot in 0 until shown.size) {
             icons[slot]?.let { item -> letters.getOrPut(item) { LETTERS[letters.size % LETTERS.length] } }
         }
         append("title: ").append(title)
         if (titleValues.isNotEmpty()) append(' ').append(titleValues)
         append('\n')
-        for (row in 0 until spec.layout.size / spec.layout.columns) {
-            val line = (0 until spec.layout.columns).map { column ->
-                val slot = row * spec.layout.columns + column
+        for (row in 0 until shown.size / shown.columns) {
+            val line = (0 until shown.columns).map { column ->
+                val slot = row * shown.columns + column
                 if (slot in spec.inputSlots) '_' else icons[slot]?.let(letters::getValue) ?: '.'
             }
             append(line.joinToString(" ")).append('\n')
@@ -196,7 +275,7 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
         }
     }
 
-    override fun toString(): String = "FakeMenu(${spec.layout}, $state, open=$isOpen)"
+    override fun toString(): String = "FakeMenu($layout, $state, open=$isOpen)"
 
     /** A menu a handler opened, at [state]. */
     @SculkExperimental
@@ -212,35 +291,38 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
         override fun update(transform: (S) -> S) {
             if (!isOpen) return
             state = transform(state)
-            render = spec.draw(state, player, history, ticks)
+            redraw()
         }
 
         override fun refresh() {
             if (!isOpen) return
             refreshes++
-            render = spec.draw(state, player, history, ticks)
+            redraw()
         }
 
         override fun redraw() {
-            if (isOpen) render = spec.draw(state, player, history, ticks)
+            if (isOpen) this@FakeMenu.redraw()
         }
 
         override fun close() {
-            if (!isOpen) return
-            isOpen = false
-            handedBack += held.toSortedMap().values
-            held.clear()
-            spec.onClose?.invoke(state, player)
+            leave(MenuLeaveReason.CLOSED)
         }
 
         override fun <T : Any> show(menu: MenuSpec<T>, state: T) {
             if (!isOpen) return
-            close()
+            leave(MenuLeaveReason.REPLACED)
             opened = Opened(menu, state)
         }
 
-        override fun launch(block: suspend CoroutineScope.() -> Unit): Job =
-            throw UnsupportedOperationException("FakeMenu runs no coroutines; test the suspending work on its own")
+        override fun launch(block: suspend CoroutineScope.() -> Unit): Job = workScope().launch(block = block)
+
+        override fun launchExclusive(key: Any, block: suspend CoroutineScope.() -> Unit): Job? {
+            val work = workScope()
+            return exclusive.start(player.uniqueId, key) { start -> work.launch(start = start, block = block) }
+        }
+
+        private fun workScope(): CoroutineScope = scope
+            ?: throw UnsupportedOperationException("FakeMenu runs launched work only on a scope it is given: FakeMenu(..., scope = this)")
 
         override fun items(input: MenuInput): List<ItemStack> = input.slots.mapNotNull { held[it]?.clone() }
 
@@ -266,7 +348,7 @@ public class FakeMenu<S : Any>(public val spec: MenuSpec<S>, state: S, public va
 
         private fun go(to: Visit<*>, carried: MenuHistory) {
             if (!isOpen) return
-            close()
+            leave(MenuLeaveReason.REPLACED)
             to.reopen(
                 object : MenuNavigation {
                     override fun <T : Any> openNext(next: MenuSpec<T>, state: T, history: MenuHistory) {

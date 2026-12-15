@@ -197,6 +197,11 @@ public class TabMenuBuilder<S : Any> internal constructor(private val layout: Me
         base.onClose(action)
     }
 
+    /** Runs exactly once however the menu's session ends; see [MenuBuilder.onLeave]. */
+    public fun onLeave(action: (state: TabState<S>, player: Player, reason: MenuLeaveReason) -> Unit) {
+        base.onLeave(action)
+    }
+
     internal fun build(): TabMenu<S> {
         require(tabs.isNotEmpty()) { "a tab menu needs at least one tab" }
         require(buttons.size >= tabs.size) { "${tabs.size} tabs need as many button slots, not ${buttons.size}" }
@@ -287,6 +292,8 @@ private class TabControl<S : Any>(private val outer: MenuControl<TabState<S>>, p
     override fun <T : Any> show(menu: MenuSpec<T>, state: T) = outer.show(menu, state)
 
     override fun launch(block: suspend CoroutineScope.() -> Unit): Job = outer.launch(block)
+
+    override fun launchExclusive(key: Any, block: suspend CoroutineScope.() -> Unit): Job? = outer.launchExclusive(key, block)
 
     override fun items(input: MenuInput): List<ItemStack> = outer.items(input)
 
