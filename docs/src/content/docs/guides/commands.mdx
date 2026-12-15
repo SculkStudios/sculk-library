@@ -147,8 +147,8 @@ dialog of your own.
 
 To continue a command after an argument, as in `/eco <player> give <amount>`, use
 `after(argument) { … }`. The builder checks the tree as it is built: a word declared twice at one
-position, anything after a greedy argument, a required argument after an optional one, or two
-arguments with one name on a path each throw at once.
+position, anything after a greedy argument, two arguments with one name on a path, or a word and
+an argument of one name at one position each throw at once.
 
 ## Optional arguments
 
@@ -186,8 +186,11 @@ private val send = command("send") {
 }
 ```
 
-The shorter form is tried first, so when both could read the input, the arguments after the
-optional one win. After a middle optional only required, non-greedy arguments may follow, with no
+The shorter form is tried first, so when both could read the input, the required arguments after
+the optional one win. Among optional arguments at the end of a chain, a word fills the first one
+that reads it: with `[player] [reason]`, `/mail Alex` names the player.
+
+After a middle optional only required, non-greedy arguments may follow, with no
 branches, flags or further optionals, and the optional itself may not have a body; anything else
 would be ambiguous, and the builder throws.
 

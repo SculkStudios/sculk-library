@@ -248,7 +248,11 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
         val group = tail.argument?.takeIf { it.type is FlagsArgument } ?: run {
             check(tail.argument?.type?.shape != ArgumentShape.GREEDY) { "Flags cannot follow the greedy argument <${tail.name}>." }
             check(tail.executor == null) { "--$name is declared after executes; declare flags before the executor so it sees them." }
-            val declaration = ArgumentDeclaration("flags", FlagsArgument()).apply {
+            // Platforms carry the flags as an argument of this name, and read arguments by name.
+            check(generateSequence(tail) { it.parent }.none { it.argument?.name == FLAGS && isRead(it.argument.type) }) {
+                "<$FLAGS> is the name Sculk gives the flags of a command; rename the argument."
+            }
+            val declaration = ArgumentDeclaration(FLAGS, FlagsArgument()).apply {
                 optional = true
                 this.default = FlagValues.NONE
             }
@@ -449,8 +453,25 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
     internal fun build(): CommandNode {
         applyRequirements()
         applyDescriptions()
-        return scope.freeze()
+        return scope.freeze().also(::checkNames)
     }
+
+    // Brigadier keys the nodes at one position by name and merges two of one name, so one would lose its body.
+    private fun checkNames(node: CommandNode) {
+        val arguments = node.routes.filterIsInstance<CommandNode.Argument<*>>()
+        val words = node.routes.filterIsInstance<CommandNode.Literal>().flatMapTo(HashSet()) { it.aliases + it.name }
+        arguments.flatMapTo(words) { it.fixedWords.keys }
+        arguments.filter { it.fixedWords.isEmpty() }.forEach { argument ->
+            check(argument.name !in words) {
+                "The word '${argument.name}' and the argument <${argument.name}> may both follow ${node.name}, and a server " +
+                    "cannot tell two nodes of one name apart; rename one of them."
+            }
+        }
+        node.children.forEach(::checkNames)
+    }
+
+    // A choice the platform spells as words is never read by name.
+    private fun isRead(type: ArgumentType<*>): Boolean = !(type is BuiltinArgument.ChoiceArgument<*> && type.compilesToLiterals)
 
     private fun applyDescriptions() {
         if (continuesArgument) {
@@ -479,6 +500,7 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
 
     private companion object {
         val ARGUMENT_NAME = Regex("[a-z][a-z0-9_-]*")
+        const val FLAGS = "flags"
     }
 }
 

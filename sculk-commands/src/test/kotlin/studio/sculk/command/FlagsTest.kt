@@ -90,4 +90,38 @@ class FlagsTest {
             }
         }
     }
+
+    @Test
+    fun `a flag with a mistake in it is refused where it is written, never read as an optional argument`() = runTest {
+        val ran = mutableListOf<String>()
+        dispatcher.register(
+            command("mail") {
+                val target = word("target").optional()
+                val reason = word("reason").optional()
+                flag("count", Arguments.integer(1, 64))
+                executes { ran += "${this[target]} ${this[reason]}" }
+            },
+        )
+        listOf("mail --count nope", "mail --count", "mail --count 1 --count 2").forEach { input ->
+            val refused = dispatcher.execute(console, input)
+            assertTrue(refused is CommandResult.InvalidArgument && refused.position == 5, "$input: $refused")
+        }
+        assertEquals(emptyList<String>(), ran)
+        dispatcher.execute(console, "mail --loud")
+        assertEquals(listOf("--loud null"), ran)
+    }
+
+    @Test
+    fun `a choice named flags may stand before flags, as platforms spell it as words`() = runTest {
+        var mode: Int? = null
+        dispatcher.register(
+            command("run") {
+                val flags = choice("flags", mapOf("fast" to 1), ignoreCase = false)
+                val silent = flag("silent")
+                executes { mode = if (this[silent]) this[flags] else null }
+            },
+        )
+        assertEquals(CommandResult.Success, dispatcher.execute(console, "run fast --silent"))
+        assertEquals(1, mode)
+    }
 }

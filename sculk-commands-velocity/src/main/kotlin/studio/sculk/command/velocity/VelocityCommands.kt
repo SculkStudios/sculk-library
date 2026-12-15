@@ -131,7 +131,14 @@ public class VelocityCommands internal constructor(
         onFailure = { error -> runtime.log.warn("A command suggestion provider failed.", error) },
     )
 
-    private val compiler = VelocityTreeCompiler(::sourceOf, text, messages, suggestionRunner::run, ::execute)
+    private val compiler = VelocityTreeCompiler(
+        ::sourceOf,
+        text,
+        messages,
+        suggestionRunner::run,
+        refuse = { result, context -> reject(sourceOf(context.source), result) },
+        execute = ::execute,
+    )
 
     private fun compile(spec: CommandSpec): LiteralArgumentBuilder<VelocitySource> = compiler.compile(spec)
 

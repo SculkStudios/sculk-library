@@ -160,6 +160,36 @@ class CommandPermissionTest {
         }
     }
 
+    @Test
+    fun `an argument reached by leaving out the one before it still asks for that one's permission`() = runTest {
+        var healed = 0
+        val dispatcher = CommandDispatcher().apply {
+            register(
+                command("heal") {
+                    val target = word("player")
+                    after(target) {
+                        permission = "heal.others"
+                        integer("amount").optional()
+                        word("reason").optional()
+                        flag("silent")
+                        executes { healed++ }
+                    }
+                },
+            )
+        }
+        val user = FakeCommandSource("User")
+        listOf("heal Steve 5", "heal Steve sorry", "heal Steve --silent").forEach { input ->
+            assertTrue(dispatcher.execute(user, input) !is CommandResult.Success, input)
+        }
+        assertEquals(0, healed)
+        assertEquals(emptyList<String>(), dispatcher.suggest(user, "heal Steve --"))
+        user.grant("heal.others")
+        listOf("heal Steve 5", "heal Steve sorry", "heal Steve --silent").forEach { input ->
+            assertEquals(CommandResult.Success, dispatcher.execute(user, input), input)
+        }
+        assertEquals(3, healed)
+    }
+
     private object StaffPermissions : PermissionGroup("staff") {
         val kick = permission("kick", "Kick a player")
         val mute = permission("mute", "Mute a player")

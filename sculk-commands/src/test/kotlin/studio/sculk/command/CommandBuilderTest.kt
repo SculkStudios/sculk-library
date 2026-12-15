@@ -1,6 +1,7 @@
 package studio.sculk.command
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 
@@ -153,5 +154,40 @@ class CommandBuilderTest {
             }
         }
         assertEquals("Argument <n> after /eco give <player> has min 5 above max 1; swap them.", failure.message)
+    }
+
+    @Test
+    fun `a word and an argument of one name at one place are refused, as a server would merge them`() {
+        val clashes = listOf<CommandBuilder.() -> Unit>(
+            {
+                literal("list") { executes {} }
+                word("list")
+                executes {}
+            },
+            {
+                literal("all", "list") { executes {} }
+                word("list")
+                executes {}
+            },
+            {
+                word("player").optional()
+                word("list").optional()
+                executes {}
+                literal("list") { executes {} }
+            },
+        )
+        clashes.forEach { body ->
+            val refused = assertThrows<IllegalStateException> { command("x", block = body) }
+            assertTrue(refused.message.orEmpty().contains("<list>"), refused.message)
+        }
+        assertThrows<IllegalStateException> {
+            command("x") {
+                word("flags")
+                flag("silent")
+            }
+        }
+        command("x") {
+            literal("list") { word("list").also { executes {} } }
+        }
     }
 }

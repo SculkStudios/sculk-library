@@ -80,6 +80,35 @@ class SuggestionsTest {
     }
 
     @Test
+    fun `the arguments one input may continue with are completed together, until the sender types on`() {
+        val scope = TestRunnerScope()
+        val runner = SuggestionRunner(scope.scope, scope.dispatcher)
+        val gate = CompletableDeferred<Unit>()
+        val players = SuggestionProvider {
+            gate.await()
+            it.add("Alex")
+        }
+        val items = SuggestionProvider {
+            gate.await()
+            it.add("apple")
+        }
+        val first = listOf(players, items).map { runner.run(it, suggestions("a")) }
+        scope.scheduler.runCurrent()
+        assertEquals(1, runner.pending)
+        gate.complete(Unit)
+        scope.scheduler.runCurrent()
+        assertEquals(listOf("Alex", "apple"), first.flatMap { it.join() }.map { it.text })
+
+        val waiting = SuggestionProvider { awaitCancellation() }
+        val dropped = listOf(waiting, SuggestionProvider { awaitCancellation() }).map { runner.run(it, suggestions("a")) }
+        scope.scheduler.runCurrent()
+        runner.run(items, suggestions("ap"))
+        scope.scheduler.runCurrent()
+        assertTrue(dropped.all { it.isDone })
+        assertEquals(0, runner.pending)
+    }
+
+    @Test
     fun `requests from different senders run side by side`() {
         val scope = TestRunnerScope()
         val runner = SuggestionRunner(scope.scope, scope.dispatcher)
@@ -131,5 +160,16 @@ class SuggestionsTest {
         val scheduler = TestCoroutineScheduler()
         val dispatcher = StandardTestDispatcher(scheduler)
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    }
+
+    @Test
+    fun `an answer the platform stops waiting for leaves nothing behind once its provider is done`() {
+        val scope = TestRunnerScope()
+        val runner = SuggestionRunner(scope.scope, scope.dispatcher)
+        val gate = CompletableDeferred<Unit>()
+        runner.run(SuggestionProvider { gate.await() }, suggestions("b")).cancel(true)
+        gate.complete(Unit)
+        scope.scheduler.runCurrent()
+        assertEquals(0, runner.pending)
     }
 }

@@ -98,6 +98,30 @@ class CommandGateTest {
     }
 
     @Test
+    fun `a choice inside a flag waits for the gate like any other`() = runTest {
+        val gate = CommandGate()
+        var asked = 0
+        val warp = command("warp") {
+            val world = flag(
+                "world",
+                Arguments.choice {
+                    asked++
+                    mapOf("lobby" to 1)
+                },
+            )
+            executes { reply("World <world>", "world" to this[world]) }
+        }
+        val tester = CommandTester(warp.gated(gate))
+
+        tester.run(steve, "warp --world lobby").fails("The plugin is still starting. Try again in a moment.")
+        tester.suggest(steve, "warp --world ").excludes("--world lobby")
+        assertEquals(0, asked)
+        gate.open()
+        tester.suggest(steve, "warp --world ").exactly("--world lobby")
+        tester.run(steve, "warp --world lobby").succeeds().replies("World 1")
+    }
+
+    @Test
     fun `a value read while the gate was closed is never handed to the body, even when the gate has opened since`() = runTest {
         val gate = CommandGate()
         val siteNode = vote.gated(gate).root.children.first { it.name == "site" }.children.single() as CommandNode.Argument<*>

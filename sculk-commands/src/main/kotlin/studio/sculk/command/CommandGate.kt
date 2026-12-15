@@ -91,13 +91,21 @@ internal class GatedTree(private val gate: CommandGate) {
         val type = node.type
         return CommandNode.Argument(
             node.handle,
-            if (type is DynamicChoiceArgument<T>) type.gated(gate) else type,
+            gated(type),
             node.suggestions?.let(::suggestions),
             node.children.map(::node),
             node.executor?.let(::executor),
             node.requirement,
             node.description,
         )
+    }
+
+    // The flags' copy is the same type: FlagsArgument reads FlagValues and nothing else.
+    @Suppress("UNCHECKED_CAST")
+    private fun <T : Any> gated(type: ArgumentType<T>): ArgumentType<T> = when (type) {
+        is DynamicChoiceArgument<T> -> type.gated(gate)
+        is FlagsArgument -> type.gated(gate) as ArgumentType<T>
+        else -> type
     }
 
     private fun suggestions(provider: SuggestionProvider): SuggestionProvider = SuggestionProvider { suggestions ->
