@@ -13,9 +13,11 @@ import com.velocitypowered.api.event.player.PlayerSettingsChangedEvent
 import com.velocitypowered.api.event.player.ServerPostConnectEvent
 import com.velocitypowered.api.event.player.configuration.PlayerConfigurationEvent
 import com.velocitypowered.api.event.proxy.ProxyPingEvent
+import com.velocitypowered.api.network.ProtocolVersion
 import com.velocitypowered.api.proxy.Player
 import com.velocitypowered.api.proxy.player.PlayerSettings
 import com.velocitypowered.api.proxy.server.ServerPing
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.future.await
 import kotlinx.coroutines.withTimeoutOrNull
@@ -42,6 +44,7 @@ import studio.sculk.connection.LoginDecision
 import studio.sculk.connection.LoginGates
 import studio.sculk.connection.LoginPipeline
 import studio.sculk.connection.MainHand
+import studio.sculk.connection.OnFailure
 import studio.sculk.connection.ParticleLevel
 import studio.sculk.connection.PingHandler
 import studio.sculk.connection.PingRequest
@@ -95,7 +98,9 @@ public class VelocityConnections internal constructor(private val scope: SculkSc
     private val stepPipeline = StepPipeline(scope, work, runtime.log, StepPhase.CONFIGURATION)
     private val routingPipeline = RoutingPipeline(scope, work, runtime.log)
     private val pendingCookies = ConcurrentHashMap<Pair<UUID, String>, CompletableFuture<ByteArray?>>()
-    private val configured = ConcurrentHashMap.newKeySet<UUID>()
+
+    // Keyed by the connection, so what an older one of the same player leaves behind never skips a newer one's steps.
+    private val configured = ConcurrentHashMap.newKeySet<Player>()
     private val pingHandlers = CopyOnWriteArrayList<PingHandler>()
     private val linkProviders = CopyOnWriteArrayList<(UUID) -> ServerLinks?>()
     private val clientHandlers = CopyOnWriteArrayList<(UUID, ClientInfo) -> Unit>()
@@ -125,17 +130,21 @@ public class VelocityConnections internal constructor(private val scope: SculkSc
     public val clients: ClientInfos = VelocityClients()
 
     init {
-        awaited(LoginEvent::class.java, EARLY) { event -> login(event) }
+        awaited(LoginEvent::class.java, EARLY, ::refuseLogin) { event -> login(event) }
         listen(PostLoginEvent::class.java) { event -> loginPipeline.joined(event.player.uniqueId) }
         listen(DisconnectEvent::class.java) { event ->
             val id = event.player.uniqueId
             admitted.remove(event.player)?.let(loginPipeline::closed)
             routingPipeline.left(id)
-            configured.remove(id)
+            configured.remove(event.player)
             pendingCookies.keys.filter { it.first == id }.forEach { key -> pendingCookies.remove(key)?.complete(null) }
         }
-        awaited(PlayerConfigurationEvent::class.java, NORMAL) { event -> configure(event.player()) }
-        awaited(PlayerChooseInitialServerEvent::class.java, NORMAL) { event -> chooseInitial(event) }
+        awaited(PlayerConfigurationEvent::class.java, NORMAL, { refuseUnconfigured(it.player()) }) { event -> configure(event.player()) }
+        awaited(
+            PlayerChooseInitialServerEvent::class.java,
+            NORMAL,
+            { if (configuresLate(it.player)) refuseUnconfigured(it.player) },
+        ) { event -> chooseInitial(event) }
         awaited(KickedFromServerEvent::class.java, NORMAL) { event -> kicked(event) }
         listen(ServerPostConnectEvent::class.java) { event ->
             routingPipeline.connected(event.player.uniqueId)
@@ -183,25 +192,22 @@ public class VelocityConnections internal constructor(private val scope: SculkSc
     }
 
     // Unlike sculk-velocity's await, this runs for denied results too: a kick whose default is to
-    // disconnect is exactly what a fallback rule must see.
-    private fun <E : Any> awaited(type: Class<E>, priority: Short, handler: suspend (E) -> Unit) {
+    // disconnect is exactly what a fallback rule must see. [unhandled] answers an event whose handler never began.
+    private fun <E : Any> awaited(type: Class<E>, priority: Short, unhandled: (E) -> Unit = {}, handler: suspend (E) -> Unit) {
         val registered = object : EventHandler<E> {
             override fun execute(event: E) {}
 
             override fun executeAsync(event: E): EventTask = EventTask.withContinuation { continuation ->
-                if (scope.isClosed) {
-                    continuation.resume()
-                    return@withContinuation
-                }
-                scope.launch {
+                scope.hold(
+                    unbegun = { report("Refusing at ${type.simpleName}") { unhandled(event) } },
+                    release = continuation::resume,
+                ) {
                     try {
                         handler(event)
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Exception) {
                         runtime.log.error("A ${type.simpleName} handler in ${runtime.name} failed.", failure)
-                    } finally {
-                        continuation.resume()
                     }
                 }
             }
@@ -233,10 +239,14 @@ public class VelocityConnections internal constructor(private val scope: SculkSc
                 "Velocity cannot read cookies during its login event; read them in a configuration step",
             )
         }
+        // Security boundary: the event stays allowed unless told otherwise, so it is refused until the gates have answered.
+        val allowed = event.result
+        event.result = ResultedEvent.ComponentResult.denied(DEFAULT_REASON)
         when (val decision = loginPipeline.admit(connection)) {
             is LoginDecision.Deny -> event.result = ResultedEvent.ComponentResult.denied(decision.reason)
 
             LoginDecision.Allow -> {
+                event.result = allowed
                 admitted[player] = connection
                 // A disconnect while the login ran has already passed DisconnectEvent, which found nothing to release.
                 if (!player.isActive) admitted.remove(player)?.let(loginPipeline::closed)
@@ -244,10 +254,28 @@ public class VelocityConnections internal constructor(private val scope: SculkSc
         }
     }
 
+    // Security boundary: gates that could not be asked have let nobody in, and neither have steps that never ran.
+    private fun refuseLogin(event: LoginEvent) {
+        if (event.result.isAllowed && !loginPipeline.isEmpty) event.result = ResultedEvent.ComponentResult.denied(DEFAULT_REASON)
+    }
+
+    private fun refuseUnconfigured(player: Player) {
+        if (!stepPipeline.isEmpty && player !in configured && player.isActive) player.disconnect(DEFAULT_REASON)
+    }
+
     private suspend fun configure(player: Player) {
-        if (stepPipeline.isEmpty || !configured.add(player.uniqueId)) return
-        val result = stepPipeline.run(ProxyConfiguringPlayer(player))
-        if (result is StepResult.Disconnect && player.isActive) player.disconnect(result.reason)
+        if (stepPipeline.isEmpty || !configured.add(player)) return
+        // A player who left before this began has already passed DisconnectEvent, which found no mark to remove.
+        if (!player.isActive) {
+            configured.remove(player)
+            return
+        }
+        var result: StepResult = StepResult.Disconnect(DEFAULT_REASON)
+        try {
+            result = stepPipeline.run(ProxyConfiguringPlayer(player))
+        } finally {
+            (result as? StepResult.Disconnect)?.let { if (player.isActive) player.disconnect(it.reason) }
+        }
     }
 
     private inner class ProxyConfiguringPlayer(private val player: Player) : ConfiguringPlayer {
@@ -274,7 +302,14 @@ public class VelocityConnections internal constructor(private val scope: SculkSc
 
     private fun known(name: String): Boolean = proxy.getServer(name).isPresent
 
+    // A client older than 1.20.2 has no configuration phase, so its steps run before its first server.
+    private fun configuresLate(player: Player): Boolean = player.protocolVersion.lessThan(ProtocolVersion.MINECRAFT_1_20_2)
+
     private suspend fun chooseInitial(event: PlayerChooseInitialServerEvent) {
+        if (configuresLate(event.player)) {
+            configure(event.player)
+            if (!event.player.isActive) return
+        }
         when (val route = routingPipeline.initialRoute(routingPlayer(event.player), ::known)) {
             is Route.To -> proxy.getServer(route.servers.first()).ifPresent(event::setInitialServer)
             is Route.Disconnect -> event.player.disconnect(route.reason)
@@ -363,13 +398,12 @@ public class VelocityConnections internal constructor(private val scope: SculkSc
                 )
             }
             return try {
-                player.requestCookie(Key.key(key.namespace, key.name))
-                val bytes = withTimeoutOrNull(timeout) { future.await() }
-                if (bytes == null && !future.isDone) {
-                    SculkFailure.Timeout("read cookie ${key.asString}", timeout)
-                } else {
-                    key.decodeReceived(bytes)
-                }
+                // Velocity throws for a client older than 1.20.5, which has no cookies.
+                val asked = SculkResult.catching("read cookie ${key.asString}") { player.requestCookie(Key.key(key.namespace, key.name)) }
+                if (asked is SculkFailure) return asked
+                // Wrapped, since a client without the cookie answers null, which is not the silence of a timeout.
+                val answer = withTimeoutOrNull(timeout) { SculkResult.Success(future.await()) }
+                if (answer == null) SculkFailure.Timeout("read cookie ${key.asString}", timeout) else key.decodeReceived(answer.value)
             } finally {
                 pendingCookies.remove(slot, future)
             }
@@ -487,6 +521,7 @@ public class VelocityConnections internal constructor(private val scope: SculkSc
         // Logins in flight at once, each holding a thread only while a body blocks.
         const val WORK_PARALLELISM = 64
         val SAMPLE_ID = UUID(0, 0)
+        val DEFAULT_REASON = OnFailure.DEFAULT_REASON
     }
 }
 
