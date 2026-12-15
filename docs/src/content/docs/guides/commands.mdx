@@ -514,6 +514,11 @@ gate's template, rendered with the registry's theme, and runs nothing; `CommandG
 template answers `CommandGate.STARTING`. The template is a function of the sender, so it can come
 from a config read on each call or from [translations](/guides/text/) in the sender's locale.
 
+For a reply with values, use `CommandGate.component { source -> … }`. The function runs on the
+sender's thread and returns an Adventure component, such as the result of
+`text.render("<prefix> Still starting.", "prefix" to prefix)`. The gate sends that component
+directly, including its styles and events. Player text inside it stays literal.
+
 While the gate is closed, completion leaks nothing and cannot fail on state that does not exist yet:
 completions given with `suggests` and a `choice(name) { source -> … }` offer nothing, and that choice
 accepts any word, so the sender reads the reply rather than an invalid-argument error. Literal words,
