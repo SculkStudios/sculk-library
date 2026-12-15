@@ -426,7 +426,10 @@ internal object ConfigLoader {
         val index = tree.value.indexOfFirst { YamlTree.keyOf(it) == SculkConfig.VERSION_KEY }
         val node = YamlEncoding.scalar(version.toString(), Tag.INT)
         if (index >= 0) {
-            tree.value[index] = NodeTuple(tree.value[index].keyNode, node)
+            val previous = tree.value[index]
+            if ((previous.valueNode as? ScalarNode)?.value?.toIntOrNull() == version) return
+            YamlTree.copyComments(previous.valueNode, node)
+            tree.value[index] = NodeTuple(previous.keyNode, node)
             return
         }
         val key = YamlEncoding.scalar(SculkConfig.VERSION_KEY).apply {

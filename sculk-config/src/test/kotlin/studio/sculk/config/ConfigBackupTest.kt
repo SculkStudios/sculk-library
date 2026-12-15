@@ -37,6 +37,19 @@ class ConfigBackupTest {
     """.trimIndent() + "\n"
 
     @Test
+    fun `a version note survives loading saving and upgrading exactly once`() {
+        val note = "# baseline for this server"
+        val original = "config-version: 1 $note\ntitle: Vote\nlines: []\nrows: 3\n"
+        file.writeText(original)
+        val config = SculkConfig.load<MenuSettings>(file).getOrThrow()
+        assertEquals(original, file.readText())
+        config.save(config.value.copy(rows = 4)).getOrThrow()
+        assertEquals(original.replace("rows: 3", "rows: 4"), file.readText())
+        SculkConfig.load<MenuSettings>(file) { version = 2 }.getOrThrow()
+        assertEquals(original.replace("rows: 3", "rows: 4").replace("version: 1", "version: 2"), file.readText())
+    }
+
+    @Test
     fun `an unversioned file is backed up before its first rewrite even at the current version`() {
         file.writeText(handWritten)
 
