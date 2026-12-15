@@ -41,6 +41,7 @@ internal class ConfigEditing(
             is ConfigEdit.Set -> set(edit)
             is ConfigEdit.Insert -> insert(edit.path) { place, slot -> entry(place, slot, edit.value) }
             is ConfigEdit.Copy -> copy(edit)
+            is ConfigEdit.Replace<*> -> replace(edit)
             is ConfigEdit.Remove -> remove(edit)
             is ConfigEdit.Move -> move(edit)
             is ConfigEdit.Rename -> rename(edit)
@@ -59,6 +60,18 @@ internal class ConfigEditing(
         if (place.node == null) missing(place.steps)
         // Security boundary: edited text comes from players, so a placeholder in it must never read the environment.
         run(TreeEdit.Replace(place.steps, valueNode(place.slot, edit.value)))
+    }
+
+    private fun <E> replace(edit: ConfigEdit.Replace<E>) {
+        val place = place(edit.path)
+        if (place.node == null) missing(place.steps)
+        val given = ConfigSchema.slot(edit.serializer.descriptor, emptyList(), module)
+        if (!place.slot.sameType(given)) {
+            fail(edit.path, "a value of ${place.slot.descriptor.serialName.removeSuffix("?")}", "one of ${given.descriptor.serialName}")
+        }
+        if (edit.value == null && !place.slot.nullable) fail(edit.path, "a value", "null")
+        // The encoder escapes text, so a placeholder in a value built from a player's item never reads the environment.
+        run(TreeEdit.Replace(place.steps, YamlEncoding.encode(edit.serializer, edit.value, module)))
     }
 
     private fun copy(edit: ConfigEdit.Copy) {

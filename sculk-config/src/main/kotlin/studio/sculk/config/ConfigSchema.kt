@@ -99,6 +99,10 @@ internal object ConfigSchema {
         }
     }
 
+    /** What [steps] reach from [root], or null when the type has nothing there. */
+    fun at(root: Slot, steps: List<Step>, module: SerializersModule): Slot? =
+        steps.fold(root as Slot?) { slot, step -> slot?.let { child(it, step, module) } }
+
     /** For a map, what its keys are. */
     fun key(slot: Slot, module: SerializersModule): Slot = slot(slot.descriptor.getElementDescriptor(0), emptyList(), module)
 

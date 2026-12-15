@@ -3,144 +3,34 @@
 package studio.sculk.config.admin
 
 import org.bukkit.entity.Player
+import org.bukkit.event.inventory.ClickType
+import org.bukkit.inventory.ItemStack
 import studio.sculk.SculkFailure
-import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.config.ConfigCollection
+import studio.sculk.config.ConfigCollection.Shape
+import studio.sculk.config.ConfigEdit
 import studio.sculk.config.ConfigField
 import studio.sculk.config.ConfigFile
+import studio.sculk.config.InvalidConfig
+import studio.sculk.getOrNull
 import studio.sculk.inventory.MenuClick
 import studio.sculk.inventory.MenuLayout
 import studio.sculk.inventory.MenuRender
 import studio.sculk.inventory.MenuSpec
 import studio.sculk.inventory.menu
 import studio.sculk.item.ItemSpec
+import studio.sculk.item.ItemSpecBuilder
 import studio.sculk.prompt.TextQuestion
 import studio.sculk.prompt.textQuestion
 import studio.sculk.task.Answer
 import studio.sculk.text.Text
 
 /**
- * Where an operator is in the chest editor: a stack of the sections they opened, the deepest last, each at the page
- * it shows. Back pops one, so a section, and later an entry of a list, opens beneath the one it came from.
- */
-internal data class EditorState(val trail: List<Stop> = listOf(Stop("", 0))) {
-    data class Stop(val section: String, val page: Int)
-
-    val here: Stop get() = trail.last()
-
-    fun into(section: String): EditorState = copy(trail = trail + Stop(section, 0))
-
-    fun up(): EditorState = if (trail.size > 1) copy(trail = trail.dropLast(1)) else this
-
-    fun turn(page: Int): EditorState = copy(trail = trail.dropLast(1) + here.copy(page = page))
-}
-
-/**
- * The changes one open editor holds and has not saved, by setting path: the one place edits gather before the one
- * save, so a section, and later a list entry, changes the same draft. Thread-safe: clicks stage on the player's
- * thread and a save completes off it.
- */
-internal class Draft {
-    private val edits = LinkedHashMap<String, String>()
-
-    // Written on the player's thread, read when the menu closes, so a close the editor caused discards nothing.
-    @Volatile var asking: Boolean = false
-
-    @Volatile var saving: Boolean = false
-
-    @Synchronized fun snapshot(): Map<String, String> = LinkedHashMap(edits)
-
-    @Synchronized fun find(path: String): String? = edits[path]
-
-    @Synchronized fun put(path: String, value: String) {
-        edits[path] = value
-    }
-
-    @Synchronized fun remove(path: String) {
-        edits.remove(path)
-    }
-
-    /** Forgets each change of [saved] still staged with the value saved; one staged again meanwhile stays. */
-    @Synchronized fun forget(saved: Map<String, String>) {
-        saved.forEach { (path, value) -> if (edits[path] == value) edits.remove(path) }
-    }
-
-    @Synchronized fun clear(): Int = edits.size.also { edits.clear() }
-
-    @Synchronized fun count(prefix: String = ""): Int = edits.keys.count { prefix.isEmpty() || it.startsWith("$prefix.") }
-}
-
-/** What the chest editor needs from the server: overridden by unit tests, which have none. */
-internal interface EditorHost {
-    /** The longest text [ask] takes. */
-    val textCapacity: Int
-
-    /** Asks [player] [question] where they can answer it. */
-    suspend fun ask(player: Player, question: TextQuestion): Answer<String>
-
-    /** Starts [block] on the clicking player's thread, outliving the menu, as [MenuClick.launch] does. */
-    fun launch(click: MenuClick<EditorState>, block: suspend () -> Unit)
-
-    /** Shows [spec] at [state] to [player] again, after a question closed it. */
-    fun reopen(player: Player, spec: MenuSpec<EditorState>, state: EditorState)
-}
-
-/**
- * The shared save path of both front ends: checks the permission again on the player's thread, writes through
- * [ConfigFile.update] off it with [schedule], tells the player the outcome, and runs the saved callback.
- */
-internal class Saves(
-    private val text: Text,
-    private val allowed: (Player) -> Boolean,
-    private val onSaved: ((ConfigAdminEdit) -> Unit)?,
-    /** Runs the work off every tick thread, or `refused` when the plugin is shutting down. */
-    private val schedule: (work: () -> Unit, refused: () -> Unit) -> Unit,
-    private val owner: String,
-) {
-    /**
-     * Saves [changes] to [file] for [player], called on the player's thread; [then] runs with whether they were saved,
-     * on whichever thread the outcome was known.
-     */
-    fun save(player: Player, file: ConfigFile<*>, changes: Map<String, String>, then: (Boolean) -> Unit = {}) {
-        if (changes.isEmpty()) {
-            player.sendMessage(text.render("<muted>Nothing changed."))
-            then(false)
-            return
-        }
-        // Security boundary: the editor may have stayed open after its permission was taken away.
-        if (!allowed(player)) {
-            player.sendMessage(text.render("<danger>Not saved: <reason>", "reason" to "you may no longer edit this configuration."))
-            then(false)
-            return
-        }
-        val refused = {
-            player.sendMessage(text.render("<danger>Not saved: <reason>", "reason" to "$owner is shutting down."))
-            then(false)
-        }
-        schedule({
-            var saved = false
-            try {
-                when (val result = file.update(changes)) {
-                    is SculkResult.Success -> {
-                        saved = true
-                        player.sendMessage(text.render("<success>Saved <count> setting(s).", "count" to changes.size))
-                        onSaved?.invoke(ConfigAdminEdit(player, file, changes.keys.toList()))
-                    }
-
-                    is SculkFailure -> player.sendMessage(text.render("<danger>Not saved: <reason>", "reason" to result.message))
-                }
-            } finally {
-                then(saved)
-            }
-        }, refused)
-    }
-}
-
-/**
- * The chest front end of [ConfigAdmin] for one file: a menu of pages with an item per setting and per nested
- * section. Clicks stage changes in a [Draft], each checked as a save would check it; Save writes them all at once
- * through [Saves], as the dialog's Save does, and Discard drops them. Built per open, on any thread; the menu runs on
- * the player's thread.
+ * The chest front end of [ConfigAdmin] for one file: pages of settings and sections, lists and maps with their
+ * entries, and a chooser for a setting's choices. Clicks stage [ConfigEdit]s in a [Draft], each checked as it is made;
+ * Save writes them all at once through [Saves], as the dialog's Save does, and Discard drops them. Built per open, on
+ * any thread; the menu runs on the player's thread.
  */
 internal class ChestEditor(
     private val file: ConfigFile<*>,
@@ -150,18 +40,24 @@ internal class ChestEditor(
     private val editable: (ConfigField) -> Boolean,
     private val saves: Saves,
     private val host: EditorHost,
+    private val hooks: EntryLooks = EntryLooks(),
 ) {
     private val draft = Draft()
     private val rows = look.rows
     private val contentSlots = (0 until (rows - 1) * COLUMNS).toList()
     private val base = (rows - 1) * COLUMNS
+    private val lines = look.lines
+
+    // The one delete or clear waiting for its second Q press; any other click drops it. Only the player's thread uses it.
+    private var armed: Armed? = null
+
+    @Volatile private var cached: View? = null
 
     val spec: MenuSpec<EditorState> = menu<EditorState>(MenuLayout.chest(rows)) {
         this.text = this@ChestEditor.text
-        title("<primary>$title<muted><where>") { state ->
-            val section = state.here.section
-            mapOf("where" to if (section.isEmpty()) "" else " › $section")
-        }
+        title("<primary>$title<muted><where>") { state -> mapOf("where" to crumbs(state.here.section)) }
+        // A Q press waiting for its second turns back after CONFIRM_MILLIS; the redraw reads a cached view, so it is cheap.
+        tickEvery(TICKS_PER_SECOND)
         render { state -> draw(state) }
         onClose { _, player ->
             val count = draft.count()
@@ -171,93 +67,728 @@ internal class ChestEditor(
         }
     }
 
-    private fun fields(): List<ConfigField> = file.fields().filter(editable)
+    private class Armed(val path: String, val at: Long, val action: String)
+
+    /** One item of a section's page. */
+    private sealed interface Item {
+        val path: String
+
+        data class Setting(val field: ConfigField) : Item {
+            override val path: String get() = this@Setting.field.path
+        }
+
+        /** A section of settings; [optional] when it may be cleared, as a section that may be null can. */
+        data class Section(override val path: String, val optional: ConfigCollection?) : Item
+
+        data class Holder(val collection: ConfigCollection) : Item {
+            override val path: String get() = collection.path
+        }
+
+        data class Unset(val collection: ConfigCollection) : Item {
+            override val path: String get() = collection.path
+        }
+    }
+
+    /**
+     * The configuration as the draft would leave it, drawn once per change of the draft or the file: every setting,
+     * those the editor shows, the collections, the file's own settings to tell unsaved values, and the first problem a
+     * save would refuse. [stale] says why the draft no longer applies to the file, when it does not.
+     */
+    private inner class View(val version: Long, val value: Any) {
+        val all: List<ConfigField>
+        val collections: Map<String, ConfigCollection>
+        val stale: String?
+        val problem: SculkFailure?
+        val saved: Map<String, ConfigField> by lazy { file.fields().associateBy { it.path } }
+        private val looks = HashMap<String, EntryLook?>()
+        private val pages = HashMap<String, List<Item>>()
+        private val shown = HashMap<String, Boolean>()
+
+        init {
+            val edits = draft.all()
+            if (edits.isEmpty()) {
+                all = file.fields()
+                collections = file.collections().associateBy { it.path }
+                stale = null
+                problem = null
+            } else {
+                val fields = file.fields(edits)
+                val held = file.collections(edits)
+                stale = (fields as? SculkFailure ?: held as? SculkFailure)?.let(::reason)
+                all = fields.getOrNull() ?: file.fields()
+                collections = (held.getOrNull() ?: file.collections()).associateBy { it.path }
+                problem = if (stale == null) file.check(edits) as? SculkFailure else null
+            }
+        }
+
+        val fields: Map<String, ConfigField> = all.filter(editable).associateBy { it.path }
+
+        /** Whether the editor shows the collection at [path]: an empty one always, one with settings when it shows one of them. */
+        fun shows(path: String): Boolean = shown.getOrPut(path) {
+            val inside = all.filter { EditorPaths.within(it.path, path) }
+            inside.isEmpty() || inside.any { it.path in fields }
+        }
+
+        // The menu draws again every second while it is open; what a section shows only changes with the view.
+        fun items(section: String): List<Item> = pages.getOrPut(section) { items(this, section) }
+
+        /** Whether anything the editor shows lies inside [path]. */
+        fun reaches(path: String): Boolean = fields.keys.any { EditorPaths.within(it, path) } ||
+            collections.keys.any { EditorPaths.within(it, path) && it != path && shows(it) }
+
+        /** What a save would refuse inside [path], relative to it, or null. */
+        fun problemIn(path: String): String? {
+            val failure = problem ?: return null
+            if (failure !is InvalidConfig) return if (path.isEmpty()) clip(failure.message, PROBLEM) else null
+            if (!EditorPaths.within(failure.path, path)) return null
+            val inner = failure.path.removePrefix(path).removePrefix(".")
+            val where = if (inner.isEmpty() || failure.path.isEmpty()) "" else "$inner: "
+            return clip("${where}expected ${failure.expected}, found ${failure.received}.", PROBLEM)
+        }
+
+        fun lookOf(path: String): EntryLook? = looks.getOrPut(path) {
+            val hook = hooks.lookFor(file, path) ?: return@getOrPut null
+            try {
+                hook.draw(file, path, draft.all())
+            } catch (failure: Exception) {
+                host.report("The entry look for ${file.path.fileName} $path failed", failure)
+                null
+            }
+        }
+
+        /** Whether [field] differs from the file's value at its path. */
+        fun unsaved(field: ConfigField): Boolean = if (field.secret) {
+            draft.changes().any { it is ConfigEdit.Set && it.path == field.path }
+        } else {
+            saved[field.path]?.current != field.current
+        }
+    }
+
+    private fun view(): View {
+        val value = file.value
+        val version = draft.version
+        cached?.takeIf { it.version == version && it.value === value }?.let { return it }
+        return View(version, value).also { cached = it }
+    }
 
     private fun MenuRender<EditorState>.draw(state: EditorState) {
+        val view = view()
         val here = state.here
-        val entries = entries(fields(), here.section)
-        val page = paginate(contentSlots, entries, here.page, ::icon) { entry ->
-            when (entry) {
-                is Entry.Setting -> edit(this, entry.field.path)
-                is Entry.Section -> update { it.into(entry.path) }
-            }
+        val collection = view.collections[here.section]?.takeIf { it.shape == Shape.LIST || it.shape == Shape.MAP }
+        val page = when {
+            here.choosing -> chooser(view, here)
+            collection != null -> entries(view, collection, state)
+            else -> paginate(contentSlots, view.items(here.section), here.page, { icon(view, it) }) { item -> act(this, item) }
         }
         val pending = draft.count()
         val used = mutableSetOf<Int>()
         fun button(slot: Int, item: ItemSpec, onClick: MenuClick<EditorState>.() -> Unit) {
-            slot(base + slot, item, onClick)
+            slot(base + slot, item) { handle(this) { onClick() } }
             used += base + slot
         }
         if (state.trail.size > 1) button(BACK, look.back) { update { it.up() } }
         if (page.hasPrevious) button(PREVIOUS, look.previous) { update { it.turn(page.number - 1) } }
         if (page.hasNext) button(NEXT, look.next) { update { it.turn(page.number + 1) } }
-        button(SAVE, look.save.with { value("count", pending) }) { save(this) }
+        if (collection != null) {
+            button(ADD, look.add) { add(this, collection) }
+            button(ARRANGE, if (state.arrange) look.arranging else look.arrange) { update { it.copy(arrange = !it.arrange) } }
+        }
+        val trouble = view.stale ?: view.problemIn("")
+        val save = look.save.with {
+            value("count", pending)
+            if (trouble != null) {
+                lore(look.save.lore + lines.problem)
+                value("problem", trouble)
+            }
+        }
+        button(SAVE, save) { save(this) }
         if (pending > 0) button(DISCARD, look.discard.with { value("count", pending) }) { discard(this) }
         look.filler?.let { filler -> (base until base + COLUMNS).filter { it !in used }.forEach { slot(it, filler) } }
     }
 
-    private fun icon(entry: Entry): ItemSpec = when (entry) {
-        is Entry.Setting -> settingIcon(entry.field)
-        is Entry.Section -> sectionIcon(entry)
+    /** What the section at [section] shows, in the order its class declares it. */
+    private fun items(view: View, section: String): List<Item> = file.keysOf(section).mapNotNull { key ->
+        val path = EditorPaths.child(section, key)
+        val collection = view.collections[path]
+        when {
+            collection != null && collection.shape == Shape.SECTION -> when {
+                !view.shows(path) -> null
+                collection.present -> Item.Section(path, collection)
+                else -> Item.Unset(collection)
+            }
+
+            collection != null -> if (view.shows(path)) Item.Holder(collection) else null
+
+            else -> view.fields[path]?.let(Item::Setting)
+                ?: if (view.all.none { it.path == path } && view.reaches(path)) Item.Section(path, null) else null
+        }
     }
 
-    private fun settingIcon(field: ConfigField): ItemSpec {
-        val staged = draft.find(field.path)
-        val shown = staged ?: field.current
+    private fun icon(view: View, item: Item): ItemSpec = when (item) {
+        is Item.Setting -> settingIcon(view, item.field)
+        is Item.Section -> sectionIcon(view, item)
+        is Item.Holder -> holderIcon(view, item.collection, listOf("Click to open"))
+        is Item.Unset -> unsetIcon(item.collection)
+    }
+
+    /** A setting's icon; [hints] replace what the editor of its kind says a click does, as an entry of a list does. */
+    private fun settingIcon(view: View, field: ConfigField, hints: List<String>? = null): ItemSpec {
         val locked = lockedReason(field)
         val editor = FieldEditors.of(field)
-        val style = if (locked != null) look.locked else editor.style(field, shown, look)
-        val hint = locked ?: editor.hint(field, typing = typeable(shown))
-        val current = when {
-            field.secret -> if (staged != null) "(changed)" else "(secret)"
-            else -> clip(shown)
-        }
-        val saved = if (field.secret) "(secret)" else clip(field.current)
+        val style = if (locked != null) look.locked else editor.style(field, field.current, look)
+        val unsaved = view.unsaved(field)
+        val current = if (field.secret) (if (unsaved) "(changed)" else "(secret)") else clip(field.current)
+        val saved = if (field.secret) "(secret)" else clip(view.saved[field.path]?.current ?: "")
         val bounds = bounds(field)
-        return style.spec.with {
-            name = style.name ?: "<primary><setting>"
-            lore(style.lore.ifEmpty { defaultLore(field, staged != null, bounds) })
-            value("setting", field.path.substringAfterLast('.'))
-            value("path", field.path)
+        val shown = if (locked != null) listOf(locked) else hints ?: editor.hints(field, typing = typeable(field.current))
+        return styled(style, field.path, field.comment, shown, view.problemIn(field.path)) {
             value("current", current)
             value("saved", saved)
             value("bounds", bounds)
-            value("hint", hint)
-            value("comment", field.comment.joinToString(" "))
-            field.comment.forEachIndexed { index, line -> value("comment-$index", line) }
+            listOf(if (unsaved) lines.unsaved else lines.current) + listOfNotNull(lines.bounds.takeIf { bounds.isNotEmpty() })
         }
     }
 
-    private fun defaultLore(field: ConfigField, unsaved: Boolean, bounds: String): List<String> = buildList {
-        if (unsaved) {
-            add("<warning><current> <muted>(unsaved)")
-            add("<muted>Saved: <saved>")
+    private fun sectionIcon(view: View, item: Item.Section): ItemSpec {
+        val count = view.fields.keys.count { EditorPaths.within(it, item.path) }
+        val hints = buildList {
+            add("Click to open")
+            addAll(itemHints(item.path))
+            if (item.optional != null) add("Press Q to clear")
+        }
+        return styled(look.section, item.path, item.optional?.comment.orEmpty(), hints, view.problemIn(item.path)) {
+            value("count", count)
+            listOf(lines.settings) + changes(item.path)
+        }
+    }
+
+    private fun holderIcon(view: View, collection: ConfigCollection, hints: List<String>): ItemSpec =
+        styled(look.list, collection.path, collection.comment, hints, view.problemIn(collection.path)) {
+            value("count", collection.size)
+            listOf(lines.entries) + changes(collection.path)
+        }
+
+    private fun unsetIcon(collection: ConfigCollection): ItemSpec =
+        styled(look.unset, collection.path, collection.comment, listOf("Click to set") + itemHints(collection.path), null) {
+            listOf(lines.unset)
+        }
+
+    private fun ItemSpecBuilder.changes(path: String): List<String> {
+        val unsaved = draft.count(path)
+        value("unsaved", unsaved)
+        return if (unsaved > 0) listOf(lines.changes) else emptyList()
+    }
+
+    private fun itemHints(path: String): List<String> = if (hooks.itemFor(file, path) == null) {
+        emptyList()
+    } else {
+        listOf("Drop an item here to fill it in", "Shift-click to fill it from your hand")
+    }
+
+    /**
+     * [style] with the editor's name and three-part lore, or the operator's where they wrote one: the comment's first
+     * sentence, the lines [middle] returns after setting its placeholders, then a problem and the hints, or in their
+     * place the confirmation of a Q press waiting at [path].
+     */
+    private fun styled(
+        style: Styled,
+        path: String,
+        comment: List<String>,
+        hints: List<String>,
+        problem: String?,
+        summary: List<String> = emptyList(),
+        middle: ItemSpecBuilder.() -> List<String>,
+    ): ItemSpec {
+        val waiting = armed?.takeIf { it.path == path && fresh(it) }
+        return style.spec.with {
+            name = style.name ?: name ?: "<primary><setting>"
+            value("setting", EditorPaths.label(path))
+            value("path", path)
+            value("about", about(comment))
+            value("comment", comment.joinToString(" "))
+            comment.forEachIndexed { index, line -> value("comment-$index", line) }
+            value("hint", hints.joinToString("; "))
+            hints.forEachIndexed { index, hint -> value("hint-$index", hint) }
+            summary.forEachIndexed { index, line -> value("summary-$index", line) }
+            value("problem", problem.orEmpty())
+            value("action", waiting?.action.orEmpty())
+            val shown = middle()
+            val confirm = listOfNotNull(lines.confirm.takeIf { waiting != null })
+            val own = buildList {
+                if (comment.isNotEmpty()) add(lines.about)
+                summary.indices.forEach { add(lines.summary.replace("<line>", "<summary-$it>")) }
+                addAll(shown)
+                if (problem != null) add(lines.problem)
+                if (waiting == null) hints.indices.forEach { add(lines.hint.replace("<hint>", "<hint-$it>")) }
+            }
+            lore(if (style.lore.isEmpty()) own.filter { it.isNotEmpty() } + confirm else style.lore + confirm)
+        }
+    }
+
+    private fun MenuRender<EditorState>.entries(view: View, collection: ConfigCollection, state: EditorState) =
+        paginate(contentSlots, collection.entries.indices.toList(), state.here.page, { entryIcon(view, collection, it, state.arrange) }) {
+            entryClick(this, collection, it)
+        }
+
+    private fun entryIcon(view: View, collection: ConfigCollection, index: Int, arrange: Boolean): ItemSpec {
+        val path = collection.entries[index]
+        val own = when {
+            arrange -> listOf("Left-click to move later", "Right-click to move earlier")
+            collection.shape == Shape.MAP -> listOf("Shift-click to duplicate", "Shift-right-click to rename", "Press Q to delete")
+            else -> listOf("Shift-click to duplicate", "Press Q to delete")
+        }
+        fun hints(open: List<String>) = if (arrange) own else open + own
+        return when (collection.entryShape) {
+            Shape.VALUE -> view.all.firstOrNull { it.path == path }?.let { field ->
+                settingIcon(view, field, hints(valueHints(field.kind)))
+            } ?: look.entry.spec
+
+            Shape.LIST, Shape.MAP -> view.collections[path]?.let { holderIcon(view, it, hints(listOf("Left-click to open"))) }
+                ?: look.entry.spec
+
+            else -> sectionEntryIcon(view, path, hints(listOf("Left-click to open")))
+        }
+    }
+
+    private fun valueHints(kind: ConfigField.Kind): List<String> = when (kind) {
+        ConfigField.Kind.TOGGLE -> listOf("Click to switch")
+        ConfigField.Kind.CHOICE -> listOf("Left-click for the next choice", "Right-click for the one before")
+        else -> listOf("Click to type a new value")
+    }
+
+    private fun sectionEntryIcon(view: View, path: String, hints: List<String>): ItemSpec {
+        val hooked = view.lookOf(path)
+        val summary = hooked?.summary ?: fallbackSummary(view, path)
+        val style = hooked?.icon?.let { Styled(it, it.name, emptyList()) } ?: look.entry
+        return styled(style, path, emptyList(), hints, view.problemIn(path), summary) { changes(path) }
+    }
+
+    /** The first settings directly inside the entry at [path], as `key: value`. */
+    private fun fallbackSummary(view: View, path: String): List<String> = view.all.asSequence()
+        .filter { it.path.startsWith("$path.") && EditorPaths.labels(it.path.removePrefix("$path.")).size == 1 }
+        .take(SUMMARY)
+        .map { field -> "${EditorPaths.label(field.path)}: ${if (field.secret) "(secret)" else clip(field.current)}" }
+        .toList()
+
+    private fun MenuRender<EditorState>.chooser(view: View, here: EditorState.Stop) = run {
+        val field = view.fields[here.section]
+        val choices = field?.choices.orEmpty()
+        paginate(contentSlots, choices, here.page, { choice ->
+            look.choice.spec.with {
+                name = "<primary><choice>"
+                value("choice", choice)
+                glint = choice == field?.current
+                lore(listOf(lines.hint.replace("<hint>", "<pick>")))
+                value("pick", if (choice == field?.current) "Chosen now" else "Click to choose")
+            }
+        }) { choice ->
+            handle(this) {
+                val setting = view().fields[here.section] ?: return@handle refresh()
+                if (setValue(player, setting, choice)) update { it.up() }
+            }
+        }
+    }
+
+    /** Runs [action] for a click, dropping a Q press waiting for its second and handing it to [action] while it is fresh. */
+    private fun handle(click: MenuClick<EditorState>, action: (Armed?) -> Unit) {
+        val waiting = armed
+        armed = null
+        action(waiting?.takeIf(::fresh))
+        if (waiting != null) click.refresh()
+    }
+
+    private fun fresh(armed: Armed): Boolean = host.now() - armed.at < CONFIRM_MILLIS
+
+    /** Deletes or clears with [edits] when [waiting] is the press before this one at [path]; otherwise waits for that press. */
+    private fun confirm(click: MenuClick<EditorState>, waiting: Armed?, path: String, action: String, edits: () -> List<ConfigEdit>) {
+        if (waiting?.path == path) {
+            if (stageStructure(click.player, edits())) click.refresh()
         } else {
-            add("<value><current>")
+            armed = Armed(path, host.now(), action)
+            click.refresh()
         }
-        field.comment.indices.forEach { add("<muted><comment-$it>") }
-        if (bounds.isNotEmpty()) add("<muted><bounds>")
-        add("<secondary><hint>")
     }
 
-    private fun sectionIcon(section: Entry.Section): ItemSpec {
-        val unsaved = draft.count(section.path)
-        return look.section.spec.with {
-            name = look.section.name ?: "<primary><setting>"
-            lore(
-                look.section.lore.ifEmpty {
-                    listOfNotNull(
-                        "<muted><count> setting(s)",
-                        "<warning><unsaved> unsaved".takeIf { unsaved > 0 },
-                        "<secondary>Click to open.",
-                    )
-                },
-            )
-            value("setting", section.path.substringAfterLast('.'))
-            value("path", section.path)
-            value("count", section.fields.size)
-            value("unsaved", unsaved)
+    private fun act(click: MenuClick<EditorState>, item: Item) = handle(click) { waiting ->
+        when (item) {
+            is Item.Setting -> edit(click, item.path)
+            is Item.Holder -> if (click.click in FieldEditors.STEPS) click.update { it.into(item.path) }
+            is Item.Unset -> setSection(click, item.collection)
+            is Item.Section -> section(click, item, waiting)
         }
+    }
+
+    private fun section(click: MenuClick<EditorState>, item: Item.Section, waiting: Armed?) {
+        val drop = click.click == ClickType.DROP || click.click == ClickType.CONTROL_DROP
+        when {
+            drop && item.optional != null -> confirm(click, waiting, item.path, "clear") { listOf(ConfigEdit.Clear(item.path)) }
+            fill(click, item.path, emptyList()) -> Unit
+            click.click in FieldEditors.STEPS -> click.update { it.into(item.path) }
+        }
+    }
+
+    private fun setSection(click: MenuClick<EditorState>, collection: ConfigCollection) {
+        val insert = ConfigEdit.Insert(collection.path)
+        if (fill(click, collection.path, listOf(insert))) return
+        if (click.click !in FieldEditors.STEPS) return
+        if (stageStructure(click.player, listOf(insert))) click.update { it.into(collection.path) }
+    }
+
+    /**
+     * Fills the section at [path], after [first], from the item on the cursor, or with a shift-click the one in the
+     * main hand, when the plugin reads its type from items; false when this click is not that. The item is only
+     * read: the click is refused, so the cursor keeps its item, and the editor never gives or takes one.
+     */
+    private fun fill(click: MenuClick<EditorState>, path: String, first: List<ConfigEdit>): Boolean {
+        val hook = hooks.itemFor(file, path) ?: return false
+        val stack = host.cursor(click.player)?.takeUnless(::empty)
+            ?: host.hand(click.player)?.takeUnless(::empty)?.takeIf { click.click == ClickType.SHIFT_LEFT }
+            ?: return false
+        val edit = read(hook, path, stack)
+        if (edit == null) {
+            click.player.sendMessage(text.render("<danger>That item cannot fill <setting>.", "setting" to EditorPaths.label(path)))
+            return true
+        }
+        if (stage(click.player, draft.changes() + first + edit, first + edit, strict = true)) click.refresh()
+        return true
+    }
+
+    private fun read(hook: EntryLooks.FromItem<*>, path: String, stack: ItemStack): ConfigEdit? = try {
+        hook.edit(path, stack)
+    } catch (failure: Exception) {
+        host.report("Reading an item for ${file.path.fileName} $path failed", failure)
+        null
+    }
+
+    private fun entryClick(click: MenuClick<EditorState>, collection: ConfigCollection, index: Int) = handle(click) { waiting ->
+        // Read again at the click, so a change since the draw acts on the list as it is now.
+        val now = view().collections[collection.path] ?: return@handle click.refresh()
+        if (index >= now.size) return@handle click.refresh()
+        val path = now.entries[index]
+        val type = click.click
+        when {
+            type == ClickType.DROP || type == ClickType.CONTROL_DROP ->
+                confirm(click, waiting, path, "delete") { listOf(ConfigEdit.Remove(path)) }
+
+            click.state.arrange && (type == ClickType.LEFT || type == ClickType.RIGHT) -> move(
+                click,
+                now,
+                index,
+                later = type == ClickType.LEFT,
+            )
+
+            type == ClickType.SHIFT_LEFT -> duplicate(click, now, index)
+
+            type == ClickType.SHIFT_RIGHT && now.shape == Shape.MAP -> askKey(
+                click,
+                now,
+                "Rename <setting>",
+                now.keys[index],
+                now.keys[index],
+            ) { key ->
+                listOf(ConfigEdit.Rename(path, key)) to click.state
+            }
+
+            type != ClickType.LEFT && type != ClickType.RIGHT -> Unit
+
+            now.entryShape == Shape.VALUE -> valueEntry(click, path)
+
+            else -> click.update { it.into(path) }
+        }
+    }
+
+    private fun valueEntry(click: MenuClick<EditorState>, path: String) {
+        val field = view().fields[path] ?: return click.refresh()
+        val locked = lockedReason(field)
+        if (locked != null) return inFile(click.player, field, locked)
+        when (field.kind) {
+            ConfigField.Kind.TOGGLE, ConfigField.Kind.CHOICE -> FieldEditors.of(field).click(click.click, Edit(click, field))
+            else -> Edit(click, field).type(if (field.secret) "" else field.current, allowEmpty = field.kind == ConfigField.Kind.TEXT)
+        }
+    }
+
+    private fun move(click: MenuClick<EditorState>, collection: ConfigCollection, index: Int, later: Boolean) {
+        val to = if (later) index + 1 else index - 1
+        if (to !in 0 until collection.size) return
+        if (!stageStructure(click.player, listOf(ConfigEdit.Move(collection.entries[index], to)))) return
+        val page = to / contentSlots.size
+        if (page != click.state.here.page) click.update { it.turn(page) } else click.refresh()
+    }
+
+    private fun duplicate(click: MenuClick<EditorState>, collection: ConfigCollection, index: Int) {
+        val from = collection.entries[index]
+        if (collection.shape == Shape.LIST) {
+            if (stageStructure(click.player, listOf(ConfigEdit.Copy(from, collection.pathOf(index + 1))))) click.refresh()
+            return
+        }
+        askKey(click, collection, "Copy <setting> as", collection.keys[index], "") { key ->
+            val copy = collection.pathOf(key)
+            listOf(ConfigEdit.Copy(from, copy), ConfigEdit.Move(copy, index + 1)) to click.state
+        }
+    }
+
+    private fun add(click: MenuClick<EditorState>, collection: ConfigCollection) {
+        if (collection.shape == Shape.MAP) {
+            askKey(click, collection, "Key of the new entry in <setting>", EditorPaths.label(collection.path), "") { key ->
+                val path = collection.pathOf(key)
+                val opens = collection.entryShape != Shape.VALUE
+                listOf(ConfigEdit.Insert(path)) + prefill(click.player, collection, path) to
+                    if (opens) click.state.into(path) else click.state
+            }
+            return
+        }
+        val path = collection.pathOf(collection.size)
+        when (collection.entryShape) {
+            Shape.VALUE -> when (collection.entryKind) {
+                ConfigField.Kind.TOGGLE, ConfigField.Kind.CHOICE, null -> {
+                    if (stageStructure(click.player, listOf(ConfigEdit.Insert(path)))) click.refresh()
+                }
+
+                else -> askValue(click, collection, path)
+            }
+
+            else -> {
+                val edits = listOf(ConfigEdit.Insert(path)) + prefill(click.player, collection, path)
+                if (stage(click.player, draft.changes() + edits, edits, strict = false)) click.update { it.into(path) }
+            }
+        }
+    }
+
+    /** An edit that fills a new entry at [path] from the item the operator holds, when the plugin reads entries from items. */
+    private fun prefill(player: Player, collection: ConfigCollection, path: String): List<ConfigEdit> {
+        if (collection.entryShape != Shape.SECTION) return emptyList()
+        val hook = hooks.itemFor(file, path) ?: return emptyList()
+        val stack = host.cursor(player)?.takeUnless(::empty) ?: host.hand(player)?.takeUnless(::empty) ?: return emptyList()
+        return listOfNotNull(read(hook, path, stack))
+    }
+
+    /** Asks for a new entry of a list of values and adds it once it passes the configuration's checks. */
+    private fun askValue(click: MenuClick<EditorState>, collection: ConfigCollection, path: String) {
+        prompt(click, "Add to <setting>", EditorPaths.label(collection.path), "", allowEmpty = true) { typed ->
+            val insert = ConfigEdit.Insert(path, typed)
+            if (stage(click.player, draft.changes() + insert, listOf(insert), strict = true)) click.state else null
+        }
+    }
+
+    /**
+     * Asks for a key of [collection] under [title], a template whose `<setting>` is [setting], refusing a blank key, one
+     * it has, or one its keys cannot be, before anything is staged; [edits] gives what to stage for the key and where
+     * the menu opens after.
+     */
+    private fun askKey(
+        click: MenuClick<EditorState>,
+        collection: ConfigCollection,
+        title: String,
+        setting: String,
+        initial: String,
+        edits: (String) -> Pair<List<ConfigEdit>, EditorState>,
+    ) {
+        prompt(click, title, setting, initial, allowEmpty = false) { typed ->
+            val key = typed.trim()
+            // The keys as the draft leaves them, read at the answer: the menu may have staged more since the question.
+            val keys = view().collections[collection.path]?.keys ?: collection.keys
+            val refusal = when {
+                key.isEmpty() -> "a key must not be empty."
+
+                key in keys -> "${EditorPaths.label(collection.path)} already has '$key'."
+
+                collection.keyKind == ConfigField.Kind.CHOICE && key !in collection.keyChoices ->
+                    "a key must be one of ${collection.keyChoices.joinToString()}."
+
+                collection.keyKind == ConfigField.Kind.WHOLE && key.toLongOrNull() == null -> "a key must be a whole number."
+
+                else -> null
+            }
+            if (refusal != null) {
+                click.player.sendMessage(text.render("<danger>Not changed: <reason>", "reason" to refusal))
+                return@prompt null
+            }
+            val (staged, then) = edits(key)
+            if (stage(click.player, draft.changes() + staged, staged, strict = false)) then else null
+        }
+    }
+
+    private fun edit(click: MenuClick<EditorState>, path: String) {
+        // Read again at the click, so a reload since the draw edits the file's present value.
+        val field = view().fields[path] ?: return click.refresh()
+        val locked = lockedReason(field)
+        if (locked != null) {
+            inFile(click.player, field, locked)
+            return
+        }
+        FieldEditors.of(field).click(click.click, Edit(click, field))
+    }
+
+    private inner class Edit(private val click: MenuClick<EditorState>, override val field: ConfigField) : FieldEdit {
+        override val shown: String get() = this@Edit.field.current
+
+        override fun stage(value: String) {
+            if (setValue(click.player, field, value)) click.refresh()
+        }
+
+        override fun refuse(template: String, vararg values: Pair<String, Any?>) {
+            click.player.sendMessage(text.render(template, *values))
+        }
+
+        override fun type(initial: String, allowEmpty: Boolean) {
+            if (!typeable(initial)) return inFile(click.player, field, "edit it in the file.")
+            prompt(click, "Set <setting>", field.path, initial, allowEmpty) { typed ->
+                // Read again at the answer: the entry may have moved while the question was open.
+                val now = view().fields[field.path] ?: field
+                if (setValue(click.player, now, typed)) click.state else null
+            }
+        }
+
+        override fun choose() {
+            click.update { it.choose(field.path) }
+        }
+    }
+
+    /**
+     * Stages [value] for [field]: replacing the draft's last value for it when no entry has moved since, dropping it
+     * when the value is the one the setting would have without it, an empty secret keeping the old one.
+     */
+    private fun setValue(player: Player, field: ConfigField, value: String): Boolean {
+        val edits = draft.changes()
+        val last = edits.indexOfLast { it !is ConfigEdit.Set || it.path == field.path }
+        val replaces = last >= 0 && edits[last].let { it is ConfigEdit.Set && it.path == field.path }
+        val without = if (replaces) edits.filterIndexed { index, _ -> index != last } else edits
+        val set = ConfigEdit.Set(field.path, value)
+        val next = when {
+            field.secret && value.isEmpty() -> without
+            !field.secret && valueAt(without, field.path) == value -> without
+            replaces -> without.toMutableList().apply { add(last, set) }
+            else -> edits + set
+        }
+        if (next == edits) return true
+        return stage(player, next, if (next === without) emptyList() else listOf(set), strict = true)
+    }
+
+    private fun valueAt(edits: List<ConfigEdit>, path: String): String? =
+        file.fields(draft.with(edits, guards(edits))).getOrNull()?.firstOrNull { it.path == path }?.current
+
+    private fun stageStructure(player: Player, edits: List<ConfigEdit>): Boolean =
+        stage(player, draft.changes() + edits, edits, strict = false)
+
+    /**
+     * Makes [next] the draft's edits once it applies to the file, guarding each list and map [added] reaches into. A
+     * [strict] change is also checked as a save would check it, and refused when that finds a problem the draft did
+     * not have; a structural one only has to apply, and a problem it leaves shows on the entry in red.
+     */
+    private fun stage(player: Player, next: List<ConfigEdit>, added: List<ConfigEdit>, strict: Boolean): Boolean {
+        if (draft.saving) {
+            player.sendMessage(text.render("<muted>Saving; try again in a moment."))
+            return false
+        }
+        val guards = guards(added)
+        val candidate = draft.with(next, guards)
+        val refusal = if (strict) {
+            val checked = file.check(candidate) as? SculkFailure
+            val before = draft.all().takeIf { it.isNotEmpty() }?.let { file.check(it) as? SculkFailure }
+            checked?.takeIf { before == null || it.message != before.message }
+        } else {
+            file.collections(candidate) as? SculkFailure
+        }
+        if (refusal != null) {
+            player.sendMessage(text.render("<danger>Not changed: <reason>", "reason" to reason(refusal)))
+            return false
+        }
+        draft.commit(next, guards)
+        return true
+    }
+
+    /**
+     * An [ConfigEdit.Unchanged] for the outermost list or map, as the file is now, that each of [edits] reaches into
+     * and the draft does not guard yet: its fingerprint covers every entry inside, so one guard per list is enough.
+     */
+    private fun guards(edits: List<ConfigEdit>): Map<String, ConfigEdit> {
+        if (edits.isEmpty()) return emptyMap()
+        val held = file.collections().filter { it.shape == Shape.LIST || it.shape == Shape.MAP }
+        val guards = LinkedHashMap<String, ConfigEdit>()
+        for (edit in edits) {
+            val paths = listOfNotNull(edit.path, (edit as? ConfigEdit.Copy)?.from)
+            for (path in paths) {
+                val outer = held.filter { EditorPaths.within(path, it.path) }.minByOrNull { it.path.length } ?: continue
+                if (!draft.guarded(outer.path)) guards.putIfAbsent(outer.path, outer.unchanged())
+            }
+        }
+        return guards
+    }
+
+    /**
+     * Asks for text under [title], a trusted template whose `<setting>` is [setting], and hands each answer to [accept],
+     * which returns where the menu opens after, or null to ask again.
+     */
+    private fun prompt(
+        click: MenuClick<EditorState>,
+        title: String,
+        setting: String,
+        initial: String,
+        allowEmpty: Boolean,
+        accept: (String) -> EditorState?,
+    ) {
+        val player = click.player
+        val state = click.state
+        val limit = minOf(host.textCapacity, textLimit(initial) ?: host.textCapacity)
+        draft.asking = true
+        host.launch(click) {
+            try {
+                var typed = initial
+                var reopen = state
+                while (true) {
+                    when (val answer = host.ask(player, question(title, setting, typed, limit, allowEmpty))) {
+                        is Answer.Given -> {
+                            typed = answer.value
+                            reopen = accept(typed) ?: continue
+                            break
+                        }
+
+                        is Answer.Cancelled -> when (answer.reason) {
+                            Answer.Reason.CLOSED, Answer.Reason.TIMED_OUT -> break
+
+                            Answer.Reason.UNSUPPORTED -> {
+                                player.sendMessage(
+                                    text.render("<muted><setting>: <reason>", "setting" to setting, "reason" to "edit it in the file."),
+                                )
+                                break
+                            }
+
+                            else -> return@launch
+                        }
+                    }
+                }
+                host.reopen(player, spec, reopen)
+            } finally {
+                draft.asking = false
+            }
+        }
+    }
+
+    private fun question(title: String, setting: String, initial: String, limit: Int, allowEmpty: Boolean): TextQuestion =
+        textQuestion("<primary>$title") {
+            values = mapOf("setting" to setting)
+            this.initial = initial
+            maxLength = limit
+            this.allowEmpty = allowEmpty
+            label = setting
+        }
+
+    private fun save(click: MenuClick<EditorState>) {
+        val edits = draft.changes()
+        val guards = draft.guardEdits()
+        val version = draft.version
+        draft.saving = true
+        saves.save(click.player, file, edits, guards) { saved ->
+            if (saved && draft.version == version) draft.clear()
+            draft.saving = false
+            click.refresh()
+        }
+    }
+
+    private fun discard(click: MenuClick<EditorState>) {
+        val count = draft.clear()
+        click.player.sendMessage(text.render("<muted>Discarded <count> change(s).", "count" to count))
+        click.refresh()
     }
 
     /** Why [field] is edited only in the file, as a line of lore, or null when the menu edits it. */
@@ -276,155 +807,39 @@ internal class ChestEditor(
         player.sendMessage(text.render("<muted><setting>: <reason>", "setting" to field.path, "reason" to reason))
     }
 
-    private fun edit(click: MenuClick<EditorState>, path: String) {
-        // Read again at the click, so a reload since the draw edits the file's present value.
-        val field = fields().firstOrNull { it.path == path } ?: return click.refresh()
-        val locked = lockedReason(field)
-        if (locked != null) {
-            inFile(click.player, field, locked)
-            return
-        }
-        FieldEditors.of(field).click(click.click, Edit(click, field))
-    }
+    private fun reason(failure: SculkFailure): String = listOfNotNull(failure.message, failure.hint).joinToString(" ")
 
-    private inner class Edit(private val click: MenuClick<EditorState>, override val field: ConfigField) : FieldEdit {
-        override val shown: String get() = this@Edit.field.let { setting -> draft.find(setting.path) ?: setting.current }
+    private fun empty(stack: ItemStack): Boolean = stack.isEmpty
 
-        override fun stage(value: String) {
-            if (stage(click.player, field, value)) click.refresh()
-        }
-
-        override fun refuse(template: String, vararg values: Pair<String, Any?>) {
-            click.player.sendMessage(text.render(template, *values))
-        }
-
-        override fun type(initial: String, allowEmpty: Boolean) {
-            if (!typeable(initial)) return inFile(click.player, field, "edit it in the file.")
-            ask(click, field, initial, allowEmpty)
-        }
-    }
-
-    /**
-     * Stages [value] for [field] after checking every staged change with it as a save would, and tells [player]
-     * why when it is refused, keeping the old value. A value equal to the file's, or an empty secret, unstages it.
-     */
-    private fun stage(player: Player, field: ConfigField, value: String): Boolean {
-        val unchanged = if (field.secret) value.isEmpty() else value == field.current
-        if (unchanged) {
-            draft.remove(field.path)
-            return true
-        }
-        val changes = draft.snapshot() + (field.path to value)
-        return when (val checked = file.check(changes)) {
-            is SculkResult.Success -> {
-                draft.put(field.path, value)
-                true
-            }
-
-            is SculkFailure -> {
-                player.sendMessage(text.render("<danger>Not changed: <reason>", "reason" to checked.message))
-                false
-            }
-        }
-    }
-
-    // The question replaces the menu; the menu comes back with the draft once it is answered or closed.
-    private fun ask(click: MenuClick<EditorState>, field: ConfigField, initial: String, allowEmpty: Boolean) {
-        val player = click.player
-        val state = click.state
-        val limit = minOf(host.textCapacity, textLimit(initial) ?: host.textCapacity)
-        draft.asking = true
-        host.launch(click) {
-            try {
-                var typed = initial
-                while (true) {
-                    val question = question(field, typed, limit, allowEmpty)
-                    when (val answer = host.ask(player, question)) {
-                        is Answer.Given -> {
-                            typed = answer.value
-                            if (stage(player, field, typed)) break
-                        }
-
-                        is Answer.Cancelled -> when (answer.reason) {
-                            Answer.Reason.CLOSED, Answer.Reason.TIMED_OUT -> break
-
-                            Answer.Reason.UNSUPPORTED -> {
-                                inFile(player, field, "edit it in the file.")
-                                break
-                            }
-
-                            else -> return@launch
-                        }
-                    }
-                }
-                host.reopen(player, spec, state)
-            } finally {
-                draft.asking = false
-            }
-        }
-    }
-
-    private fun question(field: ConfigField, initial: String, limit: Int, allowEmpty: Boolean): TextQuestion =
-        textQuestion("<primary>Set <setting>") {
-            values = mapOf("setting" to field.path)
-            this.initial = initial
-            maxLength = limit
-            this.allowEmpty = allowEmpty
-            label = field.path
-        }
-
-    private fun save(click: MenuClick<EditorState>) {
-        val changes = draft.snapshot()
-        draft.saving = true
-        saves.save(click.player, file, changes) { saved ->
-            if (saved) draft.forget(changes)
-            draft.saving = false
-            click.refresh()
-        }
-    }
-
-    private fun discard(click: MenuClick<EditorState>) {
-        val count = draft.clear()
-        click.player.sendMessage(text.render("<muted>Discarded <count> change(s).", "count" to count))
-        click.refresh()
+    /** The trail of [path] for the title: ` › wheel-rewards › #3`, the last [CRUMBS] steps of it. */
+    private fun crumbs(path: String): String {
+        val labels = EditorPaths.labels(path)
+        if (labels.isEmpty()) return ""
+        val shown = if (labels.size > CRUMBS) listOf("…") + labels.takeLast(CRUMBS) else labels
+        return shown.joinToString("") { " › $it" }
     }
 
     private companion object {
         const val COLUMNS = 9
         const val BACK = 0
+        const val ADD = 2
         const val PREVIOUS = 3
         const val SAVE = 4
         const val NEXT = 5
+        const val ARRANGE = 6
         const val DISCARD = 8
+        const val SUMMARY = 3
+        const val CRUMBS = 3
+        const val PROBLEM = 60
+        const val CONFIRM_MILLIS = 3_000L
+        const val TICKS_PER_SECOND = 20
     }
 }
 
-/** One item of a section's page: a setting, or a section nested in it, which a click opens. */
-internal sealed interface Entry {
-    data class Setting(val field: ConfigField) : Entry
-
-    data class Section(val path: String, val fields: List<ConfigField>) : Entry
-}
-
-/** What the section at [section] shows, in the file's order: its own settings, and each nested section once, where its first setting is. */
-internal fun entries(fields: List<ConfigField>, section: String): List<Entry> {
-    val prefix = if (section.isEmpty()) "" else "$section."
-    val order = LinkedHashMap<String, MutableList<ConfigField>>()
-    val sections = HashSet<String>()
-    for (field in fields) {
-        if (!field.path.startsWith(prefix)) continue
-        val rest = field.path.removePrefix(prefix)
-        val dot = rest.indexOf('.')
-        val key = if (dot < 0) field.path else (prefix + rest.substring(0, dot)).also { sections += it }
-        order.getOrPut(key) { mutableListOf() } += field
-    }
-    return order.map { (path, held) -> if (path in sections) Entry.Section(path, held.toList()) else Entry.Setting(held.single()) }
-}
-
-/** [value] cut to what a line of lore shows well, with an ellipsis; `(empty)` for nothing. */
-internal fun clip(value: String): String = when {
+/** [value] cut to [max] characters, with an ellipsis; `(empty)` for nothing. */
+internal fun clip(value: String, max: Int = LORE_VALUE): String = when {
     value.isEmpty() -> "(empty)"
-    value.length > LORE_VALUE -> value.take(LORE_VALUE - 1) + "…"
+    value.length > max -> value.take(max - 1) + "…"
     else -> value
 }
 

@@ -1,5 +1,6 @@
 package studio.sculk.config
 
+import kotlinx.serialization.KSerializer
 import studio.sculk.annotation.SculkExperimental
 
 /**
@@ -43,6 +44,16 @@ public sealed interface ConfigEdit {
     @SculkExperimental
     public class Insert(override val path: String, public val value: String? = null) : ConfigEdit {
         override fun toString(): String = "Insert($path)"
+    }
+
+    /**
+     * Replaces the section, entry, list, map or value at [path], which must exist, with [value] as [serializer] writes
+     * it, for an editor that builds a whole entry at once, such as one read from an item. The place must hold what
+     * [serializer] reads, as [ConfigFile.holds] says, and null only where it may be null. Text in [value] is literal.
+     */
+    @SculkExperimental
+    public class Replace<E>(override val path: String, public val serializer: KSerializer<E>, public val value: E) : ConfigEdit {
+        override fun toString(): String = "Replace($path)"
     }
 
     /** Adds a copy of the entry at [from] at [path], which [Insert] would accept; both must hold the same type. */

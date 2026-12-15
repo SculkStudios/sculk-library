@@ -106,6 +106,40 @@ internal object ConfigLoader {
         layout(serializer, options, editing.tree, editing.raw, collect = true)
     }
 
+    /** The value at [at] of [current] with [edits] applied, read by [reader] without the annotations' checks. */
+    @OptIn(SculkExperimental::class)
+    fun <T : Any, E> get(
+        path: Path,
+        serializer: KSerializer<T>,
+        options: ConfigOptions<T>,
+        current: T,
+        at: String,
+        reader: KSerializer<E>,
+        edits: List<ConfigEdit>,
+    ): SculkResult<E> = guarded(path, "edit") {
+        val editing = editing(path, serializer, options, current, raw = null)
+        edits.forEach(editing::apply)
+        val steps = steps(at) ?: throw ConfigDecodingException(InvalidConfig(path.name, at, null, "a setting of this configuration", at))
+        val slot = ConfigSchema.at(ConfigSchema.root(serializer.descriptor, options.module), steps, options.module)
+        val wanted = ConfigSchema.slot(reader.descriptor, emptyList(), options.module)
+        if (slot == null || !slot.sameType(wanted)) {
+            val found = slot?.descriptor?.serialName?.removeSuffix("?") ?: "nothing"
+            throw ConfigDecodingException(InvalidConfig(path.name, at, null, "a value of ${wanted.descriptor.serialName}", found))
+        }
+        val node = YamlTree.at(editing.tree, steps, keys(options))
+            ?: throw ConfigDecodingException(InvalidConfig(path.name, at, null, "a value at $at", "none"))
+        val context = DecodeContext(path.name, options.environment, options.module, lenient = true)
+        ValueDecoder(context, node, at).decodeSerializableValue(reader)
+    }
+
+    /** What the type declares at [at], or null when it has nothing there; the top for an empty path. */
+    fun slot(serializer: KSerializer<*>, options: ConfigOptions<*>, at: String): Slot? {
+        val steps = steps(at) ?: return null
+        return ConfigSchema.at(ConfigSchema.root(serializer.descriptor, options.module), steps, options.module)
+    }
+
+    private fun steps(path: String): List<Step>? = if (path.isEmpty()) emptyList() else ConfigPaths.parse(path)
+
     /** The settings, and with [collect] the collections, of [encoded], read against [raw], the file's tree, for placeholders. */
     fun <T : Any> layout(serializer: KSerializer<T>, options: ConfigOptions<T>, encoded: Node, raw: Node?, collect: Boolean): ConfigLayout =
         ConfigLayouts(options.module, keys(options), collect).of(ConfigSchema.root(serializer.descriptor, options.module), encoded, raw)

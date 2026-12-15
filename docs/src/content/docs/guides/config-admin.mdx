@@ -53,24 +53,28 @@ and the menu elsewhere. The constructors without `surfaces` keep that dialog-fir
 
 ## The chest menu
 
-A six-row chest, the bottom row for buttons. Picture `config.yml` with a few settings and a `storage`
-section:
+A six-row chest, the bottom row for buttons. Picture `rewards.yml` with a few settings, a `storage`
+section and a `wheel-rewards` list:
 
 - **Settings**, one item each: a lime or gray dye for a toggle, a comparator for a choice, a clock for a
   number, paper for text, a tripwire hook for a secret, and a chest for a nested section such as `storage`.
-- **Lore** on each setting: the value now (in yellow, with `(unsaved)` and the saved value under it, once
-  changed), the comment from `@Comment`, the bounds from `@Range`, `@DecimalRange` or the enum's choices,
-  and what a click does.
-- **Bottom row**: Back (inside a section), the page arrows, Save with the number of unsaved changes, and
-  Discard while there are some.
+- **Lists and maps**, one bookshelf each, with how many entries they hold. A click opens the list.
+- **Lore** in three parts on every item: the first sentence of its `@Comment`; what it holds, such as
+  `Current: 27`, in yellow with `(unsaved)` once changed, or `3 entries`; then one line per action, verb
+  first: `Left-click to add 1`, `Press Q to type a value`. A setting with a range or choices says them too.
+- **Bottom row**: Back (inside anything), the page arrows either side of Save, which counts the unsaved
+  changes, and Discard while there are some. On a list, Add and Arrange sit beside the arrows.
+- **Title**: where the operator is, such as `rewards.yml › wheel-rewards › #3`.
 
 | Setting | Click |
 | --- | --- |
 | Toggle | Any click switches it. |
-| Choice | Left click for the next choice, right click for the one before; it wraps around. |
+| Choice | Left click for the next choice, right click for the one before; it wraps around. Shift-click opens every choice to pick from. |
 | Number | Left click adds a step, right click takes one away, shift-click ten steps. Q types an exact value. A step stops at the range's bound, and a click at the bound tells the operator the limit. |
 | Text | A click asks for the new value. |
 | Section | A click opens it; Back returns. |
+| Section that may be empty | `Not set` until a click sets it to its defaults and opens it; once set, Q clears it. |
+| List or map | A click opens its entries. |
 
 A whole number steps by one; a decimal with a range by a hundredth of it, and one without by a tenth.
 
@@ -79,13 +83,44 @@ dialog or chat (see [Prompts](/guides/prompts/)). Without `prompts`, the editor 
 holds 50 characters; a longer value is edited in the file. After the answer the menu opens again where
 the operator was.
 
+### Lists and maps
+
+A list or map opens to a page of its entries, `#1`, `#2` and on for a list, the key for a map, each with
+a summary: the plugin's own (see [Entry icons and items](#entry-icons-and-items)), or the entry's first
+three settings as `name: value`.
+
+| On an entry | Does |
+| --- | --- |
+| Left click | Opens the entry: its settings, as a section's. A list inside it, such as a prize's commands, is again one button. |
+| Shift + left click | Duplicates the entry below itself. In a map it asks for the copy's key first. |
+| Shift + right click | Renames a map's entry; it asks for the new key. |
+| Q | Asks for a second press: the lore turns red with `Press Q again to delete`. A second Q within about three seconds deletes the entry; any other click, or the wait, cancels it. |
+
+**Add** puts a new entry at the end of a list, with its class's defaults, and opens it; when the plugin
+reads entries from items and the operator holds one, on the cursor or in the main hand, the entry starts
+from it. In a map, Add asks for the key first and refuses a blank key, one the map has, or one its keys
+cannot be, before anything is staged. A list of plain values, such as lore lines or commands, asks for the
+new value instead, and a click on a value edits it in place.
+
+**Arrange** turns arranging on and off, and its icon shows which: while it is on, a left click moves an
+entry one place later and a right click one place earlier.
+
+A new entry often starts out incomplete, such as a tier whose name must not be empty. What a save would
+refuse shows in red on the entry, and on Save, until it is fixed.
+
 ### Saving
 
-Clicks change nothing on disk. Each change is checked when it is made, by `ConfigFile.check`, with the
-same rules a load runs: a value out of range, a blank `@NotBlank` text or a rule of the configuration's
-`validate` block is refused with the reason in chat, and the old value stays. Save then writes every
-change at once, as the dialog's Save does; Discard drops them, and closing the menu with unsaved changes
-says they were discarded.
+Clicks change nothing on disk. Every change, a value or an entry added, copied, moved or deleted, waits
+in one draft. A value is checked when it is set, by `ConfigFile.check`, with the same rules a load runs:
+a value out of range, a blank `@NotBlank` text or a rule of the configuration's `validate` block is
+refused with the reason in chat, and the old value stays. Save then writes the whole draft at once, or
+none of it; Discard drops it, and closing the menu with unsaved changes says they were discarded.
+
+The draft holds entries by their place in the list, so it also remembers each list as it was when an
+entry of it was first changed. If the file changes underneath, an operator editing it or another plugin
+saving it, Save is refused with `wheel-rewards: expected wheel-rewards as it was when it was read` and
+nothing is written, rather than deleting or editing whatever entry now sits at that place. Discard and
+open the editor again to redo the change.
 
 ## The dialog
 
@@ -95,17 +130,58 @@ stored value.
 
 ## What it edits
 
-Every scalar setting of the configuration, from `ConfigFile.fields()`: text, toggles, whole and decimal
-numbers and enum choices; nested sections by their dotted path. The settings inside an existing entry of
-a list or map are edited as a section named by the entry's path, such as `wheel-rewards[2]`; adding,
-removing and reordering entries is done in the file for now, though the engine underneath already does it
-(see [Editing lists and maps](/guides/config/#editing-lists-and-maps)). Sealed choices are left to the
-file.
+Every setting of the configuration, from `ConfigFile.fields()`, and every list, map and section that may
+be empty, from `ConfigFile.collections()`: text, toggles, whole and decimal numbers and enum choices,
+nested sections, and the entries of lists and maps at any depth. The engine underneath is
+[Editing lists and maps](/guides/config/#editing-lists-and-maps). Sealed choices are left to the file. The
+`editable` filter judges a list by the settings inside it: a list with settings shows while it shows one
+of them, and an empty list always shows.
 
-Two kinds of scalar setting are shown but not editable. A setting whose value comes from an environment
+Two kinds of setting are shown but not editable. A setting whose value comes from an environment
 placeholder (`${NAME}`) stays in the file, since saving it would replace the placeholder with its value:
 the menu shows it as a barrier. A text setting longer than any surface holds (32,767 characters with a
-dialog) is named as too long to edit here.
+dialog) is named as too long to edit here. The dialog edits settings only, entries included; adding,
+removing and moving entries is the chest menu's.
+
+## Entry icons and items
+
+`EntryLooks` (experimental) gives the entries of your lists their own icon and summary, and builds a
+value from an item the operator holds. Each hook is keyed by the serializer of what it handles:
+
+```kotlin
+import studio.sculk.config.admin.ConfigAdmin
+import studio.sculk.config.admin.ConfigAdminSurface
+import studio.sculk.config.admin.EntryLook
+import studio.sculk.config.admin.EntryLooks
+import studio.sculk.dialog.Dialogs
+import studio.sculk.inventory.Menus
+
+val editor = ConfigAdmin(
+    sculk,
+    Dialogs(sculk),
+    Menus(sculk),
+    surfaces = listOf(ConfigAdminSurface.MENU),
+    entries = EntryLooks {
+        look(RewardAction.serializer()) { action ->
+            EntryLook(icon = iconOf(action), summary = listOf("${action.type}: ${action.value}"))
+        }
+        fromItem(MenuItem.serializer()) { stack -> MenuItem.of(stack) }
+    },
+)
+editor.open(player, rewards)
+```
+
+- `look` sees the entry with the draft's unsaved changes, so the summary follows what the operator does.
+  The icon keeps its material, model and name; without a name the entry is named `#3` or by its key. The
+  summary is up to four lines of plain text, shown as written and never parsed as markup.
+- `fromItem` reads a value from a stack, or returns null when the item cannot stand for one. A new entry
+  of that type starts from the item the operator holds when they press Add. A setting of that type, such
+  as a reward's `icon`, says `Drop an item here to fill it in`: a click with an item on the cursor fills
+  it, and so does a shift-click with one in the main hand.
+
+The editor never gives or takes an item. A hook is handed a copy of the stack, the click that carried an
+item is refused like every click in a menu, and the item stays on the cursor or in the hand. A hook that
+throws is logged and left out: the entry shows the editor's own look, and the item is refused.
 
 ## Saving, from either surface
 
@@ -172,8 +248,10 @@ val styled = ConfigAdmin(
 
 Every item is a [menu item](/guides/menus/) as a `MenuConfig` writes it: `material`, `name`, `lore`,
 `glint`, `amount`, `hide-tooltip` and `model`. The keys are `toggle-on`, `toggle-off`, `choice`,
-`number`, `text`, `secret`, `locked`, `section`, `back`, `previous`, `next`, `save`, `discard` and
-`filler`, plus `rows` (2 to 6):
+`number`, `text`, `secret`, `locked`, `section`, `list` (a list or map), `entry` (an entry without an
+icon of its own), `unset` (a section that is not set), `back`, `previous`, `next`, `save`, `discard`,
+`add`, `arrange`, `arranging` (the Arrange button while it is on) and `filler`, plus `rows` (2 to 6)
+and `lines`, the templates the lore is made of:
 
 ```yaml title="config.yml"
 editor:
@@ -188,7 +266,17 @@ editor:
       - "<secondary><hint>"
   save: { material: emerald_block, name: "<success>Save <count> change(s)" }
   filler: { material: black_stained_glass_pane, hide-tooltip: true }
+  lines:
+    current: "<gray>Now: <white><current>"
+    hint: "<dark_gray>» <gray><hint>"
 ```
+
+The `lines` are, in the order the lore shows them: `about` (the comment's first sentence), `summary`
+(each line of an entry's summary, `<line>`), `current` and `unsaved` (the value, while it is the saved
+one and once it differs), `entries` (a list's count), `settings` (a section's count), `unset`, `changes`
+(unsaved changes inside), `bounds`, `problem` (what a save would refuse, in red), `hint` (one per
+action) and `confirm` (in place of the hints after one Q press, `<action>` being `delete` or `clear`).
+An empty line is left out.
 
 A name or lore you leave out keeps the editor's own. They are trusted templates rendered with your
 plugin's `Text`, so `<primary>`, `<muted>` and the rest of its theme apply, and the values enter only
@@ -196,8 +284,9 @@ as placeholders:
 
 | Item | Placeholders |
 | --- | --- |
-| A setting | `<setting>` its key, `<path>` its dotted path, `<current>` the value shown, `<saved>` the file's value, `<bounds>`, `<hint>`, `<comment>` |
-| `section` | `<setting>`, `<path>`, `<count>` settings in it, `<unsaved>` changes in it |
+| A setting | `<setting>` its key, `<path>` its path, `<about>` its comment's first sentence, `<comment>` all of it, `<current>` the value shown, `<saved>` the file's value, `<bounds>`, `<hint>` every action, `<hint-0>`, `<hint-1>` and on |
+| `section`, `list`, `unset` | `<setting>`, `<path>`, `<about>`, `<count>` its settings or entries, `<unsaved>` changes in it, `<problem>`, the hints |
+| `entry` | as a section, plus `<summary-0>` to `<summary-3>` |
 | `save`, `discard` | `<count>` unsaved changes |
 
 A material that is not an item, a model that is not a key or `rows` outside 2 to 6 makes `open` fail
