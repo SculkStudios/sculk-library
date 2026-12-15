@@ -74,6 +74,11 @@ class PostgresTest {
     }
 
     @Test
+    fun `an update returns its rows through RETURNING with every column quoted`() {
+        assertEquals("RETURNING \"id\", \"order\"", PostgresDialect.updateReturning(listOf("id", "order")))
+    }
+
+    @Test
     fun `text orders by code point and nulls sort as on the other engines`() {
         assertEquals("\"n\" COLLATE \"C\"", PostgresDialect.ordered("\"n\"", ColumnType.TEXT))
         assertEquals("\"n\"", PostgresDialect.ordered("\"n\"", ColumnType.INTEGER))

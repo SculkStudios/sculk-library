@@ -123,6 +123,9 @@ internal class QueryCompiler(private val dialect: Dialect, private val schema: E
         return Sql(filtered.text, parameters + filtered.parameters)
     }
 
+    /** The rows whose key is one of [keys], in storage form, as [Condition.In] matches them. */
+    fun byKeys(keys: List<Any>): Condition = Condition.In(schema.key.name, schema.key.type, keys)
+
     /** Sets the column [assignment] targets in every row, or only where it is null when [onlyNull]. */
     fun backfill(assignment: Assignment, onlyNull: Boolean): Sql {
         val target = QueryRules.check(schema, listOf(assignment)).single()

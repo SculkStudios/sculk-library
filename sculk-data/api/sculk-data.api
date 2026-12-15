@@ -367,6 +367,7 @@ public abstract interface class studio/sculk/data/Dialect {
 	public abstract fun returning (Ljava/lang/String;)Ljava/lang/String;
 	public fun setDefault (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/data/ColumnType;ZLjava/lang/Object;)Ljava/lang/String;
 	public abstract fun unlockMigrations (Ljava/sql/Connection;Ljava/lang/String;)V
+	public fun updateReturning (Ljava/util/List;)Ljava/lang/String;
 	public abstract fun upsert (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;)Ljava/lang/String;
 }
 
@@ -387,6 +388,7 @@ public final class studio/sculk/data/Dialect$DefaultImpls {
 	public static fun order (Lstudio/sculk/data/Dialect;Ljava/lang/String;Z)Ljava/lang/String;
 	public static fun ordered (Lstudio/sculk/data/Dialect;Ljava/lang/String;Lstudio/sculk/data/ColumnType;)Ljava/lang/String;
 	public static fun setDefault (Lstudio/sculk/data/Dialect;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/data/ColumnType;ZLjava/lang/Object;)Ljava/lang/String;
+	public static fun updateReturning (Lstudio/sculk/data/Dialect;Ljava/util/List;)Ljava/lang/String;
 }
 
 public final class studio/sculk/data/Field {
@@ -532,6 +534,7 @@ public abstract interface class studio/sculk/data/Repository {
 	public fun select (Lstudio/sculk/data/Condition;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun select (Lstudio/sculk/data/Query;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun update (Lstudio/sculk/data/Condition;[Lstudio/sculk/data/Assignment;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun updateAndGet (Lstudio/sculk/data/Condition;[Lstudio/sculk/data/Assignment;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun upsert (Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun upsertAll (Ljava/util/Collection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }

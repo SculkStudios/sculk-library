@@ -47,6 +47,9 @@ internal object MariaDbDialect : Dialect {
 
     override fun returning(key: String): String = "RETURNING ${quote(key)}"
 
+    // UPDATE ... RETURNING arrived in MariaDB 13.0, past the 10.5 this dialect supports, so updates take the locked read-back.
+    override fun updateReturning(columns: List<String>): String? = null
+
     // MariaDB takes OFFSET only after a LIMIT; this is its documented "no limit".
     override fun limit(limit: Boolean, offset: Boolean): String =
         if (!limit) "LIMIT 18446744073709551615 OFFSET ?" else super.limit(limit, offset)

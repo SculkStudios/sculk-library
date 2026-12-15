@@ -76,6 +76,12 @@ class MySqlTest {
     }
 
     @Test
+    fun `an update has no RETURNING, so it is read back under row locks`() {
+        assertEquals(null, MySqlDialect.updateReturning(listOf("id", "votes")))
+        assertEquals("FOR UPDATE", MySqlDialect.forUpdate)
+    }
+
+    @Test
     fun `an offset without a limit uses MySQL's no-limit form`() {
         assertEquals("LIMIT 18446744073709551615 OFFSET ?", MySqlDialect.limit(limit = false, offset = true))
         assertEquals("`name` LIKE ?", MySqlDialect.like("`name`"))
