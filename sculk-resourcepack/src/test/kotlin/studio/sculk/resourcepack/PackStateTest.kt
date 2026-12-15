@@ -12,6 +12,10 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
+import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.SculkScope
+import studio.sculk.testkit.FakeEntity
+import studio.sculk.testkit.FakeExecutor
 import java.net.URI
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
@@ -19,6 +23,42 @@ import kotlin.time.Duration.Companion.seconds
 
 class PackStateTest {
     private val pack = PackDescriptor(UUID.randomUUID(), URI.create("https://packs.example.com/a.zip"), Sha1.of(byteArrayOf(1)))
+
+    @Test
+    fun `queued offers and removals cannot follow a newer inline offer or a closed stack`() {
+        val executor = FakeExecutor()
+        val scope = SculkScope.root("packs", executor) { throw AssertionError(it) }
+        val dispatcher = scope.execution.dispatcher(ExecutionContext.Entity(FakeEntity("player")))
+        val sent = mutableListOf<String>()
+        val newer = PackDescriptor(pack.id, URI.create("https://packs.example.com/b.zip"), pack.sha1)
+        var active = true
+        val operations = PackOperations(
+            active = { active },
+            dispatch = { action -> scope.launch(dispatcher) { action() } },
+            send = { sent += it.pack.url.path },
+            remove = { sent += "removed" },
+        )
+        try {
+            scope.launch(dispatcher) { operations.offer(newer) }
+            val old = operations.offer(pack)
+            executor.tick()
+            assertEquals(PackState.DISCARDED, old.state)
+            assertEquals(listOf("/b.zip"), sent)
+            scope.launch(dispatcher) { operations.offer(pack) }
+            assertTrue(operations.remove(pack.id))
+            executor.tick()
+            assertEquals(listOf("/b.zip", "/a.zip"), sent)
+            operations.offer(newer)
+            operations.end(PackState.DISCONNECTED)
+            executor.tick()
+            assertEquals(PackState.DISCONNECTED, operations.offer(pack).state)
+            assertEquals(listOf("/b.zip", "/a.zip"), sent)
+            active = false
+            assertFalse(operations.remove(pack.id))
+        } finally {
+            scope.close()
+        }
+    }
 
     @Test
     fun `a vanilla answer walks offered, accepted, downloaded, loaded`() {

@@ -147,7 +147,8 @@ when (val answer = attempt.await(60.seconds)) {
 Every offer is an attempt that moves forward only: `OFFERED`, `ACCEPTED`, `DOWNLOADED`, then one of
 `LOADED`, `DECLINED`, `FAILED_DOWNLOAD`, `INVALID_URL`, `FAILED_RELOAD`, `DISCARDED`, `REMOVED` or
 `DISCONNECTED`. Answers out of order are ignored. `history` lists the states it went through;
-`stack.remove(id)` takes a pack back. Statuses follow the pack's id, and arrive while the player
+`stack.remove(id)` takes a pack back. An offer for the same id supersedes any send or removal
+still waiting for the player thread. Statuses follow the pack's id, and arrive while the player
 is configuring, when Paper's `PlayerResourcePackStatusEvent` does not fire.
 
 Give each pack a stable id with `PackIds.server(owner, name)`, which `descriptor` does for you, so a

@@ -53,6 +53,7 @@ class FakeResourcePacksTest {
         packs.disconnect(player)
         assertEquals(PackState.DISCONNECTED, second.state)
         assertNull(packs.stack(player))
+        assertFalse(stack.remove(pack.id))
         assertEquals(PackState.DISCONNECTED, stack.offer(pack).state)
     }
 }

@@ -1,7 +1,6 @@
 package studio.sculk.resourcepack
 
 import com.destroystokyo.paper.event.player.PlayerConnectionCloseEvent
-import kotlinx.coroutines.CoroutineStart
 import net.kyori.adventure.audience.Audience
 import net.kyori.adventure.resource.ResourcePackCallback
 import net.kyori.adventure.resource.ResourcePackInfo
@@ -209,39 +208,29 @@ internal class PaperResourcePacks(
 
         @Volatile var audience: Audience? = null
 
-        // Insertion-ordered by first offer; guarded by itself.
-        private val latest = LinkedHashMap<UUID, Attempt>()
+        private val operations = PackOperations(
+            active = { stacks[playerId] === this && !scope.isClosed },
+            dispatch = { action ->
+                val online = player
+                if (online == null) action() else scope.launch(scope.execution.dispatcher(ExecutionContext.Entity(online.ref))) { action() }
+            },
+            send = ::send,
+            remove = { id -> audience?.removeResourcePacks(id) },
+        )
 
-        override val attempts: List<PackAttempt> get() = synchronized(latest) { latest.values.toList() }
+        override val attempts: List<PackAttempt> get() = operations.attempts
 
-        override fun attempt(id: UUID): PackAttempt? = synchronized(latest) { latest[id] }
+        override fun attempt(id: UUID): PackAttempt? = operations.attempt(id)
 
         fun report(id: UUID, state: PackState) {
-            synchronized(latest) { latest[id] }?.advance(state)
+            operations.attempt(id)?.advance(state)
         }
 
-        fun end(state: PackState) {
-            synchronized(latest) { latest.values.toList() }.forEach { it.advance(state) }
-        }
+        fun end(state: PackState) = operations.end(state)
 
-        override fun offer(pack: PackDescriptor): PackAttempt {
-            if (stacks[playerId] !== this || scope.isClosed) return Attempt(pack).also { it.advance(PackState.DISCONNECTED) }
-            val online = player
-            if (online == null) return offerNow(pack)
-            val attempt = record(pack)
-            scope.launch(scope.execution.dispatcher(ExecutionContext.Entity(online.ref)), CoroutineStart.DEFAULT) { send(attempt) }
-            return attempt
-        }
+        override fun offer(pack: PackDescriptor): PackAttempt = operations.offer(pack)
 
-        // On a thread that may send to the audience: the player's own, or the configuration thread.
-        fun offerNow(pack: PackDescriptor): Attempt = record(pack).also(::send)
-
-        private fun record(pack: PackDescriptor): Attempt {
-            val attempt = Attempt(pack)
-            val previous = synchronized(latest) { latest.put(pack.id, attempt) }
-            previous?.advance(PackState.DISCARDED)
-            return attempt
-        }
+        fun offerNow(pack: PackDescriptor): Attempt = operations.offer(pack, now = true)
 
         private fun send(attempt: Attempt) {
             val target = audience ?: return
@@ -255,17 +244,7 @@ internal class PaperResourcePacks(
             target.sendResourcePacks(request.build())
         }
 
-        override fun remove(id: UUID): Boolean {
-            val attempt = synchronized(latest) { latest[id] } ?: return false
-            attempt.advance(PackState.REMOVED)
-            val online = player
-            if (online != null) {
-                scope.launch(scope.execution.dispatcher(ExecutionContext.Entity(online.ref))) { online.removeResourcePacks(id) }
-            } else {
-                audience?.removeResourcePacks(id)
-            }
-            return true
-        }
+        override fun remove(id: UUID): Boolean = operations.remove(id)
 
         override fun toString(): String = "PackStack($name, ${attempts.size} packs)"
     }
