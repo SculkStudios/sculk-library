@@ -80,6 +80,37 @@ class PacketsTest {
     }
 
     @Test
+    fun `a replacement about another entity or other positions is refused and observers see the original`() {
+        val refused = CopyOnWriteArrayList<Throwable>()
+        val seen = CopyOnWriteArrayList<Packet>()
+        val above = BlockPosition(0, 65, 0)
+        fun <P : Packet> refuses(type: PacketType<P>, vararg edits: (P) -> P) {
+            packets.guard(type) { event ->
+                edits.forEach { edit -> runCatching { event.packet = edit(event.packet) }.exceptionOrNull()?.let(refused::add) }
+            }
+            packets.observe(type) { seen += it.packet }
+        }
+        refuses(PacketType.BLOCK_CHANGE, { it.copy(position = above) })
+        refuses(
+            PacketType.MULTI_BLOCK_CHANGE,
+            { MultiBlockChange(it.changes - above) },
+            { MultiBlockChange(it.changes + (BlockPosition(1, 64, 0) to gold)) },
+        )
+        refuses(PacketType.ENTITY_METADATA, { it.copy(entityId = 8) })
+        refuses(PacketType.CHAT_COMMAND, { it.copy(signed = true) })
+        val sent = listOf(
+            BlockChange(origin, stone),
+            MultiBlockChange(mapOf(origin to stone, above to stone)),
+            EntityMetadata(7, EntityValues.of { set(EntityField.SILENT, true) }),
+        )
+        sent.forEach { assertEquals(it, packets.serverSends(steve.id, it)) }
+        assertEquals(ChatCommand("spawn"), packets.clientSends(steve.id, ChatCommand("spawn")))
+        assertEquals(sent + ChatCommand("spawn"), seen)
+        assertEquals(5, refused.size)
+        assertTrue(refused.all { it is IllegalStateException })
+    }
+
+    @Test
     fun `a failing guard passes the packet unchanged and is detached after its failures in a row`() {
         val handle = packets.guard(PacketType.BLOCK_CHANGE, maxFailures = 3) {
             it.packet = BlockChange(origin, gold)

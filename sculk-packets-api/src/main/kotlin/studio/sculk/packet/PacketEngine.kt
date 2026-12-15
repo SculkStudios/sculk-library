@@ -411,9 +411,28 @@ internal class PacketEngine(
                     check(was.type.rewritable) { "A ${was.type} packet can be read and cancelled, not replaced." }
                     check(value.type == was.type) { "A ${was.type} packet can only be replaced by another, not by ${value.type}." }
                     check(was !is ChatCommand || !was.signed) { "A signed command carries signatures of its text; cancel it instead." }
+                    requireSameTarget(was, value)
                 }
                 current = value
             }
+
+        // Backends write a replacement's contents into the packet they decoded, whose entity and positions stay as they were.
+        private fun requireSameTarget(was: Packet, value: Packet) {
+            if (was is EntityMetadata && value is EntityMetadata) {
+                check(value.entityId == was.entityId) {
+                    "A guard changes an entity's metadata, not which entity it is for: send another packet."
+                }
+            }
+            if (was is BlockChange && value is BlockChange) {
+                check(value.position == was.position) { "A guard changes the block, not its position: send another packet." }
+            }
+            if (was is MultiBlockChange && value is MultiBlockChange) {
+                check(value.changes.keys == was.changes.keys) {
+                    "A guard changes the blocks of a multi-block change, not which positions it holds: send another packet."
+                }
+            }
+            if (value is ChatCommand) check(!value.signed) { "A guard cannot sign a command." }
+        }
 
         // The engine undoes a failed handler's changes; that write is not the handler's.
         fun restore(packet: Packet, cancelled: Boolean) {

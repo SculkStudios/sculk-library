@@ -110,7 +110,9 @@ public interface ObservedPacket<P : Packet> {
 public interface GuardedPacket<P : Packet> : ObservedPacket<P> {
     /**
      * The packet as it stands. Replacing it throws [IllegalStateException] unless its type is
-     * [PacketType.rewritable] and, for a command, unsigned.
+     * [PacketType.rewritable] and, for a command, unsigned. A replacement changes what the packet
+     * says, not what it is about: one for another entity, for another position, or for more or fewer
+     * positions of a multi-block change throws too. Send a packet of your own for those.
      */
     override var packet: P
 

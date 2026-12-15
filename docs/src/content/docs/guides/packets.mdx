@@ -109,8 +109,10 @@ packets.guard(PacketType.CHAT_COMMAND, PacketPriority.HIGH) { event ->
 
 Guards run from `LOWEST` to `HIGHEST` and may cancel any packet. They may replace one only when its
 type is rewritable: block changes, entity metadata and unsigned commands. A signed command cannot
-be changed without breaking its signature, so replacing it throws. Observers run after every guard,
-see what they decided and change nothing.
+be changed without breaking its signature, so replacing it throws. A replacement keeps the entity or
+the positions of the original: giving it another entity id, another position, or more or fewer
+positions in a multi-block change throws, so send a packet of your own for those. Observers run after
+every guard, see what they decided and change nothing.
 
 A guard that throws is contained. With `GuardFailure.PASS` (the default) the packet carries on as
 it was before that guard; with `DROP` it is cancelled, which suits a guard that protects something.
