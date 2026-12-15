@@ -34,14 +34,14 @@ import java.util.logging.Logger
  * sees the entity's own text, and then gets theirs in a packet of its own.
  *
  * Thread-safe, and safe on Folia and Canvas outside any region: it reads only its own concurrent state
- * and, when two worlds hold a display with the same id, the viewer's current world. Everything ends when
- * the scope closes.
+ * and the viewer's current world, since another world may hold an entity with the same id. Everything
+ * ends when the scope closes.
  */
 @SculkExperimental
 public class PacketSceneTexts private constructor(
     packets: Packets,
     scope: ResourceScope,
-    worldOf: (UUID) -> UUID?,
+    worldOf: ((UUID) -> UUID?)?,
     onViewer: (UUID, () -> Unit) -> Unit,
     log: Logger?,
 ) : ViewerTexts {
@@ -67,14 +67,14 @@ public class PacketSceneTexts private constructor(
      * server it cannot tell two worlds' displays with one id apart, and draws neither. Texts render at
      * once on the thread that asks for them.
      */
-    public constructor(packets: Packets, scope: ResourceScope) : this(packets, scope, { null }, { _, work -> work() }, null)
+    public constructor(packets: Packets, scope: ResourceScope) : this(packets, scope, null, { _, work -> work() }, null)
 
     /**
      * Texts with no server whose renders [onViewer] runs, standing in for each viewer's own thread: it
      * runs the work it is given for a viewer then or later, or never once they left.
      */
     public constructor(packets: Packets, scope: ResourceScope, onViewer: (viewer: UUID, work: () -> Unit) -> Unit) :
-        this(packets, scope, { null }, onViewer, null)
+        this(packets, scope, null, onViewer, null)
 
     override fun attach(world: UUID, entityId: Int, render: (UUID) -> Component): ViewerText = engine.attach(world, entityId, render)
 

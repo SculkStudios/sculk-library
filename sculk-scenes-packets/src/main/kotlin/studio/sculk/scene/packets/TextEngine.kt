@@ -21,11 +21,12 @@ internal typealias ViewerRunner = (viewer: UUID, work: () -> Unit) -> Unit
 /**
  * Rewrites the text of attached displays in every metadata packet the server sends, per viewer.
  * Every handler runs on a connection's network thread: the state is concurrent maps and never the world.
- * Texts render on the viewer's own thread through [onViewer], never on a network thread.
+ * Texts render on the viewer's own thread through [onViewer], never on a network thread. [worldOf] is the
+ * world a viewer is in, null once they left; with none, as in a test, an id two worlds share draws neither.
  */
 internal class TextEngine(
     private val packets: Packets,
-    private val worldOf: (UUID) -> UUID?,
+    private val worldOf: ((UUID) -> UUID?)?,
     private val onViewer: ViewerRunner,
     private val failed: (RuntimeException) -> Unit,
 ) {
@@ -66,10 +67,10 @@ internal class TextEngine(
         byId.clear()
     }
 
-    // Entity ids are per world from 26.2, so one id may name a display in each of two worlds.
+    // Entity ids are per world from 26.2, so the id of a display may name any other entity in another world.
     private fun find(entityId: Int, viewer: UUID): Entry? {
         val entries = byId[entityId] ?: return null
-        if (entries.size <= 1) return entries.firstOrNull()
+        if (worldOf == null) return entries.singleOrNull()
         val world = worldOf(viewer) ?: return null
         return entries.firstOrNull { it.world == world }
     }
@@ -118,8 +119,15 @@ internal class TextEngine(
                 if (shown.text != null) return
                 shown.text = text
             }
-            if (closed || sent[viewer] !== shown || shown.asker === Thread.currentThread()) return
+            if (closed || sent[viewer] !== shown || shown.asker === Thread.currentThread() || departed(viewer, shown)) return
             packets.send(viewer, EntityMetadata(entityId, EntityValues.of { set(EntityField.TEXT, text) }), silently = true)
+        }
+
+        // Changing worlds clears a client's entities without a destroy packet; what it has under this id there is not the display.
+        private fun departed(viewer: UUID, shown: Shown): Boolean {
+            if (worldOf == null || worldOf(viewer) == world) return false
+            sent.remove(viewer, shown)
+            return true
         }
 
         fun forget(viewer: UUID) {
@@ -129,6 +137,7 @@ internal class TextEngine(
         override fun send(viewer: UUID, text: Component) {
             if (closed) return
             val shown = sent[viewer] ?: return
+            if (departed(viewer, shown)) return
             val changed = synchronized(shown) {
                 (shown.text != text).also { shown.text = text }
             }
