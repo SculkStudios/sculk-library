@@ -718,9 +718,13 @@ internal class ModulePlan(val shaded: List<Pair<String, Boolean>>, val loaded: L
             if (PluginLayout.shadesEverything(flavour, packaging)) {
                 return ModulePlan(requested.map { it to true }, emptyList())
             }
-            // A module that links against another plugin goes into the jar alone; its own dependencies are still
-            // resolved through the loaded set, so the library list carries them and the jar does not.
-            return ModulePlan(requested.filter(modules::mustShade).map { it to false }, requested.toList())
+            // The loader resolves the full graph but omits every adapter, including transitive ones.
+            val adapters = mutableSetOf<String>()
+            fun visit(name: String) {
+                if (modules.mustShade(name) && adapters.add(name)) modules.find(name)?.dependencies?.forEach(::visit)
+            }
+            requested.forEach(::visit)
+            return ModulePlan(adapters.map { it to false }, requested.toList())
         }
     }
 }

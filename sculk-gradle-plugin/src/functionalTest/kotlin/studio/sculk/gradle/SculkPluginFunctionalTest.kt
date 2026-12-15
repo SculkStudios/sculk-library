@@ -169,6 +169,34 @@ class SculkPluginFunctionalTest {
 
     @ParameterizedTest
     @MethodSource("gradleVersions")
+    fun `the prompts adapter brings exactly one Floodgate adapter even when both are requested`(gradleVersion: String) {
+        for (extra in listOf("", ", \"floodgate\"")) {
+            fixture(
+                header("BUKKIT") + """
+                tasks.withType<JavaCompile>().configureEach { options.release = 21 }
+                dependencies { compileOnly("io.papermc.paper:paper-api:$paperApi") }
+                sculk {
+                    mainClass = "com.example.hud.HudPlugin"
+                    modules("prompts-floodgate"$extra)
+                }
+                """,
+                bukkitMain,
+            )
+            val result = runner(gradleVersion, "sculkDoctor").build()
+            assertTrue(result.task(":sculkDoctor")?.outcome in setOf(TaskOutcome.SUCCESS, TaskOutcome.UP_TO_DATE), result.output)
+            val yml = jarText("plugin.yml")
+            assertFalse(yml.contains("floodgate"), yml)
+            assertTrue(yml.contains("studio.sculk:sculk-prompts:"), yml)
+            ZipFile(projectDir.resolve("build/libs/fixture-1.0.jar")).use { zip ->
+                val names = zip.entries().asSequence().map { it.name }.toList()
+                assertEquals(1, names.count { it == "studio/sculk/floodgate/FloodgateAdapter.class" })
+                assertEquals(1, names.count { it == "studio/sculk/prompt/floodgate/BedrockFormSurface.class" })
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("gradleVersions")
     fun `a Paper plugin gets a generated loader instead of a libraries list`(gradleVersion: String) {
         fixture(
             header("PAPER") + """
