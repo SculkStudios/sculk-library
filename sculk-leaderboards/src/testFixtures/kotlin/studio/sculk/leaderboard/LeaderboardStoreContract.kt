@@ -236,6 +236,42 @@ public abstract class LeaderboardStoreContract {
     }
 
     @Test
+    public fun `the last period's board stays readable one period back, as it stood when it ended`(): TestResult = real {
+        val board = board(period = LeaderboardPeriod.Daily(ZoneOffset.UTC))
+        board.record("alice", 5.0).getOrThrow()
+        board.record("bob", 7.0).getOrThrow()
+        clock.advance(1.days)
+        board.record("carol", 1.0).getOrThrow()
+
+        assertEquals(listOf("bob", "alice"), board.top(10, back = 1).getOrThrow().map { it.key })
+        assertEquals(listOf("carol"), board.top(10, back = 0).getOrThrow().map { it.key })
+        assertEquals(board.top(10).getOrThrow(), board.top(10, back = 0).getOrThrow())
+    }
+
+    @Test
+    public fun `entries carry when each key reached its score on a board that ranks ties by time`(): TestResult = real {
+        val board = tied(TieOrder.EARLIEST_FIRST) ?: return@real
+        val first = clock.now()
+        board.record("alice", 10.0).getOrThrow()
+        clock.advance(1.seconds)
+        board.record("bob", 10.0).getOrThrow()
+        clock.advance(1.seconds)
+        board.record("alice", 10.0).getOrThrow()
+
+        val top = board.top(2).getOrThrow()
+
+        assertEquals(listOf("alice", "bob"), top.map { it.key })
+        assertEquals(listOf(first, first.plusSeconds(1)), top.map { it.reachedAt })
+    }
+
+    @Test
+    public fun `entries of a board that ranks ties by key carry no time`(): TestResult = real {
+        val board = board()
+        board.record("alice", 10.0).getOrThrow()
+        assertNull(board.top(1).getOrThrow().single().reachedAt)
+    }
+
+    @Test
     public fun `a score that is not finite is a programming error`(): TestResult = real {
         val board = board()
         assertThrows<IllegalArgumentException> { board.record("alice", Double.NaN) }

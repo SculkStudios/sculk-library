@@ -50,7 +50,9 @@ fireworks.
   `LinkageError`; `Cooldowns` and volatile `Metadata` (`studio.sculk.state`); live snapshots of scopes,
   tasks and handlers; the report and the Doctor's `Severity`, `Finding`, `DoctorCheck` and id scheme
   (ADR-0052). Since 6.2, `WeightedTable` (`studio.sculk.random`, experimental): one of several items by
-  weight, with its odds and an optional pity rule; pure, so the plugin keeps any pity count.
+  weight, with its odds and an optional pity rule; pure, so the plugin keeps any pity count. Since 6.3,
+  `AtomicFiles` (`studio.sculk.io`, experimental): the whole-file replace configs and the Doctor write
+  with, public over the internal `DurableFiles`, so there is one implementation.
 - `sculk-coroutines`: tasks are repeating, delayed, cron, debounce, throttle and batch, in ticks or
   durations, and loops bound to one entity; the thread checker is `ThreadChecker`. Since 6.2,
   `studio.sculk.economy` (experimental) holds `Balance`, anything players spend, and `purchase`, which takes

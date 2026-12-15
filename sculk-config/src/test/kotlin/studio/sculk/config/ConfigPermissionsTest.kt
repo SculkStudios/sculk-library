@@ -1,10 +1,13 @@
 package studio.sculk.config
 
+import kotlinx.serialization.Serializable
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import studio.sculk.Secret
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.getOrThrow
 import java.nio.file.FileSystems
 import java.nio.file.Files
@@ -13,7 +16,14 @@ import java.nio.file.attribute.PosixFilePermissions
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
+@Serializable
+data class SiteToken(val token: ConfigSecret = Secret(""))
+
+@Serializable
+data class ReceiverSettings(val port: Int = 8192, val sites: Map<String, SiteToken> = mapOf("example" to SiteToken()))
+
 /** A file holding secrets stays as private as the operator made it: its backups and every rewrite keep its permissions. */
+@OptIn(SculkExperimental::class)
 class ConfigPermissionsTest {
     @TempDir
     lateinit var directory: Path
@@ -49,6 +59,52 @@ class ConfigPermissionsTest {
         SculkConfig.load<MenuSettings>(file) { version = 1 }.getOrThrow()
 
         assertEquals(ownerOnly, permissions(directory.resolve("receiver.yml.v1.bak")))
+        assertEquals(ownerOnly, permissions(file))
+    }
+
+    // What this process gives a file it creates without asking for permissions, under its umask.
+    private fun defaults() = permissions(Files.createFile(directory.resolve("probe")))
+
+    @Test
+    fun `a new file whose type holds a secret anywhere is created owner-only`() {
+        SculkConfig.load<ReceiverSettings>(file).getOrThrow()
+
+        assertEquals(ownerOnly, permissions(file))
+    }
+
+    @Test
+    fun `a new file is created owner-only when the options ask, though its type holds no secret`() {
+        SculkConfig.load<MenuSettings>(file) { ownerOnly = true }.getOrThrow()
+
+        assertEquals(ownerOnly, permissions(file))
+    }
+
+    @Test
+    fun `a new file without secrets takes the permissions any new file gets`() {
+        SculkConfig.load<MenuSettings>(file).getOrThrow()
+
+        assertEquals(defaults(), permissions(file))
+    }
+
+    @Test
+    fun `an existing file keeps its permissions though its type holds a secret`() {
+        val shared = PosixFilePermissions.fromString("rw-r-----")
+        file.writeText("config-version: 1\nport: 9000\n")
+        Files.setPosixFilePermissions(file, shared)
+
+        SculkConfig.load<ReceiverSettings>(file).getOrThrow()
+
+        assertEquals("9000", file.readText().lineSequence().first { it.startsWith("port:") }.substringAfter(": "))
+        assertEquals(shared, permissions(file))
+    }
+
+    @Test
+    fun `a save that recreates a deleted file holding a secret creates it owner-only`() {
+        val config = SculkConfig.load<ReceiverSettings>(file).getOrThrow()
+        Files.delete(file)
+
+        config.save(config.value.copy(port = 9001)).getOrThrow()
+
         assertEquals(ownerOnly, permissions(file))
     }
 

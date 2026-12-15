@@ -77,6 +77,15 @@ internal class ConfigChecks(private val verdict: (String, () -> Pair<Boolean, St
                 coin.matches(renamed) && !coin.matches(renamed, ItemMatch.EXACT) && !coin.matches(ItemStack(Material.GOLD_NUGGET))
             ok to "counts $counts, took too many $tookTooMany, took $took, left ${Inventories.count(inventory, coin)}"
         }
+        verdict("inventories-try-give-fills-what-fits-and-drops-nothing") {
+            val coin = item(Material.GOLD_NUGGET) { id = Key.key("shop:coin") }
+            val inventory = Bukkit.createInventory(null, 9)
+            repeat(8) { inventory.setItem(it, ItemStack(Material.STONE)) }
+            val given = Inventories.tryGive(inventory, coin, 100)
+            val none = Inventories.tryGive(inventory, coin, 5)
+            val ok = given == 64 && none == 0 && Inventories.count(inventory, coin) == 64
+            ok to "given $given, then $none, holding ${Inventories.count(inventory, coin)}"
+        }
         verdict("item-config-suggests-names") {
             val typo = ItemConfig.read(mapOf("material" to "stone", "enchants" to mapOf("sharpnes" to 1)))
             val hint = (typo as? SculkFailure)?.hint

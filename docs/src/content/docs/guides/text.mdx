@@ -114,6 +114,21 @@ fun voteLine(siteName: String, siteUrl: String): Component {
 }
 ```
 
+For a link from a configuration file, `TextActions.link(url)` has nothing to unwrap: a good URL
+clicks as `openUrl` would, and a bad one leaves the text showing without a click, so a typo in a
+link never costs the message. Use `openUrl` where a bad URL should be reported.
+
+```kotlin
+import net.kyori.adventure.text.Component
+import studio.sculk.text.TextActions
+
+fun voteHere(siteUrl: String): Component =
+    Text.DEFAULT.render("Vote <site>here</site>!", "site" to TextActions.link(siteUrl))
+```
+
+A `SculkResult` is never a value: `"link" to TextActions.openUrl(url)` without unwrapping would show as
+`Success(...)`, so `render` throws `IllegalArgumentException` for it instead.
+
 A `TextAction` or `TextHover` value works wherever values do: `render`, `mm`, `send` and
 translations. The text between its tags is still a template, and the values inside it stay unparsed,
 so a site name of `<red>` prints as `<red>`. `TextActions.run`, `suggest` and `copy` build the other

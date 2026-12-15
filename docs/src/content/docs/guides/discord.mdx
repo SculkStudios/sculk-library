@@ -138,6 +138,8 @@ sculk.scope.launch(Dispatchers.IO) {
 
 - Every send waits for Discord to store the message and returns its id, so you can `edit` or `delete`
   it later; `WebhookOptions(threadId = ...)` posts in a thread.
+- A blank `username` or `avatarUrl`, as an empty config value gives, is no override: the webhook's own
+  name and avatar are used, and the send is not refused.
 - Rate limits are handled: a 429 waits the time Discord asks for and retries, and a bucket Discord
   reports as empty is waited out before the next send. Sends on one webhook go one at a time. A wait
   longer than `WebhookSettings.maxRetryWait` fails with `DiscordFailure.RateLimited` instead.

@@ -69,17 +69,25 @@ public enum class WebhookOverflow {
     DROP_OLDEST,
 }
 
-/** Per-message overrides for a webhook send. */
+/**
+ * Per-message overrides for a webhook send. A blank [username] or [avatarUrl], as an empty config value
+ * gives, is no override: the webhook's own name or avatar is shown.
+ */
 @SculkExperimental
 public class WebhookOptions(
-    /** Shown instead of the webhook's name, 1 to 80 characters. */
-    public val username: String? = null,
-    public val avatarUrl: String? = null,
+    username: String? = null,
+    avatarUrl: String? = null,
     /** Sends into this thread of the webhook's channel, unarchiving it. */
     public val threadId: Snowflake? = null,
     /** In a forum or media channel, creates a thread with this name for the message. */
     public val threadName: String? = null,
-)
+) {
+    /** Shown instead of the webhook's name, 1 to 80 characters; null when none was given or it was blank. */
+    public val username: String? = username?.takeUnless { it.isBlank() }
+
+    /** Shown instead of the webhook's avatar; null when none was given or it was blank. */
+    public val avatarUrl: String? = avatarUrl?.takeUnless { it.isBlank() }
+}
 
 /** A message Discord stored. */
 @SculkExperimental

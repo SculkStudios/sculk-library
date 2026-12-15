@@ -37,7 +37,8 @@ override suspend fun start() {
 
 That is all a plugin needs. Once every plugin has enabled, the Doctor runs once, writes `doctor.json` to the
 plugin's data folder and logs a summary: one line when nothing is wrong or there are only warnings, every
-finding at error level when any is an error. `/sculk doctor` runs it again, writes the file again and shows
+finding at error level when any is an error. `scheduleStartupRun` may be called before or after the runtime
+is ready; it runs once either way. `/sculk doctor` runs it again, writes the file again and shows
 the report to the sender:
 
 ```text long-lines
@@ -57,6 +58,11 @@ sculk.commands().register(command("shop") { doctor.addBranch(this) })
 ```
 
 On Velocity, pass your `@DataDirectory` path: `sculk.doctor(dataDirectory = dataDirectory)`.
+
+`doctor.json` is meant to be pasted into a support ticket, so it is safe to share: what looks like a
+credential in a finding, such as a Discord webhook URL, a user and password in a URL, a bearer token or a
+`token=` or `password=` value, is written as `<redacted>`. The file is replaced in one step, so a reader
+never sees half a report.
 
 ### Before the plugin is ready
 
@@ -289,7 +295,7 @@ plugin reports it.
 
 `server-warnings`, warning. The server logged a warning naming your plugin and deprecated, experimental or
 legacy API, an `api-version` or a Maven Central download (Paper only; read from `logs/latest.log`). The match
-is by wording, so a reworded warning may be missed.
+is by wording, so a reworded warning may be missed. A credential the line quotes is shown as `<redacted>`.
 
 ### SD110
 

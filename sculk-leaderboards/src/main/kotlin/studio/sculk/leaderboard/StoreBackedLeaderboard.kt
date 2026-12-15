@@ -66,9 +66,8 @@ internal class StoreBackedLeaderboard<K : Any>(
     }
 
     /** The current period's id; on a new period, the periods older than the kept ones are cleared first. */
-    private suspend fun period(): SculkResult<String> {
+    private suspend fun period(now: Instant = clock.now()): SculkResult<String> {
         if (closed.get()) return SculkFailure.Closed("Leaderboard '$board'")
-        val now = clock.now()
         val id = settings.period.id(now)
         if (settings.period != LeaderboardPeriod.AllTime && lastPeriod.getAndSet(id) != id) {
             val oldestKept = settings.period.id(now, settings.keepPeriods - 1)
@@ -113,6 +112,18 @@ internal class StoreBackedLeaderboard<K : Any>(
 
     override suspend fun top(count: Int): SculkResult<List<LeaderboardEntry<K>>> = page(1, count)
 
+    override suspend fun top(count: Int, back: Int): SculkResult<List<LeaderboardEntry<K>>> {
+        require(count >= 0) { "A page holds zero or more entries, not $count." }
+        require(back >= 0) { "back counts periods before the current one, so it is zero or more, not $back." }
+        require(back == 0 || settings.period != LeaderboardPeriod.AllTime) { "Board '$board' is all-time, so it has no earlier period." }
+        require(back < settings.keepPeriods) {
+            "Board '$board' keeps its last ${settings.keepPeriods} periods, so back is 0 to ${settings.keepPeriods - 1}, not $back."
+        }
+        val now = clock.now()
+        // The current period first, so a board rolling over clears what it no longer keeps before the read.
+        return period(now).flatMap { read(settings.period.id(now, back), 0, count) }
+    }
+
     override suspend fun page(rank: Long, count: Int): SculkResult<List<LeaderboardEntry<K>>> {
         require(rank >= 1) { "Ranks count from 1, not $rank." }
         require(count >= 0) { "A page holds zero or more entries, not $count." }
@@ -133,7 +144,9 @@ internal class StoreBackedLeaderboard<K : Any>(
     private suspend fun read(period: String, offset: Long, count: Int): SculkResult<List<LeaderboardEntry<K>>> =
         store.range(board, period, settings.order, settings.ties, offset, count).map { scores ->
             scores.mapIndexedNotNull { index, stored ->
-                keys.decode(stored.member)?.let { LeaderboardEntry(offset + index + 1, it, stored.score, stored.name) }
+                keys.decode(stored.member)?.let { key ->
+                    LeaderboardEntry(offset + index + 1, key, stored.score, stored.name, stored.reachedAt)
+                }
             }
         }
 

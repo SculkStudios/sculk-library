@@ -86,6 +86,31 @@ class DoctorTest {
     }
 
     @Test
+    fun `the JSON dump masks webhook URLs, passwords in URLs and tokens the findings quote`() {
+        val leaky = object : DoctorCheck<RuntimeFacts> {
+            override val id = "SD198"
+            override val name = "leaky"
+            override val summary = "Quotes a log line."
+            override fun run(facts: RuntimeFacts): List<Finding> = listOf(
+                Finding(
+                    "SD198",
+                    Severity.WARNING,
+                    "posting to https://discord.com/api/webhooks/123/abcDEF failed; db mysql://admin:hunter2@db:3306/votes",
+                    "Check token=s3cr3t and try again.",
+                ),
+            )
+        }
+        val doctor = Doctor(runtime, FakeFactSource(missingLuckPerms), folder, checks = listOf(leaky))
+        val report = runtime.executor.run { doctor.run() }
+
+        val json = Files.readString(doctor.writeJson(report).getOrThrow())
+
+        listOf("abcDEF", "hunter2", "s3cr3t").forEach { secret -> assertFalse(secret in json, json) }
+        assertTrue("posting to <redacted> failed; db mysql://<redacted>@db:3306/votes" in json, json)
+        assertTrue("Check token=<redacted> and try again." in json, json)
+    }
+
+    @Test
     fun `JSON strings escape quotes, backslashes and control characters`() {
         val report = DoctorReport(
             "P",

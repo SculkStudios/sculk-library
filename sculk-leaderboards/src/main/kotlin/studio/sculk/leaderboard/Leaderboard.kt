@@ -14,6 +14,11 @@ import java.time.Instant
  * A key's place on a board: its [rank], counted from 1, its [score], and the display [name] its store read
  * with the score, as [LeaderboardStore.query] with a name column does; null from other stores and from
  * [Leaderboard.entry].
+ *
+ * [reachedAt] is when the key reached its score, read with it on a board that ranks equal scores by time
+ * ([TieOrder.EARLIEST_FIRST] or [TieOrder.LATEST_FIRST]): from [LeaderboardStore.memory] and
+ * [LeaderboardStore.sql], and from [LeaderboardStore.query] when its time column holds epoch milliseconds
+ * or a timestamp. Null under [TieOrder.KEY], from other stores and from [Leaderboard.entry].
  */
 @SculkExperimental
 public data class LeaderboardEntry<K : Any>(
@@ -21,6 +26,7 @@ public data class LeaderboardEntry<K : Any>(
     public val key: K,
     public val score: Double,
     public val name: String? = null,
+    public val reachedAt: Instant? = null,
 )
 
 /**
@@ -109,6 +115,15 @@ public interface Leaderboard<K : Any> : SculkHandle {
 
     /** The first [count] entries, best first. */
     public suspend fun top(count: Int): SculkResult<List<LeaderboardEntry<K>>>
+
+    /**
+     * The first [count] entries of the period [back] periods before the current one, best first, as it
+     * stood when it ended: `top(10, back = 1)` is last week's winners on a weekly board. Zero is the current
+     * period. A period stays readable while the board keeps it, so [back] is below
+     * [LeaderboardSettings.keepPeriods], and zero on an [LeaderboardPeriod.AllTime] board; anything else
+     * throws [IllegalArgumentException]. Its id is `settings.period.idOf(now, back)`.
+     */
+    public suspend fun top(count: Int, back: Int): SculkResult<List<LeaderboardEntry<K>>>
 
     /** [count] entries from [rank], counted from 1: a page of a long board. */
     public suspend fun page(rank: Long, count: Int): SculkResult<List<LeaderboardEntry<K>>>

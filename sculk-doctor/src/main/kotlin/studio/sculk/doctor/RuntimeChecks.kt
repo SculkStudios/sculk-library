@@ -403,7 +403,7 @@ public object RuntimeChecks {
             Finding(
                 "SD109",
                 Severity.WARNING,
-                "The server logged: $line",
+                "The server logged: ${Redaction.redact(line)}",
                 "Move off the API the warning names, or set an api-version the server accepts.",
             )
         }

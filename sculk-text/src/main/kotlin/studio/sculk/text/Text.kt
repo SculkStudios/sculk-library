@@ -6,6 +6,8 @@ import net.kyori.adventure.text.minimessage.MiniMessage
 import net.kyori.adventure.text.minimessage.tag.Tag
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
+import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import java.util.concurrent.ConcurrentHashMap
@@ -91,8 +93,9 @@ public class Text private constructor(
      * Renders [template] with [values] as placeholders: `render("<primary>Hi <name>", "name" to player.name)`.
      * A [ComponentLike] value is inserted as built; null renders as nothing; a [TextAction] or a
      * [TextHover] is a tag that puts its click or hover on the text it encloses, as in
-     * `render("Vote <link>here</link>", "link" to TextActions.openUrl(url).getOrThrow())`; anything
-     * else is its string form, unparsed. A value named like a theme style takes that name for this render, so
+     * `render("Vote <link>here</link>", "link" to TextActions.link(url))`; a [SculkResult] is a wiring slip
+     * and throws [IllegalArgumentException], since it would show as `Success(...)`; anything else is its
+     * string form, unparsed. A value named like a theme style takes that name for this render, so
      * `render("<value>", "value" to x)` shows x and the style is not applied: [Theme.collisions] finds such names
      * in a test, and in development mode the first render of each template that loses a style this way logs a
      * warning naming it. A name that is not
@@ -162,9 +165,19 @@ public class Text private constructor(
                 TagNames.requireValid(name, "Placeholder")
                 when (value) {
                     is ComponentLike -> Placeholder.component(name, value)
-                    is TextAction -> TagResolver.resolver(name, Tag.styling(value.event))
+
+                    is TextAction -> TagResolver.resolver(name, value.tag())
+
                     is TextHover -> TagResolver.resolver(name, Tag.styling(value.event))
+
                     null -> Placeholder.component(name, Component.empty())
+
+                    // Its string form is "Success(...)", which no player should read; forgetting to unwrap is a wiring slip.
+                    is SculkResult<*> -> throw IllegalArgumentException(
+                        "Placeholder '$name' is a ${if (value is SculkFailure) "failure" else "SculkResult"}, not a value: unwrap it " +
+                            "with getOrElse or getOrNull first, or for a link from a config file use TextActions.link(url).",
+                    )
+
                     else -> Placeholder.unparsed(name, value.toString())
                 }
             },

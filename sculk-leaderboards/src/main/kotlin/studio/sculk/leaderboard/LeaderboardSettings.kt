@@ -4,8 +4,10 @@ import studio.sculk.annotation.SculkExperimental
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.time.format.DateTimeParseException
 import java.time.temporal.TemporalAdjusters
 import java.util.UUID
 import kotlin.time.Duration
@@ -54,8 +56,36 @@ public sealed class LeaderboardPeriod {
     /** The id of the period [back] periods before the one [at] falls in. */
     internal abstract fun id(at: Instant, back: Int): String
 
+    /**
+     * The id of the period [back] periods before the one [at] falls in, as stores and snapshots name it:
+     * `d2026-12-14` for a day, `w2026-12-14` for the week starting that day, `m2026-12` for a month and
+     * `all` for [AllTime], whatever [back] is. Ids of one period kind sort by time. A negative [back]
+     * throws [IllegalArgumentException].
+     */
+    public fun idOf(at: Instant, back: Int = 0): String {
+        require(back >= 0) { "back counts periods before the current one, so it is zero or more, not $back." }
+        return id(at, back)
+    }
+
+    /**
+     * When the period [id] began and when it ends, the end excluded: `at in window(id)` holds for every
+     * instant whose [idOf] is [id]. Null for [AllTime], which has no bounds. An id of another kind of
+     * period, or one that does not start where this period would, throws [IllegalArgumentException].
+     */
+    public abstract fun window(id: String): OpenEndRange<Instant>?
+
     /** When the period [at] falls in ends and the next begins; null for [AllTime]. */
     public abstract fun next(at: Instant): Instant?
+
+    /** The date [id] names after its one-letter [prefix], parsed by [parse]; anything else is a caller's slip. */
+    internal fun <D> dateOf(id: String, prefix: Char, parse: (String) -> D): D {
+        require(id.firstOrNull() == prefix) { "'$id' is not the id of a period of $this." }
+        return try {
+            parse(id.substring(1))
+        } catch (_: DateTimeParseException) {
+            throw IllegalArgumentException("'$id' is not the id of a period of $this.")
+        }
+    }
 
     /** One board for all time. */
     @SculkExperimental
@@ -63,6 +93,11 @@ public sealed class LeaderboardPeriod {
         override fun id(at: Instant): String = "all"
 
         override fun id(at: Instant, back: Int): String = "all"
+
+        override fun window(id: String): OpenEndRange<Instant>? {
+            require(id == "all") { "'$id' is not the id of an all-time board, which is 'all'." }
+            return null
+        }
 
         override fun next(at: Instant): Instant? = null
     }
@@ -73,6 +108,11 @@ public sealed class LeaderboardPeriod {
         override fun id(at: Instant): String = id(at, 0)
 
         override fun id(at: Instant, back: Int): String = "d${LocalDate.ofInstant(at, zone).minusDays(back.toLong())}"
+
+        override fun window(id: String): OpenEndRange<Instant> {
+            val day = dateOf(id, 'd', LocalDate::parse)
+            return day.atStartOfDay(zone).toInstant()..<day.plusDays(1).atStartOfDay(zone).toInstant()
+        }
 
         override fun next(at: Instant): Instant = LocalDate.ofInstant(at, zone).plusDays(1).atStartOfDay(zone).toInstant()
     }
@@ -87,6 +127,12 @@ public sealed class LeaderboardPeriod {
 
         override fun id(at: Instant, back: Int): String = "w${start(at).minusWeeks(back.toLong())}"
 
+        override fun window(id: String): OpenEndRange<Instant> {
+            val first = dateOf(id, 'w', LocalDate::parse)
+            require(first.dayOfWeek == firstDay) { "'$id' is not the id of a week that starts on $firstDay." }
+            return first.atStartOfDay(zone).toInstant()..<first.plusWeeks(1).atStartOfDay(zone).toInstant()
+        }
+
         override fun next(at: Instant): Instant = start(at).plusWeeks(1).atStartOfDay(zone).toInstant()
     }
 
@@ -98,6 +144,11 @@ public sealed class LeaderboardPeriod {
         override fun id(at: Instant): String = id(at, 0)
 
         override fun id(at: Instant, back: Int): String = "m${start(at).minusMonths(back.toLong()).toString().substring(0, MONTH)}"
+
+        override fun window(id: String): OpenEndRange<Instant> {
+            val first = dateOf(id, 'm', YearMonth::parse).atDay(1)
+            return first.atStartOfDay(zone).toInstant()..<first.plusMonths(1).atStartOfDay(zone).toInstant()
+        }
 
         override fun next(at: Instant): Instant = start(at).plusMonths(1).atStartOfDay(zone).toInstant()
 

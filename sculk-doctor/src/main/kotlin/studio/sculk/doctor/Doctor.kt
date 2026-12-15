@@ -12,13 +12,11 @@ import studio.sculk.diagnostics.Finding
 import studio.sculk.diagnostics.Severity
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
+import studio.sculk.io.AtomicFiles
 import studio.sculk.lifecycle.LifecyclePhase
 import studio.sculk.runtime.SculkRuntime
 import studio.sculk.text.Text
-import java.io.IOException
-import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.cancellation.CancellationException
 import studio.sculk.command.command as commandSpec
@@ -122,16 +120,22 @@ public class Doctor(
         return "Report this to $owner with the server log."
     }
 
-    /** Writes [report] to `doctor.json` in the data folder, replacing the previous one. Blocking; call it off a tick thread. */
-    public fun writeJson(report: DoctorReport): SculkResult<Path> = try {
-        Files.createDirectories(dataFolder)
-        val target = dataFolder.resolve(JSON_FILE)
-        val partial = dataFolder.resolve("$JSON_FILE.tmp")
-        Files.writeString(partial, report.toJson())
-        Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING)
-        SculkResult.success(target)
-    } catch (failure: IOException) {
-        SculkFailure.OperationFailed("write $JSON_FILE", failure, "Check that the server can write to $dataFolder.")
+    /**
+     * Writes [report] to `doctor.json` in the data folder, replacing the previous one in one step through
+     * [AtomicFiles.replace], so a reader never sees half a report. What looks like a credential in a
+     * finding, such as a webhook URL, a password in a URL or a token, is masked first. Blocking; call it
+     * off a tick thread.
+     */
+    public fun writeJson(report: DoctorReport): SculkResult<Path> {
+        val redacted = DoctorReport(
+            report.plugin,
+            report.server,
+            report.sculkVersion,
+            report.findings.map(Redaction::redact),
+            report.checks,
+            report.createdAt,
+        )
+        return AtomicFiles.replace(dataFolder.resolve(JSON_FILE), redacted.toJson())
     }
 
     /**
@@ -173,7 +177,7 @@ public class Doctor(
      */
     public fun scheduleStartupRun() {
         if (!options.runAtStartup) return
-        val launch = {
+        runtime.lifecycle.whenReached(LifecyclePhase.READY) {
             runtime.scope.launch {
                 val report = run()
                 withContext(runtime.scope.execution.dispatcher(ExecutionContext.Async)) {
@@ -181,9 +185,7 @@ public class Doctor(
                 }.let { written -> if (written is SculkFailure) runtime.log.warn("Sculk Doctor: ${written.describe()}") }
                 log(report)
             }
-            Unit
         }
-        if (runtime.lifecycle.hasReached(LifecyclePhase.READY)) launch() else runtime.lifecycle.on(LifecyclePhase.READY, launch)
     }
 
     private fun log(report: DoctorReport) {

@@ -334,6 +334,7 @@ public final class studio/sculk/text/TextActions {
 	public static final field MAX_COPY_LENGTH I
 	public static final field MAX_URL_LENGTH I
 	public final fun copy (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun link (Ljava/lang/String;)Lstudio/sculk/text/TextAction;
 	public final fun openUrl (Ljava/lang/String;)Lstudio/sculk/SculkResult;
 	public final fun run (Ljava/lang/String;[Ljava/lang/String;)Lstudio/sculk/SculkResult;
 	public final fun suggest (Ljava/lang/String;)Lstudio/sculk/SculkResult;

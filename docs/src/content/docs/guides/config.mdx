@@ -135,7 +135,11 @@ of the two it means, and Bukkit habits such as `config.getString(...)` stop comp
   Set `onUnknownKey` to handle it yourself, or to `{ _, _ -> }` to stay silent. With `strict = true`
   the first unknown key fails the load or reload instead, as an `InvalidConfig` naming the same key,
   line and guess, and nothing is written.
-- **Secrets.** A value typed `ConfigSecret` (a `Secret`) is never echoed in an error message.
+- **Secrets.** A value typed `ConfigSecret` (a `Secret`) is never echoed in an error message, and a
+  file whose type holds one anywhere, in a section, a list, a map or a sealed subtype, is created readable
+  and writable by its owner alone (`rw-------`) where the file system has POSIX permissions. Set
+  `ownerOnly = true` for a file that holds credentials as plain `String`s. Either way only a new file is
+  affected: an existing file keeps whatever permissions the operator gave it.
 
 The options are set in the trailing block of `load`:
 
@@ -338,6 +342,23 @@ A backup keeps the original's permissions, and so does the file itself each time
 file an operator made readable by its owner only, because it holds a token or a key, stays that way,
 and so does its `.bak`. This holds wherever the file system has POSIX permissions; on Windows a
 rewritten file takes the permissions its folder gives new files.
+
+Every write goes to a temporary file beside the real one and then takes its place in one step, so a
+crash or a full disk leaves the old file or the new, never half of one. Files of your own that are not
+configs get the same with `AtomicFiles.replace` from `studio.sculk.io`, in `sculk-core`:
+
+```kotlin
+import studio.sculk.io.AtomicFiles
+import studio.sculk.onFailure
+
+// Off a tick thread: it writes and syncs to disk before it returns.
+AtomicFiles.replace(path.resolveSibling("license.key"), "key-text", ownerOnly = true)
+    .onFailure { failure -> logger.warning(failure.describe()) }
+```
+
+It returns the path or an `OperationFailed` naming the file, never throws for I/O, and with
+`ownerOnly` makes the file `rw-------` where POSIX permissions exist; otherwise an existing file keeps
+its permissions.
 
 ## Reload command
 

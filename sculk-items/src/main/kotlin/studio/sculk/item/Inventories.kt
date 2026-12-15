@@ -73,6 +73,42 @@ public object Inventories {
         return dropped
     }
 
+    /**
+     * Puts [stack] into [inventory] as far as it fits and never drops anything: what does not fit stays
+     * with the caller, for a reward that waits until there is room. Returns the number of items put in;
+     * [stack] itself is not changed.
+     */
+    public fun tryGive(inventory: Inventory, stack: ItemStack): Int {
+        if (stack.isEmpty) return 0
+        val leftover = inventory.addItem(stack.clone()).values
+        return stack.amount - leftover.sumOf { it.amount }
+    }
+
+    /**
+     * Puts up to [amount] of [spec] into [inventory], in as many stacks as it takes, and never drops
+     * anything. Returns the number of items put in, from zero when it is full to [amount].
+     */
+    public fun tryGive(inventory: Inventory, spec: ItemSpec, amount: Int = spec.amount): Int {
+        require(amount >= 0) { "an amount is zero or more, not $amount" }
+        if (amount == 0) return 0
+        val one = spec.create()
+        val most = one.maxStackSize
+        var given = 0
+        while (given < amount) {
+            val stack = one.clone().apply { this.amount = minOf(amount - given, most) }
+            val added = tryGive(inventory, stack)
+            given += added
+            if (added < stack.amount) break
+        }
+        return given
+    }
+
+    /**
+     * Gives up to [amount] of [spec] to [player] without dropping anything, unlike [give]: what does not
+     * fit stays with the caller. Returns the number of items given.
+     */
+    public fun tryGive(player: Player, spec: ItemSpec, amount: Int = spec.amount): Int = tryGive(player.inventory, spec, amount)
+
     /** How many items in [inventory] are [spec] under [match]. */
     public fun count(inventory: Inventory, spec: ItemSpec, match: ItemMatch = ItemMatch.ID): Int =
         inventory.contents.sumOf { stack -> if (spec.matches(stack, match)) stack?.amount ?: 0 else 0 }
