@@ -49,11 +49,99 @@ public final class studio/sculk/config/ConfigChange$Transformed : studio/sculk/c
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/config/ConfigCollection {
+	public final fun getComment ()Ljava/util/List;
+	public final fun getEntries ()Ljava/util/List;
+	public final fun getEntriesNullable ()Z
+	public final fun getEntryChoices ()Ljava/util/List;
+	public final fun getEntryKind ()Lstudio/sculk/config/ConfigField$Kind;
+	public final fun getEntryShape ()Lstudio/sculk/config/ConfigCollection$Shape;
+	public final fun getKeyChoices ()Ljava/util/List;
+	public final fun getKeyKind ()Lstudio/sculk/config/ConfigField$Kind;
+	public final fun getKeys ()Ljava/util/List;
+	public final fun getNullable ()Z
+	public final fun getPath ()Ljava/lang/String;
+	public final fun getPresent ()Z
+	public final fun getShape ()Lstudio/sculk/config/ConfigCollection$Shape;
+	public final fun getSize ()I
+	public final fun pathOf (I)Ljava/lang/String;
+	public final fun pathOf (Ljava/lang/String;)Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+	public final fun unchanged ()Lstudio/sculk/config/ConfigEdit;
+}
+
+public final class studio/sculk/config/ConfigCollection$Shape : java/lang/Enum {
+	public static final field LIST Lstudio/sculk/config/ConfigCollection$Shape;
+	public static final field MAP Lstudio/sculk/config/ConfigCollection$Shape;
+	public static final field SECTION Lstudio/sculk/config/ConfigCollection$Shape;
+	public static final field VALUE Lstudio/sculk/config/ConfigCollection$Shape;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/config/ConfigCollection$Shape;
+	public static fun values ()[Lstudio/sculk/config/ConfigCollection$Shape;
+}
+
 public final class studio/sculk/config/ConfigConflict : studio/sculk/SculkFailure {
 	public fun <init> (Ljava/lang/String;)V
 	public final fun getFile ()Ljava/lang/String;
 	public fun getHint ()Ljava/lang/String;
 	public fun getMessage ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/config/ConfigEdit {
+	public abstract fun getPath ()Ljava/lang/String;
+}
+
+public final class studio/sculk/config/ConfigEdit$Clear : studio/sculk/config/ConfigEdit {
+	public fun <init> (Ljava/lang/String;)V
+	public fun getPath ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/config/ConfigEdit$Copy : studio/sculk/config/ConfigEdit {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getFrom ()Ljava/lang/String;
+	public fun getPath ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/config/ConfigEdit$Insert : studio/sculk/config/ConfigEdit {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getPath ()Ljava/lang/String;
+	public final fun getValue ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/config/ConfigEdit$Move : studio/sculk/config/ConfigEdit {
+	public fun <init> (Ljava/lang/String;I)V
+	public fun getPath ()Ljava/lang/String;
+	public final fun getTo ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/config/ConfigEdit$Remove : studio/sculk/config/ConfigEdit {
+	public fun <init> (Ljava/lang/String;)V
+	public fun getPath ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/config/ConfigEdit$Rename : studio/sculk/config/ConfigEdit {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getKey ()Ljava/lang/String;
+	public fun getPath ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/config/ConfigEdit$Set : studio/sculk/config/ConfigEdit {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public fun getPath ()Ljava/lang/String;
+	public final fun getValue ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/config/ConfigEdit$Unchanged : studio/sculk/config/ConfigEdit {
+	public fun getPath ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class studio/sculk/config/ConfigField {
@@ -82,9 +170,13 @@ public final class studio/sculk/config/ConfigField$Kind : java/lang/Enum {
 
 public final class studio/sculk/config/ConfigFile : studio/sculk/SculkHandle {
 	public static final field Companion Lstudio/sculk/config/ConfigFile$Companion;
+	public final fun check (Ljava/util/List;)Lstudio/sculk/SculkResult;
 	public final fun check (Ljava/util/Map;)Lstudio/sculk/SculkResult;
 	public fun close ()V
+	public final fun collections ()Ljava/util/List;
+	public final fun collections (Ljava/util/List;)Lstudio/sculk/SculkResult;
 	public final fun fields ()Ljava/util/List;
+	public final fun fields (Ljava/util/List;)Lstudio/sculk/SculkResult;
 	public final fun getPath ()Ljava/nio/file/Path;
 	public final fun getValue ()Ljava/lang/Object;
 	public final fun onChange (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
@@ -92,6 +184,7 @@ public final class studio/sculk/config/ConfigFile : studio/sculk/SculkHandle {
 	public final fun reload ()Lstudio/sculk/SculkResult;
 	public final fun reloadOffThread (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun save (Ljava/lang/Object;)Lstudio/sculk/SculkResult;
+	public final fun update (Ljava/util/List;)Lstudio/sculk/SculkResult;
 	public final fun update (Ljava/util/Map;)Lstudio/sculk/SculkResult;
 	public final fun watch-dWUq8MI (Lstudio/sculk/execution/SculkScope;JLstudio/sculk/execution/ExecutionContext;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
 	public static synthetic fun watch-dWUq8MI$default (Lstudio/sculk/config/ConfigFile;Lstudio/sculk/execution/SculkScope;JLstudio/sculk/execution/ExecutionContext;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/SculkResult;

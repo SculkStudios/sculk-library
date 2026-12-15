@@ -24,9 +24,15 @@ internal class UnknownKey(val path: String, val line: Int?, val nearest: String?
 
 /**
  * What every decoder in one decode shares: the file name for errors, the environment, the serializers
- * module, and the keys nothing read.
+ * module, whether the annotations are checked, and the keys nothing read.
  */
-internal class DecodeContext(val file: String, val environment: (String) -> String?, val module: SerializersModule) {
+internal class DecodeContext(
+    val file: String,
+    val environment: (String) -> String?,
+    val module: SerializersModule,
+    // Skips the annotations' checks, to fill a new entry with its defaults before the edits that complete it.
+    val lenient: Boolean = false,
+) {
     val unknownKeys: MutableList<UnknownKey> = mutableListOf()
 }
 
@@ -41,6 +47,8 @@ internal abstract class NodeDecoder(protected val context: DecodeContext) : Abst
     protected abstract val path: String
     protected open val annotations: List<Annotation> get() = emptyList()
     protected var secret: Boolean = false
+
+    private val rules: List<Annotation> get() = if (context.lenient) emptyList() else annotations
 
     protected fun fail(expected: String, received: String, at: Node? = node, where: String = path, hint: String? = null): Nothing =
         throw ConfigDecodingException(InvalidConfig(context.file, where, at?.line(), expected, received, hint))
@@ -64,7 +72,7 @@ internal abstract class NodeDecoder(protected val context: DecodeContext) : Abst
 
     override fun decodeString(): String {
         val text = scalar("text", nullHint = "Write '' for empty text, or quote the word: 'null'.")
-        if (annotations.any { it is NotBlank } && text.isBlank()) fail("text that is not blank", received(text))
+        if (rules.any { it is NotBlank } && text.isBlank()) fail("text that is not blank", received(text))
         return text
     }
 
@@ -78,7 +86,7 @@ internal abstract class NodeDecoder(protected val context: DecodeContext) : Abst
     }
 
     override fun decodeLong(): Long {
-        val range = annotations.filterIsInstance<Range>().firstOrNull()
+        val range = rules.filterIsInstance<Range>().firstOrNull()
         val expected = range?.let { "an integer between ${it.min} and ${it.max}" } ?: "an integer"
         val text = scalar(expected)
         val value = text.replace("_", "").toLongOrNull() ?: fail(expected, received(text))
@@ -104,7 +112,7 @@ internal abstract class NodeDecoder(protected val context: DecodeContext) : Abst
 
     /** A decimal, optionally with an exponent, that [fits] the type it is read into. */
     private fun decodeDecimal(fits: (Double) -> Boolean): Double {
-        val range = annotations.filterIsInstance<DecimalRange>().firstOrNull()
+        val range = rules.filterIsInstance<DecimalRange>().firstOrNull()
         val expected = range?.let { "a number between ${it.min} and ${it.max}" } ?: "a number"
         val text = scalar(expected)
         val plain = text.replace("_", "")
@@ -299,7 +307,7 @@ internal class MapDecoder(context: DecodeContext, private val mapping: MappingNo
         val tuple = mapping.value[index / 2]
         val key = (tuple.keyNode as? ScalarNode)?.value ?: "?"
         node = if (index % 2 == 0) tuple.keyNode else tuple.valueNode
-        path = if (index % 2 == 0) basePath else child(basePath, key)
+        path = if (index % 2 == 0) basePath else ConfigPaths.key(basePath, key)
         return index
     }
 }

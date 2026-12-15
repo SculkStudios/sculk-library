@@ -96,8 +96,11 @@ stored value.
 ## What it edits
 
 Every scalar setting of the configuration, from `ConfigFile.fields()`: text, toggles, whole and decimal
-numbers and enum choices; nested sections by their dotted path. Lists, maps and sealed choices are left
-to the file.
+numbers and enum choices; nested sections by their dotted path. The settings inside an existing entry of
+a list or map are edited as a section named by the entry's path, such as `wheel-rewards[2]`; adding,
+removing and reordering entries is done in the file for now, though the engine underneath already does it
+(see [Editing lists and maps](/guides/config/#editing-lists-and-maps)). Sealed choices are left to the
+file.
 
 Two kinds of scalar setting are shown but not editable. A setting whose value comes from an environment
 placeholder (`${NAME}`) stays in the file, since saving it would replace the placeholder with its value:

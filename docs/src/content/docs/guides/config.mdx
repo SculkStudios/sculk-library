@@ -100,7 +100,8 @@ of the two it means, and Bukkit habits such as `config.getString(...)` stop comp
   load runs, keep comments, order and unknown keys, and write atomically. If the file changed on
   disk since it was last read, they fail with `ConfigConflict` and write nothing. Text is quoted
   wherever YAML would read it as something else, so empty text, `null`, `no` or `123` written from
-  code reads back as that text, and a list written again keeps each item's comments by position.
+  code reads back as that text, and a list written again keeps each item's comments by position;
+  the [edits](#editing-lists-and-maps) that insert, move or remove entries keep them with their entries.
   In `update`, `null` or empty text clears a nullable text setting. `reload`, `save` and `update`
   block on file I/O, so never call them on a tick thread. `check(changes)` (experimental) runs the
   checks `update` would and returns the value it would save, writing nothing and reading no file, for
@@ -162,6 +163,85 @@ config.yml would change:
   add max-players: 100
   unknown key max-playres is kept but not read
 ```
+
+## Editing lists and maps
+
+An editor, such as an in-game menu, edits the entries of lists and maps as well as plain settings.
+`fields()` lists the settings inside every entry, at paths such as `wheel-rewards[2].weight`, and
+the experimental `collections()` lists the lists and maps themselves, and the sections that may be
+null: each `ConfigCollection` has its `path`, its `shape` (`LIST`, `MAP` or `SECTION`), its
+`entries` (the path of each) and a map's `keys`, and what an entry is: a section of settings, a
+single value with its `entryKind`, or a list or map of its own, and whether it may be null.
+
+Paths join keys with `.` and put list indices in brackets. A key that is not only letters, digits,
+`-` and `_` is quoted, with `\"` and `\\` inside the quotes, so `site-rewards."planet.mc"[0].chance`
+names the first reward of the site `planet.mc`. `ConfigCollection.pathOf(key)` and `pathOf(index)`
+write them for you.
+
+The experimental `update(edits)` and `check(edits)` take a list of `ConfigEdit`s, applied in order,
+each to what the ones before it left:
+
+| Edit | Does |
+| --- | --- |
+| `Set(path, value)` | sets one setting, as `update(changes)` does |
+| `Insert(path, value?)` | adds an entry at a list index (its size appends) or under a new map key, or sets a null section to its defaults |
+| `Copy(from, path)` | adds a copy of an entry where `Insert` would |
+| `Remove(path)` | removes a list or map entry |
+| `Move(path, to)` | moves a list or map entry to position `to` |
+| `Rename(path, key)` | gives a map entry a new key |
+| `Clear(path)` | sets a section, list, map or value that may be null to null |
+| `collection.unchanged()` | refuses the change set if that collection changed since it was read |
+
+A new section entry takes its class's defaults; a property without one starts empty, at zero (or
+the bottom of its `@Range`) or at its first choice, for the edits after it to fill in. The change
+set is checked as one, with every check a load runs, and saved as one or not at all: a value out of
+range inside an entry fails naming its whole path, `site-rewards."planet.mc"[0].chance`. An index
+past the end of its list, or a key a map already has, is refused naming the path. Updates are made
+to the value as it is when the file is held, so two editors' change sets both land; put
+`unchanged()` first when an index you showed must still mean the same entry.
+
+```kotlin
+import kotlinx.serialization.Serializable
+import studio.sculk.SculkResult
+import studio.sculk.config.ConfigEdit
+import studio.sculk.config.ConfigFile
+import studio.sculk.config.DecimalRange
+
+@Serializable
+data class RewardStep(
+    val command: String = "",
+    @DecimalRange(min = 0.0, max = 1.0)
+    val chance: Double = 1.0,
+)
+
+@Serializable
+data class VoteRewards(
+    val rewards: List<RewardStep> = listOf(RewardStep("give %player% diamond")),
+    val siteRewards: Map<String, List<RewardStep>> = emptyMap(),
+)
+
+fun addSiteReward(file: ConfigFile<VoteRewards>, site: String): SculkResult<VoteRewards> {
+    val sites = file.collections().single { it.path == "site-rewards" }
+    val list = sites.pathOf(site)
+    return file.update(
+        listOf(
+            sites.unchanged(),
+            ConfigEdit.Insert(list),
+            ConfigEdit.Insert("$list[0]"),
+            ConfigEdit.Set("$list[0].command", "give %player% emerald"),
+            ConfigEdit.Set("$list[0].chance", "0.5"),
+        ),
+    )
+}
+```
+
+The operator's comments stay with their entries: an entry moved or renamed keeps its own, a removed
+entry's go with it, and an inserted entry carries its class's `@Comment` lines, as a generated file
+would. Text in an edit, a value or a map key, is literal, so `${NAME}` is never read from the
+environment, and a moved entry whose value the file reads from the environment keeps its
+placeholder. `fields(edits)` and `collections(edits)` show what a change set would leave without
+saving it or checking it, such as the settings of an entry just inserted, for an editor that saves
+later.
 
 ## Upgrading files from an older plugin
 
