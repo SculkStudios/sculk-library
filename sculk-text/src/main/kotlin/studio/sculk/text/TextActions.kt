@@ -25,10 +25,17 @@ import java.util.UUID
 public class TextAction private constructor(
     /** What the client does when the text is clicked. */
     public val kind: Kind,
-    /** The checked URL, command or text; for [Kind.CALLBACK], the callback's id. */
+    /**
+     * The checked URL, command or text; for [Kind.CALLBACK], the callback's id. For a [TextActions.link]
+     * whose URL was refused, that URL as given, and the text has no click.
+     */
     public val value: String,
-    internal val event: ClickEvent,
+    // Null for a refused link: the text it encloses shows without a click.
+    internal val event: ClickEvent?,
 ) {
+    /** A tag that puts this click on the text it encloses, or only encloses it for a refused link. */
+    internal fun tag(): Tag = if (event == null) Tag.styling() else Tag.styling(event)
+
     /** The click kinds Sculk builds. Insertion, `change_page` and dialog clicks are not offered here. */
     @SculkExperimental
     public enum class Kind { OPEN_URL, RUN_COMMAND, SUGGEST_COMMAND, COPY_TO_CLIPBOARD, CALLBACK }
@@ -44,7 +51,7 @@ public class TextAction private constructor(
         @SculkInternal
         public fun callback(id: String, event: Any): TextAction = TextAction(Kind.CALLBACK, id, event as ClickEvent)
 
-        internal fun of(kind: Kind, value: String, event: ClickEvent): TextAction = TextAction(kind, value, event)
+        internal fun of(kind: Kind, value: String, event: ClickEvent?): TextAction = TextAction(kind, value, event)
     }
 }
 
@@ -110,6 +117,17 @@ public object TextActions {
         return SculkResult.success(TextAction.of(TextAction.Kind.OPEN_URL, url, ClickEvent.openUrl(url)))
     }
 
+    /**
+     * Opens [url] as [openUrl] does, for a link from a config file or a translation: when [url] is not one
+     * [openUrl] accepts, the text it encloses still shows and only the click is left out, so a mistyped link
+     * never costs a message. Nothing to unwrap: `render("Vote <site>here</site>", "site" to TextActions.link(url))`.
+     * Check the URL with [openUrl] where a bad one should be reported.
+     */
+    public fun link(url: String): TextAction = when (val checked = openUrl(url)) {
+        is SculkResult.Success -> checked.value
+        is SculkFailure -> TextAction.of(TextAction.Kind.OPEN_URL, url, null)
+    }
+
     /** Copies [value] to the clicking player's clipboard. */
     public fun copy(value: String): SculkResult<TextAction> {
         plain("clipboard text", value, MAX_COPY_LENGTH)?.let { return it }
@@ -149,7 +167,7 @@ public object TextActions {
         return TagResolver.resolver(ACTION_TAG) { arguments, context ->
             val name = arguments.popOr("<action> needs a name, as <action:name>").value()
             val action = copy[name] ?: throw context.newException("No action named '$name'.")
-            Tag.styling(action.event)
+            action.tag()
         }
     }
 
@@ -186,9 +204,9 @@ public object TextActions {
     private const val MAX_SHOWN = 64
 }
 
-/** This component with [action] as its click. */
+/** This component with [action] as its click; unchanged for a [TextActions.link] whose URL was refused. */
 @SculkExperimental
-public fun Component.onClick(action: TextAction): Component = clickEvent(action.event)
+public fun Component.onClick(action: TextAction): Component = action.event?.let(::clickEvent) ?: this
 
 /** This component with [hover] as its hover. */
 @SculkExperimental

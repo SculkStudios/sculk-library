@@ -15,6 +15,8 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -100,6 +102,14 @@ class TextTest {
     fun `a tag from a resolver takes precedence over a theme style of the same name`() {
         val rendered = text.render("<primary>", TagResolver.resolver(Placeholder.unparsed("primary", "<b>raw")))
         assertEquals("<b>raw", plain.serialize(rendered))
+    }
+
+    @Test
+    fun `a result passed as a value is a wiring bug, never the text Success`() {
+        val text = Text(Theme.DEFAULT)
+        val success = assertThrows<IllegalArgumentException> { text.render("<name>", "name" to SculkResult.success("Steve")) }
+        assertTrue("unwrap" in success.message.orEmpty(), success.message)
+        assertThrows<IllegalArgumentException> { text.render("<name>", mapOf("name" to SculkFailure.Closed("store"))) }
     }
 
     @Test
