@@ -245,6 +245,40 @@ your two calls so it applies whole or not at all; `purchase` never cancels one h
 Code that sells for either money or points takes a `Balance`, so `economy.toBalance()` and your own
 points go through the same shop code and fail the same way.
 
+### Purchases with your own steps
+
+When the charge is more than a withdrawal, pass the steps yourself. `purchase(charge, refund, deliver)`
+runs your own `charge`, which returns a receipt, then `deliver` with that receipt, and `refund` with it
+when nothing was delivered. Every step may suspend and returns a `SculkResult`, and none needs a
+`Player` or an `EntityRef`. A shop whose charge checks a daily limit, spends the points and records the
+sale in one transaction, and whose rewards are delivered by a suspending call, looks like this:
+
+```kotlin
+import studio.sculk.economy.UndeliveredPurchase
+import studio.sculk.economy.purchase
+
+suspend fun buy(buyer: UUID, entry: ShopEntry) {
+    val bought = purchase(
+        // One transaction: lock the buyer, check today's limit, spend, insert the receipt.
+        charge = { shop.chargeAndRecord(buyer, entry) },
+        // Give the points back and delete that receipt.
+        refund = { receipt -> shop.refund(receipt) },
+    ) { rewardEngine.deliver(buyer, entry.reward) }
+    if (bought is UndeliveredPurchase<*> && !bought.refunded) {
+        sculk.log.error(bought.message, bought.cause)
+    }
+}
+```
+
+Nothing is paid twice. The charge runs once and is never cancelled half way. The delivery runs at most
+once, after a charge that succeeded, and once it starts it runs to the end even if the coroutine is
+cancelled. The refund runs at most once, and only when nothing was delivered: the delivery returned a
+failure or threw, which comes back as an `UndeliveredPurchase`, or the coroutine was cancelled before
+the delivery started. So write the delivery to hand over everything or nothing, and return a failure
+only when it handed over nothing. A server that crashes between the charge and the delivery keeps the
+charge; record the receipt in the charge, or queue the reward as a
+[pending grant](/guides/databases/#pay-later), so a restart can settle it.
+
 ## PlaceholderAPI
 
 `placeholderApi(sculk)` works both ways. `export(registry, namespace)` serves a namespace of Sculk
