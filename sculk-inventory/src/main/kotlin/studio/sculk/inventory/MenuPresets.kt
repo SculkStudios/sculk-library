@@ -41,6 +41,10 @@ public class PickMenu internal constructor() {
     /** Shown while a later page exists. */
     public var next: ItemSpec = item(Material.ARROW) { name = "<primary>Next page" }
 
+    /** Shown in the middle of the last row, such as what the choice is for; nothing when null. */
+    @SculkExperimental
+    public var info: ItemSpec? = null
+
     /** Renders the title and item names. */
     public var text: Text = Text.DEFAULT
 }
@@ -136,6 +140,7 @@ public suspend fun <T> Menus.pickOne(
                 val current = paginate(content, shown, page, icon) { option -> if (asked.answer(option)) close() }
                 val last = (look.rows - 1) * 9
                 pager(current, last, last + 8, look.previous, look.next) { number -> update { number } }
+                look.info?.let { slot(last + 4, it) }
             }
         }
     }

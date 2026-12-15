@@ -53,7 +53,7 @@ internal object CumulusForms {
         .build()
 
     fun choose(form: ChoiceForm, answered: (Int?) -> Unit): SimpleForm {
-        val builder = SimpleForm.builder().title(form.title)
+        val builder = SimpleForm.builder().title(form.title).content(form.content)
         form.options.forEach { builder.button(it) }
         return builder
             .validResultHandler(Consumer { response: SimpleFormResponse -> answered(response.clickedButtonId()) })

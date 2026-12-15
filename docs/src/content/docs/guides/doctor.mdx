@@ -210,7 +210,10 @@ still names a moved class.
 
 ### SD005
 
-`shaded-provided-api`, error. A GPL plugin API, or an API a server or plugin provides, is in the jar.
+`shaded-provided-api`, error. A GPL plugin API, or an API a server or plugin provides, is in the jar. Besides
+the list in `LICENSING.md`, it refuses the packages each shaded Sculk integration module declares it links
+against, which it names in `META-INF/sculk/integrations/<module>.properties` in the jar; a release check of your
+own can read the same files.
 
 ### SD006
 

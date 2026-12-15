@@ -89,6 +89,21 @@ public class MenuClick<S : Any> internal constructor(
     public fun launch(block: suspend CoroutineScope.() -> Unit): Job = control.launch(block)
 
     /**
+     * Starts [block] as [launch] does, unless work this player started with the same [key] is still running, in
+     * which case it starts nothing and returns null: a purchase, a claim or a spin a second click must never repeat.
+     * The guard belongs to the player across every menu of this `Menus`, so a click in the menu a purchase opened is
+     * held back too, and it is taken before this returns, so two clicks in one tick never both start. Clicks without
+     * a [key] share one guard per player.
+     *
+     * ```kotlin
+     * slot(13, buyIcon) { launchExclusive { if (shop.buy(player, offer)) update { it.bought(offer) } } }
+     * ```
+     */
+    @SculkExperimental
+    public fun launchExclusive(key: Any = ExclusiveJobs.AnyClick, block: suspend CoroutineScope.() -> Unit): Job? =
+        control.launchExclusive(key, block)
+
+    /**
      * Replaces this menu with [menu] at [state] after this click, as [show] does, and remembers this menu at its
      * current state so [back] returns to it. The history belongs to the menus a push chain opens: closing the
      * menu, or showing one with [show], forgets it. Past 32 steps the oldest is forgotten.
@@ -150,6 +165,8 @@ internal interface MenuControl<S : Any> {
     fun <T : Any> show(menu: MenuSpec<T>, state: T)
 
     fun launch(block: suspend CoroutineScope.() -> Unit): Job
+
+    fun launchExclusive(key: Any, block: suspend CoroutineScope.() -> Unit): Job?
 
     fun items(input: MenuInput): List<ItemStack>
 
@@ -244,10 +261,20 @@ public class MenuRender<S : Any> internal constructor(
     // The session's navigation, which decides whether back and forward buttons show.
     internal var history: MenuHistory = MenuHistory.NONE
 
-    /** Ticks since the menu opened, advanced by a menu that [MenuBuilder.tickEvery] ticks; zero for one that does not. */
+    /**
+     * The ticks the menu has ticked through since it opened, advanced by its interval each time a menu that
+     * [MenuBuilder.tickEvery] ticks draws again; zero for one that does not.
+     */
     @SculkExperimental
     public var ticks: Long = 0
         internal set
+
+    /**
+     * The slots a click acts on in this render, in slot order, with what each shows: what a Bedrock form offers
+     * as its buttons. Read it after drawing, such as in a test or a surface of your own.
+     */
+    @SculkExperimental
+    public fun buttons(): List<MenuButton> = handlers.keys.sorted().mapNotNull { slot -> icons[slot]?.let { MenuButton(slot, it) } }
 
     /** The slot at [row] and [column], both from zero. */
     public fun at(row: Int, column: Int): Int {
@@ -522,15 +549,29 @@ public class MenuSpec<S : Any> internal constructor(
     private val ingredients: Map<Char, Ingredient<S>> = emptyMap(),
     internal val inputs: List<MenuInput> = emptyList(),
     internal val inputChanges: Map<MenuInput, MenuClick<S>.() -> Unit> = emptyMap(),
-    internal val tickEvery: Int = 0,
+    internal val tickInterval: (S) -> Int = { 0 },
     internal val watching: PlaceholderRegistry? = null,
+    internal val layoutOf: ((S) -> MenuLayout)? = null,
+    internal val onTick: (MenuTick<S>.() -> Unit)? = null,
+    internal val onLeave: ((S, Player, MenuLeaveReason) -> Unit)? = null,
+    internal val formBody: ((S) -> MenuTitle)? = null,
 ) {
     /** Each input slot's input. */
     internal val inputSlots: Map<Int, MenuInput> = inputs.flatMap { input -> input.slots.map { it to input } }.toMap()
 
+    /** The layout [state] is drawn in: [layout] unless the menu declared one that follows its state. */
+    internal fun layoutFor(state: S): MenuLayout = layoutOf?.invoke(state) ?: layout
+
+    /** How many ticks pass before [state] draws again; zero while it does not tick. */
+    internal fun intervalFor(state: S): Int {
+        val interval = tickInterval(state)
+        require(interval in 0..MAX_TICK_INTERVAL) { "a menu ticks every 0 to $MAX_TICK_INTERVAL ticks, not $interval" }
+        return interval
+    }
+
     internal fun draw(state: S, viewer: Player? = null, history: MenuHistory = MenuHistory.NONE, ticks: Long = 0): MenuRender<S> =
         MenuRender<S>(
-            layout,
+            layoutFor(state),
             viewer,
             pattern,
         ).apply {
@@ -554,8 +595,12 @@ public class MenuBuilder<S : Any> internal constructor(private val layout: MenuL
     private val ingredients = linkedMapOf<Char, Ingredient<S>>()
     private val inputs = mutableListOf<MenuInput>()
     private val inputChanges = linkedMapOf<MenuInput, MenuClick<S>.() -> Unit>()
-    private var tickEvery = 0
+    private var tickInterval: (S) -> Int = { 0 }
     private var watching: PlaceholderRegistry? = null
+    private var layoutOf: ((S) -> MenuLayout)? = null
+    private var onTick: (MenuTick<S>.() -> Unit)? = null
+    private var onLeave: ((S, Player, MenuLeaveReason) -> Unit)? = null
+    private var formBody: ((S) -> MenuTitle)? = null
 
     /** Renders titles and item names; set it to use a theme. */
     public var text: Text = Text.DEFAULT
@@ -616,12 +661,76 @@ public class MenuBuilder<S : Any> internal constructor(private val layout: MenuL
     @SculkExperimental
     public fun tickEvery(ticks: Int) {
         require(ticks in 1..MAX_TICK_INTERVAL) { "a menu ticks every 1 to $MAX_TICK_INTERVAL ticks, not $ticks" }
-        tickEvery = ticks
+        tickInterval = { ticks }
+    }
+
+    /**
+     * Draws the menu again every [ticks] of the state ticks, as [tickEvery] with a number does, and not at all while
+     * it is zero: `tickEvery { state -> if (state.spinning) 1 else 20 }`. Asked on the player's thread after every
+     * draw; a new interval starts counting from that draw. The ticks are 0 to one hour; another number throws
+     * [IllegalArgumentException] from the draw.
+     */
+    @SculkExperimental
+    public fun tickEvery(ticks: (state: S) -> Int) {
+        tickInterval = ticks
+    }
+
+    /**
+     * Runs [action] once each time a ticking menu ticks, on the player's thread, before it draws again: the place for
+     * side effects a render must not have, such as a sound as a reel turns, as a render can run more than once a tick.
+     * An `update` there is drawn by that tick's draw. A failure is logged and the menu keeps ticking.
+     */
+    @SculkExperimental
+    public fun onTick(action: MenuTick<S>.() -> Unit) {
+        onTick = action
+    }
+
+    /**
+     * A title whose template, like its [values], follows the state: `title({ it.screen.title }) { it.titleValues }`.
+     * The template is trusted, as every title's is; the values are never parsed as markup. A change of either
+     * reopens the menu, as Paper cannot retitle an open inventory.
+     */
+    @SculkExperimental
+    public fun title(template: (state: S) -> String, values: (state: S) -> Map<String, Any?>) {
+        title = { state -> MenuTitle(template(state), values(state)) }
+    }
+
+    /**
+     * The layout each state is drawn in, in place of the one [menu] was given, such as a chest whose height follows
+     * a list: `layout { state -> MenuLayout.chest(state.rows) }`. A change reopens the menu in the new layout, keeping
+     * the session, its ticks and its history. A menu whose layout follows its state has no pattern and no inputs:
+     * declaring either with it throws [IllegalArgumentException] when the menu is built.
+     */
+    @SculkExperimental
+    public fun layout(draw: (state: S) -> MenuLayout) {
+        layoutOf = draw
+    }
+
+    /**
+     * The text a Bedrock form shows above the buttons when this menu is shown as one, a trusted [template] with
+     * [values] from the state, never parsed as markup: a balance, a cooldown, what the chest menu says in lore.
+     */
+    @SculkExperimental
+    public fun formBody(template: String, values: (state: S) -> Map<String, Any?> = { emptyMap() }) {
+        formBody = { state -> MenuTitle(template, values(state)) }
     }
 
     /** Runs when the player closes the menu or leaves, on the player's thread. */
     public fun onClose(action: (state: S, player: Player) -> Unit) {
         onClose = action
+    }
+
+    /**
+     * Runs [action] exactly once for every session `Menus.show` returned, however it ends, with the state it ended
+     * at and why: [MenuLeaveReason.CLOSED] when the player or a handler closed it (or it never opened),
+     * [MenuLeaveReason.REPLACED] when another menu or inventory took its place, such as through `show`, `push` or
+     * `back`, [MenuLeaveReason.LEFT] when the player left, and [MenuLeaveReason.SHUT_DOWN] when the runtime closed.
+     * A reopen for a new title or layout is not an end. Runs on the player's thread, after [onClose]; when the runtime
+     * closes and the platform refuses that thread, it runs on the closing thread instead. A failure is logged.
+     */
+    @SculkExperimental
+    public fun onLeave(action: (state: S, player: Player, reason: MenuLeaveReason) -> Unit) {
+        onLeave = action
     }
 
     /**
@@ -715,6 +824,9 @@ public class MenuBuilder<S : Any> internal constructor(private val layout: MenuL
         ingredients.keys.forEach { symbol ->
             require(shape?.slots?.get(symbol).orEmpty().none { it in inputSlots }) { "ingredient '$symbol' marks an input slot" }
         }
+        require(layoutOf == null || (shape == null && inputs.isEmpty())) {
+            "a menu whose layout follows its state cannot have a pattern or inputs, as their slots belong to one layout"
+        }
         return MenuSpec(
             layout,
             title,
@@ -727,15 +839,18 @@ public class MenuBuilder<S : Any> internal constructor(private val layout: MenuL
             ingredients.toMap(),
             inputs.toList(),
             inputChanges.toMap(),
-            tickEvery,
+            tickInterval,
             watching,
+            layoutOf,
+            onTick,
+            onLeave,
+            formBody,
         )
     }
-
-    private companion object {
-        const val MAX_TICK_INTERVAL = 20L * 60 * 60
-    }
 }
+
+// The longest interval a menu ticks at: an hour of ticks.
+internal const val MAX_TICK_INTERVAL = 20 * 60 * 60
 
 /** Declares a menu whose renders take a state of type [S], named at the call: `menu<Shop>(layout) { ... }`. See [MenuSpec]. */
 @SculkStable

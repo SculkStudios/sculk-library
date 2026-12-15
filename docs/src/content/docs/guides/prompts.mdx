@@ -52,7 +52,7 @@ val chestFirst = Prompts(
 | Question | Asked in |
 | --- | --- |
 | `confirm` | a three-row chest with the yes and no buttons and the `body` between them |
-| `choose` | a chest of pages, one item per option: its `icon`, or paper named with its label |
+| `choose` | a chest of pages, one item per option: its `icon`, or paper named with its label, and the `body` as an item beside them |
 | `text` | an anvil up to 50 characters, a dialog where the server has one, then chat |
 
 Text has no chest form: an anvil is the closest, and the dialog stays for answers longer than an anvil
@@ -107,6 +107,9 @@ sculk.scope.launch {
   by default), `SHUT_DOWN`, or `UNSUPPORTED` when no allowed surface can ask it, such as a 300-character
   answer on 1.21.4 where only a dialog could take it.
 - Cancelling the coroutine closes whatever was shown.
+- A choice may carry a `body`, a template rendered with the question's `values`, for what the player needs to
+  know before choosing, such as a balance or a cooldown: a dialog shows it above the options, a menu as an
+  item beside them, chat as a line under the title, and a Bedrock form as its text.
 
 <Aside type="tip">
 `Prompts(sculk, surfaces = listOf(PromptSurface.DIALOG, PromptSurface.ANVIL, PromptSurface.MENU))` never
@@ -131,6 +134,12 @@ anyone, and the forms' library, Cumulus (MIT), is never loaded.
 
 Leave `PromptSurface.BEDROCK_FORM` out of `surfaces` to ask Bedrock players on the same surfaces as Java
 players.
+
+`prompts.usesBedrockForms(player)` (`@SculkExperimental`) tells whether a player is asked with forms. Floodgate is
+looked up when the first question is asked; if it has not enabled yet, it is looked up again 30 seconds later, so a
+Floodgate that enables after your plugin is still found. A chest menu can be shown as forms to the same players with
+`menus.show(player, menu, state, bedrock = BedrockMode.FORM, prompts = prompts)`; see
+[menus](/guides/menus/#bedrock-players).
 
 ## Asking in chat
 
@@ -191,4 +200,6 @@ fun `a name longer than the limit is asked again`() = runTest {
 ```
 
 `pick(index)` and `pickValue(value)` answer a choice and throw for an option it does not offer; `cancel(reason)`
-ends any question as the player closing, leaving or timing out would.
+ends any question as the player closing, leaving or timing out would. `FakePrompts(bedrock = listOf(id))`, or
+adding to its `bedrock` set, makes `usesBedrockForms` true for those players, so a test can follow the form path
+of a menu. `FakePlayer` from `sculk-testkit-paper` stands in for the player without a server.

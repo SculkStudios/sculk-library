@@ -8,9 +8,15 @@ import org.bukkit.Material
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.item.CustomItems
+import studio.sculk.item.CustomModel
+import studio.sculk.item.Heads
+import studio.sculk.item.ItemRef
 import studio.sculk.item.ItemSpec
 import studio.sculk.item.item
+import studio.sculk.text.LegacyText
 import studio.sculk.text.Text
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * A menu's look as an operator writes it in a configuration file: the layout, the title, a pattern of symbols and
@@ -49,11 +55,17 @@ public data class MenuConfig(
     public companion object
 }
 
-/** One item of a [MenuConfig]: a material and trusted templates, and the [action] a click runs, bound in code. */
+/**
+ * One item of a [MenuConfig]: a material and trusted templates, and the [action] a click runs, bound in code. A name
+ * or lore line may use legacy `&` colour codes, which are converted; `<tags>` written beside them are kept.
+ */
 @SculkExperimental
 @Serializable
 public data class MenuItemConfig(
-    /** The material, as its key: `emerald` or `minecraft:emerald`. */
+    /**
+     * The material, as its key: `emerald` or `minecraft:emerald`; or a custom item's id, such as `nexo:ruby` or
+     * `itemsadder:pack:ruby`, which the overloads of [toSpec] taking [CustomItems] resolve.
+     */
     val material: String = "stone",
     val name: String? = null,
     val lore: List<String> = emptyList(),
@@ -65,16 +77,77 @@ public data class MenuItemConfig(
     val model: String? = null,
     /** The name of the action a click runs; null for an item that does nothing. */
     val action: String? = null,
+    /**
+     * Whose head a `player_head` shows: a player name, a UUID, a skin URL on `textures.minecraft.net`, or the Base64
+     * value a head database gives. Never looked up over the network.
+     */
+    val head: String? = null,
+    /** A resource pack's model number, as older packs select models by; written `custom-model-data`. */
+    val customModelData: Int? = null,
 ) {
     /**
      * The item this describes, for a plugin that lets operators restyle an item outside a [MenuConfig]. Fails with
-     * [SculkFailure.InvalidInput] for an unknown material, a model that is not a key, or an item a client would
-     * refuse. Reads the server's registries: call it once the server has started, on any thread.
+     * [SculkFailure.InvalidInput] for an unknown material or a custom item id (which [toSpec] with [CustomItems]
+     * resolves), a model that is not a key, a head on another item, or an item a client would refuse. Reads the
+     * server's registries: call it once the server has started, on any thread.
      */
     public fun toSpec(): SculkResult<ItemSpec> = spec("menu item", this, { it.isItem }, { it.check() })
 
+    /**
+     * The item this describes, as [toSpec] without arguments, with a custom item's id resolved through [resolver]:
+     * Nexo, Oraxen, ItemsAdder or the plugin's own, as [CustomItems.create] makes them, dressed in this name, lore,
+     * glint and model where they are set. Fails as [CustomItems.create] does for an id nobody knows, and with
+     * `ItemsNotLoaded` while the plugin that knows it is still loading. Any thread, once the server has started.
+     */
+    public fun toSpec(resolver: CustomItems): SculkResult<ItemSpec> =
+        spec("menu item", this, { it.isItem }, { it.check() }, custom(resolver))
+
+    /**
+     * The item this describes, or [onBroken]'s marker when it cannot be made, so one bad item never fails a whole
+     * menu: the reason, with [where] the item is configured, is reported once. [resolver], when given, resolves
+     * custom item ids as the overload taking only it does. Build items once per configuration load, not per render.
+     */
+    public fun toSpec(resolver: CustomItems?, onBroken: BrokenItems, where: String = "menu item"): ItemSpec =
+        when (val made = spec(where, this, { it.isItem }, { it.check() }, resolver?.let(::custom))) {
+            is SculkResult.Success -> made.value
+            is SculkFailure -> onBroken.mark(where, material, made)
+        }
+
     @SculkExperimental
     public companion object
+}
+
+/**
+ * What a menu shows for a configured item that cannot be made: [marker], whose templates may show the material the
+ * configuration named as `<item>`, with the reason handed to [report] once per item and problem, so a menu that
+ * redraws every tick reports a bad item once. Thread-safe.
+ *
+ * ```kotlin
+ * val broken = BrokenItems(item(Material.BARRIER) { name = "<danger>Missing <item>" }) { plugin.logger.warning(it) }
+ * val icon = config.toSpec(CustomItems(runtime), broken, where = "menus.yml shop.buy")
+ * ```
+ */
+@SculkExperimental
+public class BrokenItems(public val marker: ItemSpec, private val report: (String) -> Unit) {
+    private val reported = ConcurrentHashMap.newKeySet<String>()
+
+    internal fun mark(where: String, material: String, failure: SculkFailure): ItemSpec {
+        val reason = failure.describe()
+        if (reported.add("$where\u0000$reason")) report("The menu item at $where cannot be shown, so a marker stands in its place: $reason")
+        return marker.with { value("item", material) }
+    }
+
+    /** Forgets what was reported, after a reload, so a problem still there is reported again. */
+    public fun forget() {
+        reported.clear()
+    }
+}
+
+private fun custom(resolver: CustomItems): (ItemRef) -> SculkResult<ItemSpec> = { ref ->
+    when (val made = resolver.create(ref)) {
+        is SculkResult.Success -> ItemSpec.from(made.value)
+        is SculkFailure -> made
+    }
 }
 
 /** Binds a [MenuConfig] to code; see [menuFrom]. */
@@ -181,34 +254,69 @@ internal fun <S : Any> menuFrom(
     }
 }
 
-private fun spec(
+// Registry lookups (whether a material is an item, ItemSpec.check) and custom items are passed in, so unit tests can.
+internal fun spec(
     location: String,
     config: MenuItemConfig,
     isItem: (Material) -> Boolean,
     check: (ItemSpec) -> SculkResult<ItemSpec>,
+    custom: ((ItemRef) -> SculkResult<ItemSpec>)? = null,
 ): SculkResult<ItemSpec> {
-    val material = Material.matchMaterial(config.material)
-    if (material == null || material in AIR || !isItem(material)) {
-        return SculkFailure.InvalidInput("$location.material", "an item material", config.material)
-    }
+    val id = config.material.trim()
     val model = config.model?.let { text ->
         if (!Key.parseable(text)) return SculkFailure.InvalidInput("$location.model", "a key such as myplugin:coin", text)
         Key.key(text)
     }
+    val profile = config.head?.let { text ->
+        when (val parsed = Heads.parse(text)) {
+            is SculkResult.Success -> parsed.value
+            is SculkFailure -> return SculkFailure.InvalidInput("$location.head", "a player name, UUID, skin URL or texture", text)
+        }
+    }
+    val base = if (':' in id && !id.startsWith("${Key.MINECRAFT_NAMESPACE}:")) {
+        val resolve = custom ?: return SculkFailure.InvalidInput(
+            "$location.material",
+            "an item material",
+            id,
+            "A custom item id needs toSpec(CustomItems(runtime)).",
+        )
+        val ref = when (val parsed = ItemRef.parse(id)) {
+            is SculkResult.Success -> parsed.value
+            is SculkFailure -> return parsed
+        }
+        when (val made = resolve(ref)) {
+            is SculkResult.Success -> made.value
+            is SculkFailure -> return made
+        }
+    } else {
+        val material = Material.matchMaterial(id)
+        if (material == null || material in AIR || !isItem(material)) {
+            return SculkFailure.InvalidInput("$location.material", "an item material", config.material)
+        }
+        item(material)
+    }
+    if (profile != null && base.type != Material.PLAYER_HEAD) {
+        return SculkFailure.InvalidInput("$location.head", "a head on a player_head", "a head on ${config.material}")
+    }
     return try {
-        val spec = item(material) {
-            name = config.name
-            lore(config.lore)
+        val spec = base.with {
+            config.name?.let { name = template(it) }
+            if (config.lore.isNotEmpty()) lore(config.lore.map(::template))
             amount = config.amount
-            glint = config.glint
-            hideTooltip = config.hideTooltip
-            this.model = model
+            config.glint?.let { glint = it }
+            if (config.hideTooltip) hideTooltip = true
+            model?.let { this.model = it }
+            config.customModelData?.let { customModel = CustomModel(floats = listOf(it.toFloat())) }
+            profile?.let { this.profile = it }
         }
         check(spec)
     } catch (problem: IllegalArgumentException) {
         SculkFailure.InvalidInput(location, "an item a client accepts", problem.message.orEmpty())
     }
 }
+
+// Operators still write `&` codes; a template without one is used as written.
+private fun template(text: String): String = if (LegacyText.isLegacy(text)) LegacyText.mixedToTemplate(text) else text
 
 private val AIR = setOf(Material.AIR, Material.CAVE_AIR, Material.VOID_AIR)
 

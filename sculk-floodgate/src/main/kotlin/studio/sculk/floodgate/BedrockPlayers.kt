@@ -109,7 +109,8 @@ public enum class BedrockUi { CLASSIC, POCKET }
 /**
  * Floodgate's players, when Floodgate is installed on this server or proxy; otherwise a
  * `SculkFailure.MissingIntegration`. Declare floodgate as a soft dependency and shade this module,
- * as the guide explains.
+ * as the guide explains. Nothing is cached: a failure before Floodgate enables is not a failure later, so keep a
+ * success and look up again after a failure rather than holding on to the first result.
  */
 @SculkExperimental
 public fun bedrockPlayers(): SculkResult<BedrockPlayers> = IntegrationLoader.load(

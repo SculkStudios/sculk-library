@@ -243,6 +243,9 @@ The trade-offs:
 - **Reflection.** A class or member found by a name in a string, a config file or another plugin's code is renamed
   and fails at run time with `ClassNotFoundException` or `NoSuchMethodException`. Keep it with `keep(...)` or a rule,
   and add a [probe](#probe-the-finished-jar) that exercises it.
+- **Integration modules.** A shaded integration module such as `sculk-floodgate` links against a plugin the server
+  provides, which is not on your build classpath. Each module declares those packages, and ProGuard is told not to
+  warn about them, so no `-dontwarn` rule of your own is needed.
 - **`minimize()`.** Minimising runs first, inside the shaded jar, and decides from unrenamed bytecode; obfuscation
   then renames only your own classes. The two do not interfere, but both remove information a reflective lookup
   needs, so probe a jar that uses both.
