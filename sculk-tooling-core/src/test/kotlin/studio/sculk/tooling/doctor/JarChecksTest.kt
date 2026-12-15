@@ -23,6 +23,14 @@ class JarChecksTest {
     )
 
     @Test
+    fun `metadata finds a v prefix and snapshot suffix without matching a longer version`() {
+        val check = JarChecks.metadataVersionNot(listOf("2.9.0"))
+        fun findings(text: String) = check.run(PluginJar.of("shop.jar", mapOf("plugin.yml" to "description: $text".toByteArray())))
+        for (text in listOf("v2.9.0", "2.9.0-SNAPSHOT", "V2.9.0-rc.1")) assertEquals(1, findings(text).size, text)
+        for (text in listOf("12.9.0", "2.9.0.1", "v2.9.01", "rev2.9.0")) assertTrue(findings(text).isEmpty(), text)
+    }
+
+    @Test
     fun `a forbidden package is found as a package or as a path`() {
         val findings = JarChecks.forbiddenPackages(listOf("com.vexsoftware", "com/nexomc/")).run(jar)
         assertEquals(1, findings.size, findings.toString())

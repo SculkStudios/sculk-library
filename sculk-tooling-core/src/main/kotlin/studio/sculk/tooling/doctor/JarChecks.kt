@@ -192,7 +192,7 @@ public object JarChecks {
 
         // A version as a whole token, so 1.2 is not found inside 1.2.1 or 11.2.
         private fun mentions(text: String, version: String) =
-            Regex("""(?<![\w.-])${Regex.escape(version)}(?![\w.-])""").containsMatchIn(text)
+            Regex("""(?<![\w.-])[vV]?${Regex.escape(version)}(?!\w|\.\w)""").containsMatchIn(text)
     }
 
     private class KeptNames(private val names: List<String>) : JarCheck {

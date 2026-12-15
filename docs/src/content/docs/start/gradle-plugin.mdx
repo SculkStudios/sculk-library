@@ -379,7 +379,7 @@ sculk {
 | `relocated(from, to)` | `sculk:relocated` | Nothing lies under `to`, or something still lies under `from` |
 | `maxClassVersion` | `sculk:class-version` | A class is newer than that class-file version (SD001 already holds every class to your servers' Java) |
 | `requireMetadataVersion()` | `sculk:metadata-version` | A metadata file in the jar, `paper-plugin.yml` or a `plugin.yml` beside it, declares another version than `pluginVersion` |
-| `metadataVersionNot(...)` | `sculk:stale-metadata-version` | A metadata file still names an earlier release, as its version or anywhere in its text, such as a description |
+| `metadataVersionNot(...)` | `sculk:stale-metadata-version` | A metadata file still names an earlier release, as its version or anywhere in its text, including `v2.9.0` and `2.9.0-SNAPSHOT` for `2.9.0` |
 | `keptNames(...)` | `sculk:kept-name` | A class is not in the jar under its own name, or a Bukkit event among them lost its static `getHandlerList()`; `com.example.api.*` names every class in a package and below |
 | `renamed(...)` | `sculk:renamed` | A class still lies under a package that obfuscation should have emptied, with ProGuard's `-repackageclasses` |
 | `onlyPackages(...)` | `sculk:unexpected-package` | A class lies outside your own packages and the shaded ones you allow |
