@@ -2,10 +2,12 @@
 
 package studio.sculk.testkit
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -44,10 +46,46 @@ class LeakAuditTest {
     @Test
     fun `a coroutine that refuses to stop is reported`() {
         val runtime = started()
-        runtime.scope.launch { withContext(NonCancellable) { delayTicks(1_000) } }
+        runtime.scope.launch { withContext(NonCancellable) { awaitCancellation() } }
         runtime.executor.tick()
         val failure = assertThrows<AssertionError> { runtime.assertClean() }
         assertTrue("coroutines of TestPlugin are still running" in checkNotNull(failure.message), failure.message)
+    }
+
+    @Test
+    fun `a coroutine that waits for ticks a stopping server never gives is reported`() {
+        val runtime = started()
+        runtime.scope.launch { withContext(NonCancellable) { delayTicks(1_000) } }
+        runtime.executor.tick()
+        val failure = assertThrows<AssertionError> { runtime.assertClean() }
+        assertTrue("a task is still pending: once in Global" in checkNotNull(failure.message), failure.message)
+    }
+
+    @Test
+    fun `a task due on the next tick is reported without being run`() {
+        val runtime = started()
+        var ran = false
+        runtime.executor.schedule(
+            ExecutionContext.Global,
+            1,
+            object : SculkExecutor.Work {
+                override fun run() {
+                    ran = true
+                }
+            },
+        )
+        val failure = assertThrows<AssertionError> { runtime.assertClean() }
+        assertTrue("a task is still pending: once in Global from" in checkNotNull(failure.message), failure.message)
+        assertFalse(ran)
+    }
+
+    @Test
+    fun `a coroutine the close cancelled before its first tick is no leak`() {
+        val runtime = started()
+        runtime.scope.launch { awaitCancellation() }
+        runtime.scope.child("session").launch(Dispatchers.Default) { awaitCancellation() }
+        runtime.scope.repeating(periodTicks = 1) {}
+        runtime.assertClean()
     }
 
     @Test

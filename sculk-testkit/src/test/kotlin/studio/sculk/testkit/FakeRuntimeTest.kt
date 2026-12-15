@@ -9,6 +9,7 @@ import org.junit.jupiter.api.assertThrows
 import studio.sculk.capability.Capability
 import studio.sculk.capability.CapabilityKey
 import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.SculkExecutor
 import studio.sculk.execution.withAsync
 import studio.sculk.execution.withEntity
 import studio.sculk.lifecycle.LifecyclePhase
@@ -113,6 +114,29 @@ class FakeRuntimeTest {
         broken = false
         runtime.install(module)
         assertTrue("flaky" in runtime.diagnostics().render())
+    }
+
+    @Test
+    fun `closing retires pending work once, never runs it and refuses more`() {
+        val runtime = FakeRuntime()
+        runtime.start()
+        var runs = 0
+        var retirements = 0
+        val work = object : SculkExecutor.Work {
+            override fun run() {
+                runs++
+            }
+
+            override fun retired() {
+                retirements++
+            }
+        }
+        runtime.executor.schedule(ExecutionContext.Global, 1, work)
+        runtime.close()
+        runtime.executor.tick(3)
+        assertEquals(listOf(0, 1), listOf(runs, retirements))
+        assertThrows<IllegalStateException> { runtime.executor.schedule(ExecutionContext.Global, 1, work) }
+        assertEquals(listOf(0, 1), listOf(runs, retirements))
     }
 
     @Test

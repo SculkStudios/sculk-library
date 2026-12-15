@@ -19,6 +19,10 @@ import studio.sculk.version.MinecraftVersion
  * runtime.start()
  * val result = runtime.executor.run { myFeature.doWork() }
  * ```
+ *
+ * Closing it shuts the [executor] down, as a platform does for a disabled plugin: work still pending is
+ * retired instead of run, and scheduling more throws. A coroutine cancelled by the close then finishes its
+ * `finally` blocks on a background thread, which [FakeExecutor.tickUntil] and [assertClean] wait for.
  */
 @SculkStable
 public class FakeRuntime(
@@ -30,6 +34,21 @@ public class FakeRuntime(
     clock: SculkClock = SculkClock.SYSTEM,
     private val capabilitySetup: Capabilities.Builder.() -> Unit = {},
 ) : AbstractSculkRuntime(name, platform, executor, logged, developmentMode, clock) {
+    private var scheduledAtStop: List<FakeExecutor.Pending> = emptyList()
+
+    /** Tasks that were pending before this runtime began to close and that closing its scope did not end. */
+    internal var strays: List<FakeExecutor.Pending> = emptyList()
+        private set
+
+    init {
+        lifecycle.on(LifecyclePhase.STOPPING) { scheduledAtStop = executor.scheduledDirectly() }
+    }
+
+    override fun afterClose() {
+        strays = executor.stillPending(scheduledAtStop)
+        executor.shutdown()
+    }
+
     /** Moves the runtime through every phase up to READY, as a server would on enable. */
     public fun start() {
         listOf(LifecyclePhase.CONFIGURE, LifecyclePhase.LOAD, LifecyclePhase.START).forEach(lifecycle::advance)

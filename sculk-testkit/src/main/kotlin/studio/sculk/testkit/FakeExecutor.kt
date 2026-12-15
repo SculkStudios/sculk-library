@@ -13,6 +13,7 @@ import studio.sculk.diagnostics.TaskSnapshot
 import studio.sculk.execution.CallSites
 import studio.sculk.execution.EntityRef
 import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.SculkExecution
 import studio.sculk.execution.SculkExecutor
 import studio.sculk.execution.SculkScope
 import studio.sculk.execution.SectionPosition
@@ -52,7 +53,7 @@ public class FakeExecutor(
         PROXY("Fake Velocity"),
     }
 
-    private class Pending(
+    internal class Pending(
         val context: ExecutionContext,
         var dueTick: Long,
         val periodTicks: Int?,
@@ -63,6 +64,9 @@ public class FakeExecutor(
 
         @Volatile
         var cancelled = false
+
+        @OptIn(SculkExperimental::class)
+        fun snapshot(): TaskSnapshot = TaskSnapshot(context.toString(), periodTicks != null, site)
     }
 
     private val lock = Any()
@@ -87,7 +91,20 @@ public class FakeExecutor(
     /** Pending work that has not been cancelled, with the test or plugin frame that scheduled it. */
     @SculkExperimental
     override fun liveTasks(): List<TaskSnapshot> = synchronized(lock) {
-        pending.filter { !it.cancelled }.map { TaskSnapshot(it.context.toString(), it.periodTicks != null, it.site) }
+        pending.filter { !it.cancelled }.map(Pending::snapshot)
+    }
+
+    // The one class behind every context a coroutine runs in; what it schedules ends with the coroutine.
+    private val dispatcher: Class<*> by lazy { SculkExecution(this).home.javaClass }
+
+    /** Pending work no coroutine's dispatcher scheduled, so closing the scope of a coroutine does not end it. */
+    internal fun scheduledDirectly(): List<Pending> = synchronized(lock) {
+        pending.filter { !it.cancelled && it.work.javaClass.enclosingClass != dispatcher }
+    }
+
+    /** Those of [tasks] that are still waiting to run. */
+    internal fun stillPending(tasks: List<Pending>): List<Pending> = synchronized(lock) {
+        tasks.filter { !it.cancelled && it in pending }
     }
 
     override fun supports(context: ExecutionContext): Boolean = when (model) {
