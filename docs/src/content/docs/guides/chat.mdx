@@ -56,7 +56,8 @@ chat.prefetch { id -> mapOf("rank" to ranks.load(id)) }
 <Aside type="caution">
 Formats, filters, recipients and mute checks run on Paper's chat thread, off the main thread and on
 Folia off every region thread. Never call a database or touch the world there: load into
-`chat.values` with `prefetch` or from your own cache.
+`chat.values` with `prefetch` or from your own cache. A prefetch result belongs to the login that
+started it. If the player leaves and rejoins, the old result is discarded.
 </Aside>
 
 ## Channels

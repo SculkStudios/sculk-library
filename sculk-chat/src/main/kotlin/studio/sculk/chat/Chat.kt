@@ -71,7 +71,7 @@ public interface Chat {
 
     /**
      * Loads values for each player who joins with [loader], off the tick threads, into [values], so a
-     * format never waits on a database. Values loaded for a player who already left are dropped.
+     * format never waits on a database. A load belongs to one login and is discarded after quit, even if the player rejoins.
      */
     public fun prefetch(loader: suspend (UUID) -> Map<String, Any?>): SculkHandle
 

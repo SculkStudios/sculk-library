@@ -17,10 +17,12 @@ import org.bukkit.event.player.PlayerMoveEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.event.player.PlayerRespawnEvent
 import org.bukkit.event.player.PlayerTeleportEvent
+import org.bukkit.plugin.Plugin
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
+import studio.sculk.paper.OwnerTasks
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.service
 import studio.sculk.text.Text
@@ -46,7 +48,7 @@ public fun Chat(
     var made = false
     val chat = runtime.service(ChatEngine::class) {
         made = true
-        val platform = PaperChatPlatform(runtime, runtime.scope.child("chat"))
+        val platform = PaperChatPlatform(runtime.plugin, runtime.ownerTasks, runtime.scope.child("chat"))
         val engine = ChatEngine(
             channels.orEmpty(),
             defaultChannel ?: ChatChannel("global"),
@@ -85,11 +87,9 @@ internal class PaperChatPlayer(val player: Player, private val online: Map<UUID,
     }
 }
 
-internal class PaperChatPlatform(private val runtime: PaperRuntime, private val scope: SculkScope) :
+internal class PaperChatPlatform(private val plugin: Plugin, private val tasks: OwnerTasks, private val scope: SculkScope) :
     ChatPlatform,
     Listener {
-    private val plugin = runtime.plugin
-
     // Kept from join and quit rather than read from the server, whose player maps are not meant for the chat thread.
     private val players = ConcurrentHashMap<UUID, PaperChatPlayer>()
     private val loaders = CopyOnWriteArrayList<suspend (UUID) -> Map<String, Any?>>()
@@ -125,7 +125,7 @@ internal class PaperChatPlatform(private val runtime: PaperRuntime, private val 
 
     override fun prefetch(loader: suspend (UUID) -> Map<String, Any?>): SculkHandle {
         loaders += loader
-        players.keys.forEach { load(it, loader) }
+        players.values.forEach { load(it, loader) }
         return SculkHandle.once { loaders.remove(loader) }
     }
 
@@ -175,8 +175,11 @@ internal class PaperChatPlatform(private val runtime: PaperRuntime, private val 
 
     @EventHandler(priority = EventPriority.MONITOR)
     fun onQuit(event: PlayerQuitEvent) {
-        players.remove(event.player.uniqueId)
-        engine.playerLeft(event.player.uniqueId)
+        players.computeIfPresent(event.player.uniqueId) { id, current ->
+            if (current.player !== event.player) return@computeIfPresent current
+            engine.playerLeft(id)
+            null
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -203,22 +206,29 @@ internal class PaperChatPlatform(private val runtime: PaperRuntime, private val 
     private fun track(player: Player, locate: Boolean): PaperChatPlayer {
         val chatter = PaperChatPlayer(player, players)
         if (locate) chatter.seenAt(player.location)
-        players[player.uniqueId] = chatter
+        players.compute(chatter.id) { id, previous ->
+            if (previous != null) engine.playerLeft(id)
+            chatter
+        }
         engine.playerJoined(chatter)
-        loaders.forEach { load(player.uniqueId, it) }
+        loaders.forEach { load(chatter, it) }
         return chatter
     }
 
-    private fun load(id: UUID, loader: suspend (UUID) -> Map<String, Any?>) {
+    private fun load(chatter: PaperChatPlayer, loader: suspend (UUID) -> Map<String, Any?>) {
         if (scope.isClosed) return
         scope.launch(scope.execution.dispatcher(ExecutionContext.Async)) {
-            val loaded = loader(id)
-            if (players.containsKey(id)) engine.values.put(id, loaded)
+            val loaded = loader(chatter.id)
+            // Publication, replacement and quit serialize on the same player key.
+            players.computeIfPresent(chatter.id) { id, current ->
+                if (current === chatter) engine.values.put(id, loaded)
+                current
+            }
         }
     }
 
     // A cue can arrive after the plugin disabled, when the hop is refused; there is nothing left to play.
     private fun onPlayer(player: Player, action: () -> Unit) {
-        runtime.ownerTasks.onEntity(player, action = action)
+        tasks.onEntity(player, action = action)
     }
 }
