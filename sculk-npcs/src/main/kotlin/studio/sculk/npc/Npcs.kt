@@ -167,21 +167,39 @@ public class Npcs internal constructor(
                 )
             }
             val entity = adapter.spawn(at) { mannequin -> setUp(mannequin, spec, known) }
-            val hold = ChunkHold(world.uid, chunkX, chunkZ, tickets.acquire(world, chunkX, chunkZ))
+            val hold = try {
+                ChunkHold(world.uid, chunkX, chunkZ, tickets.acquire(world, chunkX, chunkZ))
+            } catch (failure: RuntimeException) {
+                entity.remove()
+                throw failure
+            }
             val npc = Npc(this@Npcs, spec, entity, hold, at, entity.uniqueId)
-            npcs[npc.id] = npc
-            val names = if (spec.nameFor != null) drawings?.nameMannequin(drawn(npc, known), entity) else null
-            npc.start(scope, ::lookEvery, { started -> if (known == null) resolveSkin(started) else null }, names)
+            settingUp(npc) {
+                val names = if (spec.nameFor != null) drawings?.nameMannequin(drawn(npc, known), entity) else null
+                npc.start(scope, ::lookEvery, { started -> if (known == null) resolveSkin(started) else null }, names)
+            }
             SculkResult.success(npc)
+        }
+    }
+
+    /** Lists [npc] and runs the rest of its [setUp]; when that fails nobody gets the NPC to end it, so it ends here. */
+    private inline fun settingUp(npc: Npc, setUp: () -> Unit) {
+        npcs[npc.id] = npc
+        try {
+            setUp()
+        } catch (failure: RuntimeException) {
+            npc.close()
+            throw failure
         }
     }
 
     private fun spawnDrawn(drawer: NpcDrawings, location: Location, spec: NpcSpec, scope: ResourceScope): Npc {
         val known = skins.known(spec.skin)
         val npc = Npc(this, spec, null, null, location, UUID.randomUUID())
-        npcs[npc.id] = npc
-        val drawing = drawer.draw(drawn(npc, known))
-        npc.start(scope, { _, _ -> SculkHandle.NONE }, { started -> if (known == null) resolveSkin(started) else null }, drawing)
+        settingUp(npc) {
+            val drawing = drawer.draw(drawn(npc, known))
+            npc.start(scope, { _, _ -> SculkHandle.NONE }, { started -> if (known == null) resolveSkin(started) else null }, drawing)
+        }
         return npc
     }
 

@@ -101,8 +101,7 @@ public class PacketNpcs(
             collidable = spec.collidable,
             look = spec.lookAt?.let { Look(it.range, it.everyTicks) },
         )
-        npcs[npc.id] = npc
-        val drawn = engine.draw(body)
+        val drawn = listed(npc) { engine.draw(body) }
         return object : NpcDrawing {
             override fun skin(value: String, signature: String?) = drawn.reskin(ProfileTextures(value, signature))
 
@@ -116,8 +115,7 @@ public class PacketNpcs(
     }
 
     override fun nameMannequin(npc: DrawnNpc, entity: LivingEntity): NpcDrawing {
-        npcs[npc.id] = npc
-        val names = engine.nameMannequin(npc.id, entity.entityId, WorldKey(entity.world.key.asString()), npc.name)
+        val names = listed(npc) { engine.nameMannequin(npc.id, entity.entityId, WorldKey(entity.world.key.asString()), npc.name) }
         return object : NpcDrawing {
             // The mannequin carries its own skin; this drawing only names it.
             override fun skin(value: String, signature: String?) {}
@@ -128,6 +126,17 @@ public class PacketNpcs(
                 names.close()
                 npcs.remove(npc.id, npc)
             }
+        }
+    }
+
+    // Listed before it is drawn, since a viewer may ask for its name at once; a drawing that fails is never closed.
+    private inline fun <T> listed(npc: DrawnNpc, draw: () -> T): T {
+        npcs[npc.id] = npc
+        try {
+            return draw()
+        } catch (failure: RuntimeException) {
+            npcs.remove(npc.id, npc)
+            throw failure
         }
     }
 

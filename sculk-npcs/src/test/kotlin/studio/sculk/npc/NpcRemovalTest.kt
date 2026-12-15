@@ -16,6 +16,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.capability.Capability
@@ -43,6 +44,7 @@ class NpcRemovalTest {
     private val listeners = mutableListOf<Listener>()
     private val tickets = mutableSetOf<Pair<Any?, Any?>>()
     private var ticketRemovals = 0
+    private var refusingTickets = false
     private var closingRegions = false
 
     // A server that stops while a region task is handed over: the runtime retires the task and the scheduler refuses it.
@@ -65,7 +67,10 @@ class NpcRemovalTest {
 
             "getChunkAtAsync" -> CompletableFuture.completedFuture(null)
 
-            "addPluginChunkTicket" -> tickets.add(args[0] to args[1])
+            "addPluginChunkTicket" -> {
+                if (refusingTickets) throw IllegalStateException("no ticket now")
+                tickets.add(args[0] to args[1])
+            }
 
             "removePluginChunkTicket" -> tickets.remove(args[0] to args[1]).also { ticketRemovals++ }
 
@@ -85,10 +90,17 @@ class NpcRemovalTest {
     }
     private val plugin: Plugin = fake(Plugin::class.java) { _, method, _ -> if (method == "getServer") server else null }
     private val adapter = fake(MannequinAdapter::class.java) { _, method, _ -> if (method == "spawn") mannequin() else null }
+    private val closedDrawings = object : NpcDrawings {
+        override val replacesMannequins get() = false
+
+        override fun draw(npc: DrawnNpc): NpcDrawing = error("the drawings have closed")
+
+        override fun nameMannequin(npc: DrawnNpc, entity: LivingEntity): NpcDrawing = error("the drawings have closed")
+    }
     private val ownRuntime = object : SculkRuntime by runtime {
         override val scope get() = this@NpcRemovalTest.scope
     }
-    private val npcs = Npcs(ownRuntime, plugin, Text.DEFAULT) { adapter }
+    private val npcs = Npcs(ownRuntime, plugin, Text.DEFAULT, closedDrawings) { adapter }
 
     init {
         // Bukkit.setServer asks for build information only a real server provides.
@@ -144,6 +156,24 @@ class NpcRemovalTest {
         neighbour.close()
         settle()
         assertEquals(emptySet<Any>(), tickets)
+    }
+
+    @Test
+    fun `an NPC whose setup fails halfway leaves no mannequin, no ticket and no entry`() {
+        val at = Location(world, 8.0, 64.0, 8.0)
+        assertThrows<IllegalStateException> { executor.run { npcs.spawn(at, npc { nameFor { NpcText("Hi") } }) } }
+        refusingTickets = true
+        val refused = assertThrows<IllegalStateException> { executor.run { npcs.spawn(at, npc {}) } }
+        assertEquals("no ticket now", refused.message)
+        refusingTickets = false
+        settle()
+        assertEquals(emptySet<Entity>(), standing)
+        assertEquals(emptyList<Npc>(), npcs.spawned.toList())
+        assertEquals(emptySet<Any>(), tickets)
+
+        spawn().close()
+        settle()
+        assertEquals(emptySet<Any>(), tickets, "the failures left no count behind")
     }
 
     @Test
