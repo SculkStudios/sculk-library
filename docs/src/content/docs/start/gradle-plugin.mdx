@@ -25,7 +25,7 @@ dependencyResolutionManagement {
 }
 ```
 
-Without it Gradle reports `Plugin [id: 'studio.sculk', version: '6.2.0'] was not found`. The mirror
+Without it Gradle reports `Plugin [id: 'studio.sculk', version: '6.3.0'] was not found`. The mirror
 `maven("https://repo.sculk.studio")` serves the same plugin in either block.
 
 The `studio.sculk` plugin replaces the hand-written parts of a plugin build: the metadata file, the
@@ -42,7 +42,7 @@ import studio.sculk.tooling.PluginFlavour
 
 plugins {
     kotlin("jvm") version "2.5.0"
-    id("studio.sculk") version "6.2.0"
+    id("studio.sculk") version "6.3.0"
 }
 
 dependencies {
