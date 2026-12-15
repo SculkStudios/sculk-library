@@ -11,6 +11,10 @@ import studio.sculk.annotation.SculkExperimental
 @SculkExperimental
 public enum class Severity { INFO, WARNING, ERROR }
 
+/** Who can act on a finding's fix. */
+@SculkExperimental
+public enum class FindingAudience { SERVER_OWNER, DEVELOPER }
+
 /**
  * One problem a Doctor check found, with the one-line change that fixes it. [message] and [fix] are English for
  * people; code that sorts or folds findings reads [kind] and [subject] instead, which keep their values when the
@@ -32,7 +36,37 @@ public data class Finding(
      * a check that reports one kind only. A view can fold or hide findings by it without reading [message].
      */
     val kind: String? = null,
+    /** Who can make this change. Plugin checks default to the server owner. */
+    val audience: FindingAudience,
 ) {
+    /** A finding for the server owner, or the developer for a built-in build check. */
+    public constructor(
+        checkId: String,
+        severity: Severity,
+        message: String,
+        fix: String,
+        subject: String? = null,
+        kind: String? = null,
+    ) : this(
+        checkId,
+        severity,
+        message,
+        fix,
+        subject,
+        kind,
+        if (checkId.startsWith("SD0") || checkId.startsWith("sculk:")) FindingAudience.DEVELOPER else FindingAudience.SERVER_OWNER,
+    )
+
+    // Preserve both copy and copy$default for plugins compiled before findings had an audience.
+    public fun copy(
+        checkId: String = this.checkId,
+        severity: Severity = this.severity,
+        message: String = this.message,
+        fix: String = this.fix,
+        subject: String? = this.subject,
+        kind: String? = this.kind,
+    ): Finding = Finding(checkId, severity, message, fix, subject, kind, audience)
+
     /** A finding with neither subject nor kind, as before they existed. */
     public constructor(checkId: String, severity: Severity, message: String, fix: String) :
         this(checkId, severity, message, fix, null, null)

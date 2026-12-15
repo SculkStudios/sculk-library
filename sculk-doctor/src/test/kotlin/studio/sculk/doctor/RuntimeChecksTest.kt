@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test
 import studio.sculk.command.command
 import studio.sculk.diagnostics.DoctorCatalogue
 import studio.sculk.diagnostics.Finding
+import studio.sculk.diagnostics.FindingAudience
 import studio.sculk.diagnostics.Severity
 import studio.sculk.doctor.testing.FakeFactSource
 import studio.sculk.getOrThrow
@@ -38,6 +39,25 @@ class RuntimeChecksTest {
     }
 
     private fun minecraft(text: String) = MinecraftVersion.parse(text).getOrThrow()
+
+    @Test
+    fun `a custom finding retains its audience through copies and redaction`() {
+        val owner = Finding("shop:stock", Severity.INFO, "Stock is low", "Restock")
+        assertEquals(FindingAudience.SERVER_OWNER, owner.audience)
+        val developer = owner.copy(audience = FindingAudience.DEVELOPER, message = "token=private")
+        val masked = Redactor.default.finding(developer)
+        assertEquals(FindingAudience.DEVELOPER, masked.audience)
+        assertEquals("token=<redacted>", masked.message)
+    }
+
+    @Test
+    fun `owner views can omit command and packaging advice while keeping missing plugins`() {
+        val spec = command("shop") { literal("reset") { executes {} } }
+        val facts = healthy.copy(commands = listOf(spec), modules = healthy.modules + ModuleCopy("sculk-vault", "6.0.0"))
+        val all = findings(facts)
+        assertEquals(listOf("SD107"), all.filter { it.audience == FindingAudience.SERVER_OWNER }.map { it.checkId })
+        assertEquals(listOf("SD110", "SD110"), all.filter { it.audience == FindingAudience.DEVELOPER }.map { it.checkId })
+    }
 
     @Test
     fun `an executable confirm child covers the bare explanation but not another destructive path`() {
@@ -151,6 +171,7 @@ class RuntimeChecksTest {
         val modules = healthy.modules + listOf(ModuleCopy("sculk-npcs-packets", "6.0.0"), ModuleCopy("sculk-packets-packetevents", "6.0.0"))
         val missing = healthy.copy(modules = modules)
         assertTrue("no backend plugin is enabled" in only(missing, "SD106").single().message)
+        assertEquals(FindingAudience.SERVER_OWNER, only(missing, "SD106").single().audience)
         assertEquals(Severity.ERROR, only(missing.copy(options = DoctorOptions(packetsRequired = true)), "SD106").single().severity)
         val installed = missing.copy(plugins = missing.plugins + InstalledPlugin("packetevents", "2.15.0", enabled = true))
         assertEquals(emptyList<Finding>(), findings(installed))
@@ -160,6 +181,7 @@ class RuntimeChecksTest {
     fun `packet modules without any backend module say which module to add`() {
         val facts = healthy.copy(modules = healthy.modules + ModuleCopy("sculk-packets-api", "6.0.0"))
         assertTrue("sculk-packets-packetevents" in only(facts, "SD106").single().fix)
+        assertEquals(FindingAudience.DEVELOPER, only(facts, "SD106").single().audience)
     }
 
     @Test

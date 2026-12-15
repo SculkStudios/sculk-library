@@ -91,6 +91,7 @@ class DoctorTest {
         val doctor = doctor()
         val report = runtime.executor.run { doctor.run() }
         val json = Files.readString(doctor.writeJson(report).getOrThrow())
+        assertTrue("\"audience\": \"SERVER_OWNER\"" in json, json)
         assertTrue("\"subject\": \"sculk-luckperms\", \"kind\": \"integration-absent\"" in json, json)
     }
 

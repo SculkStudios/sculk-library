@@ -66,8 +66,13 @@ never sees half a report.
 
 ### Reading findings in code
 
+`report.findings.filter { it.audience == FindingAudience.SERVER_OWNER }` keeps advice an owner
+can act on. `FindingAudience.DEVELOPER` covers command audits, packaging errors and API warnings.
+Plugin checks can set `audience` too and default to `SERVER_OWNER`. The full report and
+`doctor.json` include both audiences.
+
 A finding's `message` and `fix` are English for people, and their wording may change. A plugin that sorts,
-folds or hides findings in its own view reads two experimental fields instead, also written to
+folds or hides findings in its own view can also read two experimental fields written to
 `doctor.json`: `subject`, what the finding is about, and `kind`, what was found. Both are null where a check
 has nothing to say.
 
@@ -387,8 +392,7 @@ wipes, clears, purges, removes, drops or erases something, or reloads, debugs, m
 runs for anyone: set a permission on it. A destructive branch that runs without `confirm(...)` is reported
 as info. An executable `confirm` child also counts when the bare command explains how to confirm.
 Other paths still need their own confirmation. A branch with nothing to run and nothing after it is
-a declaration slip. The check reads the
-commands registered through `sculk-commands-paper` or `sculk-commands-velocity`, matching words by name only.
+a declaration slip. The check reads the commands registered through `sculk-commands-paper` or `sculk-commands-velocity`, matching words by name only.
 
 Primary-thread blocking is not a check: Sculk's executors do not measure it. The development thread
 checker catches work on the wrong thread, not work that blocks the right one.

@@ -73,6 +73,7 @@ public class DoctorReport(
                     "    {\"id\": ${json(finding.checkId)}, \"name\": ${json(nameOf(finding.checkId))}, " +
                         "\"severity\": ${json(finding.severity.name)}, \"message\": ${json(finding.message)}, " +
                         "\"fix\": ${json(finding.fix)}, \"docs\": ${json(docsOf(finding.checkId))}, " +
+                        "\"audience\": ${json(finding.audience.name)}, " +
                         "\"subject\": ${json(finding.subject)}, \"kind\": ${json(finding.kind)}}"
                 },
             )
