@@ -12,6 +12,9 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.SculkFailure
+import studio.sculk.io.DurableFiles
+import java.io.IOException
 import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
 import studio.sculk.testkit.FakeExecutor
@@ -44,6 +47,56 @@ class ConfigSetTest {
     private fun load(): ConfigSet<Files> = ConfigSet.load {
         Files(main = file(main), menus = file(menus) { version = 1 })
     }.getOrThrow()
+
+    @Test
+    fun `a failed second replacement restores earlier bytes without publishing any changes`() {
+        val set = load()
+        val before = main.readText()
+        val other = menus.readText()
+        java.nio.file.Files.delete(main)
+        menus.writeText("rows: 4\r\n")
+        var notices = 0
+        set.files.main.onChange { notices++ }
+        set.onReload { notices++ }
+        val failure = set.reloadWith { from, to ->
+            if (to == menus) throw IOException("second replacement refused")
+            DurableFiles.moveAtomically(from, to)
+        }
+        assertInstanceOf(SculkFailure.OperationFailed::class.java, failure)
+        assertTrue(!main.exists())
+        assertEquals("rows: 4\r\n", menus.readText())
+        assertEquals(0, notices)
+        assertEquals(100, set.files.main.value.maxPlayers)
+        assertEquals(3, set.files.menus.value.rows)
+        main.writeText(before)
+        menus.writeText(other)
+        set.files.main.save(set.files.main.value.copy(maxPlayers = 8)).getOrThrow()
+    }
+
+    @Test
+    fun `rollback restores an upgraded file unless the operator has edited it since replacement`() {
+        val set = load()
+        val original = "# cap\r\nmax-players: 7\r\n"
+        val edit = "# newer\nmax-players: 9\n"
+        for (changed in listOf(false, true)) {
+            main.writeText(original)
+            menus.writeText("rows: 5\n")
+            val failure = set.reloadWith { from, to ->
+                if (to == menus) {
+                    assertTrue(main.readText() != original)
+                    if (changed) main.writeText(edit)
+                    throw IOException("second replacement refused")
+                }
+                DurableFiles.moveAtomically(from, to)
+            }
+            assertInstanceOf(SculkFailure.OperationFailed::class.java, failure)
+            if (changed) assertTrue("config.yml" in (failure as SculkFailure).describe())
+            assertEquals(if (changed) edit else original, main.readText())
+            assertEquals("rows: 5\n", menus.readText())
+            assertEquals(100, set.files.main.value.maxPlayers)
+            assertEquals(3, set.files.menus.value.rows)
+        }
+    }
 
     @Test
     fun `an edit or creation while another file validates refuses the whole reload`() {

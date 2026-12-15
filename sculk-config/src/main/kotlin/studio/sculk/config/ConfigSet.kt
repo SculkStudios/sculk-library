@@ -9,6 +9,7 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
 import studio.sculk.execution.withAsync
+import studio.sculk.io.DurableFiles
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.io.path.name
@@ -63,12 +64,15 @@ public class ConfigSet<F : Any> private constructor(
      * Reads every file again and applies them all, or none: each file is read, migrated and checked first, and only
      * when every one loads are the new values applied, missing files generated and upgrades written. On success the
      * files' own `onChange` listeners run, then the [onReload] listeners once; [onChanged] listeners do not. On failure
-     * nothing changes and the failure names the first file that did not load. A listener's exception is rethrown after
-     * every listener has run.
+     * live values stay unchanged. A failed write rolls earlier replacements back unless they changed again. The
+     * failure names any file that could not be restored. A crash can interrupt a sequence of renames. A listener's
+     * exception is rethrown after every listener has run.
      *
      * Blocks on file I/O: never call it on a tick thread.
      */
-    public fun reload(): SculkResult<Unit> = when (val applied = apply()) {
+    public fun reload(): SculkResult<Unit> = reloadWith(DurableFiles::moveAtomically)
+
+    internal fun reloadWith(replace: (Path, Path) -> Unit): SculkResult<Unit> = when (val applied = apply(replace)) {
         is SculkResult.Success -> SculkResult.ok().also { announce(applied.value) }
         is SculkFailure -> applied
     }
@@ -144,22 +148,23 @@ public class ConfigSet<F : Any> private constructor(
     }
 
     /** Holds every file, stages each reload, and applies them all once every one is staged and written. */
-    private fun apply(): SculkResult<List<ConfigFile<*>.Pending>> = holdingAll(0) {
-        val pending = mutableListOf<ConfigFile<*>.Pending>()
-        for (file in all) {
-            when (val staged = file.stage()) {
-                is SculkResult.Success -> pending += staged.value
-                is SculkFailure -> return@holdingAll refuse(file, staged)
+    private fun apply(replace: (Path, Path) -> Unit = DurableFiles::moveAtomically): SculkResult<List<ConfigFile<*>.Pending>> =
+        holdingAll(0) {
+            val pending = mutableListOf<ConfigFile<*>.Pending>()
+            for (file in all) {
+                when (val staged = file.stage()) {
+                    is SculkResult.Success -> pending += staged.value
+                    is SculkFailure -> return@holdingAll refuse(file, staged)
+                }
             }
+            val result = ConfigCommit.commit(pending.map { it.destination }, replace) { path, failure ->
+                refuse(all.first { it.path == path }, failure)
+            }
+            if (result is SculkFailure) return@holdingAll result
+            pending.forEach { it.apply() }
+            failed = null
+            SculkResult.success(pending)
         }
-        val result = ConfigCommit.commit(pending.map { it.destination }) { path, failure ->
-            refuse(all.first { it.path == path }, failure)
-        }
-        if (result is SculkFailure) return@holdingAll result
-        pending.forEach { it.apply() }
-        failed = null
-        SculkResult.success(pending)
-    }
 
     private fun refuse(file: ConfigFile<*>, failure: SculkFailure): SculkFailure {
         failed = Failed(file, failure)

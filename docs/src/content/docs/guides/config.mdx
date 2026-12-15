@@ -539,8 +539,10 @@ fun loadConfigs(folder: Path): SculkResult<ConfigSet<PluginFiles>> =
 ```
 
 - `reload()` reads, migrates and checks every file first, and applies them only when all of them
-  load. Otherwise nothing changes, and the failure names the file, key and line; `reloadOffThread()`
-  does the same from a command, as for one file.
+  load. A failure leaves the live settings unchanged. Sculk prepares replacements and backups
+  before replacing any config. If a replacement fails, it restores earlier files while they still
+  match what it wrote and names any it could not restore. A crash can interrupt the sequence of
+  renames. `reloadOffThread()` does the same from a command, as for one file.
 - `lastFailure` is why the last reload, or the last watched edit, was refused, until the set or that
   file loads again, for a diagnostics command that says the old settings are still in use.
 - `onReload { }` runs once after the set reloads and once after any one file changes on its own, for

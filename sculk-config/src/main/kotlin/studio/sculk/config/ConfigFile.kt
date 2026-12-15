@@ -16,11 +16,9 @@ import studio.sculk.execution.withAsync
 import studio.sculk.flatMap
 import studio.sculk.map
 import studio.sculk.onSuccess
-import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.io.path.name
-import kotlin.io.path.readText
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -346,13 +344,13 @@ public class ConfigFile<T : Any> internal constructor(
 
     private fun reloadChanged(onFailure: (SculkFailure) -> Unit, outcome: (SculkFailure?) -> Unit, deliver: (() -> Unit) -> Unit) {
         try {
-            val text = try {
-                path.readText()
-            } catch (_: NoSuchFileException) {
-                return
+            // A watcher queued during a set commit must compare the final contents after any rollback.
+            val result = synchronized(lock) {
+                val text = path.readIfPresent() ?: return
+                if (text == lastWritten) return
+                refresh()
             }
-            if (text == lastWritten) return
-            when (val result = refresh()) {
+            when (result) {
                 is SculkResult.Success -> deliver {
                     outcome(null)
                     notify(result.value) { error -> onFailure(failureOf(error)) }
