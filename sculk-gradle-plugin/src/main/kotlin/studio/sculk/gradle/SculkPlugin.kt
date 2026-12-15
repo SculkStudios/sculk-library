@@ -524,6 +524,11 @@ public abstract class SculkPlugin : Plugin<Project> {
             )
             it.rules.addAll(obfuscation.rules)
             it.rulesFiles.from(obfuscation.rulesFiles)
+            // Raw options and rule files can read further files recursively, outside the declared task inputs.
+            val rawOptions = obfuscation.rules.map { rules -> rules.isNotEmpty() }
+            val selfContained = Spec<Task> { task -> !rawOptions.get() && (task as SculkObfuscate).rulesFiles.isEmpty }
+            it.outputs.upToDateWhen(selfContained)
+            it.outputs.cacheIf("All obfuscation inputs are known", selfContained)
             // A probe that ships in the jar keeps its name; one from a source set is not in the jar to keep.
             val doctorSpec = sculk.doctor
             it.probeClass.set(project.provider { doctorSpec.probeClass.orNull.takeUnless { doctorSpec.probeSourceSet.isPresent } })

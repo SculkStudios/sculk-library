@@ -261,6 +261,27 @@ class ObfuscationFunctionalTest {
     }
 
     @Test
+    fun `changing a nested keep file rebuilds both the release jar and mapping with the build cache enabled`() {
+        val included = projectDir.resolve("api.pro")
+        write("release.pro", "-include '${included.invariantSeparatorsPath}'")
+        fixture("obfuscate { rulesFile(\"release.pro\") }", "")
+        val mapping = projectDir.resolve("build/sculk/mapping/fixture-1.0.txt")
+        val name = "com.example.shop.Reflected"
+        write("api.pro", "# no keeps")
+        runner("sculkObfuscate", "--build-cache").build()
+        assertFalse("com/example/shop/Reflected.class" in entries("fixture-1.0.jar"))
+        assertFalse(mapping.readText().contains("$name -> $name:"))
+
+        write("api.pro", "-keep class $name { *; }")
+        for (tasks in listOf(listOf("sculkObfuscate"), listOf("clean", "sculkObfuscate"))) {
+            val result = runner(*tasks.toTypedArray(), "--build-cache").build()
+            assertEquals(TaskOutcome.SUCCESS, result.task(":sculkObfuscate")?.outcome, result.output)
+            assertTrue("com/example/shop/Reflected.class" in entries("fixture-1.0.jar"))
+            assertTrue(mapping.readText().contains("$name -> $name:"))
+        }
+    }
+
+    @Test
     fun `wildcard checks name every missing API class even when other classes remain in the package`() {
         write("src/main/java/com/example/shop/api/Shop.java", "package com.example.shop.api; public interface Shop {}")
         write("src/main/java/com/example/shop/api/Price.java", "package com.example.shop.api; public interface Price {}")

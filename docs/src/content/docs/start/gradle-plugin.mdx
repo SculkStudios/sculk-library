@@ -213,6 +213,10 @@ sculk {
 }
 ```
 
+Raw `rule(...)` and `rulesFile(...)` options can read other files recursively. With either option,
+`sculkObfuscate` runs again on each build and skips the build cache so that changes to included files
+reach both the jar and the mapping. Simple `keep(...)` declarations remain cacheable.
+
 `./gradlew build` then writes two jars: `build/libs/<name>-<version>.jar`, obfuscated, which `sculkDoctor`, the
 publishing tasks and `sculkProbe` use, and `<name>-<version>-unobfuscated.jar`, which `runServer` starts so stack traces
 stay readable while you develop. Sculk keeps, without being asked:
