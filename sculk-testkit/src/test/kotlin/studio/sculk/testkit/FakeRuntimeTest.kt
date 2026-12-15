@@ -1,11 +1,15 @@
 package studio.sculk.testkit
 
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import studio.sculk.capability.Capability
 import studio.sculk.capability.CapabilityKey
+import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.withAsync
 import studio.sculk.execution.withEntity
 import studio.sculk.lifecycle.LifecyclePhase
 import studio.sculk.runtime.SculkModule
@@ -109,6 +113,35 @@ class FakeRuntimeTest {
         broken = false
         runtime.install(module)
         assertTrue("flaky" in runtime.diagnostics().render())
+    }
+
+    @Test
+    fun `proxy work owns both proxy contexts, so switching between them takes no tick`() {
+        val runtime = FakeRuntime(platform = FakeRuntime.velocity())
+        val executor = runtime.executor
+        for (start in listOf(ExecutionContext.Proxy, ExecutionContext.Async)) {
+            val ticks = executor.run {
+                withContext(runtime.scope.execution.dispatcher(start)) {
+                    assertTrue(executor.owns(ExecutionContext.Proxy) && executor.owns(ExecutionContext.Async))
+                    assertFalse(executor.owns(ExecutionContext.Global))
+                    val before = executor.currentTick
+                    withAsync { }
+                    withContext(runtime.scope.execution.dispatcher(ExecutionContext.Proxy)) { }
+                    executor.currentTick - before
+                }
+            }
+            assertEquals(0L, ticks, "from $start")
+        }
+        assertFalse(executor.owns(ExecutionContext.Proxy), "nothing is owned outside a tick")
+    }
+
+    @Test
+    fun `a server's main thread does not own a context its platform lacks`() {
+        for (model in listOf(FakeExecutor.ThreadModel.SINGLE_THREAD, FakeExecutor.ThreadModel.REGIONIZED)) {
+            val executor = FakeExecutor(model)
+            assertFalse(executor.supports(ExecutionContext.Proxy))
+            assertFalse(executor.run { executor.owns(ExecutionContext.Proxy) }, "$model")
+        }
     }
 
     @Test

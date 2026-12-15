@@ -41,7 +41,7 @@ tests that on real Paper, Folia, Canvas and Velocity in its integration suite.
 | --- | --- | --- |
 | `SINGLE_THREAD` | Paper | One main thread owns `Global`, every region and every entity. |
 | `REGIONIZED` (default) | Folia and Canvas | Every region section, every entity and the global region are separate owners. |
-| `PROXY` | Velocity | Only `Proxy` and `Async` exist; regions and entities are unsupported. |
+| `PROXY` | Velocity | Only `Proxy` and `Async` exist, and work in either owns both; regions and entities are unsupported. |
 
 | Member | What it does |
 | --- | --- |

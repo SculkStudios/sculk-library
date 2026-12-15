@@ -48,7 +48,7 @@ public class FakeExecutor(
         /** Folia and Canvas: every region section, every entity and the global region are separate owners. */
         REGIONIZED("Fake Folia"),
 
-        /** Velocity: no game threads; only proxy and async work. */
+        /** Velocity: no game threads; only proxy and async work, and whatever runs either owns both. */
         PROXY("Fake Velocity"),
     }
 
@@ -97,12 +97,16 @@ public class FakeExecutor(
 
     override fun owns(context: ExecutionContext): Boolean {
         val current = running.get() ?: return false
+        if (!supports(context)) return false
         // As on Paper, nothing owns a removed entity, so withEntity reports Gone instead of running.
         if (context is ExecutionContext.Entity && synchronized(lock) { context.entity.id in removed }) return false
         return when (model) {
             ThreadModel.SINGLE_THREAD -> (context == ExecutionContext.Async) == (current == ExecutionContext.Async)
+
             ThreadModel.REGIONIZED -> sameOwner(current, context)
-            ThreadModel.PROXY -> current == context
+
+            // Velocity runs both its contexts on the plugin's workers, so a switch between them stays inline.
+            ThreadModel.PROXY -> true
         }
     }
 
