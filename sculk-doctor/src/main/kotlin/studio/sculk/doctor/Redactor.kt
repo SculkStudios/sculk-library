@@ -12,7 +12,8 @@ import studio.sculk.failure.FailureSettings
  *
  * 1. **By key**, for YAML ([yaml]): a value whose key names a secret ([secretKeys], such as `password`, `token`
  *    or `webhook`) or sits at one of [withSecretPaths]' paths is masked, and a section, list or block scalar under
- *    such a key is left out whole, so a multi-line key leaves nothing behind. Comments and key order stay as written.
+ *    such a key is left out whole, so a multi-line key leaves nothing behind. A `{ … }` or `[ … ]` written on one
+ *    line is masked whole when a key inside it names a secret. Comments and key order stay as written.
  * 2. **By value**, for any text ([text]): what [patterns] match, by default [FailureSettings.DEFAULT_REDACTIONS]
  *    (webhook URLs, a user and password in a URL, bearer tokens, `token=`-style pairs, which keep their key), and
  *    every secret the plugin holds that was passed to [withSecrets].
@@ -80,6 +81,14 @@ public class Redactor private constructor(
         return secretKeys.any { it in key }
     }
 
+    /** Where the flow collection on [line] starts when a key inside it names a secret, or -1. */
+    private fun secretFlow(line: String, path: List<String>): Int {
+        val start = line.indexOfFirst { it == '{' || it == '[' }
+        if (start < 0) return -1
+        val keys = FLOW_KEY.findAll(line, start).map { it.groupValues[1].trim().trim('"', '\'') }
+        return if (keys.any { isSecret(path + it) }) start else -1
+    }
+
     private fun byKey(text: String): String {
         val out = ArrayList<String>()
         val parents = ArrayList<Pair<Int, String>>()
@@ -96,7 +105,9 @@ public class Redactor private constructor(
             }
             val match = if (line.trimStart().startsWith("#")) null else KEY_LINE.matchEntire(line)
             if (match == null) {
-                out += line
+                val flow = if (line.trimStart().startsWith("#")) -1 else secretFlow(line, emptyList())
+                out += if (flow < 0) line else line.substring(0, flow) + Secret.REDACTED
+                if (flow >= 0) dropDeeperThan = indent
                 continue
             }
             val keyIndent = match.groupValues[1].length
@@ -106,6 +117,12 @@ public class Redactor private constructor(
             val value = match.groupValues[3]
             val opens = value.isBlank() || value.startsWith("#")
             if (!isSecret(path)) {
+                val flow = secretFlow(line, path)
+                if (flow >= 0) {
+                    out += line.substring(0, flow) + Secret.REDACTED
+                    dropDeeperThan = keyIndent
+                    continue
+                }
                 out += line
                 if (opens) parents += keyIndent to key
                 continue
@@ -148,6 +165,7 @@ public class Redactor private constructor(
         public val default: Redactor = Redactor(FailureSettings.DEFAULT_REDACTIONS, DEFAULT_SECRET_KEYS, emptySet(), emptyList())
 
         private val KEY_LINE = Regex("""^(\h*+(?:-\h++)*+)("[^"]*+"|'[^']*+'|[^\s#'":][^:#]*+)\h*+:(?:\h++(.*))?$""")
+        private val FLOW_KEY = Regex("""[{\[,]\h*+("[^"]*+"|'[^']*+'|[^\s#'":{}\[\],][^:{}\[\],]*+)\h*+:""")
         private val LIST_ITEM = Regex("""^\h*+-(?:\h|$)""")
         private val INDEX = Regex("""\[\d+]""")
 

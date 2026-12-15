@@ -146,4 +146,24 @@ class RedactorTest {
         assertThrows<IllegalArgumentException> { Redactor.default.withSecretKeys(listOf(" ")) }
         assertThrows<IllegalArgumentException> { Redactor.default.withSecretPaths(listOf("")) }
     }
+
+    @Test
+    fun `a secret inside a one-line map or list is masked with the whole of it`() {
+        val masked = Redactor.default.yaml(
+            """
+            database: {user: shop, "password": hunter22, pool: 4}
+            hooks:
+              - {name: votes, token: abc123def}
+              - [plain, {api-key: zzz999}]
+            json: {"a":1,"secret":"s3cr3t!"}
+            limits: {max: 4, names: [a, b]}
+            spread: {user: shop, password: first,
+              other: second}
+            after: kept
+            """.trimIndent(),
+        )
+        listOf("hunter22", "abc123def", "zzz999", "s3cr3t!", "first", "second").forEach { assertFalse(it in masked, masked) }
+        assertTrue("limits: {max: 4, names: [a, b]}" in masked, masked)
+        assertTrue("after: kept" in masked, masked)
+    }
 }
