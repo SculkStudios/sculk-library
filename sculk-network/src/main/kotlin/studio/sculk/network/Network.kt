@@ -59,8 +59,11 @@ public interface Network : SculkHandle {
      * handler off at the deadline; it only drops an answer that comes too late. So a request that
      * changes state, such as a transfer, carries an [idempotencyKey] that names that one change, and
      * is retried with the same key: the responder runs its handler once per key from this node and
-     * answers every retry with the first run's result, for at least ten minutes and the last 10 000
-     * keys. A retry under a new key is a new change. Throws [IllegalArgumentException] for a key that
+     * answers every retry with the first run's result, for ten minutes after it ended or until 10 000
+     * later keys were answered, whichever comes first. A retry under a new key is a new change. The
+     * responder remembers keys only while its node is open: one that restarts between the change and the retry runs its handler again, so a change of
+     * money or items also carries its own id in [request], which the handler stores in the same database
+     * transaction as the change and refuses the second time. Throws [IllegalArgumentException] for a key that
      * is empty or longer than 64 characters.
      */
     public suspend fun <Q : Any, R : Any> request(

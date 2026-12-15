@@ -157,8 +157,34 @@ A request fails, rather than throwing, as one of:
 | `NetworkFailure.TooLarge` | The request is above `maxPayload` or the transport's limit. |
 | `SculkFailure.Closed` | The network closed while waiting. |
 
-A responder runs under the request's timeout. Return a failure for an expected problem; an exception
-is logged and the asker receives `Remote`.
+Return a failure for an expected problem; an exception is logged and the asker receives `Remote`.
+
+### Retry a change
+
+A `Timeout` does not say whether the responder ran: its answer may have been lost. A responder runs to
+the end even after the asker stopped waiting. So give a request that changes something an
+`idempotencyKey` that names that one change, and retry with the same key:
+
+```kotlin
+suspend fun pay(network: Network, transfer: Transfer): SculkResult<Receipt> {
+    repeat(3) {
+        val answer = network.request(
+            "survival",
+            PAY,
+            transfer,
+            idempotencyKey = transfer.id,
+        )
+        if (answer !is SculkFailure.Timeout) return answer
+    }
+    return SculkFailure.Timeout("Paying ${transfer.id}", 15.seconds)
+}
+```
+
+The responder runs its handler once per key and answers every retry with the first result, for at least
+ten minutes and the last 10,000 keys. It remembers keys only while its node is open. For money and
+items, also put the change's id in the request, as `transfer.id` is here, and have the handler insert
+it into a table with a unique id in the same database transaction as the change. A retry after a
+restart then finds the row instead of paying twice.
 
 ## Where handlers run
 
@@ -434,7 +460,7 @@ same secret, so any node can speak for any other.
 `FakeNetwork` from `sculk-testkit` gives you nodes of a `Network` in memory, with no runtime,
 transport or secret. Messages and requests are encoded as CBOR and decoded at the other end, and
 the guarantees hold as on servers: one sender's messages arrive in order, a responder runs to the
-end past a timeout, and an idempotency key runs a handler once. Handlers run in the scope you pass;
+end past a timeout, and an idempotency key runs a handler once while its node is open. Handlers run in the scope you pass;
 in `runTest`, give it `backgroundScope` and deliver with `runCurrent()` or `advanceTimeBy`:
 
 ```kotlin

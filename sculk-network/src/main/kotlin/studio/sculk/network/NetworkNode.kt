@@ -2,6 +2,9 @@ package studio.sculk.network
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
@@ -15,7 +18,6 @@ import studio.sculk.capability.Capability
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
 import studio.sculk.flatMap
-import studio.sculk.onFailure
 import studio.sculk.time.SculkClock
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
@@ -35,7 +37,8 @@ internal class NetworkNode private constructor(
     private val clock: SculkClock,
     private val transport: NetworkTransport,
     private val settings: NetworkSettings,
-) : Network {
+) : Network,
+    ExclusiveInbound {
     override val node: String = settings.node
 
     private val codec = FrameCodec(settings.secret, settings.identity, settings.node)
@@ -211,9 +214,9 @@ internal class NetworkNode private constructor(
     }
 
     /** Every frame from the transport enters here, on its thread; nothing in a frame is read before it is authenticated. */
-    fun receive(bytes: ByteArray) {
+    override fun receive(frame: ByteArray) {
         if (closed.get()) return
-        when (val decoded = codec.decode(bytes, inboundLimit)) {
+        when (val decoded = codec.decode(frame, inboundLimit)) {
             Decoded.Oversized -> oversized.incrementAndGet()
             Decoded.Unauthenticated -> rejectedAuthentication.incrementAndGet()
             Decoded.Malformed -> malformed.incrementAndGet()
@@ -268,12 +271,24 @@ internal class NetworkNode private constructor(
         }
     }
 
-    private fun launch(dispatcher: CoroutineDispatcher, block: suspend () -> Unit) {
-        try {
-            scope.launch(dispatcher) { block() }
-        } catch (_: IllegalStateException) {
-            // The scope closed between the frame arriving and its handler starting; the network is closing.
-        }
+    private fun launch(dispatcher: CoroutineDispatcher, block: suspend () -> Unit): Job? = try {
+        scope.launch(dispatcher) { block() }
+    } catch (_: IllegalStateException) {
+        // The scope closed between the frame arriving and its handler starting; the network is closing.
+        null
+    }
+
+    /** The transport gave this node's name up for good, so nothing more runs here under it, requests to itself included. */
+    override fun lost(reason: String) {
+        if (closed.get()) return
+        onFailure.report(
+            SculkFailure.OperationFailed(
+                "keep the network open as $node",
+                IllegalStateException("The network of $node closed: $reason."),
+                hint = "Give every server its own node name, then restart this one.",
+            ),
+        )
+        close()
     }
 
     private inner class Listener<T : Any>(
@@ -332,10 +347,12 @@ internal class NetworkNode private constructor(
         }
 
         private suspend fun run(from: String, message: T) {
-            SculkResult.catching("handle a ${type.id} message from $from on $node") {
+            try {
                 withTimeoutOrNull(settings.handlerTimeout) { handler(from, message) }
                     ?: onFailure.report(handlerTimeout("handle a ${type.id} message from $from"))
-            }.onFailure(onFailure::report)
+            } catch (error: Exception) {
+                failed("handle a ${type.id} message from $from on $node", error)
+            }
         }
     }
 
@@ -358,37 +375,53 @@ internal class NetworkNode private constructor(
                     failurePayload(REMOTE, "the request did not decode as ${type.request.descriptor.serialName}"),
                 )
             }
-            val (answer, first) = if (key == null) CompletableDeferred<Reply>() to true else answers.claim("${frame.from}/${type.id}/$key")
-            launch(dispatcher) {
-                if (first) {
-                    // Never cut off at the deadline: a handler stopped half-way leaves a change half made.
+            val claim = if (key == null) Claim() else answers.claim(AnswerKey(frame.from, type.id, key))
+            if (claim ==
+                null
+            ) {
+                return reply(frame, FrameKind.FAILURE, failurePayload(REMOTE, "too many requests are running, so it did not run"))
+            }
+            val handling = launch(dispatcher) {
+                if (claim.first) {
+                    // Never cut off at the deadline: a handler stopped half-way leaves a change half made. Once it started, however
+                    // it ends answers the key, so no retry runs it again.
+                    var reply = UNKNOWN_OUTCOME
                     try {
-                        answer.complete(run(frame.from, request))
+                        reply = run(frame.from, request)
                     } finally {
-                        answer.cancel()
+                        answers.finish(claim, reply)
                     }
                 }
-                val reply = answer.await()
+                val reply = claim.answer.await()
                 // The requester stopped waiting at its deadline; an answer after it would only be dropped there.
                 if (deadline.hasNotPassedNow()) reply(frame, reply.kind, reply.payload)
             }
+            // A handler whose context was gone before it started, such as an entity's, ran nothing: a retry may run it.
+            if (handling == null) answers.release(claim) else handling.invokeOnCompletion { answers.release(claim) }
         }
 
         private suspend fun run(from: String, request: Q): Reply {
-            val result = try {
-                withTimeoutOrNull(settings.handlerTimeout) { handler(from, request) }
+            val failure = try {
+                val result = withTimeoutOrNull(settings.handlerTimeout) { handler(from, request) }
                     ?: handlerTimeout("answer a ${type.id} request from $from").also(onFailure::report)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
+                when (result) {
+                    is SculkResult.Success -> return Reply(FrameKind.RESPONSE, cbor.encodeToByteArray(type.response, result.value))
+                    is SculkFailure -> result
+                }
             } catch (error: Exception) {
-                onFailure.report(SculkFailure.OperationFailed("answer a ${type.id} request from $from on $node", error))
+                failed("answer a ${type.id} request from $from on $node", error)
                 SculkFailure.OperationFailed("answer ${type.id}", error)
             }
-            return when (result) {
-                is SculkResult.Success -> Reply(FrameKind.RESPONSE, cbor.encodeToByteArray(type.response, result.value))
-                is SculkFailure -> Reply(FrameKind.FAILURE, failurePayload(REMOTE, result.describe()))
-            }
+            return Reply(FrameKind.FAILURE, failurePayload(REMOTE, failure.describe()))
         }
+    }
+
+    // A handler's own withTimeout or cancelled job throws CancellationException too, and that is the handler failing; only
+    // this node closing cancels the coroutine running it, which is rethrown.
+    private suspend fun failed(what: String, error: Exception) {
+        currentCoroutineContext().ensureActive()
+        if (error is InterruptedException) Thread.currentThread().interrupt()
+        onFailure.report(SculkFailure.OperationFailed(what, error))
     }
 
     private fun handlerTimeout(what: String): SculkFailure = SculkFailure.Timeout(
@@ -408,34 +441,66 @@ internal class NetworkNode private constructor(
         return key to frame.payload.copyOfRange(1 + length, frame.payload.size)
     }
 
+    /** Kept apart rather than joined: a slash is legal in a type and in a key, so a joined text could name two requests. */
+    internal data class AnswerKey(val from: String, val type: String, val key: String)
+
+    /** One request's place among the answers; its caller runs the handler when it is the [first], and waits for [answer] otherwise. */
+    internal class Claim(
+        val key: AnswerKey? = null,
+        val answer: CompletableDeferred<Reply> = CompletableDeferred(),
+        val first: Boolean = true,
+    )
+
     /**
      * The answers of idempotent requests by sender, type and key, so a retry gets the first run's
-     * answer instead of running again. Bounded: an entry older than [RETENTION] or past [CAPACITY]
-     * is forgotten, oldest first, but never while its handler still runs.
+     * answer instead of running again. Bounded both ways: an answer is forgotten [RETENTION] after it was
+     * given, or sooner once [CAPACITY] others were given after it, and a new key is refused while
+     * [MAX_RUNNING] handlers still run.
      */
     internal class Answers {
-        private class Entry(val answer: CompletableDeferred<Reply>, val at: TimeMark)
+        private class Given(val answer: CompletableDeferred<Reply>, val at: TimeMark)
 
-        private val entries = LinkedHashMap<String, Entry>()
+        private val running = HashMap<AnswerKey, CompletableDeferred<Reply>>()
 
-        /** The answer for [key], and whether the caller claimed it first and must run the handler. */
-        fun claim(key: String): Pair<CompletableDeferred<Reply>, Boolean> = synchronized(entries) {
-            val iterator = entries.values.iterator()
-            while (iterator.hasNext()) {
-                val oldest = iterator.next()
-                val expired = oldest.at.elapsedNow() > RETENTION || entries.size >= CAPACITY
-                if (!expired || !oldest.answer.isCompleted) break
-                iterator.remove()
+        // In the order the answers were given, so forgetting the oldest never walks past a handler that still runs.
+        private val given = LinkedHashMap<AnswerKey, Given>()
+
+        /** The claim on [key], or null when too many handlers run to start another. */
+        fun claim(key: AnswerKey): Claim? = synchronized(running) {
+            val existing = given[key]?.answer ?: running[key]
+            when {
+                existing != null -> Claim(key, existing, first = false)
+                running.size >= MAX_RUNNING -> null
+                else -> Claim(key).also { running[key] = it.answer }
             }
-            entries[key]?.let { existing -> if (!existing.answer.isCancelled) return existing.answer to false }
-            val created = CompletableDeferred<Reply>()
-            entries[key] = Entry(created, TimeSource.Monotonic.markNow())
-            created to true
         }
 
-        private companion object {
-            val RETENTION = 10.minutes
+        /** Answers [claim], its caller's handler having run, with [reply]. */
+        fun finish(claim: Claim, reply: Reply) {
+            synchronized(running) {
+                val key = claim.key ?: return@synchronized
+                if (!running.remove(key, claim.answer)) return@synchronized
+                given[key] = Given(claim.answer, TimeSource.Monotonic.markNow())
+                val oldest = given.values.iterator()
+                while (oldest.hasNext()) {
+                    if (oldest.next().at.elapsedNow() <= RETENTION && given.size <= CAPACITY) break
+                    oldest.remove()
+                }
+            }
+            claim.answer.complete(reply)
+        }
+
+        /** Gives [claim] up when its caller's handler never started, so a retry may run it; nothing once it finished. */
+        fun release(claim: Claim) {
+            if (!claim.first) return
+            synchronized(running) { claim.key?.let { running.remove(it, claim.answer) } }
+            claim.answer.cancel()
+        }
+
+        internal companion object {
+            private val RETENTION = 10.minutes
             const val CAPACITY = 10_000
+            const val MAX_RUNNING = 10_000
         }
     }
 
@@ -482,6 +547,10 @@ internal class NetworkNode private constructor(
         private const val NO_RESPONDER: Byte = 1
         private const val REMOTE: Byte = 2
         private const val MAX_REASON = 500
+        private val UNKNOWN_OUTCOME = Reply(
+            FrameKind.FAILURE,
+            byteArrayOf(REMOTE) + "the handler stopped before it answered; whether it changed anything is unknown".toByteArray(),
+        )
         private const val MAX_KEY = 64
         private const val MAX_WAITING = 1024
         private const val FULL_WARNING_INTERVAL = 60_000L
@@ -512,7 +581,7 @@ internal class NetworkNode private constructor(
             check(!scope.isClosed) { "Scope '${scope.name}' is closed; a network opened in it would never close." }
             val network = NetworkNode(scope, onFailure, clock, transport, settings)
             val opened = try {
-                transport.open(settings.node, network::receive)
+                transport.open(settings.node, network)
             } catch (cancelled: CancellationException) {
                 network.close()
                 throw cancelled

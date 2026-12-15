@@ -3,10 +3,16 @@ package studio.sculk.network
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.encoding.Encoder
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -38,6 +44,16 @@ data class Balance(val player: String, val coins: Long)
 
 val ANNOUNCE = MessageType("test:announce", Announcement.serializer())
 val BALANCE = RequestType("test:balance", BalanceQuery.serializer(), Balance.serializer())
+
+/** Reads a [Balance] but never writes one, as a serializer with a bug may not. */
+object UnsendableSerializer : KSerializer<Balance> by Balance.serializer() {
+    override fun serialize(encoder: Encoder, value: Balance): Unit = throw SerializationException("a balance that cannot be written")
+}
+
+/** Writes a [Balance] as a serializer does whose class failed to load: with an error, not an exception. */
+object BrokenSerializer : KSerializer<Balance> by Balance.serializer() {
+    override fun serialize(encoder: Encoder, value: Balance): Unit = throw AssertionError("a broken serializer")
+}
 
 class NetworkTest {
     private val wires = FakePluginNetwork()
@@ -424,6 +440,125 @@ class NetworkTest {
         assertEquals(SculkResult.success(Balance("Steve", 1)), again)
         assertEquals(SculkResult.success(Balance("Steve", 2)), other)
         assertEquals(2, runs.get())
+    }
+
+    @Test
+    fun `a handler whose own timeout fires or whose answer cannot be encoded fails its request, and no retry runs it again`() {
+        val proxy = node(Network.PROXY, wires.proxy)
+        val lobby = node("lobby", wires.server("lobby"))
+        wires.connect("Steve", "lobby")
+        val runs = java.util.concurrent.atomic.AtomicInteger()
+        val unsendable = RequestType("test:unsendable", BalanceQuery.serializer(), UnsendableSerializer)
+        lobby.respond(unsendable, ExecutionContext.Async) { _, query ->
+            runs.incrementAndGet()
+            SculkResult.success(Balance(query.player, 1))
+        }
+        lobby.respond(BALANCE, ExecutionContext.Async) { _, _ ->
+            runs.incrementAndGet()
+            withTimeout(1.milliseconds) { awaitCancellation() }
+        }
+
+        val answers = listOf(unsendable, BALANCE).flatMap { type ->
+            List(2) {
+                await(runtimeOf(proxy)) {
+                    proxy.request("lobby", type, BalanceQuery("Steve"), timeout = 3.seconds, idempotencyKey = "transfer-1")
+                }
+            }
+        }
+
+        answers.forEach { assertInstanceOf(NetworkFailure.Remote::class.java, it) }
+        assertEquals(2, runs.get())
+    }
+
+    @Test
+    fun `a listener whose own timeout fires is reported, and the sender's next message runs`() {
+        val proxy = node(Network.PROXY, wires.proxy)
+        val lobby = node("lobby", wires.server("lobby"))
+        wires.connect("Steve", "lobby")
+        val handled = CopyOnWriteArrayList<String>()
+        lobby.listen(ANNOUNCE, ExecutionContext.Async) { _, message ->
+            if (message.text == "slow") withTimeout(50.milliseconds) { awaitCancellation() }
+            handled += message.text
+        }
+
+        await(runtimeOf(proxy)) { listOf("slow", "next").forEach { proxy.send("lobby", ANNOUNCE, Announcement(it)).getOrThrow() } }
+        tickUntil { handled.isNotEmpty() }
+
+        assertEquals(listOf("next"), handled.toList())
+        assertTrue(runtimeOf(lobby).logged.entries.any { it.level == RecordingLog.Level.WARN && "test:announce" in it.message })
+    }
+
+    @Test
+    fun `a request type and a key that join to the same text as another pair keep their own answers`() {
+        val proxy = node(Network.PROXY, wires.proxy)
+        val lobby = node("lobby", wires.server("lobby"))
+        wires.connect("Steve", "lobby")
+        val grant = RequestType("shop:grant", BalanceQuery.serializer(), Balance.serializer())
+        val vip = RequestType("shop:grant/vip", BalanceQuery.serializer(), Balance.serializer())
+        lobby.respond(grant, ExecutionContext.Async) { _, query -> SculkResult.success(Balance(query.player, 1)) }
+        lobby.respond(vip, ExecutionContext.Async) { _, query -> SculkResult.success(Balance(query.player, 2)) }
+
+        fun ask(type: RequestType<BalanceQuery, Balance>, key: String) = await(runtimeOf(proxy)) {
+            proxy.request("lobby", type, BalanceQuery("Steve"), timeout = 3.seconds, idempotencyKey = key)
+        }
+
+        assertEquals(SculkResult.success(Balance("Steve", 1)), ask(grant, "vip/42"))
+        assertEquals(SculkResult.success(Balance("Steve", 2)), ask(vip, "42"))
+    }
+
+    @Test
+    fun `an answer is kept until as many later ones were given, whatever still runs, and then only the oldest goes`() {
+        val answers = NetworkNode.Answers()
+        fun claim(key: String) = checkNotNull(answers.claim(NetworkNode.AnswerKey("lobby", "shop:grant", key)))
+        val reply = NetworkNode.Reply(FrameKind.RESPONSE, byteArrayOf(1))
+        val running = claim("running")
+        repeat(NetworkNode.Answers.CAPACITY) { answers.finish(claim("key-$it"), reply) }
+        val another = claim("another")
+
+        assertFalse(claim("key-0").first)
+        answers.finish(another, reply)
+        assertTrue(claim("key-0").first, "it was the oldest answer")
+        assertFalse(claim("key-1").first)
+        assertSame(running.answer, claim("running").answer)
+    }
+
+    @Test
+    fun `a new key is refused while as many handlers run as may, and a retry still joins its own`() {
+        val answers = NetworkNode.Answers()
+        fun claim(key: String) = answers.claim(NetworkNode.AnswerKey("lobby", "shop:grant", key))
+        val first = checkNotNull(claim("key-0"))
+        repeat(NetworkNode.Answers.MAX_RUNNING - 1) { claim("key-${it + 1}") }
+
+        assertNull(claim("one more"))
+        assertSame(first.answer, claim("key-0")?.answer)
+        answers.finish(first, NetworkNode.Reply(FrameKind.RESPONSE, byteArrayOf(1)))
+        assertTrue(checkNotNull(claim("one more")).first)
+    }
+
+    @Test
+    fun `a handler that started and broke off never runs again for its key, and one that never started does`() {
+        val proxy = node(Network.PROXY, wires.proxy)
+        val lobby = node("lobby", wires.server("lobby"))
+        wires.connect("Steve", "lobby")
+        val runs = java.util.concurrent.atomic.AtomicInteger()
+        val broken = RequestType("test:broken", BalanceQuery.serializer(), BrokenSerializer)
+        lobby.respond(broken, ExecutionContext.Async) { _, query ->
+            runs.incrementAndGet()
+            SculkResult.success(Balance(query.player, 1))
+        }
+
+        fun ask(timeout: Duration) = await(runtimeOf(proxy)) {
+            proxy.request("lobby", broken, BalanceQuery("Steve"), timeout = timeout, idempotencyKey = "transfer-1")
+        }
+        ask(200.milliseconds)
+        val retried = assertInstanceOf(NetworkFailure.Remote::class.java, ask(3.seconds))
+        assertTrue("unknown" in retried.message, retried.message)
+        assertEquals(1, runs.get())
+
+        val answers = NetworkNode.Answers()
+        val key = NetworkNode.AnswerKey("proxy", "test:broken", "transfer-2")
+        answers.release(checkNotNull(answers.claim(key)))
+        assertTrue(checkNotNull(answers.claim(key)).first)
     }
 
     @Test

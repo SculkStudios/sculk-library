@@ -3,6 +3,7 @@ package studio.sculk.network
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.capability.Capability
 
 /**
@@ -43,6 +44,13 @@ public interface NetworkTransport {
 public fun interface TransportInbound {
     /** Called on the transport's thread, which may be a network thread: it must not block. [frame] belongs to the receiver. */
     public fun receive(frame: ByteArray)
+}
+
+/** A network's inbound end, for a transport that only one node of a name may use at a time. */
+@SculkInternal
+public interface ExclusiveInbound : TransportInbound {
+    /** Called once when the transport stopped by itself because another node took this one's name; [reason] says so. */
+    public fun lost(reason: String)
 }
 
 /** What carries frames to a node, for diagnostics, such as `a player on lobby` or `Valkey pub/sub`. */

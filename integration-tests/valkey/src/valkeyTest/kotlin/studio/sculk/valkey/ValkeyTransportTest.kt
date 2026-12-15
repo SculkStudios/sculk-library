@@ -4,6 +4,10 @@
 package studio.sculk.valkey
 
 import io.lettuce.core.ClientOptions
+import io.lettuce.core.codec.StringCodec
+import io.lettuce.core.output.StatusOutput
+import io.lettuce.core.protocol.CommandArgs
+import io.lettuce.core.protocol.CommandType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.serialization.Serializable
 import org.junit.jupiter.api.AfterEach
@@ -11,10 +15,10 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import studio.sculk.annotation.SculkInternal
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.Secret
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.getOrThrow
 import studio.sculk.network.MessageType
@@ -25,6 +29,7 @@ import studio.sculk.network.RequestType
 import studio.sculk.network.valkey.ValkeyTransport
 import studio.sculk.testkit.FakeRuntime
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 @Serializable
@@ -45,16 +50,16 @@ class ValkeyTransportTest {
     private val shout = MessageType("test:shout", Shout.serializer())
     private val ping = RequestType("test:ping", Ping.serializer(), Pong.serializer())
 
-    private fun node(name: String): Network = open(name).getOrThrow()
+    private fun node(name: String, leaseTime: Duration = 30.seconds): Network = open(name, leaseTime).getOrThrow()
 
-    private fun open(name: String): SculkResult<Network> {
+    private fun open(name: String, leaseTime: Duration = 30.seconds): SculkResult<Network> {
         val runtime = FakeRuntime(name, if (name == Network.PROXY) FakeRuntime.velocity() else FakeRuntime.paper()).also { it.start() }
         runtimes += runtime
         return await(runtime) {
             Network.open(
                 runtime.scope,
                 NetworkSettings(name, Secret("a-shared-secret-of-at-least-thirty-two-bytes")),
-                ValkeyTransport(valkey, prefix),
+                ValkeyTransport(valkey, prefix, leaseTime = leaseTime),
             )
         }
     }
@@ -159,5 +164,64 @@ class ValkeyTransportTest {
         assertEquals(setOf("proxy<-lobby:hi", "survival<-lobby:hi"), heard.toSet())
         assertEquals(2, heard.size)
         assertInstanceOf(NetworkFailure.NoCarrier::class.java, missing)
+    }
+
+    @Test
+    fun `a node whose lease ran out while Valkey was silent sends nothing until it has the lease again`() {
+        val proxy = node(Network.PROXY, leaseTime = 3.seconds)
+        valkey.client.connect().use { other ->
+            other.sync().dispatch(
+                CommandType.CLIENT,
+                StatusOutput(StringCodec.UTF8),
+                CommandArgs(StringCodec.UTF8).add("PAUSE").add(4_000).add("ALL"),
+            )
+
+            tickUntil { !proxy.carrier("lobby").isAvailable }
+            val refused = await(runtimeOf(proxy)) { proxy.broadcast(shout, Shout("hi")) }
+            tickUntil { proxy.carrier("lobby").isAvailable }
+
+            assertInstanceOf(NetworkFailure.NoCarrier::class.java, refused)
+        }
+    }
+
+    @Test
+    fun `an expired lease nobody took is taken again, and one another node took closes this node`() {
+        val proxy = node(Network.PROXY, leaseTime = 3.seconds)
+        val key = "$prefix:lease:${Network.PROXY}"
+        valkey.client.connect().use { other ->
+            other.sync().del(key)
+            tickUntil { other.sync().exists(key) == 1L }
+            assertTrue(proxy.carrier("lobby").isAvailable)
+
+            other.sync().set(key, "another node")
+            val late = await(runtimeOf(proxy)) { proxy.broadcast(shout, Shout("hi")) }
+            assertInstanceOf(NetworkFailure.NoCarrier::class.java, late, "Valkey refuses it, before this node knows")
+            tickUntil { other.sync().pubsubNumsub("$prefix:node:${Network.PROXY}").values.sum() == 0L }
+            val alone = await(runtimeOf(proxy)) { proxy.send(Network.PROXY, shout, Shout("to itself")) }
+            assertInstanceOf(SculkFailure.Closed::class.java, alone)
+            assertEquals("another node", other.sync().get(key))
+        }
+    }
+
+    @Test
+    fun `a node takes frames in again after its lease ran out, but none published while it had lapsed`() {
+        val proxy = node(Network.PROXY, leaseTime = 3.seconds)
+        val lobby = node("lobby", leaseTime = 3.seconds)
+        val heard = CopyOnWriteArrayList<String>()
+        lobby.listen(shout, ExecutionContext.Async) { _, message -> heard += message.text }
+        valkey.client.connect().use { other ->
+            other.sync().dispatch(
+                CommandType.CLIENT,
+                StatusOutput(StringCodec.UTF8),
+                CommandArgs(StringCodec.UTF8).add("PAUSE").add(4_000).add("ALL"),
+            )
+            tickUntil { !lobby.carrier(Network.PROXY).isAvailable }
+            tickUntil { proxy.carrier("lobby").isAvailable && lobby.carrier(Network.PROXY).isAvailable }
+            tickUntil {
+                await(runtimeOf(proxy)) { proxy.send("lobby", shout, Shout("again")) }
+                heard.isNotEmpty()
+            }
+        }
+        assertTrue(heard.all { it == "again" }, heard.toString())
     }
 }
