@@ -436,6 +436,46 @@ copy. Values are sent unparsed, so a `<` in the operator's file prints as text. 
 with `onChange` run on the sender's thread, so one that touches the world or global state hops to its
 own context first, as any code on Folia does.
 
+## Several files as one
+
+A plugin with a `config.yml`, a `messages.yml` and a `menus.yml` wants a reload command that takes all
+of them or none, so a typo in one never leaves it running half on new settings. The experimental
+`ConfigSet.load { }` loads the files you name, in that order, and keeps them together; the block
+returns your own holder, so each file keeps its type:
+
+```kotlin
+import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.config.ConfigSet
+
+@Serializable
+data class Messages(val welcome: String = "<primary>Welcome!")
+
+class PluginFiles(val main: ConfigFile<Settings>, val messages: ConfigFile<Messages>)
+
+@OptIn(SculkExperimental::class)
+fun loadConfigs(folder: Path): SculkResult<ConfigSet<PluginFiles>> = ConfigSet.load {
+    PluginFiles(
+        main = file(folder.resolve("config.yml")) { version = 2 },
+        messages = file(folder.resolve("messages.yml")),
+    )
+}
+```
+
+- `reload()` reads, migrates and checks every file first, and applies them only when all of them
+  load. Otherwise nothing changes, and the failure names the file, key and line; `reloadOffThread()`
+  does the same from a command, as for one file.
+- `lastFailure` is why the last reload, or the last watched edit, was refused, until the set or that
+  file loads again, for a diagnostics command that says the old settings are still in use.
+- `onReload { }` runs once after the set reloads and once after any one file changes on its own, for
+  what holds something built from a setting, such as a schedule. `onChanged { file -> }` runs first
+  when one file changes on its own: saved, updated, or edited on disk under `watch`.
+- `watch(scope) { file, failure -> }` watches every file. An edit reloads that file alone, as each
+  file is always valid on its own, and a refused one names the file it concerns.
+
+Each `ConfigFile` stays the same instance for the life of the set, so the
+[in-game editor](/guides/config-admin/) and anything else holding one always see what is on disk.
+
 ## Secrets
 
 Mark the settings that are credentials in the type, and every part of Sculk that shows a

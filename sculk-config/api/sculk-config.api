@@ -260,6 +260,29 @@ public final class studio/sculk/config/ConfigSerializers {
 	public final fun getDEFAULT ()Lkotlinx/serialization/modules/SerializersModule;
 }
 
+public final class studio/sculk/config/ConfigSet : studio/sculk/SculkHandle {
+	public static final field Companion Lstudio/sculk/config/ConfigSet$Companion;
+	public fun close ()V
+	public final fun getAll ()Ljava/util/List;
+	public final fun getFiles ()Ljava/lang/Object;
+	public final fun getLastFailure ()Lstudio/sculk/SculkFailure;
+	public final fun onChanged (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
+	public final fun onReload (Lkotlin/jvm/functions/Function0;)Lstudio/sculk/SculkHandle;
+	public final fun reload ()Lstudio/sculk/SculkResult;
+	public final fun reloadOffThread (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun watch-dWUq8MI (Lstudio/sculk/execution/SculkScope;JLstudio/sculk/execution/ExecutionContext;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkResult;
+	public static synthetic fun watch-dWUq8MI$default (Lstudio/sculk/config/ConfigSet;Lstudio/sculk/execution/SculkScope;JLstudio/sculk/execution/ExecutionContext;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/config/ConfigSet$Companion {
+	public final fun load (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/config/ConfigSetBuilder {
+	public final fun file (Ljava/nio/file/Path;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/config/ConfigFile;
+	public static synthetic fun file$default (Lstudio/sculk/config/ConfigSetBuilder;Ljava/nio/file/Path;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/config/ConfigFile;
+}
+
 public abstract interface annotation class studio/sculk/config/DecimalRange : java/lang/annotation/Annotation {
 	public abstract fun max ()D
 	public abstract fun min ()D

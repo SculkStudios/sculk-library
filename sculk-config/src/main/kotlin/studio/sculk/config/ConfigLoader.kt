@@ -26,11 +26,27 @@ import kotlin.io.path.readText
 internal object ConfigLoader {
     class Loaded<T>(val value: T, val text: String)
 
-    fun <T : Any> read(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>): SculkResult<Loaded<T>> = guarded(path, "read") {
+    /**
+     * A file read, upgraded and checked, not yet written: [loaded] is what it holds once [write], when there is one,
+     * has written a generated file or the upgrade of an existing one.
+     */
+    class Staged<T>(val loaded: Loaded<T>, val write: (() -> Unit)?)
+
+    fun <T : Any> read(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>): SculkResult<Loaded<T>> =
+        stage(path, serializer, options).flatMap { commit(path, it) }
+
+    /** Writes what [staged] holds back, if anything, and returns what the file then holds. */
+    fun <T> commit(path: Path, staged: Staged<T>): SculkResult<Loaded<T>> = guarded(path, "read") {
+        staged.write?.invoke()
+        staged.loaded
+    }
+
+    /** What [read] would load, with its writes held back for [Staged.commit]. */
+    fun <T : Any> stage(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>): SculkResult<Staged<T>> = guarded(path, "read") {
         val context = DecodeContext(path.name, options.environment, options.module)
-        val loaded = if (path.exists()) upgrade(path, serializer, options, context) else generate(path, serializer, options, context)
+        val staged = if (path.exists()) upgrade(path, serializer, options, context) else generate(path, serializer, options, context)
         context.unknownKeys.forEach(options::unknownKey)
-        loaded
+        staged
     }
 
     /**
@@ -186,7 +202,7 @@ internal object ConfigLoader {
         }
     }
 
-    private fun <T : Any> generate(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>, context: DecodeContext): Loaded<T> {
+    private fun <T : Any> generate(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>, context: DecodeContext): Staged<T> {
         val defaults = try {
             decode(YamlTree.emptyMapping(), serializer, options, context)
         } catch (invalid: ConfigDecodingException) {
@@ -204,20 +220,21 @@ internal object ConfigLoader {
             version.blockComments = YamlEncoding.comments(options.header) + YamlEncoding.blankLine() + version.blockComments.orEmpty()
         }
         val text = YamlTree.print(tree)
-        write(path, text, ownerOnly(serializer, options))
-        return Loaded(defaults, text)
+        val ownerOnly = ownerOnly(serializer, options)
+        return Staged(Loaded(defaults, text)) { write(path, text, ownerOnly) }
     }
 
-    private fun <T : Any> upgrade(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>, context: DecodeContext): Loaded<T> {
+    private fun <T : Any> upgrade(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>, context: DecodeContext): Staged<T> {
         val upgraded = upgraded(path, path.readText(), serializer, options, context)
-        if (!upgraded.rewrites) return Loaded(upgraded.value, upgraded.original)
-        if (upgraded.backsUp(options.version)) {
-            // Security boundary: the file may hold secrets, so its copy is no more readable than it is.
-            val backup = path.resolveSibling("${path.name}.v${upgraded.fileVersion}.bak")
-            Files.copy(path, backup, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES)
+        if (!upgraded.rewrites) return Staged(Loaded(upgraded.value, upgraded.original), null)
+        return Staged(Loaded(upgraded.value, upgraded.text)) {
+            if (upgraded.backsUp(options.version)) {
+                // Security boundary: the file may hold secrets, so its copy is no more readable than it is.
+                val backup = path.resolveSibling("${path.name}.v${upgraded.fileVersion}.bak")
+                Files.copy(path, backup, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES)
+            }
+            write(path, upgraded.text)
         }
-        write(path, upgraded.text)
-        return Loaded(upgraded.value, upgraded.text)
     }
 
     /** The plain values of [path], as [Sections] reads them with text as written; nothing is written. */

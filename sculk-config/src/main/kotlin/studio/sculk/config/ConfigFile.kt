@@ -289,6 +289,18 @@ public class ConfigFile<T : Any> internal constructor(
         debounce: Duration = DEFAULT_DEBOUNCE,
         context: ExecutionContext? = null,
         onFailure: (SculkFailure) -> Unit,
+    ): SculkResult<SculkHandle> = watching(scope, debounce, context, onFailure) {}
+
+    /**
+     * [watch], also handing [outcome] each watched reload's result, where the listeners and [onFailure] run, before
+     * them: null when the file reloaded, the failure when it was refused.
+     */
+    internal fun watching(
+        scope: SculkScope,
+        debounce: Duration,
+        context: ExecutionContext?,
+        onFailure: (SculkFailure) -> Unit,
+        outcome: (SculkFailure?) -> Unit,
     ): SculkResult<SculkHandle> {
         require(!debounce.isNegative() && debounce.isFinite()) { "A debounce must be finite and not negative, but was $debounce." }
         check(!scope.isClosed) { "Scope '${scope.name}' is closed; ${path.name} would never be watched." }
@@ -297,7 +309,7 @@ public class ConfigFile<T : Any> internal constructor(
             check(!closed) { "${path.name} is closed and can no longer be watched." }
             return SculkResult.catching("watch ${path.name}") {
                 val watcher = ConfigWatcher.start(path, debounce.inWholeMilliseconds) {
-                    reloadChanged(onFailure) { action -> deliver(scope, dispatcher, action) }
+                    reloadChanged(onFailure, outcome) { action -> deliver(scope, dispatcher, action) }
                 }
                 watchers += watcher
                 lateinit var handle: SculkHandle
@@ -332,7 +344,7 @@ public class ConfigFile<T : Any> internal constructor(
         return loaded.value
     }
 
-    private fun reloadChanged(onFailure: (SculkFailure) -> Unit, deliver: (() -> Unit) -> Unit) {
+    private fun reloadChanged(onFailure: (SculkFailure) -> Unit, outcome: (SculkFailure?) -> Unit, deliver: (() -> Unit) -> Unit) {
         try {
             val text = try {
                 path.readText()
@@ -341,13 +353,51 @@ public class ConfigFile<T : Any> internal constructor(
             }
             if (text == lastWritten) return
             when (val result = refresh()) {
-                is SculkResult.Success -> deliver { notify(result.value) { error -> onFailure(failureOf(error)) } }
-                is SculkFailure -> deliver { onFailure(result) }
+                is SculkResult.Success -> deliver {
+                    outcome(null)
+                    notify(result.value) { error -> onFailure(failureOf(error)) }
+                }
+
+                is SculkFailure -> deliver {
+                    outcome(result)
+                    onFailure(result)
+                }
             }
         } catch (error: Exception) {
-            deliver { onFailure(failureOf(error)) }
+            val failure = failureOf(error)
+            deliver {
+                outcome(failure)
+                onFailure(failure)
+            }
         }
     }
+
+    /**
+     * A reload of this file read and checked, held back until [ConfigSet] knows every file of the set reloads: then
+     * [write] completes the file and [apply] makes it [value]. Call both while [holding] the file.
+     */
+    internal inner class Pending(private val staged: ConfigLoader.Staged<T>) {
+        val file: ConfigFile<T> get() = this@ConfigFile
+
+        /**
+         * Writes a generated file, or the upgrade of an edited one, when the reload rewrites it. Until [apply], the file
+         * differs from what this one last wrote, so a save is refused as a conflict rather than undo the operator's edit.
+         */
+        fun write(): SculkResult<Unit> = ConfigLoader.commit(path, staged).map {}
+
+        fun apply() {
+            install(staged.loaded)
+        }
+
+        /** Runs the listeners with the applied value, on the calling thread, after the file is released. */
+        fun announce() = notifyAll(staged.loaded.value)
+    }
+
+    /** What [reload] would make [value], read and checked without writing or applying it; call it while [holding] the file. */
+    internal fun stage(): SculkResult<Pending> = ConfigLoader.stage(path, serializer, options).map(::Pending)
+
+    /** Runs [block] holding this file, so no save, update or reload of it runs meanwhile. */
+    internal fun <R> holding(block: () -> R): R = synchronized(lock, block)
 
     // The scope may close between the check and the launch; a change it no longer wants is dropped either way.
     private fun deliver(scope: SculkScope, dispatcher: CoroutineDispatcher, action: () -> Unit) {
