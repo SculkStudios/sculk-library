@@ -239,6 +239,19 @@ class SculkMavenPluginFunctionalTest {
         assertTrue(projectDir.resolve("target/sculk/doctor.json").readText().contains("\"errors\": 0"))
     }
 
+    @Test
+    fun `Doctor rejects missing jars and directories before reporting success`() {
+        write("src/main/java/com/example/hud/HudPlugin.java", bukkitMain)
+        pom("$paperApi\n${dependency("sculk-paper")}", "<mainClass>com.example.hud.HudPlugin</mainClass>")
+        for (path in listOf("missing.jar", "src")) {
+            val file = projectDir.resolve(path)
+            val result = mvn(mavens().first().launcher, "verify", "-Dsculk.pluginJar=$file")
+            assertFalse(result.success, result.output)
+            assertTrue(result.output.contains("There is no plugin jar at $file"), result.output)
+            assertFalse(projectDir.resolve("target/sculk/doctor.json").exists())
+        }
+    }
+
     @ParameterizedTest(name = "Maven {0}")
     @MethodSource("mavens")
     fun `a Paper plugin gets a generated loader instead of a libraries list`(maven: Maven) {
