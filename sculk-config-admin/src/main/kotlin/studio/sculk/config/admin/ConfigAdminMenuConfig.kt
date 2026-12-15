@@ -11,14 +11,17 @@ import studio.sculk.item.ItemSpec
 
 /**
  * How a [ConfigAdmin]'s chest menu looks, as an operator writes it in the plugin's own configuration: the rows,
- * and an item for each kind of setting and for each button. Every item is a [MenuItemConfig]: its material, model,
- * glint and amount always apply, and its name and lore, when given, replace the editor's own.
+ * an item for each kind of setting and for each button, and the [lines] its lore is made of. Every item is a
+ * [MenuItemConfig]: its material, model, glint and amount always apply, and its name and lore, when given, replace
+ * the editor's own.
  *
  * A setting's name and lore are trusted templates with these placeholders, never parsed as markup: `<setting>` its
- * key, `<path>` its dotted path, `<current>` the value shown (an unsaved one if there is one), `<saved>` the value
- * in the file, `<bounds>` its range or choices, `<hint>` what a click does, and `<comment>` its comment. A section
- * has `<setting>`, `<path>`, `<count>` (its settings) and `<unsaved>`; the save and discard buttons have `<count>`,
- * the number of unsaved changes.
+ * key, `<path>` its dotted path, `<about>` the first sentence of its comment, `<comment>` all of it, `<current>` the
+ * value shown (an unsaved one if there is one), `<saved>` the value in the file, `<bounds>` its range or choices, and
+ * `<hint>` every action, with `<hint-0>`, `<hint-1>` and on for each one. A section, a list or a map, and an entry of
+ * a list or map, has `<setting>`, `<path>`, `<about>`, `<count>` (its settings or entries), `<unsaved>` (its unsaved
+ * changes), `<problem>` (what a save would refuse in it, or nothing) and the hints; an entry also has `<summary-0>` to
+ * `<summary-3>`. The save and discard buttons have `<count>`, the number of unsaved changes.
  *
  * ```yaml
  * editor:
@@ -26,18 +29,20 @@ import studio.sculk.item.ItemSpec
  *   toggle-on: { material: lime_candle }
  *   save: { material: emerald_block, name: "<success>Save <count> change(s)" }
  *   filler: { material: black_stained_glass_pane, hide-tooltip: true }
+ *   lines:
+ *     hint: "<gray>» <hint>"
  * ```
  */
 @SculkExperimental
 @Serializable
 public data class ConfigAdminMenuConfig(
-    /** Rows of the chest, 2 to 6: every row but the last shows settings, the last the buttons. */
+    /** Rows of the chest, 2 to 6: every row but the last shows settings or entries, the last the buttons. */
     val rows: Int = 6,
     /** A true or false setting that is on. */
     val toggleOn: MenuItemConfig = MenuItemConfig(material = "lime_dye"),
     /** A true or false setting that is off. */
     val toggleOff: MenuItemConfig = MenuItemConfig(material = "gray_dye"),
-    /** A setting with a fixed set of choices. */
+    /** A setting with a fixed set of choices, and each choice of the list a shift-click opens. */
     val choice: MenuItemConfig = MenuItemConfig(material = "comparator"),
     /** A whole or decimal number. */
     val number: MenuItemConfig = MenuItemConfig(material = "clock"),
@@ -49,7 +54,7 @@ public data class ConfigAdminMenuConfig(
     val locked: MenuItemConfig = MenuItemConfig(material = "barrier"),
     /** A nested section, which a click opens. */
     val section: MenuItemConfig = MenuItemConfig(material = "chest"),
-    /** Returns to the section above. */
+    /** Returns to the screen above. */
     val back: MenuItemConfig = MenuItemConfig(material = "arrow", name = "<primary>Back"),
     /** Shown while an earlier page exists. */
     val previous: MenuItemConfig = MenuItemConfig(material = "arrow", name = "<primary>Previous page"),
@@ -69,6 +74,65 @@ public data class ConfigAdminMenuConfig(
     ),
     /** Fills the empty slots of the button row; null leaves them empty. */
     val filler: MenuItemConfig? = MenuItemConfig(material = "gray_stained_glass_pane", hideTooltip = true),
+    /** A list or a map, which a click opens. */
+    val list: MenuItemConfig = MenuItemConfig(material = "bookshelf"),
+    /** An entry of a list or map the plugin gives no icon of its own. */
+    val entry: MenuItemConfig = MenuItemConfig(material = "paper"),
+    /** A section that may be empty and is, which a click sets. */
+    val unset: MenuItemConfig = MenuItemConfig(material = "light_gray_dye"),
+    /** Adds an entry to the list or map shown. */
+    val add: MenuItemConfig = MenuItemConfig(material = "lime_dye", name = "<success>Add an entry"),
+    /** Turns on arranging, where left and right clicks move entries. */
+    val arrange: MenuItemConfig = MenuItemConfig(
+        material = "piston",
+        name = "<primary>Arrange",
+        lore = listOf("<muted>Off", "<secondary>Click to move entries with left and right clicks"),
+    ),
+    /** Shown while arranging is on; a click turns it off. */
+    val arranging: MenuItemConfig = MenuItemConfig(
+        material = "sticky_piston",
+        name = "<warning>Arrange",
+        lore = listOf("<warning>On", "<secondary>Click to turn it off"),
+    ),
+    /** The lines a setting's or an entry's lore is made of, when its item has no lore of its own. */
+    val lines: ConfigAdminLines = ConfigAdminLines(),
+) {
+    @SculkExperimental
+    public companion object
+}
+
+/**
+ * The lines of the chest editor's lore, in the order it shows them: what the setting is ([about]), what it holds
+ * ([current], [unsaved], [entries], [unset] and [bounds]), and one [hint] per action. Each is a trusted template
+ * with the placeholders [ConfigAdminMenuConfig] lists; an empty one is left out.
+ */
+@SculkExperimental
+@Serializable
+public data class ConfigAdminLines(
+    /** The first sentence of the comment, `<about>`. */
+    val about: String = "<muted><about>",
+    /** The value, `<current>`, while it is the one in the file. */
+    val current: String = "<muted>Current: <value><current>",
+    /** The value, `<current>`, while it differs from the file's, `<saved>`. */
+    val unsaved: String = "<muted>Current: <warning><current> <muted>(unsaved)",
+    /** A list's or a map's size, `<count>`. */
+    val entries: String = "<muted><count> entries",
+    /** A section's size, `<count>`. */
+    val settings: String = "<muted><count> setting(s)",
+    /** A section that may be empty and is. */
+    val unset: String = "<muted>Not set",
+    /** Unsaved changes inside a section, list or entry, `<unsaved>`. */
+    val changes: String = "<warning><unsaved> unsaved",
+    /** A number's range or a choice's options, `<bounds>`. */
+    val bounds: String = "<muted><bounds>",
+    /** One line of an entry's summary, `<line>`. */
+    val summary: String = "<gray><line>",
+    /** What a save would refuse, `<problem>`. */
+    val problem: String = "<danger><problem>",
+    /** One action, `<hint>`, such as "Left-click to edit". */
+    val hint: String = "<secondary><hint>",
+    /** Shown in place of the hints after one Q press on what a second deletes or clears, `<action>`: `delete` or `clear`. */
+    val confirm: String = "<danger>Press Q again to <action>",
 ) {
     @SculkExperimental
     public companion object
@@ -88,12 +152,19 @@ internal class EditorLook(
     val secret: Styled,
     val locked: Styled,
     val section: Styled,
+    val list: Styled,
+    val entry: Styled,
+    val unset: Styled,
     val back: ItemSpec,
     val previous: ItemSpec,
     val next: ItemSpec,
     val save: ItemSpec,
     val discard: ItemSpec,
+    val add: ItemSpec,
+    val arrange: ItemSpec,
+    val arranging: ItemSpec,
     val filler: ItemSpec?,
+    val lines: ConfigAdminLines,
 )
 
 /**
@@ -106,7 +177,8 @@ internal fun ConfigAdminMenuConfig.resolve(make: (MenuItemConfig) -> SculkResult
     val items = listOf(
         "toggle-on" to toggleOn, "toggle-off" to toggleOff, "choice" to choice, "number" to number, "text" to text,
         "secret" to secret, "locked" to locked, "section" to section, "back" to back, "previous" to previous,
-        "next" to next, "save" to save, "discard" to discard,
+        "next" to next, "save" to save, "discard" to discard, "list" to list, "entry" to entry, "unset" to unset,
+        "add" to add, "arrange" to arrange, "arranging" to arranging,
     ) + listOfNotNull(filler?.let { "filler" to it })
     for ((key, item) in items) {
         when (val spec = make(item)) {
@@ -131,12 +203,19 @@ internal fun ConfigAdminMenuConfig.resolve(make: (MenuItemConfig) -> SculkResult
             styled("secret", secret),
             styled("locked", locked),
             styled("section", section),
+            styled("list", list),
+            styled("entry", entry),
+            styled("unset", unset),
             made.getValue("back"),
             made.getValue("previous"),
             made.getValue("next"),
             made.getValue("save"),
             made.getValue("discard"),
+            made.getValue("add"),
+            made.getValue("arrange"),
+            made.getValue("arranging"),
             made["filler"],
+            lines,
         ),
     )
 }

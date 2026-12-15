@@ -21,5 +21,5 @@ registerServerSuite(
     firstPort = 25731,
     resultsPath = "plugins/SculkConfigAdmin/results.properties",
     client = true,
-    required = listOf("editor-saves-changes", "invalid-changes-are-refused"),
+    required = listOf("editor-saves-changes", "invalid-changes-are-refused", "list-entries-are-edited"),
 )

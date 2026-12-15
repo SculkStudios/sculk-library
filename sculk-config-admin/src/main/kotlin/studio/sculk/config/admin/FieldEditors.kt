@@ -7,7 +7,8 @@ import java.math.RoundingMode
 
 /**
  * What the chest editor can do to the setting a click landed on: stage a new value, which is checked as a save
- * would check it, refuse with a message, or ask the operator to type one. Lives for one click, on the player's thread.
+ * would check it, refuse with a message, or ask the operator to type or pick one. Lives for one click, on the
+ * player's thread.
  */
 internal interface FieldEdit {
     val field: ConfigField
@@ -23,6 +24,9 @@ internal interface FieldEdit {
 
     /** Asks the operator to type a value, starting from [initial]; an empty answer is taken only when [allowEmpty]. */
     fun type(initial: String, allowEmpty: Boolean)
+
+    /** Opens the list of the field's choices to pick one from. */
+    fun choose()
 }
 
 /**
@@ -33,8 +37,8 @@ internal interface FieldEditor {
     /** The item [field] takes from [look] while it shows [shown]. */
     fun style(field: ConfigField, shown: String, look: EditorLook): Styled
 
-    /** What a click does, as one line of lore; [typing] says whether the operator can type a value. */
-    fun hint(field: ConfigField, typing: Boolean): String
+    /** What each click does, one line per action, verb first; [typing] says whether the operator can type a value. */
+    fun hints(field: ConfigField, typing: Boolean): List<String>
 
     /** Handles [click] on the setting; a click this editor does not use does nothing. */
     fun click(click: ClickType, edit: FieldEdit)
@@ -51,7 +55,7 @@ internal object FieldEditors {
     private object ToggleEditor : FieldEditor {
         override fun style(field: ConfigField, shown: String, look: EditorLook) = if (shown == "true") look.toggleOn else look.toggleOff
 
-        override fun hint(field: ConfigField, typing: Boolean) = "Click to switch."
+        override fun hints(field: ConfigField, typing: Boolean) = listOf("Click to switch")
 
         override fun click(click: ClickType, edit: FieldEdit) {
             if (click in STEPS) edit.stage((edit.shown != "true").toString())
@@ -61,10 +65,12 @@ internal object FieldEditors {
     private object ChoiceEditor : FieldEditor {
         override fun style(field: ConfigField, shown: String, look: EditorLook) = look.choice
 
-        override fun hint(field: ConfigField, typing: Boolean) = "Left click for the next choice, right click for the one before."
+        override fun hints(field: ConfigField, typing: Boolean) =
+            listOf("Left-click for the next choice", "Right-click for the one before", "Shift-click to pick from a list")
 
         override fun click(click: ClickType, edit: FieldEdit) {
             if (click !in STEPS) return
+            if (click.isShiftClick) return edit.choose()
             cycle(edit.field.choices, edit.shown, back = click.isRightClick)?.let(edit::stage)
         }
     }
@@ -72,9 +78,15 @@ internal object FieldEditors {
     private object NumberEditor : FieldEditor {
         override fun style(field: ConfigField, shown: String, look: EditorLook) = look.number
 
-        override fun hint(field: ConfigField, typing: Boolean): String {
-            val steps = "Left click adds ${step(field, large = false)}, right click takes it away, shift for ${step(field, large = true)}."
-            return if (typing) "$steps Press Q to type a value." else steps
+        override fun hints(field: ConfigField, typing: Boolean): List<String> {
+            val small = step(field, large = false)
+            val steps =
+                listOf(
+                    "Left-click to add $small",
+                    "Right-click to take $small away",
+                    "Shift-click for steps of ${step(field, large = true)}",
+                )
+            return if (typing) steps + "Press Q to type a value" else steps
         }
 
         override fun click(click: ClickType, edit: FieldEdit) {
@@ -102,11 +114,13 @@ internal object FieldEditors {
     private object TextEditor : FieldEditor {
         override fun style(field: ConfigField, shown: String, look: EditorLook) = if (field.secret) look.secret else look.text
 
-        override fun hint(field: ConfigField, typing: Boolean) = when {
-            !typing -> "Edit it in the file."
-            field.secret -> "Click to type a new value; leave it empty to keep the old one."
-            else -> "Click to type a new value."
-        }
+        override fun hints(field: ConfigField, typing: Boolean) = listOf(
+            when {
+                !typing -> "Edit it in the file"
+                field.secret -> "Click to type a new value; leave it empty to keep it"
+                else -> "Click to type a new value"
+            },
+        )
 
         override fun click(click: ClickType, edit: FieldEdit) {
             if (click !in STEPS) return
@@ -115,7 +129,7 @@ internal object FieldEditors {
     }
 
     // A double click arrives as a left click and then a double click: taking only these makes it one step.
-    private val STEPS = setOf(ClickType.LEFT, ClickType.RIGHT, ClickType.SHIFT_LEFT, ClickType.SHIFT_RIGHT)
+    val STEPS = setOf(ClickType.LEFT, ClickType.RIGHT, ClickType.SHIFT_LEFT, ClickType.SHIFT_RIGHT)
 }
 
 /** The choice after [current] in [choices], or the one before when [back], wrapping around; null when there are none. */
@@ -176,6 +190,13 @@ internal fun bounds(field: ConfigField): String = when (field.kind) {
     ConfigField.Kind.TEXT -> if (field.notBlank) "Must not be empty." else ""
 
     ConfigField.Kind.TOGGLE -> ""
+}
+
+/** The first sentence of [comment], for the top line of a setting's lore; empty without a comment. */
+internal fun about(comment: List<String>): String {
+    val text = comment.joinToString(" ").trim()
+    val end = Regex("[.!?](\\s|$)").find(text)?.range?.first ?: return text
+    return text.substring(0, end + 1)
 }
 
 private const val SHOWN_CHOICES = 6

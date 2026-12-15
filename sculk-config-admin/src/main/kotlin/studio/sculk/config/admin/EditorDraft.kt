@@ -1,0 +1,178 @@
+@file:OptIn(SculkExperimental::class)
+
+package studio.sculk.config.admin
+
+import org.bukkit.entity.Player
+import org.bukkit.inventory.ItemStack
+import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.config.ConfigEdit
+import studio.sculk.config.ConfigFile
+import studio.sculk.inventory.MenuClick
+import studio.sculk.inventory.MenuSpec
+import studio.sculk.prompt.TextQuestion
+import studio.sculk.task.Answer
+import studio.sculk.text.Text
+
+/**
+ * Where an operator is in the chest editor: a stack of the screens they opened, the deepest last, each at the page it
+ * shows. A screen is a section, a list or map, an entry of one, or with [Stop.choosing] the choices of a setting. Back
+ * pops one, so each opens beneath the one it came from. [arrange] is whether clicks on the entries of the list shown
+ * move them; it ends when the operator leaves the list.
+ */
+internal data class EditorState(val trail: List<Stop> = listOf(Stop("", 0)), val arrange: Boolean = false) {
+    data class Stop(val section: String, val page: Int, val choosing: Boolean = false)
+
+    val here: Stop get() = trail.last()
+
+    fun into(section: String): EditorState = copy(trail = trail + Stop(section, 0), arrange = false)
+
+    fun choose(setting: String): EditorState = copy(trail = trail + Stop(setting, 0, choosing = true), arrange = false)
+
+    fun up(): EditorState = if (trail.size > 1) copy(trail = trail.dropLast(1), arrange = false) else this
+
+    fun turn(page: Int): EditorState = copy(trail = trail.dropLast(1) + here.copy(page = page))
+}
+
+/**
+ * The changes one open editor holds and has not saved, as the [ConfigEdit]s a save applies in order, with an
+ * [ConfigEdit.Unchanged] guard first for each list or map they reach into, taken when the first edit inside it was
+ * staged: a save then refuses, rather than edits the wrong entry, when the file changed underneath. The one place
+ * edits gather before the one save, so a section, a list and an entry change the same draft. Thread-safe: clicks stage
+ * on the player's thread and a save completes off it.
+ */
+internal class Draft {
+    private var edits: List<ConfigEdit> = emptyList()
+    private val guards = LinkedHashMap<String, ConfigEdit>()
+
+    // Written on the player's thread, read when the menu closes, so a close the editor caused discards nothing.
+    @Volatile var asking: Boolean = false
+
+    @Volatile var saving: Boolean = false
+
+    /** Advances with every change, so a view drawn from the draft knows when it is out of date. */
+    @Volatile var version: Long = 0
+        private set
+
+    /** The guards, then the edits: what a save applies. */
+    @Synchronized fun all(): List<ConfigEdit> = guards.values + edits
+
+    /** The guards alone. */
+    @Synchronized fun guardEdits(): List<ConfigEdit> = guards.values.toList()
+
+    /** The edits without their guards. */
+    @Synchronized fun changes(): List<ConfigEdit> = edits
+
+    /** What [all] would be with [next] for the edits and [added] guards beside those held. */
+    @Synchronized fun with(next: List<ConfigEdit>, added: Map<String, ConfigEdit>): List<ConfigEdit> =
+        guards.values + added.filterKeys { it !in guards }.values + next
+
+    @Synchronized fun guarded(path: String): Boolean = path in guards
+
+    /** Makes [next] the edits, keeping the guards held and adding [added]. */
+    @Synchronized fun commit(next: List<ConfigEdit>, added: Map<String, ConfigEdit>) {
+        added.forEach { (path, guard) -> guards.putIfAbsent(path, guard) }
+        edits = next.toList()
+        if (edits.isEmpty()) guards.clear()
+        version++
+    }
+
+    /** Drops every edit and guard, returning how many edits there were. */
+    @Synchronized fun clear(): Int = edits.size.also {
+        edits = emptyList()
+        guards.clear()
+        version++
+    }
+
+    /** How many edits touch [prefix] or something inside it; every edit for the empty prefix. */
+    @Synchronized fun count(prefix: String = ""): Int = edits.count { edit ->
+        EditorPaths.within(edit.path, prefix) || (edit is ConfigEdit.Copy && EditorPaths.within(edit.from, prefix))
+    }
+}
+
+/** What the chest editor needs from the server: overridden by unit tests, which have none. */
+internal interface EditorHost {
+    /** The longest text [ask] takes. */
+    val textCapacity: Int
+
+    /** Asks [player] [question] where they can answer it. */
+    suspend fun ask(player: Player, question: TextQuestion): Answer<String>
+
+    /** Starts [block] on the clicking player's thread, outliving the menu, as [MenuClick.launch] does. */
+    fun launch(click: MenuClick<EditorState>, block: suspend () -> Unit)
+
+    /** Shows [spec] at [state] to [player] again, after a question closed it. */
+    fun reopen(player: Player, spec: MenuSpec<EditorState>, state: EditorState)
+
+    /** The item on [player]'s cursor, or null for none, to read and never to change: the click that saw it is refused. */
+    fun cursor(player: Player): ItemStack?
+
+    /** The item in [player]'s main hand, or null for none, to read and never to change. */
+    fun hand(player: Player): ItemStack?
+
+    /** Milliseconds from a fixed point, for how long a Q press waits for its second. */
+    fun now(): Long
+
+    /** Reports a plugin hook that failed; the editor carries on without it. */
+    fun report(message: String, failure: Exception)
+}
+
+/**
+ * The shared save path of both front ends: checks the permission again on the player's thread, writes through
+ * [ConfigFile.update] off it with [schedule], tells the player the outcome, and runs the saved callback.
+ */
+internal class Saves(
+    private val text: Text,
+    private val allowed: (Player) -> Boolean,
+    private val onSaved: ((ConfigAdminEdit) -> Unit)?,
+    /** Runs the work off every tick thread, or `refused` when the plugin is shutting down. */
+    private val schedule: (work: () -> Unit, refused: () -> Unit) -> Unit,
+    private val owner: String,
+) {
+    /** Saves [changes], each a path from [ConfigFile.fields] to its new value, as [save] with edits does. */
+    fun save(player: Player, file: ConfigFile<*>, changes: Map<String, String>, then: (Boolean) -> Unit = {}) =
+        save(player, file, changes.map { (path, value) -> ConfigEdit.Set(path, value) }, emptyList(), then)
+
+    /**
+     * Saves [edits] after [guards] to [file] for [player], called on the player's thread; [then] runs with whether they
+     * were saved, on whichever thread the outcome was known.
+     */
+    fun save(player: Player, file: ConfigFile<*>, edits: List<ConfigEdit>, guards: List<ConfigEdit>, then: (Boolean) -> Unit = {}) {
+        if (edits.isEmpty()) {
+            player.sendMessage(text.render("<muted>Nothing changed."))
+            then(false)
+            return
+        }
+        // Security boundary: the editor may have stayed open after its permission was taken away.
+        if (!allowed(player)) {
+            player.sendMessage(text.render("<danger>Not saved: <reason>", "reason" to "you may no longer edit this configuration."))
+            then(false)
+            return
+        }
+        val refused = {
+            player.sendMessage(text.render("<danger>Not saved: <reason>", "reason" to "$owner is shutting down."))
+            then(false)
+        }
+        val noun = if (edits.all { it is ConfigEdit.Set }) "setting(s)" else "change(s)"
+        schedule({
+            var saved = false
+            try {
+                when (val result = file.update(guards + edits)) {
+                    is SculkResult.Success -> {
+                        saved = true
+                        player.sendMessage(text.render("<success>Saved <count> $noun.", "count" to edits.size))
+                        onSaved?.invoke(ConfigAdminEdit(player, file, edits.map { it.path }.distinct()))
+                    }
+
+                    is SculkFailure -> {
+                        val reason = listOfNotNull(result.message, result.hint).joinToString(" ")
+                        player.sendMessage(text.render("<danger>Not saved: <reason>", "reason" to reason))
+                    }
+                }
+            } finally {
+                then(saved)
+            }
+        }, refused)
+    }
+}

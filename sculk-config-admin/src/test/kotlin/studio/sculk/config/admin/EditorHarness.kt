@@ -9,6 +9,7 @@ import net.kyori.adventure.text.ComponentLike
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Material
 import org.bukkit.entity.Player
+import org.bukkit.inventory.ItemStack
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.config.Comment
@@ -61,12 +62,21 @@ internal class EditorHarness<T : Any>(
     private val scope: CoroutineScope,
     look: ConfigAdminMenuConfig = ConfigAdminMenuConfig(),
     editable: (ConfigField) -> Boolean = { true },
+    hooks: EntryLooks = EntryLooks(),
 ) {
     val prompts = FakePrompts()
     val messages: MutableList<String> = CopyOnWriteArrayList()
     val saved: MutableList<ConfigAdminEdit> = CopyOnWriteArrayList()
     val reopened: MutableList<EditorState> = CopyOnWriteArrayList()
     var granted = true
+
+    // What the player holds; the editor only reads them, and the player below refuses any call that would change them.
+    var cursor: ItemStack? = null
+    var hand: ItemStack? = null
+
+    // The editor's clock in milliseconds, moved by the test.
+    var now = 0L
+    val reported: MutableList<String> = CopyOnWriteArrayList()
 
     // Answers only what the editor asks of a player; anything else is a test bug.
     val player: Player = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { proxy, method, args ->
@@ -106,9 +116,19 @@ internal class EditorHarness<T : Any>(
         override fun reopen(player: Player, spec: MenuSpec<EditorState>, state: EditorState) {
             reopened += state
         }
+
+        override fun cursor(player: Player): ItemStack? = cursor
+
+        override fun hand(player: Player): ItemStack? = hand
+
+        override fun now(): Long = now
+
+        override fun report(message: String, failure: Exception) {
+            reported += message
+        }
     }
 
-    val editor = ChestEditor(config, config.path.fileName.toString(), lenient(look), Text.DEFAULT, editable, saves, host)
+    val editor = ChestEditor(config, config.path.fileName.toString(), lenient(look), Text.DEFAULT, editable, saves, host, hooks)
 
     val menu = FakeMenu(editor.spec, EditorState(), player)
 
@@ -117,6 +137,12 @@ internal class EditorHarness<T : Any>(
 
     /** The item at [path], its lore rendered as plain text. */
     fun lore(path: String): List<String> = render(menu.items.getValue(slotOf(path)))
+
+    /** What the item at [path] says it holds now, after `Current: `, with ` (unsaved)` when it differs from the file. */
+    fun current(path: String): String = lore(path).first { it.startsWith("Current: ") }.removePrefix("Current: ")
+
+    /** The paths of the items the page shows, in slot order. */
+    fun shown(): List<String> = menu.items.toSortedMap().values.mapNotNull { it.values["path"] }
 
     companion object {
         const val NODE = "shop.admin.config"

@@ -4,6 +4,7 @@ package studio.sculk.config.admin
 
 import net.kyori.adventure.text.minimessage.MiniMessage
 import org.bukkit.entity.Player
+import org.bukkit.inventory.ItemStack
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
@@ -27,6 +28,7 @@ import studio.sculk.prompt.Prompts
 import studio.sculk.prompt.TextQuestion
 import studio.sculk.task.Answer
 import studio.sculk.text.Text
+import java.util.logging.Level
 
 /** Where a [ConfigAdmin] shows its editor; it takes the first, in the order given, that the server has. */
 @SculkExperimental
@@ -44,7 +46,10 @@ public enum class ConfigAdminSurface {
 /** One save made through a [ConfigAdmin]: who saved, which file, and the paths of the settings changed, for an audit log. */
 @SculkExperimental
 public class ConfigAdminEdit internal constructor(public val player: Player, public val file: ConfigFile<*>, paths: List<String>) {
-    /** The settings changed, by dotted path. A secret is named here, never its value. */
+    /**
+     * The settings changed, and the entries of lists and maps added, copied, moved, renamed or removed, by path, such
+     * as `wheel-rewards[2].weight`. A secret is named here, never its value.
+     */
     public val paths: List<String> = paths.toList()
 
     override fun toString(): String = "ConfigAdminEdit(${player.name}, ${file.path.fileName}, $paths)"
@@ -75,11 +80,12 @@ public class ConfigAdmin private constructor(
     private val surfaces: List<ConfigAdminSurface>,
     private val prompts: Prompts?,
     private val look: ConfigAdminMenuConfig,
+    private val entries: EntryLooks,
     onSaved: ((ConfigAdminEdit) -> Unit)?,
 ) {
     /** An editor that checks no permission: call [show] only for players allowed to edit [runtime]'s plugin's configuration. */
     public constructor(runtime: PaperRuntime, dialogs: Dialogs, menus: Menus, text: Text = Text.DEFAULT) :
-        this(runtime, dialogs, menus, text, null, { true }, DIALOG_FIRST, null, ConfigAdminMenuConfig(), null)
+        this(runtime, dialogs, menus, text, null, { true }, DIALOG_FIRST, null, ConfigAdminMenuConfig(), EntryLooks(), null)
 
     /**
      * An editor for players who pass [permission], checked when it opens and again on every save; it
@@ -93,7 +99,7 @@ public class ConfigAdmin private constructor(
         permission: PermissionCheck,
         text: Text = Text.DEFAULT,
         editable: (ConfigField) -> Boolean = { true },
-    ) : this(runtime, dialogs, menus, text, permission, editable, DIALOG_FIRST, null, ConfigAdminMenuConfig(), null)
+    ) : this(runtime, dialogs, menus, text, permission, editable, DIALOG_FIRST, null, ConfigAdminMenuConfig(), EntryLooks(), null)
 
     /**
      * An editor shown on the first of [surfaces], in order, the server has: `listOf(ConfigAdminSurface.MENU)` always
@@ -103,9 +109,10 @@ public class ConfigAdmin private constructor(
      * The menu asks for text, and for a typed number, through [prompts] on the surfaces it was made with; without
      * one, in an anvil, which holds 50 characters. [menu] is the menu's look, usually read from the plugin's own
      * configuration so operators can restyle it; it is checked when the editor is shown. [permission] and [editable]
-     * work as in the other constructors. [onSaved] runs after every successful save from either surface, off the
-     * player's thread, as the file's `onChange` listeners do. Throws [IllegalArgumentException] for no surfaces or one
-     * named twice.
+     * work as in the other constructors. [entries] gives the entries of lists and maps their icons and summaries and
+     * builds them from items; see [EntryLooks]. [onSaved] runs after every successful save from either surface, off
+     * the player's thread, as the file's `onChange` listeners do. Throws [IllegalArgumentException] for no surfaces
+     * or one named twice.
      */
     @SculkExperimental
     public constructor(
@@ -118,8 +125,9 @@ public class ConfigAdmin private constructor(
         menu: ConfigAdminMenuConfig = ConfigAdminMenuConfig(),
         text: Text = Text.DEFAULT,
         editable: (ConfigField) -> Boolean = { true },
+        entries: EntryLooks = EntryLooks(),
         onSaved: ((ConfigAdminEdit) -> Unit)? = null,
-    ) : this(runtime, dialogs, menus, text, permission, editable, surfaces.toList(), prompts, menu, onSaved)
+    ) : this(runtime, dialogs, menus, text, permission, editable, surfaces.toList(), prompts, menu, entries, onSaved)
 
     init {
         require(surfaces.isNotEmpty() && surfaces.distinct().size == surfaces.size) { "name each editor surface once, not $surfaces" }
@@ -172,7 +180,7 @@ public class ConfigAdmin private constructor(
             is SculkResult.Success -> made.value
             is SculkFailure -> return made
         }
-        val editor = ChestEditor(file, title, resolved, text, editable, saves, host)
+        val editor = ChestEditor(file, title, resolved, text, editable, saves, host, entries)
         menus.show(player, editor.spec, EditorState())
         return SculkResult.ok()
     }
@@ -198,6 +206,16 @@ public class ConfigAdmin private constructor(
 
         override fun reopen(player: Player, spec: MenuSpec<EditorState>, state: EditorState) {
             menus.show(player, spec, state)
+        }
+
+        override fun cursor(player: Player): ItemStack? = player.itemOnCursor
+
+        override fun hand(player: Player): ItemStack? = player.inventory.itemInMainHand
+
+        override fun now(): Long = System.nanoTime() / NANOS_PER_MILLI
+
+        override fun report(message: String, failure: Exception) {
+            runtime.plugin.logger.log(Level.SEVERE, message, failure)
         }
     }
 
@@ -280,6 +298,7 @@ public class ConfigAdmin private constructor(
 
     private companion object {
         val DIALOG_FIRST = listOf(ConfigAdminSurface.DIALOG, ConfigAdminSurface.MENU)
+        const val NANOS_PER_MILLI = 1_000_000L
     }
 }
 
