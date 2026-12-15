@@ -3,6 +3,7 @@ package studio.sculk.prompt.floodgate
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
@@ -42,10 +43,12 @@ class BedrockFormSurfaceTest {
         var answer: ((Any?) -> Unit)? = null
         val closed = mutableListOf<UUID>()
         var refuse = false
+        var failure: Exception? = null
 
         // Each test answers with the type its form asks for.
         @Suppress("UNCHECKED_CAST")
         private fun <T> record(form: Any, answered: (T?) -> Unit): Boolean {
+            failure?.let { throw it }
             if (refuse) return false
             sent += form
             answer = { answered(it as T?) }
@@ -198,6 +201,26 @@ class BedrockFormSurfaceTest {
     }
 
     @Test
+    fun `an ask the runtime closes under before its form is sent ends as shut down and sends nothing`() = runTest {
+        var lookups = 0
+        // The first lookup finds the player's forms; the second is made by the ask itself, past every earlier check.
+        val closing = player { if (++lookups == 2) surface.shutDown() }
+        val answer = withTimeoutOrNull(1_000) { surface.confirm(closing, confirmQuestion("Sure?")) }
+        assertEquals(Answer.Cancelled(Answer.Reason.SHUT_DOWN), answer)
+        assertEquals(2, lookups)
+        assertTrue(forms.sent.isEmpty())
+    }
+
+    @Test
+    fun `a form that fails to send leaves no ask behind`() = runTest {
+        forms.failure = IllegalStateException("Geyser is gone")
+        val failure = runCatching { surface.confirm(bedrock, confirmQuestion("Sure?")) }.exceptionOrNull()
+        assertEquals("Geyser is gone", failure?.message)
+        val asking = BedrockFormSurface::class.java.getDeclaredField("asking").apply { isAccessible = true }
+        assertEquals(emptyMap<UUID, Any>(), asking.get(surface))
+    }
+
+    @Test
     fun `cancelling the caller closes the form on the client and a late answer is ignored`() = runTest {
         val asked = async(start = CoroutineStart.UNDISPATCHED) { surface.confirm(bedrock, confirmQuestion("Sure?")) }
         asked.cancel()
@@ -252,7 +275,12 @@ class BedrockFormSurfaceTest {
 
     private fun plain(legacy: String): String = legacy.replace(Regex("§."), "")
 
-    private fun player(id: UUID): Player = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Player::class.java)) { _, method, _ ->
-        if (method.name == "getUniqueId") id else null
-    } as Player
+    private fun player(id: UUID): Player = player(id) {}
+
+    private fun player(onLookup: () -> Unit): Player = player(bedrockId, onLookup)
+
+    private fun player(id: UUID, onLookup: () -> Unit): Player =
+        Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Player::class.java)) { _, method, _ ->
+            if (method.name == "getUniqueId") id.also { onLookup() } else null
+        } as Player
 }
