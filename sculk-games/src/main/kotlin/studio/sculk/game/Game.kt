@@ -42,6 +42,8 @@ public class Game<S : Any> internal constructor(
     /** Closes when the game ends; every state and participant scope is a child of it. */
     public val scope: SculkScope = parent.child("game/$name")
 
+    // Held while handlers and GameHost calls run, so both may call back into this game. A pool never takes it
+    // while holding its own lock or another game's: listeners run once it is free, and pool work waits a tick.
     private val lock = ReentrantLock()
     private val steps = ArrayDeque<() -> Unit>()
     private var draining = false
@@ -72,14 +74,7 @@ public class Game<S : Any> internal constructor(
 
     init {
         // A game closed with its parent scope, such as the plugin's on disable, still releases every participant.
-        scope.resources.onClosing {
-            lock.lock()
-            try {
-                finish()
-            } finally {
-                lock.unlock()
-            }
-        }
+        scope.resources.onClosing { locked { finish() } }
     }
 
     /** The current state. */
@@ -289,9 +284,12 @@ public class Game<S : Any> internal constructor(
         participant != null
     }
 
+    /** Whether this thread is inside a change of this game, such as one of its handlers. */
+    internal val isChangedHere: Boolean get() = lock.isHeldByCurrentThread
+
+    /** Runs [action] exactly once, after the game has ended and its lock is free; at once when it already has. */
     internal fun whenEnded(action: () -> Unit) {
-        endListeners += action
-        if (ended) action()
+        locked { endListeners += action }
     }
 
     internal fun whenChanged(action: () -> Unit) {
@@ -314,7 +312,18 @@ public class Game<S : Any> internal constructor(
             return result
         } finally {
             lock.unlock()
+            if (!lock.isHeldByCurrentThread) notifyListeners()
         }
+    }
+
+    private fun notifyListeners() {
+        if (ended) notifyEnded()
+        changeListeners.forEach { listener -> guarded(listener) }
+    }
+
+    // Removing a listener claims it, so the ending thread and one registering a listener never both run it.
+    private fun notifyEnded() {
+        endListeners.forEach { listener -> if (endListeners.remove(listener)) guarded(listener) }
     }
 
     private fun later(step: () -> Unit) {
@@ -332,7 +341,6 @@ public class Game<S : Any> internal constructor(
         } finally {
             draining = false
         }
-        changeListeners.forEach { listener -> guarded(listener) }
     }
 
     // A handler that throws is reported to the scope's failure handler and never wedges the game.
@@ -474,7 +482,6 @@ public class Game<S : Any> internal constructor(
             guarded { participant.scope.close() }
         }
         roster = emptyList()
-        endListeners.forEach { listener -> guarded(listener) }
         guarded { scope.close() }
     }
 

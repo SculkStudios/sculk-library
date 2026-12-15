@@ -227,10 +227,10 @@ pool.enqueue(player).fold(
 ```
 
 A queued member is placed in the fullest game still taking joins; when none has room the pool opens another
-venue, up to `maxGames`, and keeps `idleGames` open and waiting. A game that ends gives its venue back and the
-queue moves on. `Arenas.fixed(sculk, arena, worlds)` uses worlds that are already loaded, one arena per world;
-`Arenas.copies` copies a template world folder for every game, loads it, and unloads and deletes it when the game
-ends.
+venue, up to `maxGames`, and keeps `idleGames` open and waiting. Whoever has to wait is placed from the next
+tick on, in the order they queued. A game that ends gives its venue back and the queue moves on.
+`Arenas.fixed(sculk, arena, worlds)` uses worlds that are already loaded, one arena per world; `Arenas.copies`
+copies a template world folder for every game, loads it, and unloads and deletes it when the game ends.
 
 <Aside type="caution" title="Folia">
 Folia cannot load or unload worlds while it runs, so `Arenas.copies` fails there with `UnsupportedCapability`:

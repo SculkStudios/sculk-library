@@ -8,8 +8,16 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import studio.sculk.SculkFailure
 import studio.sculk.SculkFailureException
+import studio.sculk.SculkResult
+import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.SculkExecutor
 import studio.sculk.game.testing.FakeVenues
 import studio.sculk.game.testing.GameTester
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
 
 class GamePoolTest {
     private val duel = plainGame(min = 2, max = 2) {
@@ -119,5 +127,205 @@ class GamePoolTest {
             assertTrue(game.isEnded)
             assertEquals(GameRefused.Reason.CLOSED, pool.enqueue(test.member("Bob")).refusal())
         }
+    }
+
+    @Test
+    fun `a game changing on the global tick and a member joining from another region never wait for each other`() {
+        val gameChanging = CountDownLatch(1)
+        val memberJoining = CountDownLatch(1)
+        val armed = AtomicInteger()
+        val spec = plainGame {
+            admit {
+                if (armed.get() > 0) {
+                    memberJoining.countDown()
+                    gameChanging.await(WAIT_SECONDS, TimeUnit.SECONDS)
+                }
+                null
+            }
+            state(Phase.Countdown) {
+                joinable = true
+                onEnter {
+                    gameChanging.countDown()
+                    memberJoining.await(WAIT_SECONDS, TimeUnit.SECONDS)
+                }
+            }
+        }
+        GameTester(spec).use { test ->
+            val pool = test.pool(FakeVenues(), PoolSettings(idleGames = 1))
+            test.advanceUntil { pool.games.isNotEmpty() }
+            test.advance(5)
+            val game = pool.games.single()
+            armed.set(1)
+            val ticket = AtomicReference<SculkResult<QueueTicket<Phase>>>()
+            val region = thread(isDaemon = true) { ticket.set(pool.enqueue(test.member("Alice"))) }
+            val global = thread(isDaemon = true) { test.onGlobal { game.transition(Phase.Countdown) } }
+            region.join(JOIN_MILLIS)
+            global.join(JOIN_MILLIS)
+            assertTrue(!region.isAlive && !global.isAlive, "the region and the global tick wait for each other")
+            test.advance(3)
+            assertInstanceOf(SculkResult.Success::class.java, ticket.get())
+            assertEquals(listOf("Alice"), pool.games.flatMap { it.players }.map { it.name })
+            assertTrue(pool.waiting.isEmpty())
+        }
+    }
+
+    @Test
+    fun `a member queued on the global tick waits at a place from one up and is placed on a later tick`() {
+        GameTester(plainGame()).use { test ->
+            val pool = test.pool(FakeVenues(capacity = 1))
+            var ticket: QueueTicket<Phase>? = null
+            var placedAlready: Game<*>? = null
+            test.onGlobal {
+                ticket = test.enqueue(pool, "Alice")
+                placedAlready = test.games.gameOf(test.member("Alice").id)
+            }
+            assertEquals(1, (ticket as QueueTicket.Waiting).position)
+            assertNull(placedAlready)
+            test.advanceUntil(maxTicks = 5) { pool.waiting.isEmpty() }
+            assertEquals(listOf("Alice"), pool.games.single().players.map { it.name })
+        }
+    }
+
+    @Test
+    fun `a member a game's handler queues is placed once the handler's game is free`() {
+        lateinit var pool: GamePool<Phase>
+        val tickets = mutableListOf<QueueTicket<Phase>>()
+        val spec = plainGame {
+            onLeave { participant, _ -> tickets += (pool.enqueue(participant.member) as SculkResult.Success).value }
+        }
+        GameTester(spec).use { test ->
+            pool = test.pool(FakeVenues(), PoolSettings(idleGames = 1))
+            test.advanceUntil { pool.games.isNotEmpty() }
+            val game = (test.enqueue(pool, "Alice") as QueueTicket.Placed).game
+            game.leave(test.member("Alice").id)
+            assertEquals(1, (tickets.single() as QueueTicket.Waiting).position)
+            test.advance(2)
+            assertEquals(listOf("Alice"), pool.games.flatMap { it.players }.map { it.name })
+        }
+    }
+
+    @Test
+    fun `members already waiting are placed before one who queues as a place comes free`() {
+        GameTester(plainGame(max = 1)).use { test ->
+            val pool = test.pool(FakeVenues(capacity = 1))
+            listOf("Alice", "Bob").forEach { test.enqueue(pool, it) }
+            test.advanceUntil { pool.waiting.size == 1 }
+            pool.games.single().leave(test.member("Alice").id)
+            assertEquals(2, (test.enqueue(pool, "Carol") as QueueTicket.Waiting).position)
+            test.advance(2)
+            assertEquals(listOf("Bob"), pool.games.single().players.map { it.name })
+        }
+    }
+
+    @Test
+    fun `a member taken out of the queue while being placed does not stay in the game`() {
+        lateinit var pool: GamePool<Phase>
+        val spec = plainGame { onJoin { participant -> pool.dequeue(participant.id) } }
+        GameTester(spec).use { test ->
+            pool = test.pool(FakeVenues())
+            test.enqueue(pool, "Alice")
+            test.advanceUntil { pool.waiting.isEmpty() }
+            assertTrue(pool.games.single().players.isEmpty())
+            assertNull(test.games.gameOf(test.member("Alice").id))
+        }
+    }
+
+    @Test
+    fun `a venue is given back though its pool closes before the next tick, and another pool can use it`() {
+        GameTester(duel).use { test ->
+            val venues = FakeVenues(capacity = 1)
+            val first = test.pool(venues, PoolSettings(idleGames = 1))
+            test.advanceUntil { first.games.isNotEmpty() }
+            first.games.single().end()
+            first.close()
+            test.advance(2)
+            assertEquals(listOf("venue-1"), venues.released.map { it.name })
+            val second = test.pool(venues, PoolSettings(idleGames = 1))
+            test.advanceUntil(maxTicks = 5) { second.games.isNotEmpty() }
+            assertEquals("venue-2", second.games.single().venue?.name)
+        }
+    }
+
+    @Test
+    fun `a venue still being prepared as its pool closes is given back once it is ready`() {
+        GameTester(duel).use { test ->
+            val venues = FakeVenues(capacity = 1, prepareTicks = 10)
+            val pool = test.pool(venues, PoolSettings(idleGames = 1))
+            test.advance(5)
+            pool.close()
+            test.advance(10)
+            assertEquals(1, venues.acquired.size)
+            assertEquals(0, venues.inUse)
+        }
+    }
+
+    @Test
+    fun `an ended game's venue counts as used until it is given back`() {
+        GameTester(duel).use { test ->
+            val venues = FakeVenues(capacity = 1)
+            val pool = test.pool(venues, PoolSettings(idleGames = 1))
+            test.advanceUntil { pool.games.isNotEmpty() }
+            listOf("A", "B", "C").forEach { test.enqueue(pool, it) }
+            pool.games.single().end()
+            test.advanceUntil(maxTicks = 10) { pool.games.isNotEmpty() && pool.waiting.isEmpty() }
+            assertNull(pool.lastFailure)
+            assertEquals(listOf("venue-2"), pool.games.map { it.venue?.name })
+        }
+    }
+
+    @Test
+    fun `a game that ends while it starts gives its venue back once`() {
+        val started = AtomicInteger()
+        val spec = plainGame { state(Phase.Lobby) { onEnter { if (started.getAndIncrement() == 0) end() } } }
+        GameTester(spec).use { test ->
+            val venues = FakeVenues(capacity = 1)
+            val pool = test.pool(venues, PoolSettings(idleGames = 1))
+            test.advanceUntil(maxTicks = 10) { pool.games.isNotEmpty() }
+            assertEquals(listOf("venue-1"), venues.released.map { it.name })
+        }
+    }
+
+    @Test
+    fun `a listener registered while the game ends on another thread runs exactly once, after everyone was released`() {
+        GameTester(plainGame()).use { test ->
+            repeat(RACES) { round ->
+                val game = test.games.start(plainGame())
+                game.join(test.member("Alice"))
+                val runs = AtomicInteger()
+                val present = AtomicInteger()
+                val go = CountDownLatch(1)
+                val ending = thread {
+                    go.await()
+                    game.end()
+                }
+                go.countDown()
+                game.whenEnded {
+                    runs.incrementAndGet()
+                    present.addAndGet(game.participants.size)
+                }
+                ending.join()
+                assertEquals(1 to 0, runs.get() to present.get(), "round $round")
+            }
+        }
+    }
+
+    // Runs the block inside a tick that owns the global context, where work launched for it starts inline.
+    private fun GameTester<*>.onGlobal(block: () -> Unit) {
+        executor.schedule(
+            ExecutionContext.Global,
+            1,
+            object : SculkExecutor.Work {
+                override fun run() = block()
+
+                override fun retired() = Unit
+            },
+        )
+        executor.tick()
+    }
+
+    private companion object {
+        const val WAIT_SECONDS = 2L
+        const val JOIN_MILLIS = 10_000L
+        const val RACES = 500
     }
 }
