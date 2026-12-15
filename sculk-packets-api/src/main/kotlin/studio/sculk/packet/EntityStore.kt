@@ -137,7 +137,7 @@ internal class VirtualEntityImpl(
 
     override fun hide(viewer: UUID): Boolean = synchronized(lock) {
         if (!shownTo.remove(viewer)) return false
-        engine.source.send(viewer, DestroyEntities(listOf(entityId)), silently = true)
+        destroyFor(viewer)
         true
     }
 
@@ -193,8 +193,13 @@ internal class VirtualEntityImpl(
             closed = true
             shownTo.toList().also { shownTo.clear() }
         }
-        viewers.forEach { engine.source.send(it, DestroyEntities(listOf(entityId)), silently = true) }
+        viewers.forEach(::destroyFor)
         store.removed(this)
+    }
+
+    // Ids are per world from 26.2: in another world this id may be a real entity, and the client dropped this one on leaving.
+    private fun destroyFor(viewer: UUID) {
+        if (engine.source.world(viewer) == world) engine.source.send(viewer, DestroyEntities(listOf(entityId)), silently = true)
     }
 
     // A viewer in another world has no copy; they get one from chunkSent when they come back.

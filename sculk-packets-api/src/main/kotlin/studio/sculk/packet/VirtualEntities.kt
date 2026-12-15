@@ -66,7 +66,7 @@ public interface VirtualEntity : SculkHandle {
     /** Shows it to [viewer], at once when they are in its world; false when they already saw it. */
     public fun show(viewer: UUID): Boolean
 
-    /** Destroys it on [viewer]'s client; false when they did not see it. */
+    /** Stops showing it to [viewer], destroying it on their client when they are in its world; false when it was not shown to them. */
     public fun hide(viewer: UUID): Boolean
 
     /** Moves it within its world, for every viewer. */
