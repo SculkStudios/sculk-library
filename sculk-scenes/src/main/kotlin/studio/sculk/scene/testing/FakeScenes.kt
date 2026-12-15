@@ -35,8 +35,9 @@ import java.util.concurrent.CopyOnWriteArrayList
  * [perViewerForEveryone] stands for the `ViewerTexts` a real `Scenes` may be given: with it,
  * per-viewer text for everyone is accepted, and [FakeScene.textOf] renders it for any viewer.
  *
- * It has no world, so it cannot model chunks or entities: [FakeScene.isSpawned] throws. Test what
- * a client sees on a server, as `integration-tests/scenes` does. Thread-safe.
+ * It has no world, so it cannot model chunks or entities: [FakeScene.isSpawned] throws until a test says what a
+ * chunk would do with [FakeScene.markSpawned]. Test what a client sees on a server, as `integration-tests/scenes`
+ * does. Thread-safe.
  */
 @SculkExperimental
 public class FakeScenes(
@@ -107,8 +108,21 @@ public class FakeScene internal constructor(
     /** Every anchor this scene stood at, the spawned one first. */
     public val anchors: List<Anchor> get() = moves.toList()
 
+    @Volatile private var inWorld: Boolean? = null
+
     override val isSpawned: Boolean
-        get() = throw UnsupportedOperationException("FakeScenes has no world, so nothing spawns; test spawning on a server.")
+        get() = inWorld ?: throw UnsupportedOperationException(
+            "FakeScenes has no world, so nothing spawns; say what a chunk would do with markSpawned, or test spawning on a server.",
+        )
+
+    /**
+     * Says whether the scene's displays are in the world, as its chunk loading or unloading would, for code that
+     * skips scenes nobody can see; until then [isSpawned] throws.
+     */
+    @SculkExperimental
+    public fun markSpawned(spawned: Boolean) {
+        inWorld = spawned
+    }
 
     /** Every animation started on this scene, in order, closed ones included. */
     public val animations: List<SceneAnimation> get() = started.toList()
