@@ -59,7 +59,7 @@ sculk.commands().register(command("shop") { doctor.addBranch(this) })
 
 On Velocity, pass your `@DataDirectory` path: `sculk.doctor(dataDirectory = dataDirectory)`.
 
-`doctor.json` is meant to be pasted into a support ticket, so it is safe to share: what looks like a
+`doctor.json` is meant to be pasted into a support ticket, so it is masked before it is written: what looks like a
 credential in a finding, such as a Discord webhook URL, a user and password in a URL, a bearer token or a
 `token=` or `password=` value, is written as `<redacted>`. The file is replaced in one step, so a reader
 never sees half a report.
@@ -92,6 +92,39 @@ fun notInstalled(report: DoctorReport): List<String> = report.findings
 ```
 
 Your own checks can set both too: `Finding(id, severity, message, fix, subject = ..., kind = ...)`.
+
+### Support bundles
+
+When a server owner asks for help, `doctor.supportBundle(...)` runs the Doctor and writes one zip to
+`support/` in the data folder: the report as `doctor.txt` and `doctor.json`, what is alive as `live.txt`,
+the files you name under `files/`, any extra text you pass, and `bundle.txt`, which lists what is inside and
+why a file you named is not. The owner sends that one file instead of five pasted logs.
+
+Everything in it is masked first by a `Redactor`. `Redactor.default` masks what `doctor.json` masks, and in a
+`.yml` or `.yaml` file it also masks every value whose key names a secret, such as `password`, `token`,
+`webhook` or `api-key`, leaving out a whole section or multi-line value under such a key. Comments and key
+order stay as written, so support sees the file the owner edits. Tell it about secrets it cannot guess: the
+secret fields of a Sculk [configuration](/guides/config/) by path, and values the plugin holds.
+
+```kotlin
+@OptIn(SculkExperimental::class)
+suspend fun bundle(): SculkResult<Path> {
+    val secretPaths = shopConfig.fields().filter { it.secret }.map { it.path }
+    val redactor = Redactor.default
+        .withSecretPaths(secretPaths)
+        .withSecret(databasePassword)
+    return doctor.supportBundle(
+        files = listOf(shopConfig.path, dataPath.resolve("menus.yml")),
+        extras = mapOf("versions.txt" to "Vault ${vaultVersion()}"),
+        redact = redactor,
+    )
+}
+```
+
+A file larger than 4 MiB (`Doctor.MAX_FILE_BYTES`) keeps its end, where a log's latest lines are, and a file
+that cannot be read is listed in `bundle.txt` rather than failing the bundle. The zip appears in one step
+and, where the file system has permissions, only the server's user can read it. Masking catches what it
+recognises; ask the owner to look inside before posting it anywhere public.
 
 ### Before the plugin is ready
 

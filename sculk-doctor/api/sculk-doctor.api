@@ -4,6 +4,7 @@ public final class studio/sculk/doctor/Doctor {
 	public static final field DEFAULT_COMMAND Ljava/lang/String;
 	public static final field FACTS_FAILED Ljava/lang/String;
 	public static final field JSON_FILE Ljava/lang/String;
+	public static final field MAX_FILE_BYTES I
 	public static final field PERMISSION Ljava/lang/String;
 	public fun <init> (Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/doctor/FactSource;Ljava/nio/file/Path;Lstudio/sculk/doctor/DoctorOptions;Lstudio/sculk/doctor/TestedAnchors;Ljava/util/List;Lstudio/sculk/text/Text;)V
 	public synthetic fun <init> (Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/doctor/FactSource;Ljava/nio/file/Path;Lstudio/sculk/doctor/DoctorOptions;Lstudio/sculk/doctor/TestedAnchors;Ljava/util/List;Lstudio/sculk/text/Text;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -19,6 +20,8 @@ public final class studio/sculk/doctor/Doctor {
 	public static synthetic fun register$default (Lstudio/sculk/doctor/Doctor;Ljava/util/List;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
 	public final fun run (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun scheduleStartupRun ()V
+	public final fun supportBundle (Ljava/util/List;Ljava/util/Map;Lstudio/sculk/doctor/Redactor;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun supportBundle$default (Lstudio/sculk/doctor/Doctor;Ljava/util/List;Ljava/util/Map;Lstudio/sculk/doctor/Redactor;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun writeJson (Lstudio/sculk/doctor/DoctorReport;)Lstudio/sculk/SculkResult;
 }
 
@@ -131,6 +134,27 @@ public final class studio/sculk/doctor/PluginFacts {
 	public final fun getVersion ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/doctor/Redactor {
+	public static final field Companion Lstudio/sculk/doctor/Redactor$Companion;
+	public static final field MIN_SECRET_LENGTH I
+	public final fun file (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+	public final fun finding (Lstudio/sculk/diagnostics/Finding;)Lstudio/sculk/diagnostics/Finding;
+	public final fun getPatterns ()Ljava/util/List;
+	public final fun getSecretKeys ()Ljava/util/List;
+	public final fun text (Ljava/lang/String;)Ljava/lang/String;
+	public final fun withPatterns (Ljava/util/Collection;)Lstudio/sculk/doctor/Redactor;
+	public final fun withSecret-ZPxUJS4 (Ljava/lang/String;)Lstudio/sculk/doctor/Redactor;
+	public final fun withSecretKeys (Ljava/util/Collection;)Lstudio/sculk/doctor/Redactor;
+	public final fun withSecretPaths (Ljava/util/Collection;)Lstudio/sculk/doctor/Redactor;
+	public final fun withSecrets (Ljava/util/Collection;)Lstudio/sculk/doctor/Redactor;
+	public final fun yaml (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class studio/sculk/doctor/Redactor$Companion {
+	public final fun getDEFAULT_SECRET_KEYS ()Ljava/util/List;
+	public final fun getDefault ()Lstudio/sculk/doctor/Redactor;
 }
 
 public final class studio/sculk/doctor/RuntimeChecks {
