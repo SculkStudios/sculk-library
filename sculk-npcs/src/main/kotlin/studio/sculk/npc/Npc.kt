@@ -39,6 +39,9 @@ public class Npc internal constructor(
     private val spawnedAt = location.clone()
     private val live = AtomicBoolean(true)
 
+    // One release per NPC, whichever of a despawn, its fallback and the server's own removal gets there first.
+    private val released = AtomicBoolean()
+
     // Set once while spawning; volatile because a closing scope may end the NPC from another thread meanwhile.
     @Volatile private var scope: ResourceScope? = null
 
@@ -70,13 +73,18 @@ public class Npc internal constructor(
 
     /**
      * Removes the NPC and suspends until it is gone: on the mannequin's thread, or at once for a drawn
-     * NPC. Call from a coroutine in a Sculk scope; does nothing for an NPC already gone.
+     * NPC. Call from a coroutine in a Sculk scope; does nothing for an NPC already gone. A caller
+     * cancelled while it waits still removes the NPC, as [close] does.
      */
     public suspend fun despawn() {
         if (!end()) return
         val entity = entity ?: return
-        withEntity(entity) { entity.remove() }
-        chunk?.let { npcs.releaseChunk(it, later = false) }
+        try {
+            withEntity(entity) { remove(entity) }
+        } finally {
+            // Cancelled before it ran, or the mannequin had left the world already: nothing else ends this NPC any more.
+            if (!released.get()) removeSoon(entity)
+        }
     }
 
     /**
@@ -86,25 +94,34 @@ public class Npc internal constructor(
      */
     override fun close() {
         if (!end()) return
-        val entity = entity ?: return
-        val chunk = chunk ?: return
+        entity?.let(::removeSoon)
+    }
+
+    private fun removeSoon(entity: LivingEntity) {
         val context = ExecutionContext.Entity(entity.ref)
         if (npcs.executor.owns(context)) {
-            entity.remove()
-            npcs.releaseChunk(chunk, later = false)
+            remove(entity)
             return
         }
         npcs.schedule(
             context,
             object : SculkExecutor.Work {
-                override fun run() {
-                    entity.remove()
-                    npcs.releaseChunk(chunk, later = false)
-                }
+                override fun run() = remove(entity)
 
-                override fun retired() = npcs.releaseChunk(chunk, later = true)
+                override fun retired() = release(later = true)
             },
         )
+    }
+
+    // Entity thread.
+    private fun remove(entity: LivingEntity) {
+        entity.remove()
+        release(later = false)
+    }
+
+    private fun release(later: Boolean) {
+        val chunk = chunk ?: return
+        if (released.compareAndSet(false, true)) npcs.releaseChunk(chunk, later)
     }
 
     override fun toString(): String = "Npc(${spec.name?.template ?: id}, spawned=$isSpawned)"
@@ -125,7 +142,7 @@ public class Npc internal constructor(
 
     /** The server removed the entity without Sculk asking; runs on the entity's thread. */
     internal fun removedByServer() {
-        if (end()) chunk?.let { npcs.releaseChunk(it, later = true) }
+        if (end()) release(later = true)
     }
 
     internal fun clicked(player: Player, button: NpcClick.Button) {
