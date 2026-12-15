@@ -10,7 +10,6 @@ import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.execution.SculkScope
-import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * A custom-item plugin such as Nexo, Oraxen, ItemsAdder or CraftEngine, as an integration module
@@ -40,8 +39,9 @@ public interface CustomItemSource : CustomItemProvider {
 
     /**
      * Runs [action] once the items are loaded, at once when they already are, and again after every
-     * reload, until the handle or [scope] closes. Runs on the thread the plugin fires its load event
-     * on, usually the global region.
+     * reload, until the handle or [scope] closes. Immediate delivery runs on the registering thread.
+     * If it throws, registration is undone. Later deliveries run on the plugin's load event thread,
+     * usually the global region. A failure is rethrown after the remaining listeners have run.
      */
     public fun onLoad(scope: SculkScope, action: () -> Unit): SculkHandle
 
@@ -111,7 +111,9 @@ public class ItemsNotLoaded(public val plugin: String) : SculkFailure() {
  */
 @SculkInternal
 public class ItemLoadSignal {
-    private val listeners = CopyOnWriteArrayList<() -> Unit>()
+    private class Listener(val action: () -> Unit)
+
+    private val listeners = mutableListOf<Listener>()
 
     @Volatile
     public var isLoaded: Boolean = false
@@ -119,20 +121,43 @@ public class ItemLoadSignal {
 
     /** Records a load and runs every listener, in registration order, on the calling thread. */
     public fun loaded() {
-        isLoaded = true
-        listeners.forEach { it() }
+        val snapshot = synchronized(listeners) {
+            isLoaded = true
+            listeners.toList()
+        }
+        var failure: Throwable? = null
+        for (listener in snapshot) {
+            try {
+                listener.action()
+            } catch (error: Throwable) {
+                val first = failure
+                if (first == null) {
+                    failure = error
+                } else if (first !== error) {
+                    first.addSuppressed(error)
+                }
+            }
+        }
+        failure?.let { throw it }
     }
 
     /** See [CustomItemSource.onLoad]. */
+    @OptIn(SculkExperimental::class)
     public fun onLoad(scope: SculkScope, action: () -> Unit): SculkHandle {
-        listeners += action
-        val removal = SculkHandle.once { listeners.remove(action) }
-        val owned = scope.resources.onClose(removal::close)
-        // A load between the add and this read runs the action twice; never not at all.
-        if (isLoaded) action()
-        return SculkHandle.once {
-            owned.close()
-            removal.close()
+        val listener = Listener(action)
+        val handle: SculkHandle
+        // Registration either joins the first load's snapshot or replays it, never both.
+        val replay = synchronized(listeners) {
+            handle = scope.resources.ownedHandle { synchronized(listeners) { listeners.remove(listener) } }
+            listeners += listener
+            isLoaded
         }
+        try {
+            if (replay) action()
+        } catch (failure: Throwable) {
+            handle.close()
+            throw failure
+        }
+        return handle
     }
 }

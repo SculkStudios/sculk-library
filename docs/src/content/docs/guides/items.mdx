@@ -587,6 +587,10 @@ nexoSource.onLoad(sculk.scope) {
 }
 ```
 
+If items are already loaded, `onLoad` calls you immediately on the registering thread. If that call
+throws, the listener is removed. Each later load calls listeners on the plugin's event thread, in
+registration order. A listener failure is reported after the remaining listeners run.
+
 Before the first load `isLoaded` is false, `ids()` is empty, and `items.create` returns an
 `ItemsNotLoaded` failure. A source may also expose `blocks` and `furniture` (`CustomBlocks` and
 `CustomFurniture`: `ids`, `identify`, `place`, `remove`), or null when its plugin has none; both

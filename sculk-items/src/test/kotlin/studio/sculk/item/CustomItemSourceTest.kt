@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import studio.sculk.SculkFailure
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.SculkScope
@@ -13,6 +14,10 @@ import studio.sculk.failureOrNull
 import studio.sculk.getOrThrow
 import studio.sculk.item.testing.FakeCustomItemSource
 import studio.sculk.testkit.FakeExecutor
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(SculkExperimental::class)
 class CustomItemSourceTest {
@@ -59,6 +64,55 @@ class CustomItemSourceTest {
         assertEquals(2, loads)
         source.onLoad(scope) { loads += 10 }
         assertEquals(12, loads)
+    }
+
+    @Test
+    fun `registration racing the first load delivers that load once`() {
+        val start = CyclicBarrier(2)
+        repeat(100) {
+            val source = FakeCustomItemSource()
+            val calls = AtomicInteger()
+            val loading = CompletableFuture.runAsync {
+                start.await(5, TimeUnit.SECONDS)
+                source.load()
+            }
+            start.await(5, TimeUnit.SECONDS)
+            val handle = source.onLoad(scope) { calls.incrementAndGet() }
+            loading.get(5, TimeUnit.SECONDS)
+            assertEquals(1, calls.get())
+            source.load()
+            assertEquals(2, calls.get())
+            handle.close()
+        }
+    }
+
+    @Test
+    fun `an immediate callback that throws is unsubscribed before the next reload`() {
+        val source = FakeCustomItemSource().apply { load() }
+        val caller = Thread.currentThread()
+        var calls = 0
+        assertThrows<IllegalStateException> {
+            source.onLoad(scope) {
+                assertEquals(caller, Thread.currentThread())
+                error("broken")
+            }
+        }
+        source.onLoad(scope) { calls++ }
+        source.load()
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun `a failed listener does not prevent later listeners from receiving a load`() {
+        val source = FakeCustomItemSource()
+        var calls = 0
+        source.onLoad(scope) { error("first") }
+        source.onLoad(scope) { error("second") }
+        source.onLoad(scope) { calls++ }
+        val failure = assertThrows<IllegalStateException> { source.load() }
+        assertEquals(1, calls)
+        assertEquals("first", failure.message)
+        assertEquals("second", failure.suppressed.single().message)
     }
 
     @Test
