@@ -345,7 +345,11 @@ class PresenceListener(
     }
 }
 
-suspend fun openPresence(scope: SculkScope, network: Network, keys: ValkeyKeys) {
+suspend fun openPresence(
+    scope: SculkScope,
+    network: Network,
+    keys: ValkeyKeys,
+) {
     val presence = NetworkPresence(network, keys)
     presence.keepAlive(scope) { online.toList() }
     // Anywhere on the network: the server Steve is on, or null.

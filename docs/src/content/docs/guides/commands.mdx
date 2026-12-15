@@ -487,7 +487,9 @@ database, has to declare its commands before anything they use exists. Declare t
 `spec.gated(gate)` and open the gate once that is ready. The gate is experimental.
 
 ```kotlin
-private val starting = CommandGate { "<warning>Votes are still starting. Try again in a moment." }
+private val starting = CommandGate {
+    "<warning>Votes are still starting. Try again in a moment."
+}
 
 override suspend fun start() {
     sculk.commands().register(vote.gated(starting), voteAdmin.gated(starting))
@@ -524,7 +526,8 @@ val starting = CommandGate()
 val tester = CommandTester(vote.gated(starting))
 val steve = FakeCommandSource("Steve")
 
-tester.run(steve, "vote").fails("The plugin is still starting. Try again in a moment.")
+tester.run(steve, "vote")
+    .fails("The plugin is still starting. Try again in a moment.")
 tester.suggest(steve, "vote site ").exactly()
 starting.open()
 tester.run(steve, "vote").succeeds()
@@ -633,7 +636,8 @@ alex.registered = ShopPermissions.permissions
 
 tester.run(alex, "shop prices set 5").succeeds()
 alex.deny("shop.admin.prices")
-tester.run(alex, "shop prices set 5").endsAs(CommandResult.UnknownCommand::class)
+tester.run(alex, "shop prices set 5")
+    .endsAs(CommandResult.UnknownCommand::class)
 ```
 
 `grant` replaces a denial and `revoke` clears either. Without `registered`, only the node itself, `*`

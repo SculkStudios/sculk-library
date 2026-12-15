@@ -390,7 +390,10 @@ and assignments and returns each matched row as the update left it, in one atomi
 ```kotlin
 val votes = field(Voter::votes)
 
-/** Counts one vote for [player] and returns their new total; null when the player has no row. */
+/**
+ * Counts one vote for [player] and returns their new total; null when the
+ * player has no row.
+ */
 suspend fun countAndGet(player: String): Int? {
     val changed: List<Voter> = voters
         .updateAndGet(field(Voter::uuid) eq player, votes plus 1)
@@ -453,7 +456,9 @@ val top: List<AggregateRow> = voteRepository
             .limit(10),
     )
     .getOrThrow()
-top.forEach { row -> logger.info("${row[player]}: ${row[votes]} votes, the last at ${row[last]}") }
+top.forEach { row ->
+    logger.info("${row[player]}: ${row[votes]} votes, the last at ${row[last]}")
+}
 ```
 
 | Aggregate | Gives |
@@ -719,13 +724,15 @@ import studio.sculk.data.pendingGrants
 
 val grants = database.pendingGrants("pending_rewards", rewardCodec).getOrThrow()
 
-// Earned: queued, inside the transaction that recorded the vote if there is one.
+// Earned: queued inside the transaction that recorded the vote, if any.
 grants.enqueue(uuid, "vote:minecraft-mp", Reward("diamond", 3)).getOrThrow()
 
 // Later, when the player is online:
 for (grant in grants.pending(uuid).getOrThrow().grants) {
     when (grants.redeem(grant) { reward -> player.give(reward) }.getOrThrow()) {
-        is Redemption.Delivered -> player.sendMessage("You received ${grant.value.amount} ${grant.value.item}.")
+        is Redemption.Delivered -> player.sendMessage(
+            "You received ${grant.value.amount} ${grant.value.item}.",
+        )
         Redemption.Taken -> Unit // another server paid it first
     }
 }
@@ -986,7 +993,10 @@ if (database.tableExists("accounts_v1").getOrThrow()) {
     database.renameTables("accounts_v1" to "accounts_v1_archive").getOrThrow()
 }
 // Puts a table built beside the live one in its place, and keeps the old one.
-database.renameTables("accounts" to "accounts_old", "accounts_new" to "accounts").getOrThrow()
+database.renameTables(
+    "accounts" to "accounts_old",
+    "accounts_new" to "accounts",
+).getOrThrow()
 ```
 
 Rows, columns and indexes move with each table. An index Sculk named after the old table is renamed

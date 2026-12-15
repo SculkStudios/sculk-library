@@ -57,7 +57,9 @@ import studio.sculk.lifecycle.LifecyclePhase
 import studio.sculk.paper.PaperRuntime
 
 fun announceWhenReady(sculk: PaperRuntime) {
-    sculk.lifecycle.whenReached(LifecyclePhase.READY) { sculk.log.info("Ready.") }
+    sculk.lifecycle.whenReached(LifecyclePhase.READY) {
+        sculk.log.info("Ready.")
+    }
 }
 
 suspend fun loadAfterStartup(sculk: PaperRuntime, load: suspend () -> Unit) {

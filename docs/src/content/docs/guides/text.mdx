@@ -123,7 +123,10 @@ import net.kyori.adventure.text.Component
 import studio.sculk.text.TextActions
 
 fun voteHere(siteUrl: String): Component =
-    Text.DEFAULT.render("Vote <site>here</site>!", "site" to TextActions.link(siteUrl))
+    Text.DEFAULT.render(
+        "Vote <site>here</site>!",
+        "site" to TextActions.link(siteUrl),
+    )
 ```
 
 A `SculkResult` is never a value: `"link" to TextActions.openUrl(url)` without unwrapping would show as

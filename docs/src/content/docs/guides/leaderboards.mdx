@@ -157,8 +157,10 @@ import java.time.Instant
 
 suspend fun lastWeek(): String {
     val winners = kills.top(3, back = 1).getOrNull().orEmpty()
-    val id = kills.settings.period.idOf(Instant.now(), back = 1) // "w2026-12-07"
-    val window = kills.settings.period.window(id) // 2026-12-07T00:00Z..<2026-12-14T00:00Z
+    // "w2026-12-07"
+    val id = kills.settings.period.idOf(Instant.now(), back = 1)
+    // 2026-12-07T00:00Z..<2026-12-14T00:00Z
+    val window = kills.settings.period.window(id)
     return "Week of ${window?.start}: ${winners.size} winners"
 }
 ```

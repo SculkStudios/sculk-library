@@ -113,9 +113,13 @@ or less throws when the constructor builds the table. Weights an operator typed 
 ```kotlin
 import java.util.logging.Logger
 
-// Logs "config.yml: prizes: expected a positive weight for every item, found emerald=0." and returns null
+// Logs "config.yml: prizes: expected a positive weight for every item,
+// found emerald=0." and returns null
 fun prizes(logger: Logger): WeightedTable<String>? =
-    WeightedTable.of(mapOf("diamond" to 5, "emerald" to 0), location = "config.yml: prizes")
+    WeightedTable.of(
+        mapOf("diamond" to 5, "emerald" to 0),
+        location = "config.yml: prizes",
+    )
         .onFailure { failure -> logger.warning(failure.describe()) }
         .getOrNull()
 ```

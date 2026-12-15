@@ -163,7 +163,10 @@ val editor = ConfigAdmin(
     surfaces = listOf(ConfigAdminSurface.MENU),
     entries = EntryLooks {
         look(RewardAction.serializer()) { action ->
-            EntryLook(icon = iconOf(action), summary = listOf("${action.type}: ${action.value}"))
+            EntryLook(
+                icon = iconOf(action),
+                summary = listOf("${action.type}: ${action.value}"),
+            )
         }
         fromItem(MenuItem.serializer()) { stack -> MenuItem.of(stack) }
     },

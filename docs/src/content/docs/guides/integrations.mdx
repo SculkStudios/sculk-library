@@ -259,7 +259,8 @@ import studio.sculk.economy.purchase
 
 suspend fun buy(buyer: UUID, entry: ShopEntry) {
     val bought = purchase(
-        // One transaction: lock the buyer, check today's limit, spend, insert the receipt.
+        // One transaction: lock the buyer, check today's limit, spend,
+        // insert the receipt.
         charge = { shop.chargeAndRecord(buyer, entry) },
         // Give the points back and delete that receipt.
         refund = { receipt -> shop.refund(receipt) },

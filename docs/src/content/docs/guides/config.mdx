@@ -225,7 +225,10 @@ data class VoteRewards(
     val siteRewards: Map<String, List<RewardStep>> = emptyMap(),
 )
 
-fun addSiteReward(file: ConfigFile<VoteRewards>, site: String): SculkResult<VoteRewards> {
+fun addSiteReward(
+    file: ConfigFile<VoteRewards>,
+    site: String,
+): SculkResult<VoteRewards> {
     val sites = file.collections().single { it.path == "site-rewards" }
     val list = sites.pathOf(site)
     return file.update(
@@ -356,7 +359,11 @@ import studio.sculk.io.AtomicFiles
 import studio.sculk.onFailure
 
 // Off a tick thread: it writes and syncs to disk before it returns.
-AtomicFiles.replace(path.resolveSibling("license.key"), "key-text", ownerOnly = true)
+AtomicFiles.replace(
+    path.resolveSibling("license.key"),
+    "key-text",
+    ownerOnly = true,
+)
     .onFailure { failure -> logger.warning(failure.describe()) }
 ```
 

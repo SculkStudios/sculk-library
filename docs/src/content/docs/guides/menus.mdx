@@ -280,10 +280,15 @@ shows the `BrokenItems` marker instead, and the problem is reported once per ite
 every render. The marker gets the configured material as its `<item>` value.
 
 ```kotlin
-val broken = BrokenItems(item(Material.BARRIER) { name = "<danger>Broken item: <item>" }) { problem ->
+val brokenIcon = item(Material.BARRIER) { name = "<danger>Broken item: <item>" }
+val broken = BrokenItems(brokenIcon) { problem ->
     logger.warning(problem)
 }
-val icon = rubyConfig.toSpec(CustomItems(sculk), broken, where = "shop.items.ruby")
+val icon = rubyConfig.toSpec(
+    CustomItems(sculk),
+    broken,
+    where = "shop.items.ruby",
+)
 ```
 
 `toSpec(resolver)` returns the `SculkResult` instead, for a caller that wants to refuse the file.
@@ -302,7 +307,10 @@ vote:
   buttons:
     wheel:
       slot: 13
-      item: { material: "nexo:wheel_icon", name: "&dSpin the wheel", lore: ["<muted>Spins left: <spins>"] }
+      item:
+        material: "nexo:wheel_icon"
+        name: "&dSpin the wheel"
+        lore: ["<muted>Spins left: <spins>"]
       inactive-item: { material: gray_dye, name: "<muted>No spins left" }
       sound: { sound: ui.button.click, volume: 0.5, pitch: 1.2 }
     close: { slot: 22, item: { material: barrier, name: "<danger>Close" } }
@@ -310,9 +318,16 @@ vote:
 
 ```kotlin
 override suspend fun start() {
-    val vote = menuFrom<Spins>(voteSettings.value.vote, CustomItems(sculk), broken) {
-        button("wheel", active = { it.left > 0 }, values = { mapOf("spins" to it.left) }) {
-            launchExclusive { wheel.spin(player)?.let { update { spins -> spins.spent() } } }
+    val items = CustomItems(sculk)
+    val vote = menuFrom<Spins>(voteSettings.value.vote, items, broken) {
+        button(
+            "wheel",
+            active = { it.left > 0 },
+            values = { mapOf("spins" to it.left) },
+        ) {
+            launchExclusive {
+                wheel.spin(player)?.let { update { spins -> spins.spent() } }
+            }
         }
         button("close") { close() }
     }.getOrElse { failure ->
@@ -488,7 +503,9 @@ never lands on a slot the player cannot see. A layout from the state takes no pa
 
 ```kotlin
 val bank = menu<Wallet>(MenuLayout.chest(1)) {
-    title({ wallet -> if (wallet.coins == 0) "<danger>Empty" else "<primary><coins> coins" }) { wallet ->
+    title({ wallet ->
+        if (wallet.coins == 0) "<danger>Empty" else "<primary><coins> coins"
+    }) { wallet ->
         mapOf("coins" to wallet.coins)
     }
     layout { wallet -> MenuLayout.chest(if (wallet.coins > 100) 6 else 3) }
@@ -734,7 +751,10 @@ val vote = menu<Spins>(MenuLayout.chest(3)) {
     formBody("You have <spins> spins left.") { mapOf("spins" to it.left) }
     render { slot(13, wheelIcon) { update { it.spent() } } }
 }
-menus.show(player, vote, Spins(3), bedrock = BedrockMode.FORM, prompts = prompts)
+menus.show(
+    player, vote, Spins(3),
+    bedrock = BedrockMode.FORM, prompts = prompts,
+)
 ```
 
 Java players, and everyone on a server without Floodgate, get the chest. The call returns the chest's
