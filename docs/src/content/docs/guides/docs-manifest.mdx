@@ -84,7 +84,7 @@ sculk {
 }
 ```
 
-```
+```bash
 ./gradlew sculkDocsManifest   # writes build/sculk/docs-manifest.json
 ```
 
@@ -104,7 +104,9 @@ so a change to a key, a default or a permission shows up in review.
 
 ## The file
 
-```json
+Each entry is one line of the file, so a diff shows one changed key, permission or command per line.
+
+```json long-lines
 {
   "plugin": "votes",
   "version": "2.9.0",

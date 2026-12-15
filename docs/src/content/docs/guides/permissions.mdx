@@ -134,7 +134,7 @@ val restockInCreative = ShopPermissions.restock
     .where(PermissionContext.GAME_MODE, "creative")
 
 val adminCommand = command("shopadmin") {
-    // Shown to whoever may use a branch below; each branch still checks its own.
+    // Shown to whoever may use a branch; each branch checks its own.
     permission(PermissionCheck.anyOf(ShopPermissions.admin, restockInCreative))
     literal("prices") {
         permission(ShopPermissions.admin)

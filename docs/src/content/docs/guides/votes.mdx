@@ -166,7 +166,8 @@ NuVotifier's data folder, and `toReceiverSettings` puts them in place of yours. 
 read; NuVotifier's code is never loaded.
 
 ```kotlin
-val install = withAsync { NuVotifierInstall.read(Path.of("plugins", "Votifier")) }.getOrThrow()
+val folder = Path.of("plugins", "Votifier")
+val install = withAsync { NuVotifierInstall.read(folder) }.getOrThrow()
 if (install != null) {
     install.problems.forEach { logger.warning("NuVotifier import: $it") }
     val ours = VoteReceiverSettings(tokens = mapOf("default" to Secret(token)))

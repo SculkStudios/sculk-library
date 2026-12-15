@@ -609,7 +609,9 @@ again after its `onLoad`. It runs on any thread, as `create` does, and is experi
 
 ```kotlin
 val probe = items.probe(listOf("diamond", "nexo:ruby", "shop:sculk_blade"))
-probe.broken.forEach { (id, failure) -> logger.warning("Reward item $id: ${failure.describe()}") }
+probe.broken.forEach { (id, failure) ->
+    logger.warning("Reward item $id: ${failure.describe()}")
+}
 ```
 
 `sculk-items` ships `FakeCustomItemSource` in `studio.sculk.item.testing` for tests: it holds the
