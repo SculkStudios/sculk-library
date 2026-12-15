@@ -26,6 +26,12 @@ data class Limits(
     val byMode: Map<Mode, Int> = mapOf(Mode.SURVIVAL to 1),
 )
 
+@Serializable
+private data class District(val rows: Int = 2)
+
+@Serializable
+private data class Districts(val east: District = District(), val west: District = District())
+
 class ConfigSaveTest {
     @TempDir
     lateinit var directory: Path
@@ -36,6 +42,19 @@ class ConfigSaveTest {
         options: ConfigOptions<Settings>.() -> Unit = {
         },
     ): ConfigFile<Settings> = SculkConfig.load<Settings>(file, options).getOrThrow()
+
+    @Test
+    fun `a divergent edit of either side of an anchor leaves both sections untouched`() {
+        file.writeText("east: &base {rows: 2}\nwest: *base\n")
+        val config = SculkConfig.load<Districts>(file).getOrThrow()
+        val before = file.readText()
+        for (requested in listOf(Districts(east = District(4)), Districts(west = District(4)))) {
+            assertTrue(config.save(requested) is InvalidConfig)
+            assertEquals(before, file.readText())
+            assertEquals(Districts(), config.value)
+            assertEquals(Districts(), config.reload().getOrThrow())
+        }
+    }
 
     @Test
     fun `a save keeps the spelling and order of unchanged typed placeholders`() {

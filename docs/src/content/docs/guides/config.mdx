@@ -131,6 +131,8 @@ of the two it means, and Bukkit habits such as `config.getString(...)` stop comp
   setting the file reads from the environment has `fromEnvironment` set and shows its placeholder,
   never the variable's value; `update` writes text literally, so an editor's input cannot read a
   variable either.
+- **YAML anchors.** If a save would change another section through a shared anchor or undo
+  the requested change, it fails with `InvalidConfig`. Expand the alias before editing the sections separately.
 - **Duplicate keys.** A repeated key in one section fails before migrations run. The error names
   the path and the line of the duplicate. The file stays untouched.
 - **Unknown keys.** A key the file has and the type does not, such as a typo or a key a newer

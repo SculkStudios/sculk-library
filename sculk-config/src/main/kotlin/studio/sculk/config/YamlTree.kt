@@ -15,9 +15,9 @@ import org.snakeyaml.engine.v2.nodes.NodeTuple
 import org.snakeyaml.engine.v2.nodes.ScalarNode
 import org.snakeyaml.engine.v2.nodes.SequenceNode
 import org.snakeyaml.engine.v2.nodes.Tag
-import java.util.Optional
-import java.util.IdentityHashMap
 import java.util.Collections
+import java.util.IdentityHashMap
+import java.util.Optional
 
 /** Parsing, printing and merging node trees, comments included. */
 internal object YamlTree {
@@ -31,7 +31,7 @@ internal object YamlTree {
         .setWidth(LINE_WIDTH)
         .build()
 
-    fun parse(text: String): MappingNode {
+    fun parse(text: String, shared: (String, Node) -> Unit = { _, _ -> }): MappingNode {
         val root = try {
             Compose(load).composeString(text).orElse(null)
         } catch (_: ClassCastException) {
@@ -54,12 +54,15 @@ internal object YamlTree {
             ?: throw ConfigDecodingException(
                 InvalidConfig("", "", root.line(), "a section of keys at the top of the file", NodeDecoder.describe(root)),
             )
-        checkKeys(mapping, "", Collections.newSetFromMap(IdentityHashMap()))
+        checkKeys(mapping, "", Collections.newSetFromMap(IdentityHashMap()), shared)
         return mapping
     }
 
-    private fun checkKeys(node: Node, path: String, seen: MutableSet<Node>) {
-        if (!seen.add(node)) return
+    private fun checkKeys(node: Node, path: String, seen: MutableSet<Node>, shared: (String, Node) -> Unit) {
+        if (!seen.add(node)) {
+            if (node is MappingNode || node is SequenceNode) shared(path, node)
+            return
+        }
         when (node) {
             is MappingNode -> {
                 val keys = mutableSetOf<String>()
@@ -71,10 +74,11 @@ internal object YamlTree {
                             InvalidConfig("", child, entry.keyNode.line(), "a unique setting", "a duplicate key"),
                         )
                     }
-                    checkKeys(entry.valueNode, child, seen)
+                    checkKeys(entry.valueNode, child, seen, shared)
                 }
             }
-            is SequenceNode -> node.value.forEachIndexed { index, item -> checkKeys(item, ConfigPaths.index(path, index), seen) }
+
+            is SequenceNode -> node.value.forEachIndexed { index, item -> checkKeys(item, ConfigPaths.index(path, index), seen, shared) }
         }
     }
 

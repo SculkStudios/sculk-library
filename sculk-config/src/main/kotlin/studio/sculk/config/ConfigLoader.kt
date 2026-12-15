@@ -56,12 +56,31 @@ internal object ConfigLoader {
         return guarded(path, "save") { path.readIfPresent() }.flatMap { original ->
             if (original != null && original != lastWritten.text) return@flatMap ConfigConflict(path.name)
             guarded(path, "save") {
-                val tree = original?.let(YamlTree::parse)?.also(prepare) ?: YamlTree.emptyMapping()
+                var shared: InvalidConfig? = null
+                val tree = original?.let {
+                    YamlTree.parse(it) { key, node ->
+                        shared = InvalidConfig(
+                            path.name,
+                            key,
+                            node.line(),
+                            "independent sections for different values",
+                            "a shared YAML anchor",
+                            "Expand the alias before editing these settings separately.",
+                        )
+                    }.also(prepare)
+                } ?: YamlTree.emptyMapping()
                 // Replay structural changes on both trees so moved and copied entries keep their own typed baseline.
                 val baseline = (YamlEncoding.encode(serializer, lastWritten.value, options.module) as MappingNode).also(prepare)
-                YamlTree.merge(tree, YamlEncoding.encode(serializer, value, options.module), baseline, keys(options))
+                val requested = YamlEncoding.encode(serializer, value, options.module)
+                val expected = shared?.let { YamlTree.print(requested) }
+                YamlTree.merge(tree, requested, baseline, keys(options))
                 setVersion(tree, options.version, first = original == null)
                 val saved = decode(tree, serializer, options, DecodeContext(path.name, options.environment, options.module))
+                shared?.let { conflict ->
+                    if (YamlTree.print(YamlEncoding.encode(serializer, saved, options.module)) != expected) {
+                        throw ConfigDecodingException(conflict)
+                    }
+                }
                 val text = YamlTree.print(tree)
                 if (!YamlTree.readable(text)) throw ConfigDecodingException(unwritable(path))
                 Staged(Loaded(saved, text), ConfigCommit(path, original, text, ownerOnly(serializer, options)))
