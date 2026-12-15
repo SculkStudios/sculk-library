@@ -6,6 +6,214 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [6.3.0]
+
+Sculk 6.3 is the release plugins asked for while moving onto 6.2: config files editable in game down to every list
+and map entry, menus that know their whole life, commands that wait for `start()`, safer purchases and payouts, and
+the tools to ship and support a plugin. Text renders up to 44 times faster. Every new API is experimental
+(`@SculkExperimental`); nothing stable changed. The experimental signatures that need a recompile are listed under
+Changed.
+
+### Added
+
+- **Edit lists and maps in game.** The chest config editor opens lists and maps as paged screens with breadcrumb
+  titles. Server owners can open, add, duplicate, reorder, rename and delete entries (Q twice to delete), and every
+  change in a session is saved in one write. A change to an entry that moved since the operator started it is
+  refused with a clear message instead of changing the wrong entry, in the chest and the dialog editor alike, and
+  a double click on Save writes once. Each setting shows the first sentence of its comment, its
+  current value (marked when unsaved), problems in red and one hint per action, and every part can be restyled
+  through the new `list`, `entry`, `unset`, `add`, `arrange`, `arranging` and `lines` menu keys. See
+  [Config admin](https://docs.sculk.studio/guides/config-admin/).
+- **Entry icons and items.** `EntryLooks` gives entries their own icon and summary and fills a value from the item
+  a player holds or drops on a field. The editor only reads the item; it never takes or gives one. See
+  [Entry icons and items](https://docs.sculk.studio/guides/config-admin/#entry-icons-and-items).
+- **Config editor messages and open editors.** Every chat reply of `ConfigAdmin` is a template in
+  `ConfigAdminMessages`, to reword or translate. `ConfigAdmin.openSessions(file)` lists who has the editor open, and
+  an open editor redraws when its file changes and tells its player why. See
+  [Config admin](https://docs.sculk.studio/guides/config-admin/#chat-messages).
+- **Config editors reach into lists and maps.** `ConfigFile.fields()` lists the settings inside list and map
+  entries, at paths such as `wheel-rewards[2].weight` and `site-rewards."vote.1"[0].chance`, and `collections()`
+  describes each list, map and nullable section. `update(edits)` and `check(edits)` take a change set of
+  `ConfigEdit`s (`Set`, `Replace`, `Insert`, `Copy`, `Remove`, `Move`, `Rename`, `Clear`, and `unchanged()` to
+  refuse a stale index), saved all or nothing: each failure names its full path, the operator's comments and
+  environment placeholders stay with their entries, a copied entry keeps its placeholders and secrets as written, and
+  editor input is never read as an environment variable.
+  `ConfigFile.get`, `holds` and `keysOf` read the value at a path. See
+  [Editing lists and maps](https://docs.sculk.studio/guides/config/#editing-lists-and-maps).
+- **Secrets typed as plain text.** Mark a property `@SecretValue` and its values, inside lists, maps and sealed
+  subtypes too, are never echoed in an error, are hidden from the in-game editor and make the file owner-only.
+  `secretPaths()` lists where they are, and `redactedText()` gives the file with each replaced. See
+  [Configs](https://docs.sculk.studio/guides/config/#secrets).
+- **Several files as one.** `ConfigSet.load { … }` reloads a plugin's files together, applies them only when all
+  of them load, watches each one and tells you once per reload which file changed. See
+  [Configs](https://docs.sculk.studio/guides/config/#several-files-as-one).
+- **Shipped map entries.** A map marked `@MergeDefaults` gains, on load, the entries a new plugin version ships,
+  keeping what the operator wrote. See [Configs](https://docs.sculk.studio/guides/config/#shipped-map-entries).
+- **More config types and migrations.** `ZoneId`, `LocalTime` and `DayOfWeek` read and write as an operator types
+  them, and `Violations.zone` checks a zone kept as text. Migrations reach many values at once with
+  `transform("menus.*.item")`, `rewards[*].command` and `transformAll("icon")` at any depth, and `set(path, 54)` is
+  typed. `SculkConfig.write(path, values, header)` writes plain values as YAML, atomically, for importers. See
+  [Configs](https://docs.sculk.studio/guides/config/#upgrading-files-from-an-older-plugin).
+- **Owner-only files on request.** `ConfigOptions.ownerOnly` makes any config file owner-only, and
+  `AtomicFiles.replace(path, bytes or text, ownerOnly)` writes any file atomically and returns a `SculkResult`. See
+  [Configs](https://docs.sculk.studio/guides/config/).
+- **A view's whole life in one place.** Menus take `onTick { }`, `tickEvery { state -> }` (0 stops ticking), a
+  title and `layout { }` from the state, and `onLeave { state, player, reason -> }`, which runs exactly once per
+  view whether the player closed it, left, a click replaced it or the runtime shut down; a new title or size
+  reopens the view without leaving it. A view that never opens, because the player quit, the server refused the
+  hop or `show` threw, still ends once. See [Menus](https://docs.sculk.studio/guides/menus/#when-a-view-ends).
+- **One purchase per click.** `launchExclusive` in a click handler starts its work only when no other guarded work
+  of that key runs for the player, so two fast clicks can never both buy. `Menus.sessions(player)` and
+  `MenuSession.spec` list what a player has open. See
+  [Menus](https://docs.sculk.studio/guides/menus/#one-purchase-per-click).
+- **Menus operators restyle.** `MenuItemConfig` resolves `nexo:` and `itemsadder:` ids through `CustomItems`,
+  heads, custom model data and `&` colour codes; a bad item shows a `BrokenItems` marker and is reported once.
+  `SlotMenuConfig` places named buttons by slot with an inactive item and a sound. See
+  [Menus](https://docs.sculk.studio/guides/menus/#buttons-by-slot).
+- **Menus for Bedrock players.** `menus.show(player, menu, state, bedrock = BedrockMode.FORM, prompts = prompts)`
+  shows a chest menu as native forms to Bedrock players, and a choice question takes a `body`. See
+  [Prompts](https://docs.sculk.studio/guides/prompts/#bedrock-players).
+- **Menu and prompt tests without a server.** `FakePlayer` in `sculk-testkit-paper`, `FakeMenu(..., scope = ...)`
+  for launched work, and `FakePrompts(bedrock = ...)`. See [Menus](https://docs.sculk.studio/guides/menus/#testing).
+- **Commands declared before `start()` is ready.** `CommandSpec.gated(gate)` registers a command behind a
+  `CommandGate`: until the plugin calls `gate.open()`, every form answers the gate's template and runs nothing, and
+  its suggestions offer nothing. A refused start never opens the gate. It works on Paper, Folia, Canvas, Velocity
+  and in `CommandTester`, and `doctor.command().gated(gate)` holds `/sculk doctor` the same way. See
+  [Commands that wait for start()](https://docs.sculk.studio/guides/commands/#commands-that-wait-for-start).
+- **Any of several permissions.** `PermissionCheck.anyOf(...)` and `group.anyChild()` pass for whoever holds one of
+  them, so a command root shows to anyone who may use a branch. See
+  [Permissions](https://docs.sculk.studio/guides/permissions/#any-of-several-permissions).
+- **An update can return the rows it produced.** `Repository.updateAndGet(where, vararg assignments)` returns every
+  matched row as the update left it, in one atomic step, so `updateAndGet(uuid eq player, votes plus 1)` gives
+  each of any number of concurrent votes its own count. Driver authors declare the clause with
+  `Dialect.updateReturning`. See
+  [Read back what an update wrote](https://docs.sculk.studio/guides/databases/#read-back-what-an-update-wrote).
+- **Counts, totals and rankings.** `repo.aggregate(Aggregation.of(...).groupBy(...))` groups rows and returns
+  counts, sums, minimums and maximums, ordered and paged by them, in one query on every engine and the fake. See
+  [Counts, totals and rankings](https://docs.sculk.studio/guides/databases/#counts-totals-and-rankings).
+- **Insert once.** `repo.insertIfAbsent(entity)` adds a row only when its key and unique columns are free and says
+  whether it did, safely when servers race; `TransactionRetry(onConstraint = true)` retries a transaction that lost
+  such a race. See [Add a row only once](https://docs.sculk.studio/guides/databases/#add-a-row-only-once).
+- **Tables by name.** `Database.tableExists`, `rowCount` and `renameTables(old to new, ...)`, which renames several
+  tables and the indexes Sculk named for them all at once or not at all. See
+  [Tables by name](https://docs.sculk.studio/guides/databases/#tables-by-name).
+- **Pay later.** `PendingGrants` keeps rewards for players who are offline or on another server; whoever takes a
+  grant first delivers it, and a grant is never paid twice. Deliver inside the same transaction and it is paid
+  exactly once. See [Pay later](https://docs.sculk.studio/guides/databases/#pay-later).
+- **Purchases with your own steps.** `purchase(charge, refund, deliver)` runs your own charge, a delivery that may
+  suspend and return a `SculkResult`, and a refund from the receipt, and never both delivers and refunds: a step
+  the platform stops part way returns an `UnsettledPurchase` that keeps the receipt and is never refunded. See
+  [Purchases with your own steps](https://docs.sculk.studio/guides/integrations/#purchases-with-your-own-steps).
+- **Claims, presence and reconnects on Valkey.** `ValkeyClaims.claim(key, ttl, hold)` answers `Won`,
+  `HeldBy(holder)` or `Unavailable` and recognises its own write after a lost reply. `NetworkPresence` records
+  which server each player is on, finds them with `serverOf` and messages their server with `sendToPlayer`.
+  `ValkeyConnection.status` and `onReconnect { }` follow the connections Lettuce drops and restores. See
+  [Networking](https://docs.sculk.studio/guides/networking/#claim-once-across-servers).
+- **Last writes before a scope closes.** `SculkScope.onClose(timeout) { }` runs a suspending action after the
+  scope's cancelled coroutines have finished their `finally` blocks and before any of its resources close, so a
+  write-behind cache can be flushed on the way out. Each action has its own timeout (5 seconds by default, 30 at
+  most) and a close never stalls a tick. See
+  [Plugin lifecycle](https://docs.sculk.studio/concepts/lifecycle/#last-writes-before-resources-close).
+- **Schedules that follow a reload.** `repeating(every = { ... })` and `cron({ ... }, { ... })` read their period,
+  schedule and zone again at least once a second, so a schedule kept in a `ConfigFile` follows a reload. See
+  [Tasks and scheduling](https://docs.sculk.studio/concepts/tasks/#schedules-that-follow-a-reload).
+- **Await a lifecycle phase.** `Lifecycle.whenReached(phase) { }` in `sculk-core`, and
+  `suspend fun Lifecycle.await(phase)` in `sculk-coroutines`, which is cancelled if the plugin stops before a
+  startup phase. See [Lifecycle](https://docs.sculk.studio/concepts/lifecycle/).
+- **Past leaderboard periods.** `Leaderboard.top(count, back)` reads last week's or last month's board while it is
+  still kept; `LeaderboardPeriod.idOf(at, back)` and `window(id)` give a period's id and time range, and each
+  `LeaderboardEntry` carries `reachedAt` when the tie order is time-based. See
+  [Leaderboards](https://docs.sculk.studio/guides/leaderboards/).
+- **Give without dropping.** `Inventories.tryGive` fills what fits and returns how many did not; nothing is dropped
+  on the ground. `CustomItems.probe(ids)` sorts configured item ids into broken, untried and still loading, so a
+  plugin can report a bad reward item at startup. See [Items](https://docs.sculk.studio/guides/items/).
+- **Weighted tables from config input.** `WeightedTable.of(entries)` and `WeightedTable.of(weights)` return a
+  `SculkResult` with the problem's location instead of throwing. See [Loot](https://docs.sculk.studio/guides/loot/).
+- **Text helpers.** `Theme.collisions(names)` lists placeholder names that are also styles, and in development mode
+  the first render that loses a style to a same-named placeholder logs a warning. `TextActions.link(url)` opens a
+  URL on click and never fails: an invalid URL keeps the text and drops only the click. See
+  [Text](https://docs.sculk.studio/guides/text/#themes).
+- **PlaceholderAPI exports that answer for unknown names and missing players.**
+  `export(..., unknown = { "" }, noAudience = { "0" })` keeps a migrating plugin's documented output, and
+  `PlaceholderApiBridge.toTags` turns `%papi_x%` templates into tags. See
+  [PlaceholderAPI](https://docs.sculk.studio/guides/integrations/#keeping-placeholderapi-names).
+- **Log a problem once.** `QuietLog` adds `warnOnce`, `warnEvery` and a debug switch to any `SculkLog`, and `Outage`
+  logs a dependency going down and coming back, never each failed attempt in between. A placeholder whose load fails
+  logs once per outage, and `audienceSnapshot` lets many placeholders share one load per player. See
+  [Results](https://docs.sculk.studio/concepts/results/).
+- **Support bundles.** `doctor.supportBundle(files, extras)` writes one zip with the report, what is alive and the
+  files you name, with credentials masked by the new `Redactor`. Each Doctor finding carries a `subject` and a
+  `kind`, and an optional integration that is not installed is a note rather than a warning. See
+  [Doctor](https://docs.sculk.studio/guides/doctor/#support-bundles).
+- **Update checks that follow a reload.** `Updates.open` takes its settings as a function, each player hears about
+  a version once, and the new `sculk-updates-paper` greets them with `greetOnJoin`. See
+  [Update checks](https://docs.sculk.studio/guides/updates/).
+- **Release-jar checks.** `sculk { doctor { } }` gains `keptNames`, `renamed`, `onlyPackages` and
+  `metadataVersionNot`, `requireMetadataVersion` checks every metadata file, and `probe(className, "test")` runs a
+  probe that never ships in the jar. See [Gradle plugin](https://docs.sculk.studio/start/gradle-plugin/#your-own-checks).
+- **A docs manifest.** `sculk { docsManifest("…") }` writes `docs-manifest.json`: every config key with its type,
+  default and comment, every permission, command form and placeholder, with `since` and `deprecated`. See
+  [Docs manifest](https://docs.sculk.studio/guides/docs-manifest/).
+- **Moving from NuVotifier.** `NuVotifierInstall.read(folder)` reads NuVotifier's host, port, tokens and keys, and
+  `toReceiverSettings` puts them in place of yours; `VotifierKeys.matches` compares a key pair, and each
+  `VoteRejection.Reason` carries a `remedy` sentence. Protocol v1 stays off when NuVotifier had disabled it. See
+  [Votes](https://docs.sculk.studio/guides/votes/).
+- **Bars that time out and queue.** `BossBars.show(template, duration)` closes a shared bar when the time runs out,
+  and `ActionBars.queue` shows messages one after another. See [HUD](https://docs.sculk.studio/guides/hud/).
+- **Scenes placed in game.** `scenes.placed(file, scope) { … }` keeps operator-placed scenes such as leaderboard
+  holograms in a configuration file, with `create`, `move` and `delete` where a player stands, and
+  `refreshEvery(ticks)` redraws only scenes whose chunk is loaded, Folia included. See
+  [Scenes](https://docs.sculk.studio/guides/scenes/#scenes-placed-in-game).
+- **Small helpers.** `SculkClock.asJavaClock(zone)` hands a Sculk clock to `java.time` code,
+  `SculkResult.toFuture()` bridges to `CompletableFuture`, and `Profiles.offlineId(name)` gives the id an
+  offline-mode server uses.
+- **Testing helpers.** `FakeCommandSource.deny(node)` is an explicit `false` that beats a default, a granted parent
+  and `*`, and `registered` makes a granted parent reach the children it declares. `FakeExecutor` ticks while a
+  closing root scope waits.
+
+### Changed
+
+- **Faster text.** Rendering a themed template is about 44 times faster than in 6.2 (6.8 µs to 154 ns), a scene's
+  text redraw about 22 times and a HUD with everything changed about 17 times. Comparing two equal item specs is
+  about twice as fast, and running a command is about twice as fast and allocates about 40% less, since the nearest
+  "did you mean" word is worked out only for input that cannot be read.
+- **Settings inside a null section** are no longer listed by `fields()`, and load error paths quote unusual map
+  keys.
+- **`setIfAbsent` without a ttl.** `ValkeyKeys.setIfAbsent`'s `ttl` defaults to null, as `set`'s does.
+- **The config editor's save reply** always says "Saved N change(s).", and `&` colour codes in menu config items are
+  converted by `toSpec()` and `menuFrom`.
+- **Experimental signatures that need a recompile.** `LeaderboardEntry` and `StoredScore` gained `reachedAt`;
+  `MenuItemConfig`, `ConfigAdmin` and `ConfigAdminMenuConfig` gained constructor parameters and `Finding` gained
+  `subject` and `kind`, each with a default, so named calls compile unchanged. The old three-argument `FakeMenu`
+  constructor now takes a scope. `ActionBars` and `SharedBossBar` gained members, so a class of your own
+  implementing either must add them; tests should use the published fakes. `PlaceholderApiBridge.export` gained
+  `unknown` and `noAudience`; code compiled against 6.2 still links, through a hidden overload, and an
+  implementation of the bridge must add them. The internal `Redaction` is replaced by the public `Redactor`.
+
+### Fixed
+
+- **A purchase whose buyer left still knows whether it was paid.** `Balance.purchase` keeps the withdrawal's answer
+  even when the caller's context is gone, so a buyer who left is refunded. The Vault economy keeps a provider's
+  answer the same way, so on Folia a legacy `transfer` whose caller quit mid-call still lands its deposit instead
+  of taking the money and never paying it in.
+- **Lifecycle phases are never missed.** A task registered just as the plugin reached a phase could be skipped;
+  `whenReached` checks and registers under one lock, and the doctor's startup run uses it.
+- **Config files that hold secrets are owner-only.** `generate` and `save` create a file whose schema holds a
+  `Secret`, at any depth, readable and writable by its owner alone on POSIX systems. Existing files keep their
+  permissions.
+- **`doctor.json` is redacted and written atomically.** The doctor masks tokens, passwords and keys in
+  `doctor.json` and in SD109's quoted log line, and a crash never leaves the file half-written.
+- **Blank webhook overrides.** A blank `username` or `avatarUrl` in `WebhookOptions` means "no override" instead
+  of being sent to Discord and rejected.
+- **A `SculkResult` is no longer rendered as text.** `Text.render` refuses one as a placeholder value and says to
+  unwrap it, where it printed `Success(…)` in chat.
+- **Obfuscating a plugin that shades an integration module.** `sculk { obfuscate { } }` no longer warns about the
+  packages an integration's plugin provides, so `sculk-floodgate` and `sculk-prompts-floodgate` need no
+  `-dontwarn` rules of your own, and SD005 refuses a jar that carries them.
+- **Bedrock forms when Floodgate enables after your plugin.** The prompts surface looks for Floodgate again 30
+  seconds after a miss instead of never asking Bedrock players.
+- **A replaced or shut-down menu view ends with a reason** for `onLeave`, where `onClose` alone missed it.
+
 ## [6.2.1]
 
 ### Fixed
