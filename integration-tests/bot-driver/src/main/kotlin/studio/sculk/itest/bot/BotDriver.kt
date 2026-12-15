@@ -15,20 +15,8 @@ class BotEvent(val kind: String, val fields: List<String>, val receivedNanos: Lo
     override fun toString(): String = (listOf(kind) + fields).joinToString(" ")
 }
 
-/**
- * A real Minecraft client joining this server as [name], driven line by line (ADR-0029). The jar
- * and the Java that runs it come from the system properties the build sets on servers that ask for
- * a client, as does whether ViaVersion bridges the client to this server. [packs] is how it answers
- * resource pack offers, `LOAD`, `LATE`, `DECLINE` or `SILENT` (the default), from the first offer on, the
- * configuration phase included. [cookies] start in the client's cookie jar, keyed `namespace:name`. Blocking: call it from a thread that may wait, never from a server
- * thread.
- */
-class BotDriver(
-    private val name: String,
-    port: Int,
-    packs: String? = null,
-    cookies: Map<String, ByteArray> = emptyMap(),
-) : AutoCloseable {
+/** The single consumer of the client's event stream. A terminal event ends every subsequent observation. */
+open class BotEvents internal constructor(private val name: String) {
     private val events = LinkedBlockingQueue<BotEvent>()
     private val seen = mutableListOf<BotEvent>()
 
@@ -37,45 +25,47 @@ class BotDriver(
 
     // What each window shows as the client was told, by window id, from every CONTENT and SLOT event seen.
     private val windows = HashMap<String, MutableMap<Int, String>>()
-    private val process: Process
-    private val input: PrintStream
-    private val log = File("bot-$name.log")
+    private val eof = BotEvent("EOF", emptyList())
+    private var terminal: String? = null
 
-    init {
-        val jar = requireNotNull(System.getProperty("sculk.itest.bot.jar")) { "this server was not started with a test client" }
-        val java = requireNotNull(System.getProperty("sculk.itest.bot.java")) { "this server was not started with a test client" }
-        val translated = System.getProperty("sculk.itest.bot.translated").toBoolean()
-        val command = listOf(java, "-Xmx256m", "-jar", jar, "127.0.0.1", port.toString(), name) +
-            listOfNotNull(packs?.let { "packs=$it" }, "translated".takeIf { translated }) +
-            cookies.map { (key, bytes) -> "cookie=$key=${HexFormat.of().formatHex(bytes)}" }
-        process = ProcessBuilder(command)
-            .redirectError(ProcessBuilder.Redirect.appendTo(log))
-            .start()
-        input = PrintStream(process.outputStream, true, Charsets.UTF_8)
-        thread(name = "bot-$name", isDaemon = true) {
-            process.inputStream.bufferedReader(Charsets.UTF_8).forEachLine { line ->
-                val parts = line.split('\t')
-                events.put(BotEvent(parts.first(), parts.drop(1)))
+    internal fun receive(event: BotEvent) {
+        events.put(event)
+    }
+
+    internal fun end() = receive(eof)
+
+    protected open fun exitFailure(): String? = null
+
+    private fun poll(nanos: Long): BotEvent? {
+        terminal?.let { error(it) }
+        val event = events.poll(nanos, TimeUnit.NANOSECONDS)
+        if (event === eof || event == null) {
+            val failure = exitFailure() ?: if (event === eof) "$name closed its output" else return null
+            terminal = failure
+            error(failure)
+        }
+        see(event)
+        if (event.kind == "DISCONNECTED") terminal = "$name was disconnected: ${event.fields}"
+        return event
+    }
+
+    private fun observe(kind: String, deadline: Long, matches: (BotEvent) -> Boolean): BotEvent? {
+        while (true) {
+            val left = deadline - System.nanoTime()
+            val event = poll(minOf(left.coerceAtLeast(0), TimeUnit.SECONDS.toNanos(1)))
+            if (event == null) {
+                if (System.nanoTime() >= deadline) return null
+                continue
             }
+            if (event.kind == kind && matches(event)) return event
+            terminal?.let { error(it) }
         }
     }
 
     /** The next event matching [kind] and [matches] within [seconds], skipping others. */
-    fun await(kind: String, seconds: Long = 30, matches: (BotEvent) -> Boolean = { true }): BotEvent {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds)
-        while (true) {
-            val left = deadline - System.nanoTime()
-            val event = events.poll(minOf(left.coerceAtLeast(0), TimeUnit.SECONDS.toNanos(1)), TimeUnit.NANOSECONDS)
-            if (event == null) {
-                if (!process.isAlive && events.isEmpty()) error("$name exited with ${process.exitValue()}: ${log.readLines().takeLast(5)}")
-                if (System.nanoTime() >= deadline) error("$name saw no $kind within ${seconds}s; it saw ${seen.takeLast(12)}")
-                continue
-            }
-            see(event)
-            if (event.kind == "DISCONNECTED" && kind != "DISCONNECTED") error("$name was disconnected: ${event.fields}")
-            if (event.kind == kind && matches(event)) return event
-        }
-    }
+    fun await(kind: String, seconds: Long = 30, matches: (BotEvent) -> Boolean = { true }): BotEvent =
+        observe(kind, System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds), matches)
+            ?: error("$name saw no $kind within ${seconds}s; it saw ${seen.takeLast(12)}")
 
     /**
      * Waits until the state that [kind] events report for [key], their first field, matches: at once
@@ -106,25 +96,14 @@ class BotDriver(
             windows[window]?.let { if (matches(it)) return it.toMap() }
             val left = deadline - System.nanoTime()
             if (left <= 0) error("window $window never matched; the client shows ${windows[window]}")
-            val event = events.poll(minOf(left, TimeUnit.SECONDS.toNanos(1)), TimeUnit.NANOSECONDS)
-            if (event == null) {
-                if (!process.isAlive && events.isEmpty()) error("$name exited with ${process.exitValue()}: ${log.readLines().takeLast(5)}")
-                continue
-            }
-            see(event)
+            val event = poll(minOf(left, TimeUnit.SECONDS.toNanos(1))) ?: continue
             if (event.kind == "DISCONNECTED") error("$name was disconnected: ${event.fields}")
         }
     }
 
-    /** Types [text] into the open anvil's rename field. */
-    fun rename(text: String) = send("RENAME", text)
-
-    /** Selects the open merchant's offer at [index], which moves its ingredients into place. */
-    fun selectTrade(index: Int) = send("TRADE", index.toString())
-
     /** Passes over every event received so far, so a later [sees] watches only what arrives after this call. */
     fun skipPending() {
-        while (true) see(events.poll() ?: return)
+        while (events.isNotEmpty()) poll(0)
     }
 
     /** How many events received so far, including those earlier waits skipped past, match [kind] and [matches]. */
@@ -134,16 +113,8 @@ class BotDriver(
     }
 
     /** Whether an event matching [kind] and [matches] arrives within [millis]; for proving something did not happen. */
-    fun sees(kind: String, millis: Long, matches: (BotEvent) -> Boolean = { true }): Boolean {
-        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis)
-        while (true) {
-            val left = deadline - System.nanoTime()
-            if (left <= 0) return false
-            val event = events.poll(left, TimeUnit.NANOSECONDS) ?: return false
-            see(event)
-            if (event.kind == kind && matches(event)) return true
-        }
-    }
+    fun sees(kind: String, millis: Long, matches: (BotEvent) -> Boolean = { true }): Boolean =
+        observe(kind, System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis), matches) != null
 
     /**
      * Waits until the open window shows [name] in [slot], whether the server sent that slot alone or
@@ -163,17 +134,66 @@ class BotDriver(
     private fun awaitAny(kinds: Set<String>, seconds: Long): BotEvent {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds)
         while (true) {
-            val event = events.poll(1, TimeUnit.SECONDS)
+            val event = poll(TimeUnit.SECONDS.toNanos(1))
             if (event == null) {
-                if (!process.isAlive && events.isEmpty()) error("$name exited with ${process.exitValue()}: ${log.readLines().takeLast(5)}")
                 if (System.nanoTime() >= deadline) error("$name saw none of $kinds within ${seconds}s; it saw ${seen.takeLast(12)}")
                 continue
             }
-            see(event)
             if (event.kind == "DISCONNECTED") error("$name was disconnected: ${event.fields}")
             if (event.kind in kinds) return event
         }
     }
+}
+
+/**
+ * A real Minecraft client joining this server as [name], driven line by line (ADR-0029). The jar
+ * and the Java that runs it come from the system properties the build sets on servers that ask for
+ * a client, as does whether ViaVersion bridges the client to this server. [packs] is how it answers
+ * resource pack offers, `LOAD`, `LATE`, `DECLINE` or `SILENT` (the default), from the first offer on, the
+ * configuration phase included. [cookies] start in the client's cookie jar, keyed `namespace:name`. Blocking: call it from a thread that may wait, never from a server
+ * thread.
+ */
+class BotDriver(
+    private val name: String,
+    port: Int,
+    packs: String? = null,
+    cookies: Map<String, ByteArray> = emptyMap(),
+) : BotEvents(name), AutoCloseable {
+    private val process: Process
+    private val input: PrintStream
+    private val log = File("bot-$name.log")
+
+    init {
+        val jar = requireNotNull(System.getProperty("sculk.itest.bot.jar")) { "this server was not started with a test client" }
+        val java = requireNotNull(System.getProperty("sculk.itest.bot.java")) { "this server was not started with a test client" }
+        val translated = System.getProperty("sculk.itest.bot.translated").toBoolean()
+        val command = listOf(java, "-Xmx256m", "-jar", jar, "127.0.0.1", port.toString(), name) +
+            listOfNotNull(packs?.let { "packs=$it" }, "translated".takeIf { translated }) +
+            cookies.map { (key, bytes) -> "cookie=$key=${HexFormat.of().formatHex(bytes)}" }
+        process = ProcessBuilder(command)
+            .redirectError(ProcessBuilder.Redirect.appendTo(log))
+            .start()
+        input = PrintStream(process.outputStream, true, Charsets.UTF_8)
+        thread(name = "bot-$name", isDaemon = true) {
+            try {
+                process.inputStream.bufferedReader(Charsets.UTF_8).forEachLine { line ->
+                    val parts = line.split('\t')
+                    receive(BotEvent(parts.first(), parts.drop(1)))
+                }
+            } finally {
+                end()
+            }
+        }
+    }
+
+    override fun exitFailure(): String? =
+        if (process.isAlive) null else "$name exited with ${process.exitValue()}: ${log.readLines().takeLast(5)}"
+
+    /** Types [text] into the open anvil's rename field. */
+    fun rename(text: String) = send("RENAME", text)
+
+    /** Selects the open merchant's offer at [index], which moves its ingredients into place. */
+    fun selectTrade(index: Int) = send("TRADE", index.toString())
 
     fun click(slot: Int, kind: String = "LEFT", hotbar: Int? = null) {
         send("CLICK", slot.toString(), kind, *listOfNotNull(hotbar?.toString()).toTypedArray())
