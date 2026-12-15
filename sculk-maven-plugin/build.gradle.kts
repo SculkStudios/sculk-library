@@ -71,6 +71,7 @@ val fixtureModules = listOf(
     "sculk-paper",
     "sculk-config",
     "sculk-luckperms",
+    "sculk-votifier-paper",
     "sculk-velocity",
 )
 val functionalTestTask = tasks.register<Test>("functionalTest") {

@@ -115,7 +115,7 @@ class SculkPluginFunctionalTest {
 
     @ParameterizedTest
     @MethodSource("gradleVersions")
-    fun `a Bukkit-style plugin lists its libraries in plugin yml and shades only the integration`(gradleVersion: String) {
+    fun `a Bukkit-style plugin lists its libraries in plugin yml and shades the integrations`(gradleVersion: String) {
         fixture(
             header("BUKKIT") + """
             tasks.withType<JavaCompile>().configureEach { options.release = 21 }
@@ -128,8 +128,9 @@ class SculkPluginFunctionalTest {
                 mainClass = "com.example.hud.HudPlugin"
                 foliaSupported = true
                 authors.add("Daisy")
-                modules("paper", "config", "luckperms")
+                modules("paper", "config", "luckperms", "votifier-paper")
                 pluginDependency("LuckPerms") { required = false }
+                pluginDependency("Votifier") { required = false }
             }
             """,
             bukkitMain,
@@ -146,10 +147,14 @@ class SculkPluginFunctionalTest {
         assertTrue(yml.contains("  - \"studio.sculk:sculk-core:$sculkVersion\""), yml)
         assertTrue(yml.contains("  - \"org.jetbrains.kotlin:kotlin-stdlib:"), yml)
         assertFalse(yml.contains("sculk-luckperms"), yml)
+        assertTrue(yml.contains("  - \"Votifier\""), yml)
+        assertTrue(yml.contains("studio.sculk:sculk-votifier:$sculkVersion"), yml)
+        assertFalse(yml.contains("sculk-votifier-paper"), yml)
         assertFalse(yml.contains("io.papermc"), yml)
 
         val entries = jarEntries()
         assertTrue("com/example/hud/HudPlugin.class" in entries)
+        assertTrue("studio/sculk/votifier/paper/PaperVotifierAdapter.class" in entries)
         assertTrue(entries.any { it.startsWith("studio/sculk/luckperms/") }, "sculk-luckperms is shaded unrelocated")
         assertFalse(
             entries.any {

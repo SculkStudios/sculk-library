@@ -18,7 +18,7 @@ class SculkModulesTest {
 
     @Test
     fun `plugin integrations and packet backends must be shaded and core modules may be loaded`() {
-        listOf("luckperms", "placeholderapi", "packets-packetevents", "vault", "viaversion").forEach { name ->
+        listOf("luckperms", "placeholderapi", "packets-packetevents", "vault", "viaversion", "votifier-paper").forEach { name ->
             assertTrue(bundled.mustShade(name), name)
         }
         listOf("core", "paper", "config", "commands-paper", "data-sqlite", "web-ktor", "discord-jda").forEach { name ->

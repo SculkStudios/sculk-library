@@ -117,7 +117,8 @@ dependencies {
 }
 
 val fixtureModules = listOf(
-    "sculk-bom", "sculk-tooling-core", "sculk-paper", "sculk-config", "sculk-luckperms", "sculk-velocity", "sculk-velocity-runtime",
+    "sculk-bom", "sculk-tooling-core", "sculk-paper", "sculk-config", "sculk-luckperms",
+    "sculk-votifier-paper", "sculk-velocity", "sculk-velocity-runtime",
     "sculk-commands-paper", "sculk-codegen-annotations", "sculk-codegen-ksp",
 )
 val functionalTestTask = tasks.register<Test>("functionalTest") {
