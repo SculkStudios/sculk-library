@@ -62,8 +62,11 @@ internal object Sections {
         else -> resolve(node.value)
     }
 
-    /** [value] as nodes; [text] turns a string into file text, escaping placeholders unless a migration writes it as written. */
-    fun write(value: Any?, text: (String) -> String = Placeholders::escape): Node = when (value) {
+    /**
+     * [value] as nodes; [text] turns a string into file text, escaping placeholders unless a migration writes it as
+     * written, and [key] does the same for a section's keys.
+     */
+    fun write(value: Any?, key: (String) -> String = { it }, text: (String) -> String = Placeholders::escape): Node = when (value) {
         null -> YamlEncoding.scalar("null", Tag.NULL)
 
         is String -> YamlEncoding.text(text(value))
@@ -75,13 +78,13 @@ internal object Sections {
         is Float, is Double -> YamlEncoding.scalar(value.toString(), Tag.FLOAT)
 
         is Map<*, *> -> YamlEncoding.map(
-            value.entries.mapTo(mutableListOf()) { (key, inner) ->
-                require(key is String) { "A ConfigSection's keys are text, not $key." }
-                NodeTuple(YamlEncoding.text(key), write(inner, text))
+            value.entries.mapTo(mutableListOf()) { (name, inner) ->
+                require(name is String) { "A ConfigSection's keys are text, not $name." }
+                NodeTuple(YamlEncoding.text(key(name)), write(inner, key, text))
             },
         )
 
-        is Collection<*> -> SequenceNode(Tag.SEQ, value.map { write(it, text) }, FlowStyle.BLOCK)
+        is Collection<*> -> SequenceNode(Tag.SEQ, value.map { write(it, key, text) }, FlowStyle.BLOCK)
 
         else -> throw IllegalArgumentException(
             "A ConfigSection holds text, numbers, booleans, lists and sections, not ${value::class.simpleName}.",

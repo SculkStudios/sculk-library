@@ -143,6 +143,11 @@ the menu shows it as a barrier. A text setting longer than any surface holds (32
 dialog) is named as too long to edit here. The dialog edits settings only, entries included; adding,
 removing and moving entries is the chest menu's.
 
+A secret, a `ConfigSecret` or a value inside a property marked `@SecretValue` such as a map of tokens,
+is never shown on either surface: the menu says `(secret)` and the dialog an empty field, and typing
+nothing keeps the stored value. To keep a secret out of the editor altogether, filter it with
+`editable = { !it.secret }`.
+
 ## Entry icons and items
 
 `EntryLooks` (experimental) gives the entries of your lists their own icon and summary, and builds a
@@ -216,8 +221,64 @@ val audited = ConfigAdmin(
 }
 ```
 
+A save runs three things in a fixed order, all on the save's thread: first the file's `onChange`
+listeners, inside the update, then the reply to the player, then `onSaved`. A listener therefore sees
+the new values before the operator is told they were saved.
+
 To refuse a combination of values, write the rule in the configuration's `validate` block (see
 [Configs](/guides/config/)): both surfaces check it, and so does a reload from disk.
+
+## Chat messages
+
+Every reply the editor sends in chat is a template in `ConfigAdminMessages`, a serializable class
+that sits in your messages file next to your own, so server owners reword or translate it. The
+templates are trusted MiniMessage; the values, such as `<setting>`, `<count>` or `<player>`, enter as
+placeholders and are never read as tags. An empty template sends nothing.
+
+```kotlin
+import studio.sculk.config.admin.ConfigAdmin
+import studio.sculk.config.admin.ConfigAdminMessages
+import studio.sculk.config.admin.ConfigAdminSurface
+import studio.sculk.dialog.Dialogs
+import studio.sculk.inventory.Menus
+
+val translated = ConfigAdmin(
+    sculk,
+    Dialogs(sculk),
+    Menus(sculk),
+    surfaces = listOf(ConfigAdminSurface.MENU),
+    messages = ConfigAdminMessages(
+        saved = "<success>Gespeichert: <count> Änderung(en).",
+        changedOnDisk = "",
+    ),
+)
+```
+
+The menu's item names and lore are restyled with the menu's look, below. The dialog's labels are
+still English.
+
+## Open editors
+
+`openSessions(file)` lists the chest editors open on a file now, one `ConfigAdminSession` per
+player, with how many changes each holds unsaved. A dialog is not listed: once sent, it holds
+nothing.
+
+When the file changes while an editor is open on it, whether reloaded from disk, updated by the
+plugin or saved from another editor, the editor redraws with the new values, keeps what its
+player staged, and tells them why: `changedOnDisk`, or `savedByOther` with who saved. The player
+who saved hears only that it saved. A staged edit of a list or map is still refused at Save when
+someone else changed that list or map after it was staged.
+
+`refresh()` redraws an editor for a change it cannot see, such as an entry icon read from another
+file:
+
+```kotlin
+import studio.sculk.config.admin.ConfigAdmin
+
+fun redrawEditors(admin: ConfigAdmin) {
+    admin.openSessions(rewards).forEach { it.refresh() }
+}
+```
 
 ## Restyling the menu
 

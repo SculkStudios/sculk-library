@@ -166,6 +166,35 @@ public class ConfigFile<T : Any> internal constructor(
     }
 
     /**
+     * The path of every value of [value] that is a secret, in file order, as [fields] writes paths: each [ConfigSecret],
+     * and each value inside a property marked [SecretValue], such as `rsa.private-key` or `tokens.default`, empty ones
+     * included. Found in sections, lists, maps and sealed subtypes alike, from the type alone; a value under a key the
+     * type does not read is not listed. Never blocks on file I/O.
+     */
+    @SculkExperimental
+    public fun secretPaths(): List<String> {
+        val value = synchronized(lock) { current }
+        return secrets().paths(root(), YamlEncoding.encode(serializer, value, options.module))
+    }
+
+    /**
+     * The file as it was last read or written, the text [value] comes from, with every value [secretPaths] lists
+     * replaced by `<redacted>`, for a support bundle or a diagnostics paste. Comments, key order and unknown keys stay,
+     * laid out as Sculk writes the file. A secret that is empty, null or only names an environment variable,
+     * `${'$'}{NAME}`, is kept, as it reveals nothing and says how the secret is set. Never blocks on file I/O.
+     */
+    @SculkExperimental
+    public fun redactedText(): String {
+        val text = synchronized(lock) { lastWritten }
+        return YamlTree.print(secrets().redact(root(), YamlTree.parse(text)))
+    }
+
+    private fun secrets(): ConfigSecrets =
+        ConfigSecrets(options.module) { text -> Placeholders.resolveLeniently(text, options.environment) }
+
+    private fun root(): Slot = ConfigSchema.root(serializer.descriptor, options.module)
+
+    /**
      * Sets each setting in [changes], a path from [fields] to its new value as text, and saves the
      * result as [save] does, failing the same way. The text is literal: `${NAME}` in it is kept as
      * written and never read from the environment, so an editor's input cannot reveal a variable. The new value must pass every check a load
@@ -260,6 +289,18 @@ public class ConfigFile<T : Any> internal constructor(
         debounce: Duration = DEFAULT_DEBOUNCE,
         context: ExecutionContext? = null,
         onFailure: (SculkFailure) -> Unit,
+    ): SculkResult<SculkHandle> = watching(scope, debounce, context, onFailure) {}
+
+    /**
+     * [watch], also handing [outcome] each watched reload's result, where the listeners and [onFailure] run, before
+     * them: null when the file reloaded, the failure when it was refused.
+     */
+    internal fun watching(
+        scope: SculkScope,
+        debounce: Duration,
+        context: ExecutionContext?,
+        onFailure: (SculkFailure) -> Unit,
+        outcome: (SculkFailure?) -> Unit,
     ): SculkResult<SculkHandle> {
         require(!debounce.isNegative() && debounce.isFinite()) { "A debounce must be finite and not negative, but was $debounce." }
         check(!scope.isClosed) { "Scope '${scope.name}' is closed; ${path.name} would never be watched." }
@@ -268,7 +309,7 @@ public class ConfigFile<T : Any> internal constructor(
             check(!closed) { "${path.name} is closed and can no longer be watched." }
             return SculkResult.catching("watch ${path.name}") {
                 val watcher = ConfigWatcher.start(path, debounce.inWholeMilliseconds) {
-                    reloadChanged(onFailure) { action -> deliver(scope, dispatcher, action) }
+                    reloadChanged(onFailure, outcome) { action -> deliver(scope, dispatcher, action) }
                 }
                 watchers += watcher
                 lateinit var handle: SculkHandle
@@ -303,7 +344,7 @@ public class ConfigFile<T : Any> internal constructor(
         return loaded.value
     }
 
-    private fun reloadChanged(onFailure: (SculkFailure) -> Unit, deliver: (() -> Unit) -> Unit) {
+    private fun reloadChanged(onFailure: (SculkFailure) -> Unit, outcome: (SculkFailure?) -> Unit, deliver: (() -> Unit) -> Unit) {
         try {
             val text = try {
                 path.readText()
@@ -312,13 +353,51 @@ public class ConfigFile<T : Any> internal constructor(
             }
             if (text == lastWritten) return
             when (val result = refresh()) {
-                is SculkResult.Success -> deliver { notify(result.value) { error -> onFailure(failureOf(error)) } }
-                is SculkFailure -> deliver { onFailure(result) }
+                is SculkResult.Success -> deliver {
+                    outcome(null)
+                    notify(result.value) { error -> onFailure(failureOf(error)) }
+                }
+
+                is SculkFailure -> deliver {
+                    outcome(result)
+                    onFailure(result)
+                }
             }
         } catch (error: Exception) {
-            deliver { onFailure(failureOf(error)) }
+            val failure = failureOf(error)
+            deliver {
+                outcome(failure)
+                onFailure(failure)
+            }
         }
     }
+
+    /**
+     * A reload of this file read and checked, held back until [ConfigSet] knows every file of the set reloads: then
+     * [write] completes the file and [apply] makes it [value]. Call both while [holding] the file.
+     */
+    internal inner class Pending(private val staged: ConfigLoader.Staged<T>) {
+        val file: ConfigFile<T> get() = this@ConfigFile
+
+        /**
+         * Writes a generated file, or the upgrade of an edited one, when the reload rewrites it. Until [apply], the file
+         * differs from what this one last wrote, so a save is refused as a conflict rather than undo the operator's edit.
+         */
+        fun write(): SculkResult<Unit> = ConfigLoader.commit(path, staged).map {}
+
+        fun apply() {
+            install(staged.loaded)
+        }
+
+        /** Runs the listeners with the applied value, on the calling thread, after the file is released. */
+        fun announce() = notifyAll(staged.loaded.value)
+    }
+
+    /** What [reload] would make [value], read and checked without writing or applying it; call it while [holding] the file. */
+    internal fun stage(): SculkResult<Pending> = ConfigLoader.stage(path, serializer, options).map(::Pending)
+
+    /** Runs [block] holding this file, so no save, update or reload of it runs meanwhile. */
+    internal fun <R> holding(block: () -> R): R = synchronized(lock, block)
 
     // The scope may close between the check and the launch; a change it no longer wants is dropped either way.
     private fun deliver(scope: SculkScope, dispatcher: CoroutineDispatcher, action: () -> Unit) {
@@ -403,6 +482,33 @@ public object SculkConfig {
      */
     @SculkExperimental
     public fun read(path: Path): SculkResult<Map<String, Any?>> = ConfigLoader.values(path)
+
+    /**
+     * Writes [values] to [path] as YAML, the counterpart of [read], for a file there is no type for yet, such as one an
+     * importer assembles from an older plugin's: sections as `Map`s with text keys, in their order, lists as any
+     * `Collection`, and each value as `String`, any `Number`, `Boolean` or null, laid out as Sculk writes its files,
+     * with [header] as comment lines at the top. Text that YAML would read as something else, such as empty text,
+     * `null`, `no` or `123`, is quoted, so it reads back as the same text.
+     *
+     * Text is literal: `${'$'}{NAME}` is written `$${'$'}{NAME}`, so it is never read from the environment. With [fileText] it is
+     * written as file text instead, as [read] returns it and a migration's `transform` takes it, so a placeholder stays
+     * one and `write(to, read(from).getOrThrow(), fileText = true)` copies a file's values.
+     *
+     * The write replaces the file in one step where the file system allows, so a crash leaves the old file or the new
+     * one. A new file is created readable by its owner alone with [ownerOnly], where POSIX permissions exist; an existing
+     * file keeps its permissions. Fails with [studio.sculk.SculkFailure.OperationFailed] when the file cannot be written,
+     * and with [InvalidConfig] for a key the YAML writer cannot write back, such as one over 128 characters. A value of
+     * any other kind is a programming error and throws [IllegalArgumentException], writing nothing. Blocks on file I/O:
+     * never call it on a tick thread.
+     */
+    @SculkExperimental
+    public fun write(
+        path: Path,
+        values: Map<String, Any?>,
+        header: List<String> = emptyList(),
+        fileText: Boolean = false,
+        ownerOnly: Boolean = false,
+    ): SculkResult<Unit> = ConfigLoader.writeValues(path, values, header, fileText, ownerOnly)
 
     /** [plan] for a reified type. */
     @SculkExperimental

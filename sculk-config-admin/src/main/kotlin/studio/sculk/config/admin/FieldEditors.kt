@@ -1,6 +1,9 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.config.admin
 
 import org.bukkit.event.inventory.ClickType
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.config.ConfigField
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -19,8 +22,8 @@ internal interface FieldEdit {
     /** Stages [value] for [field], or tells the operator why it is refused and keeps the old one. */
     fun stage(value: String)
 
-    /** Tells the operator [template], a trusted template with [values] as unparsed placeholders. */
-    fun refuse(template: String, vararg values: Pair<String, Any?>)
+    /** Tells the operator the message [template] picks, a trusted template with [values] as unparsed placeholders. */
+    fun refuse(template: (ConfigAdminMessages) -> String, vararg values: Pair<String, Any?>)
 
     /** Asks the operator to type a value, starting from [initial]; an empty answer is taken only when [allowEmpty]. */
     fun type(initial: String, allowEmpty: Boolean)
@@ -101,8 +104,7 @@ internal object FieldEditors {
                     } else {
                         val range = edit.field.range
                         val limit = plain(if (down) range?.start else range?.endInclusive)
-                        val bound = if (down) "least" else "most"
-                        edit.refuse("<danger><setting> is at $bound <limit>.", "setting" to edit.field.path, "limit" to limit)
+                        edit.refuse({ if (down) it.atLeast else it.atMost }, "setting" to edit.field.path, "limit" to limit)
                     }
                 }
 

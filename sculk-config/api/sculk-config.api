@@ -198,9 +198,11 @@ public final class studio/sculk/config/ConfigFile : studio/sculk/SculkHandle {
 	public final fun keysOf (Ljava/lang/String;)Ljava/util/List;
 	public final fun onChange (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
 	public final fun plan ()Lstudio/sculk/SculkResult;
+	public final fun redactedText ()Ljava/lang/String;
 	public final fun reload ()Lstudio/sculk/SculkResult;
 	public final fun reloadOffThread (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun save (Ljava/lang/Object;)Lstudio/sculk/SculkResult;
+	public final fun secretPaths ()Ljava/util/List;
 	public final fun update (Ljava/util/List;)Lstudio/sculk/SculkResult;
 	public final fun update (Ljava/util/Map;)Lstudio/sculk/SculkResult;
 	public final fun watch-dWUq8MI (Lstudio/sculk/execution/SculkScope;JLstudio/sculk/execution/ExecutionContext;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
@@ -277,6 +279,29 @@ public final class studio/sculk/config/ConfigSerializers {
 	public final fun getDEFAULT ()Lkotlinx/serialization/modules/SerializersModule;
 }
 
+public final class studio/sculk/config/ConfigSet : studio/sculk/SculkHandle {
+	public static final field Companion Lstudio/sculk/config/ConfigSet$Companion;
+	public fun close ()V
+	public final fun getAll ()Ljava/util/List;
+	public final fun getFiles ()Ljava/lang/Object;
+	public final fun getLastFailure ()Lstudio/sculk/SculkFailure;
+	public final fun onChanged (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
+	public final fun onReload (Lkotlin/jvm/functions/Function0;)Lstudio/sculk/SculkHandle;
+	public final fun reload ()Lstudio/sculk/SculkResult;
+	public final fun reloadOffThread (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun watch-dWUq8MI (Lstudio/sculk/execution/SculkScope;JLstudio/sculk/execution/ExecutionContext;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/SculkResult;
+	public static synthetic fun watch-dWUq8MI$default (Lstudio/sculk/config/ConfigSet;Lstudio/sculk/execution/SculkScope;JLstudio/sculk/execution/ExecutionContext;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/config/ConfigSet$Companion {
+	public final fun load (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
+}
+
+public final class studio/sculk/config/ConfigSetBuilder {
+	public final fun file (Ljava/nio/file/Path;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/config/ConfigFile;
+	public static synthetic fun file$default (Lstudio/sculk/config/ConfigSetBuilder;Ljava/nio/file/Path;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/config/ConfigFile;
+}
+
 public abstract interface annotation class studio/sculk/config/DecimalRange : java/lang/annotation/Annotation {
 	public abstract fun max ()D
 	public abstract fun min ()D
@@ -300,11 +325,20 @@ public final class studio/sculk/config/InvalidConfig : studio/sculk/SculkFailure
 	public final fun getReceived ()Ljava/lang/String;
 }
 
+public abstract interface annotation class studio/sculk/config/MergeDefaults : java/lang/annotation/Annotation {
+}
+
+public final synthetic class studio/sculk/config/MergeDefaults$Impl : studio/sculk/config/MergeDefaults {
+	public fun <init> ()V
+}
+
 public final class studio/sculk/config/MigrationBuilder {
 	public final fun remove (Ljava/lang/String;)V
 	public final fun rename (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun set (Ljava/lang/String;Ljava/lang/Object;)V
 	public final fun set (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun transform (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+	public final fun transformAll (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
 }
 
 public abstract interface annotation class studio/sculk/config/NotBlank : java/lang/annotation/Annotation {
@@ -333,6 +367,8 @@ public final class studio/sculk/config/SculkConfig {
 	public final fun plan (Ljava/nio/file/Path;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
 	public static synthetic fun plan$default (Lstudio/sculk/config/SculkConfig;Ljava/nio/file/Path;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 	public final fun read (Ljava/nio/file/Path;)Lstudio/sculk/SculkResult;
+	public final fun write (Ljava/nio/file/Path;Ljava/util/Map;Ljava/util/List;ZZ)Lstudio/sculk/SculkResult;
+	public static synthetic fun write$default (Lstudio/sculk/config/SculkConfig;Ljava/nio/file/Path;Ljava/util/Map;Ljava/util/List;ZZILjava/lang/Object;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/config/SecretSerializer : kotlinx/serialization/KSerializer {
@@ -344,7 +380,15 @@ public final class studio/sculk/config/SecretSerializer : kotlinx/serialization/
 	public fun serialize-7Na9aPA (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/String;)V
 }
 
+public abstract interface annotation class studio/sculk/config/SecretValue : java/lang/annotation/Annotation {
+}
+
+public final synthetic class studio/sculk/config/SecretValue$Impl : studio/sculk/config/SecretValue {
+	public fun <init> ()V
+}
+
 public final class studio/sculk/config/Violations {
 	public final fun ensure (ZLjava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function0;)V
+	public final fun zone (Ljava/lang/String;Ljava/lang/String;)V
 }
 

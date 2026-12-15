@@ -48,6 +48,9 @@ internal abstract class NodeDecoder(protected val context: DecodeContext) : Abst
     protected open val annotations: List<Annotation> get() = emptyList()
     protected var secret: Boolean = false
 
+    /** Whether the value being read lies inside a property marked [SecretValue], so it is never echoed either. */
+    protected open val concealed: Boolean get() = false
+
     private val rules: List<Annotation> get() = if (context.lenient) emptyList() else annotations
 
     protected fun fail(expected: String, received: String, at: Node? = node, where: String = path, hint: String? = null): Nothing =
@@ -64,7 +67,10 @@ internal abstract class NodeDecoder(protected val context: DecodeContext) : Abst
         fail("environment variable $name to be set", "it unset", hint = "Set $name or give a default: \${$name:-value}.")
     }
 
-    protected fun received(text: String): String = if (secret) Secret.REDACTED else "'$text'"
+    protected fun received(text: String): String = if (secret || concealed) Secret.REDACTED else "'$text'"
+
+    /** [node] for a message, a secret value as [Secret.REDACTED]. */
+    protected fun shown(node: Node): String = if ((secret || concealed) && node is ScalarNode) Secret.REDACTED else describe(node)
 
     override fun decodeNotNullMark(): Boolean = node?.let { !isNull(it) } ?: false
 
@@ -156,41 +162,45 @@ internal abstract class NodeDecoder(protected val context: DecodeContext) : Abst
         return try {
             chosen.deserialize(this)
         } catch (rejected: IllegalArgumentException) {
-            val found = at?.let { if (secret && it is ScalarNode) Secret.REDACTED else describe(it) } ?: "nothing"
+            val found = at?.let(::shown) ?: "nothing"
             fail(rejected.message ?: "a value ${deserializer.descriptor.serialName} accepts", found, at, where)
         }
     }
 
     override fun beginStructure(descriptor: SerialDescriptor): CompositeDecoder {
         val current = node
+        val hidden = concealed
         return when (descriptor.kind) {
             StructureKind.LIST -> SequenceDecoder(
                 context,
-                current as? SequenceNode ?: fail("a list", current?.let(::describe) ?: "nothing"),
+                current as? SequenceNode ?: fail("a list", current?.let(::shown) ?: "nothing"),
                 path,
+                hidden,
             )
 
             StructureKind.MAP -> MapDecoder(
                 context,
-                current as? MappingNode ?: fail("a section of keys", current?.let(::describe) ?: "nothing"),
+                current as? MappingNode ?: fail("a section of keys", current?.let(::shown) ?: "nothing"),
                 path,
+                hidden,
             )
 
             is PolymorphicKind -> PolymorphicDecoder(
                 context,
-                current as? MappingNode ?: fail("a section with a 'type' key", current?.let(::describe) ?: "nothing"),
+                current as? MappingNode ?: fail("a section with a 'type' key", current?.let(::shown) ?: "nothing"),
                 path,
                 descriptor,
+                hidden,
             )
 
-            else -> MappingDecoder(context, current as? MappingNode ?: emptyIfMissing(current), path, descriptor, ignoredKeys())
+            else -> MappingDecoder(context, current as? MappingNode ?: emptyIfMissing(current), path, descriptor, ignoredKeys(), hidden)
         }
     }
 
     protected open fun ignoredKeys(): Set<String> = emptySet()
 
     private fun emptyIfMissing(current: Node?): MappingNode {
-        if (current != null && !isNull(current)) fail("a section of keys", describe(current))
+        if (current != null && !isNull(current)) fail("a section of keys", shown(current))
         return YamlTree.emptyMapping()
     }
 
@@ -229,6 +239,8 @@ internal class ValueDecoder(
     private val ignoredKeys: Set<String> = emptySet(),
     override val annotations: List<Annotation> = emptyList(),
 ) : NodeDecoder(context) {
+    override val concealed: Boolean get() = annotations.any { it is SecretValue }
+
     override fun decodeElementIndex(descriptor: SerialDescriptor): Int = error("A single value has no elements.")
 
     override fun ignoredKeys(): Set<String> = ignoredKeys
@@ -241,7 +253,10 @@ internal class MappingDecoder(
     private val basePath: String,
     descriptor: SerialDescriptor,
     ignoredKeys: Set<String>,
+    private val inherited: Boolean = false,
 ) : NodeDecoder(context) {
+    override val concealed: Boolean get() = inherited || annotations.any { it is SecretValue }
+
     private val entries: Map<String, NodeTuple> = mapping.value
         .mapNotNull { tuple -> YamlTree.keyOf(tuple)?.let { it to tuple } }
         .filter { it.first !in ignoredKeys }
@@ -278,8 +293,12 @@ internal class MappingDecoder(
 }
 
 /** Decodes a list from a sequence. */
-internal class SequenceDecoder(context: DecodeContext, private val sequence: SequenceNode, private val basePath: String) :
-    NodeDecoder(context) {
+internal class SequenceDecoder(
+    context: DecodeContext,
+    private val sequence: SequenceNode,
+    private val basePath: String,
+    override val concealed: Boolean = false,
+) : NodeDecoder(context) {
     private var index = -1
     override var node: Node? = null
     override var path: String = basePath
@@ -297,7 +316,15 @@ internal class SequenceDecoder(context: DecodeContext, private val sequence: Seq
 }
 
 /** Decodes a map from a mapping: even indices are keys, odd are values. */
-internal class MapDecoder(context: DecodeContext, private val mapping: MappingNode, private val basePath: String) : NodeDecoder(context) {
+internal class MapDecoder(
+    context: DecodeContext,
+    private val mapping: MappingNode,
+    private val basePath: String,
+    private val inherited: Boolean = false,
+) : NodeDecoder(context) {
+    // A map's keys name its secrets and are shown; only its values are hidden.
+    override val concealed: Boolean get() = inherited && index % 2 == 1
+
     private var index = -1
     override var node: Node? = null
     override var path: String = basePath
@@ -322,6 +349,7 @@ internal class PolymorphicDecoder(
     private val mapping: MappingNode,
     private val basePath: String,
     descriptor: SerialDescriptor,
+    override val concealed: Boolean = false,
 ) : NodeDecoder(context) {
     private val subtypes = descriptor.getElementDescriptor(1).elementNames.toList()
     private val typeNode = mapping.value.firstOrNull { (it.keyNode as? ScalarNode)?.value == TYPE_KEY }?.valueNode

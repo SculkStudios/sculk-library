@@ -11,6 +11,8 @@ import kotlinx.serialization.modules.EmptySerializersModule
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.overwriteWith
 import org.snakeyaml.engine.v2.nodes.MappingNode
+import org.snakeyaml.engine.v2.nodes.ScalarNode
+import org.snakeyaml.engine.v2.nodes.SequenceNode
 import studio.sculk.Secret
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
@@ -72,8 +74,9 @@ public class ConfigOptions<T : Any> internal constructor(private val file: Strin
 
     /**
      * Creates a missing file readable and writable by its owner alone, where the file system has POSIX
-     * permissions, for a file that holds credentials as plain `String`s. A type that holds a [ConfigSecret]
-     * anywhere gets this without asking. An existing file always keeps the permissions it has.
+     * permissions, for a file that holds credentials as plain `String`s not marked [SecretValue]. A type that holds
+     * a [ConfigSecret] or a [SecretValue] property anywhere gets this without asking. An existing file always keeps
+     * the permissions it has.
      */
     @SculkExperimental
     public var ownerOnly: Boolean = false
@@ -156,13 +159,38 @@ public class MigrationBuilder internal constructor() {
      * the same kinds, any `Number`, `Collection` or `Map` with text keys, and its text is written as file
      * text, so a placeholder it keeps stays one. Entries of a section that remain keep their comments.
      * Does nothing if [path] is absent; an exception from [change] fails the load as an [InvalidConfig] at [path].
+     *
+     * [path] may reach many values: `*` stands for every key of a section or map, `[*]` for every item of a list,
+     * `[2]` for one item, and `**` for any depth, so `menus.*.item` changes the item of every menu and
+     * `rewards[*].command` the command of every reward. A key that is not letters, digits, `-` and `_` is quoted, as
+     * in `sounds."block.note"`. Each value reached is changed on its own, a value before those inside it. Throws
+     * [IllegalArgumentException] for a path that is not one.
      */
     @SculkExperimental
     public fun transform(path: String, change: (value: Any?) -> Any?) {
         require(path.isNotBlank()) { "A transform needs the dotted path of a key." }
-        steps += { root, version ->
-            if (YamlTree.transform(root, path, version, change)) ConfigChange.Transformed(path, version) else null
+        if (!ConfigPatterns.extended(path)) {
+            steps += { root, version ->
+                if (YamlTree.transform(root, path, version, change)) ConfigChange.Transformed(path, version) else null
+            }
+            return
         }
+        val pattern = requireNotNull(ConfigPatterns.parse(path)) { "$path is not a path such as menus.*.item or rewards[*].command." }
+        steps += { root, version ->
+            val changed = ConfigPatterns.find(root, pattern).count { YamlTree.transform(it, version, change) }
+            if (changed > 0) ConfigChange.Transformed(path, version) else null
+        }
+    }
+
+    /**
+     * Transforms the value of every key named [key], at any depth: in sections, maps and the items of lists, as
+     * `transform("**.$key")` does, such as every `icon` of every menu and button. Keys the plugin no longer reads
+     * are reached too.
+     */
+    @SculkExperimental
+    public fun transformAll(key: String, change: (value: Any?) -> Any?) {
+        require(key.isNotEmpty()) { "transformAll needs the name of a key." }
+        transform("**." + ConfigPaths.quote(key), change)
     }
 
     /** Sets a scalar to [value] exactly as written, replacing what was there. */
@@ -171,6 +199,21 @@ public class MigrationBuilder internal constructor() {
         steps += { root, version ->
             YamlTree.set(root, path, YamlEncoding.scalar(value))
             ConfigChange.Set(path, value, version)
+        }
+    }
+
+    /**
+     * Sets the key at [path] to [value], creating the sections on the way: a number, a boolean, null, a list, or a
+     * map with text keys, written as the file would write it, its text as file text. A `String` goes to the other
+     * `set`, which writes it exactly as given. Throws [IllegalArgumentException] for a value of any other kind.
+     */
+    @SculkExperimental
+    public fun set(path: String, value: Any?) {
+        val written = Sections.write(value, text = { it })
+        val shown = (written as? ScalarNode)?.value ?: if (written is SequenceNode) "a list" else "a section"
+        steps += { root, version ->
+            YamlTree.set(root, path, Sections.write(value, text = { it }))
+            ConfigChange.Set(path, shown, version)
         }
     }
 }
@@ -188,6 +231,21 @@ public class Violations internal constructor() {
      */
     public fun ensure(condition: Boolean, path: String, expected: String, received: () -> Any?) {
         if (!condition) problems += Problem(path, expected, received().toString())
+    }
+
+    /**
+     * Reports the key at [path] unless [value] names a time zone, such as `Europe/Amsterdam`, `UTC` or `+02:00`, for a
+     * zone kept as text: `zone("schedule.zone", schedule.zone)`.
+     */
+    @SculkExperimental
+    public fun zone(path: String, value: String) {
+        val known = try {
+            ZoneIdSerializer.read(value.trim())
+            true
+        } catch (_: IllegalArgumentException) {
+            false
+        }
+        ensure(known, path, "a time zone such as Europe/Amsterdam, UTC or +02:00") { value }
     }
 }
 
