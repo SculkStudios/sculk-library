@@ -112,7 +112,7 @@ class ConfigAdminCheckPlugin : JavaPlugin(), Listener {
             bot.answerDialog("Save", "f0" to "Shop", "f1" to 45, "f2" to false, "f3" to "hard-core")
             val said = bot.await("CHAT") { it.fields[0].startsWith("Saved") || it.fields[0].startsWith("Not saved") }
             val value = settings.value
-            (said.fields[0] == "Saved 3 setting(s)." && value == ShopSettings("Shop", 45, false, Mode.HARD_CORE)) to "said '${said.fields[0]}', value $value"
+            (said.fields[0] == "Saved 3 change(s)." && value == ShopSettings("Shop", 45, false, Mode.HARD_CORE)) to "said '${said.fields[0]}', value $value"
         }
         results.verdict("invalid-changes-are-refused") {
             admin.open(player, settings).getOrThrow()
@@ -134,7 +134,7 @@ class ConfigAdminCheckPlugin : JavaPlugin(), Listener {
             check(settings.value.open) { "a click saved before Save" }
             bot.click(SAVE)
             val said = bot.await("CHAT") { it.fields[0].startsWith("Saved") || it.fields[0].startsWith("Not saved") }
-            (said.fields[0] == "Saved 1 setting(s)." && !settings.value.open) to "said '${said.fields[0]}', value ${settings.value}"
+            (said.fields[0] == "Saved 1 change(s)." && !settings.value.open) to "said '${said.fields[0]}', value ${settings.value}"
         }
         results.verdict("invalid-changes-are-refused") {
             bot.click(1, "DROP") // Q on a number asks for a value in an anvil
@@ -154,12 +154,14 @@ class ConfigAdminCheckPlugin : JavaPlugin(), Listener {
         results.verdict("list-entries-are-edited") {
             val menu = ConfigAdmin(sculk, dialogs, menus, surfaces = listOf(ConfigAdminSurface.MENU))
             menu.open(player, rewards).getOrThrow()
-            bot.await("WINDOW")
-            bot.awaitSlot(0, "prizes")
-            bot.click(0) // opens the list
-            bot.awaitSlot(1, "#2")
+            val file = bot.await("WINDOW") { it.fields[2] == "rewards.yml" }.fields[0]
+            bot.awaitView(file) { it[0] == "prizes" }
+            // The list draws its entries, then reopens under its breadcrumb title; a click before that lands on the old window.
+            bot.click(0)
+            val list = bot.await("WINDOW") { it.fields[2] == "rewards.yml › prizes" }.fields[0]
+            bot.awaitView(list) { it[1] == "#2" }
             bot.click(0, "SHIFT") // copies diamonds below itself
-            bot.awaitSlot(2, "#3")
+            bot.awaitView(list) { it[2] == "#3" }
             bot.click(2, "DROP") // the first Q only asks for a second
             bot.click(2, "DROP") // deletes emeralds
             bot.click(SAVE)
