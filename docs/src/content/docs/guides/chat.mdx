@@ -48,7 +48,8 @@ chat.prefetch { id -> mapOf("rank" to ranks.load(id)) }
 - Placeholders: `<sender>` (display name), `<sender_name>`, `<message>`, `<channel>`, the sender's
   values in `chat.values`, and a channel's own `ChatValues`.
 - A format can differ per viewer: `ChatFormat { sender, viewer -> if (viewer?.hasPermission("staff") == true) staffTemplate else template }`.
-  `viewer` is null for the console.
+  `viewer` is null for the console. Each render reads the template and channel values once and uses
+  that snapshot for both the cache key and the displayed text.
 - To let some players style their messages, give `ChatSettings(formatting = Permission("chat.color"))`.
   They get colours, decorations and reset (gradient and rainbow on request through `allowedTags`);
   click, hover, insertion, selector, NBT and score tags stay literal for everyone.

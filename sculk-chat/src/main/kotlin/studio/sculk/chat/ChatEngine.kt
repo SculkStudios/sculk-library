@@ -49,15 +49,18 @@ internal class Prepared(
     val mentioned: Map<UUID, Pattern>,
     /** Paper's signature of the original message, for deletion; null when unsigned. */
     val signature: Any?,
-    private val render: (Prepared, ChatPlayer?) -> Component,
+    private val render: (Prepared, RenderKey) -> Component,
 ) {
-    private val rendered = ConcurrentHashMap<Any, Component>()
+    data class RenderKey(val template: String, val values: Map<String, Any?>, val mention: Pattern?)
+
+    private val rendered = ConcurrentHashMap<RenderKey, Component>()
 
     // Viewers who see the same template and values share one render; a mentioned viewer gets their own.
     fun render(viewer: ChatPlayer?): Component {
-        val mention = viewer?.id?.takeIf { it in mentioned }
-        val key = listOf(channel.format.template(sender, viewer), channel.values.values(sender, viewer), mention)
-        return rendered.getOrPut(key) { render(this, viewer) }
+        val template = channel.format.template(sender, viewer)
+        val values = channel.values.values(sender, viewer).toMap()
+        val key = RenderKey(template, values, viewer?.let { mentioned[it.id] })
+        return rendered.getOrPut(key) { render(this, key) }
     }
 }
 
@@ -352,14 +355,14 @@ internal class ChatEngine(
         }
     }
 
-    private fun build(message: Prepared, viewer: ChatPlayer?): Component {
+    private fun build(message: Prepared, key: Prepared.RenderKey): Component {
         val sender = message.sender
         var body = if (settings.formatting?.let { sender.hasPermission(it.node) } == true) {
             playerMini.deserialize(message.text)
         } else {
             Component.text(message.text)
         }
-        val mention = viewer?.let { message.mentioned[it.id] }
+        val mention = key.mention
         if (mention != null) {
             body = body.replaceText(
                 TextReplacementConfig.builder()
@@ -370,12 +373,12 @@ internal class ChatEngine(
         }
         val values = LinkedHashMap<String, Any?>()
         values.putAll(this.values.of(sender.id))
-        values.putAll(message.channel.values.values(sender, viewer))
+        values.putAll(key.values)
         values["sender"] = sender.displayName
         values["sender_name"] = sender.name
         values["message"] = body
         values["channel"] = message.channel.name
-        return text.render(message.channel.format.template(sender, viewer), values)
+        return text.render(key.template, values)
     }
 
     private fun canRead(player: ChatPlayer, channel: ChatChannel): Boolean = channel.read?.let { player.hasPermission(it.node) } ?: true
