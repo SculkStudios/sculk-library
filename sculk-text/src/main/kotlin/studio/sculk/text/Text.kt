@@ -4,7 +4,6 @@ import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.ComponentLike
 import net.kyori.adventure.text.minimessage.MiniMessage
 import net.kyori.adventure.text.minimessage.tag.Tag
-import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
@@ -81,7 +80,7 @@ public class Text private constructor(
     public fun render(template: String, vararg values: Pair<String, Any?>): Component = render(template, resolverOf(values.asList()))
 
     /** Renders [template] with the entries of [values] as placeholders, exactly as the vararg overload does. */
-    public fun render(template: String, values: Map<String, Any?>): Component = render(template, resolverOf(values.toList()))
+    public fun render(template: String, values: Map<String, Any?>): Component = render(template, resolverOf(values))
 
     /**
      * Renders [template] with a resolver built elsewhere, such as a placeholder context. A tag
@@ -118,7 +117,7 @@ public class Text private constructor(
      * `render(template, TagResolver.resolver(placeholders(values), context))`.
      */
     @SculkExperimental
-    public fun placeholders(values: Map<String, Any?>): TagResolver = resolverOf(values.toList())
+    public fun placeholders(values: Map<String, Any?>): TagResolver = resolverOf(values)
 
     /** This renderer with a different theme, its MiniMessage and glyphs kept, and an empty cache. */
     public fun withTheme(theme: Theme): Text = Text(theme, miniMessage, cacheSize, glyphs)
@@ -131,21 +130,29 @@ public class Text private constructor(
     @SculkExperimental
     public fun withGlyphs(glyphs: Glyphs): Text = Text(theme, miniMessage, cacheSize, glyphs.resolver())
 
-    @OptIn(SculkExperimental::class)
     internal fun resolverOf(values: List<Pair<String, Any?>>): TagResolver {
         if (values.isEmpty()) return TagResolver.empty()
-        return TagResolver.resolver(
-            values.map { (name, value) ->
-                TagNames.requireValid(name, "Placeholder")
-                when (value) {
-                    is ComponentLike -> Placeholder.component(name, value)
-                    is TextAction -> TagResolver.resolver(name, Tag.styling(value.event))
-                    is TextHover -> TagResolver.resolver(name, Tag.styling(value.event))
-                    null -> Placeholder.component(name, Component.empty())
-                    else -> Placeholder.unparsed(name, value.toString())
-                }
-            },
-        )
+        return ValueTags(values.map { TagNames.requireValid(it.first, "Placeholder") }, values.map { tagOf(it.second) })
+    }
+
+    private fun resolverOf(values: Map<String, Any?>): TagResolver {
+        if (values.isEmpty()) return TagResolver.empty()
+        val names = ArrayList<String>(values.size)
+        val tags = ArrayList<Tag>(values.size)
+        for ((name, value) in values) {
+            names += TagNames.requireValid(name, "Placeholder")
+            tags += tagOf(value)
+        }
+        return ValueTags(names, tags)
+    }
+
+    @OptIn(SculkExperimental::class)
+    private fun tagOf(value: Any?): Tag = when (value) {
+        is ComponentLike -> Tag.selfClosingInserting(value)
+        is TextAction -> Tag.styling(value.event)
+        is TextHover -> Tag.styling(value.event)
+        null -> Tag.selfClosingInserting(Component.empty())
+        else -> Tag.selfClosingInserting(Component.text(value.toString()))
     }
 
     @SculkStable
@@ -176,6 +183,26 @@ public class Text private constructor(
 
         // Adventure before 4.25 has no object components and would print these tags as text.
         private val NO_OBJECTS = TagResolver.resolver(setOf("sprite", "head")) { _, _ -> Tag.selfClosingInserting(Component.empty()) }
+    }
+}
+
+/**
+ * A render's values as tags by name: what `TagResolver.resolver` over one `Placeholder` each resolves, without building
+ * its map and a resolver per value on every render. Like that map it takes no arguments, and a name given twice resolves
+ * to its last value.
+ */
+internal class ValueTags(private val names: List<String>, private val tags: List<Tag>) : TagResolver.WithoutArguments {
+    override fun resolve(name: String): Tag? {
+        val index = indexOf(name)
+        return if (index < 0) null else tags[index]
+    }
+
+    override fun has(name: String): Boolean = indexOf(name) >= 0
+
+    private fun indexOf(name: String): Int {
+        var index = names.size - 1
+        while (index >= 0 && names[index] != name) index--
+        return index
     }
 }
 
