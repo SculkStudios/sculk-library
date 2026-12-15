@@ -9,4 +9,5 @@ dependencies {
     api(project(":sculk-testkit"))
     // Tests that use these fakes already compile against Paper; the kit never brings its own copy.
     compileOnly(libs.paper.api.floor)
+    testImplementation(libs.paper.api.floor)
 }
