@@ -130,8 +130,9 @@ internal class VirtualEntityImpl(
 ) : VirtualEntity {
     private val lock = Any()
 
+    // Each viewer with a token of this showing, which a click keeps: hidden and shown again is another one.
     // Changed under lock; read without it by clicks, so a connection never waits for a broadcast.
-    private val shownTo = ConcurrentHashMap.newKeySet<UUID>()
+    private val shownTo = ConcurrentHashMap<UUID, Any>()
     private var at = position
     private var current = values
     private var closed = false
@@ -139,24 +140,25 @@ internal class VirtualEntityImpl(
     @Volatile private var clickHandler: ((VirtualClick) -> Unit)? = null
 
     @Volatile private var checksReach = true
-    private val pendingClicks = ConcurrentHashMap.newKeySet<UUID>()
+    private val pendingClicks = ConcurrentHashMap.newKeySet<Any>()
 
     override val position: EntityPosition get() = synchronized(lock) { at }
     override val values: EntityValues get() = synchronized(lock) { current }
-    override val viewers: Set<UUID> get() = synchronized(lock) { shownTo.toSet() }
+    override val viewers: Set<UUID> get() = synchronized(lock) { shownTo.keys.toSet() }
 
-    internal fun sees(viewer: UUID): Boolean = viewer in shownTo
+    /** Stands for [viewer] seeing this entity from now until it is hidden, or null when they do not. */
+    internal fun showing(viewer: UUID): Any? = shownTo[viewer]
     override val isClosed: Boolean get() = synchronized(lock) { closed }
 
     override fun show(viewer: UUID): Boolean = synchronized(lock) {
         check(!closed) { "Virtual entity $entityId is closed." }
-        if (!shownTo.add(viewer)) return false
+        if (shownTo.putIfAbsent(viewer, Any()) != null) return false
         spawnFor(viewer)
         true
     }
 
     override fun hide(viewer: UUID): Boolean = synchronized(lock) {
-        if (!shownTo.remove(viewer)) return false
+        if (shownTo.remove(viewer) == null) return false
         destroyFor(viewer)
         true
     }
@@ -167,9 +169,9 @@ internal class VirtualEntityImpl(
         at = position
         if (engine.source.teleports) {
             val teleport = TeleportEntity(entityId, position)
-            shownTo.forEach { engine.deliver(it, world, teleport) }
+            shownTo.keys.forEach { engine.deliver(it, world, teleport) }
         } else {
-            shownTo.forEach(::spawnFor)
+            shownTo.keys.forEach(::spawnFor)
         }
     }
 
@@ -178,7 +180,7 @@ internal class VirtualEntityImpl(
         EntityStore.checkFields(entityType, values)
         current = current.merge(values)
         val change = EntityMetadata(entityId, withWholeFlags(values))
-        if (values.fields.isNotEmpty()) shownTo.forEach { engine.deliver(it, world, change) }
+        if (values.fields.isNotEmpty()) shownTo.keys.forEach { engine.deliver(it, world, change) }
     }
 
     // The flags share one byte on the wire, where a flag left out is cleared: one that changes takes the others along.
@@ -194,33 +196,33 @@ internal class VirtualEntityImpl(
 
     // On the connection's thread: the budget and the pending mark are taken before anything is scheduled,
     // so a flood of clicks costs one task per viewer and entity at most.
-    internal fun clicked(viewer: UUID, packet: InteractEntity) {
-        if (engine.repeatsLastUse(viewer, entityId, packet)) return
+    internal fun clicked(viewer: UUID, showing: Any, packet: InteractEntity) {
+        if (engine.repeatsLastUse(viewer, showing, packet)) return
         val handler = clickHandler ?: return
         if (!engine.admitsClick(viewer)) return
-        if (!pendingClicks.add(viewer)) return
+        if (!pendingClicks.add(showing)) return
         val click = VirtualClick(viewer, this, packet.action, packet.hand, packet.sneaking)
         val reach = checksReach
-        engine.onViewer(viewer, release = { pendingClicks.remove(viewer) }) {
-            // The entity may have been hidden or closed while the click waited for the viewer's thread.
-            if (sees(viewer) && (!reach || engine.reaches(viewer, world, position))) handler(click)
+        engine.onViewer(viewer, release = { pendingClicks.remove(showing) }) {
+            // While the click waited for the viewer's thread, the entity may have gone from them or they from its world.
+            if (shownTo[viewer] !== showing || engine.source.world(viewer) != world) return@onViewer
+            if (!reach || engine.reaches(viewer, world, position)) handler(click)
         }
     }
 
     internal fun resend(viewer: UUID) = synchronized(lock) {
-        if (!closed && viewer in shownTo) spawnFor(viewer)
+        if (!closed && shownTo.containsKey(viewer)) spawnFor(viewer)
     }
 
     internal fun forget(viewer: UUID) = synchronized(lock) {
-        pendingClicks.remove(viewer)
-        shownTo.remove(viewer)
+        shownTo.remove(viewer)?.let(pendingClicks::remove)
     }
 
     override fun close() {
         val viewers = synchronized(lock) {
             if (closed) return
             closed = true
-            shownTo.toList().also { shownTo.clear() }
+            shownTo.keys.toList().also { shownTo.clear() }
         }
         viewers.forEach(::destroyFor)
         store.removed(this)

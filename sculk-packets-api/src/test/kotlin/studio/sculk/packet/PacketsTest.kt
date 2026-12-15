@@ -338,6 +338,41 @@ class PacketsTest {
     }
 
     @Test
+    fun `a click belongs to the showing it was made in, and to the viewer's world`() {
+        val entity = packets.entities(runtime.scope)
+            .spawn("minecraft:interaction", world, EntityPosition(0.0, 64.0, 0.0), viewers = listOf(steve.id))
+        val clicks = CopyOnWriteArrayList<InteractEntity.Action>()
+        entity.onClick(checkReach = false) { clicks += it.action }
+        fun click(action: InteractEntity.Action) = packets.clientSends(
+            steve.id,
+            InteractEntity(
+                entity.entityId,
+                action,
+                InteractEntity.Hand.MAIN_HAND.takeIf { action != InteractEntity.Action.ATTACK },
+                sneaking = false,
+            ),
+        )
+
+        click(InteractEntity.Action.ATTACK)
+        entity.hide(steve.id)
+        entity.show(steve.id)
+        runtime.executor.tick()
+        assertEquals(emptyList<InteractEntity.Action>(), clicks)
+
+        click(InteractEntity.Action.ATTACK)
+        entity.hide(steve.id)
+        entity.show(steve.id)
+        click(InteractEntity.Action.INTERACT)
+        runtime.executor.tick()
+        assertEquals(listOf(InteractEntity.Action.INTERACT), clicks, "an earlier showing's click holds up no new one")
+
+        click(InteractEntity.Action.ATTACK)
+        packets.moveTo(steve.id, nether)
+        runtime.executor.tick()
+        assertEquals(1, clicks.size)
+    }
+
+    @Test
     fun `display fields are refused on entities that have none`() {
         val entities = packets.entities(runtime.scope)
         assertThrows<IllegalArgumentException> {

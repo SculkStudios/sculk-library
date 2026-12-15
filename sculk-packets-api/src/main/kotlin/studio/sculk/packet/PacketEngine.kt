@@ -272,29 +272,30 @@ internal class PacketEngine(
             val click = event.packet
             val world = source.world(event.viewer) ?: return@register
             val entity = entitiesById[world to click.entityId] ?: return@register
-            if (!entity.sees(event.viewer)) return@register
+            val showing = entity.showing(event.viewer) ?: return@register
             // The server knows no entity by this id; handing it on would only make it log the miss.
             event.cancelled = true
-            entity.clicked(event.viewer, click)
+            entity.clicked(event.viewer, showing, click)
         }
     }
 
     /**
      * Whether [use] is the second half of one vanilla right click: the client sends INTERACT_AT and
-     * then INTERACT for the same entity and hand in one tick. Attacks are never merged.
+     * then INTERACT for the same entity and hand in one tick. Attacks are never merged. [showing] stands
+     * for the entity, whose id another world's may share.
      */
-    internal fun repeatsLastUse(viewer: UUID, entityId: Int, use: InteractEntity): Boolean {
+    internal fun repeatsLastUse(viewer: UUID, showing: Any, use: InteractEntity): Boolean {
         if (use.action == InteractEntity.Action.ATTACK) return false
         val now = runtime.clock.monotonicNanos()
-        val previous = lastUse.put(viewer, LastUse(entityId, use.action, use.hand, now))
+        val previous = lastUse.put(viewer, LastUse(showing, use.action, use.hand, now))
         return previous != null &&
-            previous.entityId == entityId &&
+            previous.showing === showing &&
             previous.hand == use.hand &&
             previous.action != use.action &&
             now - previous.nanos <= SAME_CLICK_NANOS
     }
 
-    private class LastUse(val entityId: Int, val action: InteractEntity.Action, val hand: InteractEntity.Hand?, val nanos: Long)
+    private class LastUse(val showing: Any, val action: InteractEntity.Action, val hand: InteractEntity.Hand?, val nanos: Long)
 
     /**
      * Whether [viewer] may have one more click handled, on the connection's thread before anything is

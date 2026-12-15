@@ -14,6 +14,9 @@ import studio.sculk.packet.spi.PacketVerdict
 import studio.sculk.testkit.FakeRuntime
 import studio.sculk.version.MinecraftVersion
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /** What virtual entities and client blocks leave on a client and in their scopes, whatever a close or a world change interrupts. */
 class StoreLifecycleTest {
@@ -160,14 +163,19 @@ class StoreLifecycleTest {
         backend.worlds[steve] = OVERWORLD
         val entity = packets.entities(runtime.scope).spawn("minecraft:interaction", OVERWORLD, HERE, viewers = listOf(steve))
         val click = InteractEntity(entity.entityId, InteractEntity.Action.ATTACK, null, sneaking = false)
-        var verdict: PacketVerdict? = null
+        var duringSend: PacketVerdict? = null
         backend.onSend = {
             backend.onSend = {}
-            // Another connection's thread, while this one holds the entity for the whole send.
-            Thread { verdict = backend.sink.received(steve, click) }.apply { start() }.join(5_000)
+            // Another connection's thread, which must answer while this one still holds the entity for the send.
+            val verdict = CompletableFuture.supplyAsync { backend.sink.received(steve, click) }
+            duringSend = try {
+                verdict.get(5, TimeUnit.SECONDS)
+            } catch (_: TimeoutException) {
+                null
+            }
         }
         entity.move(EntityPosition(1.0, 64.0, 0.0))
-        assertEquals(PacketVerdict.Cancel, verdict)
+        assertEquals(PacketVerdict.Cancel, duringSend)
     }
 
     private companion object {
