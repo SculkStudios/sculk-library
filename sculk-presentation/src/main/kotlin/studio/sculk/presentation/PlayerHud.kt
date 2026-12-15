@@ -27,6 +27,7 @@ public class PlayerHud internal constructor(
     internal val layout: HudLayout,
     private val text: Text,
     private val placeholders: PlaceholderRegistry?,
+    internal var ruleOwner: Huds.RuleRegistration?,
 ) {
     private val sink: HudSink = PaperSink(huds.tasks, player, huds.names, huds.lanes).let { native ->
         huds.boards?.let { BoardSink(native, it.attach(player, ::refresh)) } ?: native

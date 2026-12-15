@@ -124,8 +124,10 @@ val rules = hudRules {
 huds.rules(rules, recheckTicks = 100)
 ```
 
-The matching rule of highest priority wins, the first declared among equals; a player no rule matches
-sees no HUD. Rules are applied on join and on a world change, and checked again every `recheckTicks`
+The matching rule of highest priority wins, the first declared among equals. A player who no longer
+matches after a rule change loses the HUD the previous rules showed. Independently shown HUDs stay
+open when no rule matches, even if the rules name the same layout.
+Rules are applied on join and on a world change, and checked again every `recheckTicks`
 on each player's thread, because no event says a permission or a condition changed. A player who
 already sees the chosen layout keeps it untouched. Rules replace a `default` while they apply, and
 closing the handle `rules` returns removes the HUDs they showed. `rules.layoutFor(player)` answers in a

@@ -74,7 +74,7 @@ internal class NameBoards(private val tasks: OwnerTasks, val main: () -> Scorebo
      */
     fun sweep() {
         tasks.onGlobal {
-            val main = Bukkit.getScoreboardManager().mainScoreboard
+            val main = main()
             for (team in main.teams.toList()) {
                 if (team.name.startsWith(TEAM) && Bukkit.getPlayerExact(team.name.removePrefix(TEAM)) == null) team.unregister()
             }

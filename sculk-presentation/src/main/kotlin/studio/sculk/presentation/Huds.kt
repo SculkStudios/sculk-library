@@ -82,16 +82,18 @@ public class Huds internal constructor(
     internal val text: Text,
     internal val boards: HudBoards? = null,
     internal val lanes: ActionBarLanes? = null,
+    internal val names: NameBoards = NameBoards(tasks),
 ) {
     private val huds = ConcurrentHashMap<UUID, PlayerHud>()
     private val listener = JoinAndQuit()
 
     // The layout every joining player is shown; a new default replaces it, and only its own handle clears it.
     private val joining = AtomicReference<HudLayout?>()
-    internal val names = NameBoards(tasks)
 
     // The rules choosing each player's layout, replacing the joining default while set.
-    private val ruling = AtomicReference<HudRules?>()
+    internal class RuleRegistration(val rules: HudRules)
+
+    private val ruling = AtomicReference<RuleRegistration?>()
 
     // Players who turned their HUD off: read from their data on join, written there on the player's thread.
     private val hidden = ConcurrentHashMap.newKeySet<UUID>()
@@ -133,10 +135,14 @@ public class Huds internal constructor(
      */
     public fun show(player: Player, layout: HudLayout): SculkResult<PlayerHud> {
         unsupported(layout)?.let { return it }
-        val hud = PlayerHud(this, plugin, player, layout, text, placeholders)
+        return SculkResult.success(install(player, layout, null))
+    }
+
+    private fun install(player: Player, layout: HudLayout, owner: RuleRegistration?): PlayerHud {
+        val hud = PlayerHud(this, plugin, player, layout, text, placeholders, owner)
         huds.put(player.uniqueId, hud)?.close()
         hud.start()
-        return SculkResult.success(hud)
+        return hud
     }
 
     /**
@@ -165,26 +171,28 @@ public class Huds internal constructor(
      * this `Huds` does: on join, on a world change, and every [recheckTicks] ticks for permissions and conditions,
      * which no event announces. A player no rule matches sees no HUD of these rules; a player who [hide]s theirs
      * sees none. Rules replace any [default] while they apply. Closing the handle closes the HUDs the rules
-     * showed. Fails as [show] does for any rule's layout, showing nothing.
+     * showed. Replacing rules removes their HUD for players the new rules do not match, leaving independently
+     * shown HUDs alone. Fails as [show] does for any rule's layout, showing nothing.
      */
     @SculkExperimental
     public fun rules(rules: HudRules, recheckTicks: Int = DEFAULT_RECHECK_TICKS): SculkResult<SculkHandle> {
         require(recheckTicks >= 1) { "rules are checked every tick at most, not every $recheckTicks" }
         rules.rules.firstNotNullOfOrNull { unsupported(it.layout) }?.let { return it }
-        ruling.set(rules)
+        val registration = RuleRegistration(rules)
+        ruling.set(registration)
         plugin.server.onlinePlayers.forEach { player -> tasks.onEntity(player) { apply(player) } }
-        recheck(rules, recheckTicks)
+        recheck(registration, recheckTicks)
         return SculkResult.success(
             SculkHandle.once {
-                if (ruling.compareAndSet(rules, null)) {
-                    val layouts = rules.rules.map { it.layout }
-                    huds.values.filter { hud -> layouts.any { it === hud.layout } }.forEach(PlayerHud::close)
+                if (ruling.compareAndSet(registration, null)) {
+                    // A replacement may close before its first check has taken over the preceding HUDs.
+                    plugin.server.onlinePlayers.forEach { player -> tasks.onEntity(player) { apply(player) } }
                 }
             },
         )
     }
 
-    private fun recheck(rules: HudRules, every: Int) {
+    private fun recheck(rules: RuleRegistration, every: Int) {
         tasks.onGlobal(delayTicks = every) {
             if (closed || ruling.get() !== rules) return@onGlobal
             plugin.server.onlinePlayers.forEach { player -> tasks.onEntity(player) { apply(player) } }
@@ -194,14 +202,15 @@ public class Huds internal constructor(
 
     // Player thread only: shows the layout the rules choose, leaving a HUD that is already it untouched.
     private fun apply(player: Player) {
-        val rules = ruling.get() ?: return
         if (closed || !player.isOnline) return
+        val registration = ruling.get()
         val current = huds[player.uniqueId]
-        val ruled = current?.takeIf { hud -> rules.rules.any { it.layout === hud.layout } }
-        val chosen = if (player.uniqueId in hidden) null else rules.layoutFor(player)
+        val chosen = if (player.uniqueId in hidden) null else registration?.rules?.layoutFor(player)
+        if (ruling.get() !== registration) return
         when {
-            chosen == null -> ruled?.close()
-            current?.layout !== chosen -> show(player, chosen)
+            chosen == null -> if (current?.ruleOwner != null) current.close()
+            current == null || current.layout !== chosen -> install(player, chosen, registration)
+            current.ruleOwner != null && current.ruleOwner !== registration -> current.ruleOwner = registration
         }
     }
 
