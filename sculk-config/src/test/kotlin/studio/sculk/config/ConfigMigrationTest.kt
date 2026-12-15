@@ -68,6 +68,24 @@ class ConfigMigrationTest {
     }
 
     @Test
+    fun `duplicate keys report the second line and path before any upgrade`() {
+        for ((original, path, line) in listOf(
+            Triple("rows: 2\n'rows': 3\n", "rows", 2),
+            Triple("rewards:\n  points: 1\n  points: 2\n", "rewards.points", 3),
+            Triple("config-version: 1\nconfig-version: 2\n", "config-version", 2),
+            Triple("list:\n  - rows: 1\n    rows: 2\n", "list[0].rows", 3),
+        )) {
+            file.writeText(original)
+            for (failure in listOf(SculkConfig.plan<VoteSettings>(file), SculkConfig.load<VoteSettings>(file))) {
+                assertEquals(path, (failure as InvalidConfig).path)
+                assertEquals(line, failure.line)
+                assertEquals("config.yml", failure.file)
+                assertEquals(original, file.readText())
+            }
+        }
+    }
+
+    @Test
     fun `a file without a version key runs the migration from the assumed version and keeps its comments and placeholders`() {
         file.writeText(legacy)
         val config = SculkConfig.load(file, fromLegacy).getOrThrow()

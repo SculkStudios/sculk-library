@@ -16,6 +16,8 @@ import org.snakeyaml.engine.v2.nodes.ScalarNode
 import org.snakeyaml.engine.v2.nodes.SequenceNode
 import org.snakeyaml.engine.v2.nodes.Tag
 import java.util.Optional
+import java.util.IdentityHashMap
+import java.util.Collections
 
 /** Parsing, printing and merging node trees, comments included. */
 internal object YamlTree {
@@ -48,10 +50,32 @@ internal object YamlTree {
         // snakeyaml-engine composes a file of only comments as a comment-tagged mapping over an immutable list, and drops the
         // comments; keys are added to ours, and the comments are read back from the text so the operator's lines survive.
         if (root is MappingNode && root.tag == Tag.COMMENT) return emptyMapping().also { it.blockComments = commentsOf(text) }
-        return root as? MappingNode
+        val mapping = root as? MappingNode
             ?: throw ConfigDecodingException(
                 InvalidConfig("", "", root.line(), "a section of keys at the top of the file", NodeDecoder.describe(root)),
             )
+        checkKeys(mapping, "", Collections.newSetFromMap(IdentityHashMap()))
+        return mapping
+    }
+
+    private fun checkKeys(node: Node, path: String, seen: MutableSet<Node>) {
+        if (!seen.add(node)) return
+        when (node) {
+            is MappingNode -> {
+                val keys = mutableSetOf<String>()
+                for (entry in node.value) {
+                    val key = keyOf(entry) ?: continue
+                    val child = ConfigPaths.key(path, key)
+                    if (!keys.add(key)) {
+                        throw ConfigDecodingException(
+                            InvalidConfig("", child, entry.keyNode.line(), "a unique setting", "a duplicate key"),
+                        )
+                    }
+                    checkKeys(entry.valueNode, child, seen)
+                }
+            }
+            is SequenceNode -> node.value.forEachIndexed { index, item -> checkKeys(item, ConfigPaths.index(path, index), seen) }
+        }
     }
 
     private fun commentsOf(text: String): List<CommentLine> =
