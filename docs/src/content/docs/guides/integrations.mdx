@@ -200,6 +200,10 @@ a refund the provider refused leaves the player charged, so log it. The delivery
 suspend, so it either runs whole or not at all. Once it has started nothing is refunded, even if the
 calling coroutine is cancelled. A purchase is never both delivered and refunded.
 
+A coroutine cancelled before the delivery gets the money back and stays cancelled, so there is no result
+to say when that refund failed. The failure goes to the scope's failure handler instead, which writes the
+account and the price to your plugin's log, and is suppressed on the cancellation.
+
 A withdrawal whose answer came back after the caller's own context was gone, such as a caller running
 on a player who left while the provider worked, is still known: the purchase goes on and refunds it
 when the holder is gone too. A withdrawal that itself stopped part way, which only happens when the
@@ -290,7 +294,8 @@ Nothing is paid twice, and a purchase is never both delivered and refunded. The 
 cancelling the coroutine never cuts it off. The delivery runs at most once, after a charge that
 succeeded, and cancelling the coroutine does not stop it either. The refund runs at most once, and
 only when the purchase knows nothing was delivered: the delivery returned a failure or threw, which
-comes back as an `UndeliveredPurchase`, or the coroutine was cancelled before the delivery started.
+comes back as an `UndeliveredPurchase`, or the coroutine was cancelled before the delivery started. A
+refund that fails after a cancellation is logged through the scope's failure handler with the receipt.
 So write the delivery to hand over everything or nothing, and return a failure only when it handed
 over nothing.
 

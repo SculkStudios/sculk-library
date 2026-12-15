@@ -13,14 +13,18 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.SculkFailure
+import studio.sculk.SculkFailureException
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.SculkScope
 import studio.sculk.execution.withEntity
 import studio.sculk.execution.withGlobal
 import studio.sculk.testkit.FakeBalance
 import studio.sculk.testkit.FakeEntity
 import studio.sculk.testkit.FakeExecutor
 import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 
 @OptIn(SculkExperimental::class)
 class BalancePurchaseTest {
@@ -95,6 +99,71 @@ class BalancePurchaseTest {
     }
 
     @Test
+    fun `a refund the balance refuses after a cancellation is on the cancellation and in the scope's failure handler`() {
+        val refused = SculkFailure.OperationFailed("deposit", IllegalStateException("database down"))
+        points.faults.failNext(refused, matching = "deposit")
+        val (cancelled, reported) = cancelWhileWithdrawing(points)
+        assertSame(refused, (cancelled.suppressed.single() as SculkFailureException).failure)
+        val message = reported.failure.message
+        assertTrue("30" in message && "${buyer.id}" in message && "database down" in message, message)
+        assertEquals(20L, points[buyer.id])
+    }
+
+    @Test
+    fun `a refund that throws after a cancellation is recorded the same way and never replaces the cancellation`() {
+        val broken = object : Balance<Long> by points {
+            override suspend fun deposit(account: UUID, amount: Long): SculkResult<Long?> = error("pool closed")
+        }
+        val (cancelled, reported) = cancelWhileWithdrawing(broken)
+        assertEquals("pool closed", cancelled.suppressed.single().cause?.message)
+        assertEquals("pool closed", reported.cause?.message)
+    }
+
+    /** Buys on a job cancelled as the price is taken; the cancellation the buyer saw and the one failure the scope was told. */
+    private fun cancelWhileWithdrawing(ledger: Balance<Long>): Pair<CancellationException, SculkFailureException> {
+        val reported = mutableListOf<Throwable>()
+        val scope = SculkScope.root("plugin", executor) { reported += it }
+        val cancelling = CancellingBalance(ledger)
+        var delivered = false
+        var seen: CancellationException? = null
+        val buying = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                cancelling.purchase(buyer.id, buyer, 30L) { delivered = true }
+            } catch (cancelled: CancellationException) {
+                seen = cancelled
+                throw cancelled
+            }
+        }
+        cancelling.buyer = buying
+        buying.start()
+        executor.tickUntil { buying.isCompleted }
+        assertFalse(delivered)
+        assertTrue(buying.isCancelled)
+        return checkNotNull(seen) to reported.single() as SculkFailureException
+    }
+
+    @Test
+    fun `the balance is only called in Async, whatever thread the buyer is on and however the delivery fails`() {
+        val ledger = object : Balance<Long> by points {
+            override suspend fun withdraw(account: UUID, amount: Long): SculkResult<Long?> {
+                assertTrue(executor.owns(ExecutionContext.Async), "withdraw left Async")
+                return points.withdraw(account, amount)
+            }
+
+            override suspend fun deposit(account: UUID, amount: Long): SculkResult<Long?> {
+                assertTrue(executor.owns(ExecutionContext.Async), "deposit left Async")
+                return points.deposit(account, amount)
+            }
+        }
+        val thrown = executor.run { withGlobal { ledger.purchase<Long, Unit>(buyer.id, buyer, 30L) { error("inventory full") } } }
+        assertTrue(assertInstanceOf(UndeliveredPurchase::class.java, thrown).refunded, "$thrown")
+        executor.remove(buyer)
+        val gone = executor.run { withGlobal { ledger.purchase(buyer.id, buyer, 30L) { } } }
+        assertTrue(assertInstanceOf(UndeliveredPurchase::class.java, gone).refunded, "$gone")
+        assertEquals(50L, points[buyer.id])
+    }
+
+    @Test
     fun `the fake balance refuses a non-positive amount and faults it cannot model`() {
         val result = executor.run { points.withdraw(buyer.id, 0L) }
         assertInstanceOf(SculkFailure.InvalidInput::class.java, result)
@@ -122,7 +191,7 @@ class BalancePurchaseTest {
     }
 
     /** Withdraws without cancellation, as a real ledger's write does, and cancels the buyer while doing it. */
-    private class CancellingBalance(private val ledger: FakeBalance<Long>) : Balance<Long> by ledger {
+    private class CancellingBalance(private val ledger: Balance<Long>) : Balance<Long> by ledger {
         var buyer: Job? = null
 
         override suspend fun withdraw(account: UUID, amount: Long): SculkResult<Long?> = withContext(NonCancellable) {
