@@ -701,7 +701,9 @@ if (outcome.getOrNull() == true) player.sendMessage("Bought.")
 A conflict is a deadlock or a serialization failure: the engine rolled the transaction back so
 another could finish. Each engine names it its own way, so the dialect recognises it: SQLState
 `40001` and `40P01` everywhere, error codes 1213 (deadlock) and 1205 (lock wait timeout) on MySQL and
-MariaDB, and a busy or locked file on SQLite. No other failure is retried.
+MariaDB, and a busy or locked file on SQLite. MariaDB also reports error 1020 when a locking read
+conflicts with its snapshot. With `innodb_snapshot_isolation` enabled (the default since MariaDB
+11.6.2), the engine rolls back that transaction and a retry starts with a fresh snapshot.
 
 <Aside type="caution">
   Retrying is off unless you ask for it, because a retry runs the whole block again from the start.

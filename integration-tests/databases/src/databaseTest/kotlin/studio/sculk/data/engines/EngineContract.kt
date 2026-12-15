@@ -2,6 +2,7 @@ package studio.sculk.data.engines
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -340,6 +341,29 @@ abstract class EngineContract {
 
         assertInstanceOf(SculkFailure.Timeout::class.java, outcome)
         assertEquals(0L, entries.count().getOrThrow())
+    }
+
+    @Test
+    fun `MariaDB retries a locking read when another connection changed the snapshot`() = real {
+        if (database.engine != DatabaseEngine.MARIADB) return@real
+        val players = database.repository<Player, String>(table("wallets")).getOrThrow()
+        players.insert(Player("a", 0)).getOrThrow()
+        val id = field<String>("id")
+        // Created outside the transaction so the writer borrows a different connection.
+        val write = async(start = CoroutineStart.LAZY) {
+            players.update(id eq "a", field<Int>("coins") setTo 1).getOrThrow()
+        }
+        var attempts = 0
+        val options = TransactionOptions(isolation = Isolation.REPEATABLE_READ, retry = TransactionRetry(maxAttempts = 2))
+        val coins = database.transaction(options) {
+            attempts++
+            players.findById("a").getOrThrow()
+            write.await()
+            players.select(Query.where(id eq "a").forUpdate()).getOrThrow().single().coins
+        }.getOrThrow()
+
+        assertEquals(1, coins)
+        assertEquals(2, attempts)
     }
 
     @Test

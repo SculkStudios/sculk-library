@@ -59,7 +59,11 @@ internal object MariaDbDialect : Dialect {
 
     override fun unlockMigrations(connection: Connection, name: String) = DriverSupport.releaseLock(connection, name)
 
-    override fun isConflict(error: SQLException): Boolean = DriverSupport.isLockConflict(error) || super.isConflict(error)
+    // With innodb_snapshot_isolation MariaDB rolls back a stale locking read as ER_CHECKREAD (HY000).
+    private const val ER_CHECKREAD = 1020
+
+    override fun isConflict(error: SQLException): Boolean =
+        error.errorCode == ER_CHECKREAD || DriverSupport.isLockConflict(error) || super.isConflict(error)
 
     override fun isDuplicateKey(error: SQLException): Boolean = DriverSupport.isDuplicateEntry(error)
 
