@@ -23,6 +23,7 @@ import studio.sculk.config.ConfigFile
 import studio.sculk.config.NotBlank
 import studio.sculk.config.Range
 import studio.sculk.config.SculkConfig
+import studio.sculk.dialog.testing.FakeDialog
 import studio.sculk.getOrThrow
 import studio.sculk.item.item
 import java.nio.file.Path
@@ -172,6 +173,23 @@ class ListEditorTest {
         rewards.menu.click(SAVE)
         assertEquals("Nothing changed.", rewards.messages.last())
         assertEquals(listOf("gold", "diamonds", "emeralds", "coal"), names(rewards()))
+    }
+
+    @Test
+    fun `a dialog saved after the list changed underneath it is refused, and one shown after saves`() = runTest {
+        val rewards = editor()
+        fun form() = FakeDialog(DialogEditor(rewards.config, { true }, rewards.saves).spec("rewards.yml"), rewards.player)
+        fun FakeDialog.keyOf(path: String) = spec.inputs.single { it.label == path }.key
+        val stale = form()
+        rewards.config.update(listOf(ConfigEdit.Insert("wheel[0]"), ConfigEdit.Set("wheel[0].name", "gold"))).getOrThrow()
+        stale.press("Save", mapOf(stale.keyOf("wheel[2].name") to "charcoal"))
+        assertStale(rewards.messages.last(), "Not saved")
+        assertEquals(listOf("gold", "diamonds", "emeralds", "coal"), names(rewards()))
+
+        val fresh = form()
+        fresh.press("Save", mapOf(fresh.keyOf("wheel[3].name") to "charcoal"))
+        assertEquals("Saved 1 change(s).", rewards.messages.last())
+        assertEquals(listOf("gold", "diamonds", "emeralds", "charcoal"), names(rewards()))
     }
 
     private fun assertStale(said: String, lead: String) {

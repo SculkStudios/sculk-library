@@ -106,8 +106,14 @@ internal class EditorHarness<T : Any>(
         }
     } as Player
 
-    private val saves =
-        Saves(Text.DEFAULT, { mayEdit(it, PermissionCheck.node(NODE)) }, { saved += it }, { work, _ -> work() }, "Shop", chat)
+    val saves = Saves(
+        Text.DEFAULT,
+        { mayEdit(it, PermissionCheck.node(NODE)) },
+        { saved += it },
+        { work, _ -> work() },
+        "Shop",
+        chat,
+    )
 
     private val host = object : EditorHost {
         override val textCapacity: Int = TextQuestion.MAX_LENGTH

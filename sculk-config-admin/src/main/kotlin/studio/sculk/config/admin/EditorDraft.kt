@@ -152,9 +152,9 @@ internal class Saves(
     private val owner: String,
     private val messages: ConfigAdminMessages = ConfigAdminMessages(),
 ) {
-    /** Saves [changes], each a path from [ConfigFile.fields] to its new value, as [save] with edits does. */
-    fun save(player: Player, file: ConfigFile<*>, changes: Map<String, String>, then: (Boolean) -> Unit = {}) =
-        save(player, file, changes.map { (path, value) -> ConfigEdit.Set(path, value) }, emptyList(), then)
+    /** Saves [changes], each a path from [ConfigFile.fields] to its new value, after [guards], as [save] with edits does. */
+    fun save(player: Player, file: ConfigFile<*>, changes: Map<String, String>, guards: List<ConfigEdit>, then: (Boolean) -> Unit = {}) =
+        save(player, file, changes.map { (path, value) -> ConfigEdit.Set(path, value) }, guards, then)
 
     /**
      * Saves [edits] after [guards] to [file] for [player], called on the player's thread; [then] runs with whether they
