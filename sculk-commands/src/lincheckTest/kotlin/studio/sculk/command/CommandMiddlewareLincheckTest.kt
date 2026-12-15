@@ -17,10 +17,12 @@ import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.minutes
 
 private val quiet = CommandMessages(cooldown = "", confirm = "")
-private val senders = List(2) { FakeCommandSource("Player$it") }
 
-private fun resetContext(sender: Int, input: String, clock: FakeClock): CommandContext =
-    CommandContext(senders[sender], input, "reset", emptyMap(), Text.DEFAULT, quiet, clock)
+// Fresh senders per test instance: Lincheck builds one per invocation, so no sender keeps the messages of earlier ones.
+private fun senders(): List<FakeCommandSource> = List(2) { FakeCommandSource("Player$it") }
+
+private fun resetContext(sender: FakeCommandSource, input: String, clock: FakeClock): CommandContext =
+    CommandContext(sender, input, "reset", emptyMap(), Text.DEFAULT, quiet, clock)
 
 @Param(name = "sender", gen = IntGen::class, conf = "0:1")
 class CooldownLincheckTest {
@@ -53,11 +55,12 @@ class CooldownLincheckTest {
 class ConfirmationLincheckTest {
     private val confirmation = Confirmation(1.minutes)
     private val clock = FakeClock()
+    private val senders = senders()
 
     @Operation
     suspend fun run(@Param(name = "sender") sender: Int, @Param(name = "input") input: Int): Boolean {
         var proceeded = false
-        confirmation.intercept(resetContext(sender, "reset $input", clock)) { proceeded = true }
+        confirmation.intercept(resetContext(senders[sender], "reset $input", clock)) { proceeded = true }
         return proceeded
     }
 
@@ -71,9 +74,10 @@ class ConfirmationLincheckTest {
         val confirmation = Confirmation(1.minutes)
         val clock = FakeClock()
         val proceeded = AtomicInteger()
+        val sender = senders()[0]
         val request = {
             blocking {
-                confirmation.intercept(resetContext(0, "reset", clock)) { proceeded.incrementAndGet() }
+                confirmation.intercept(resetContext(sender, "reset", clock)) { proceeded.incrementAndGet() }
             }
         }
         request()
