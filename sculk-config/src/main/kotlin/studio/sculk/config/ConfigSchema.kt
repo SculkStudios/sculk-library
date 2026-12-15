@@ -1,0 +1,110 @@
+@file:OptIn(SculkExperimental::class)
+
+package studio.sculk.config
+
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.descriptors.SerialKind
+import kotlinx.serialization.descriptors.StructureKind
+import kotlinx.serialization.descriptors.getContextualDescriptor
+import kotlinx.serialization.modules.SerializersModule
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.config.ConfigCollection.Shape
+
+/**
+ * What the type declares at one place of a configuration: the [declared] descriptor, which says whether it may be
+ * null, the [descriptor] it is read as, and the property's annotations, empty for a list's or a map's entries.
+ */
+internal class Slot(val declared: SerialDescriptor, val descriptor: SerialDescriptor, val annotations: List<Annotation>) {
+    val nullable: Boolean get() = declared.isNullable
+
+    val secret: Boolean get() = descriptor.serialName == SecretSerializer.descriptor.serialName
+
+    /** What it is to an editor; null for what only the file edits: sealed choices and free-form sections. */
+    val shape: Shape? = when {
+        secret -> Shape.VALUE
+        descriptor.serialName == ConfigSection.descriptor.serialName || descriptor.isInline -> null
+        descriptor.kind == StructureKind.CLASS || descriptor.kind == StructureKind.OBJECT -> Shape.SECTION
+        descriptor.kind == StructureKind.LIST -> Shape.LIST
+        descriptor.kind == StructureKind.MAP -> Shape.MAP
+        descriptor.kind is PrimitiveKind || descriptor.kind == SerialKind.ENUM -> Shape.VALUE
+        else -> null
+    }
+
+    /** For a single value, what it holds. */
+    val kind: ConfigField.Kind? = if (shape != Shape.VALUE) {
+        null
+    } else {
+        when (descriptor.kind) {
+            PrimitiveKind.BOOLEAN -> ConfigField.Kind.TOGGLE
+            PrimitiveKind.BYTE, PrimitiveKind.SHORT, PrimitiveKind.INT, PrimitiveKind.LONG -> ConfigField.Kind.WHOLE
+            PrimitiveKind.FLOAT, PrimitiveKind.DOUBLE -> ConfigField.Kind.DECIMAL
+            SerialKind.ENUM -> ConfigField.Kind.CHOICE
+            else -> ConfigField.Kind.TEXT
+        }
+    }
+
+    val choices: List<String>
+        get() = if (kind ==
+            ConfigField.Kind.CHOICE
+        ) {
+            (0 until descriptor.elementsCount).map { enumName(descriptor.getElementName(it)) }
+        } else {
+            emptyList()
+        }
+
+    val range: ClosedFloatingPointRange<Double>?
+        get() = annotations.firstNotNullOfOrNull { annotation ->
+            when (annotation) {
+                is Range -> annotation.min.toDouble()..annotation.max.toDouble()
+                is DecimalRange -> annotation.min..annotation.max
+                else -> null
+            }
+        }
+
+    val comment: List<String> get() = annotations.filterIsInstance<Comment>().flatMap { it.lines.toList() }
+
+    /** The same type, ignoring whether it may be null, so a copied entry can be checked against its new place. */
+    fun sameType(other: Slot): Boolean = descriptor.serialName.removeSuffix("?") == other.descriptor.serialName.removeSuffix("?")
+}
+
+/** Walks a configuration type along a path, without any value. */
+internal object ConfigSchema {
+    fun root(descriptor: SerialDescriptor, module: SerializersModule): Slot = slot(descriptor, emptyList(), module)
+
+    // A @Contextual property is edited as the serializer the module gives it, such as a duration as text.
+    fun slot(declared: SerialDescriptor, annotations: List<Annotation>, module: SerializersModule): Slot {
+        val read = if (declared.kind == SerialKind.CONTEXTUAL) module.getContextualDescriptor(declared) ?: declared else declared
+        return Slot(declared, read, annotations)
+    }
+
+    /** What [step] reaches from [slot], or null when the type has nothing there. */
+    fun child(slot: Slot, step: Step, module: SerializersModule): Slot? {
+        val descriptor = slot.descriptor
+        return when {
+            slot.shape == Shape.SECTION && step is Step.Key -> {
+                val index = (0 until descriptor.elementsCount).firstOrNull { kebab(descriptor.getElementName(it)) == step.name }
+                index?.let { slot(descriptor.getElementDescriptor(it), descriptor.getElementAnnotations(it), module) }
+            }
+
+            slot.shape == Shape.LIST && step is Step.Index -> slot(descriptor.getElementDescriptor(0), emptyList(), module)
+
+            slot.shape == Shape.MAP && step is Step.Key -> slot(descriptor.getElementDescriptor(1), emptyList(), module)
+
+            else -> null
+        }
+    }
+
+    /** For a map, what its keys are. */
+    fun key(slot: Slot, module: SerializersModule): Slot = slot(slot.descriptor.getElementDescriptor(0), emptyList(), module)
+
+    /** Each element of a section, by key, in declaration order. */
+    fun elements(slot: Slot, module: SerializersModule): List<Pair<String, Slot>> = with(slot.descriptor) {
+        (0 until elementsCount).map { kebab(getElementName(it)) to slot(getElementDescriptor(it), getElementAnnotations(it), module) }
+    }
+
+    /** Whether the section's element [key] has no default, so a new entry must be given one. */
+    fun required(slot: Slot, key: String): Boolean = with(slot.descriptor) {
+        (0 until elementsCount).any { kebab(getElementName(it)) == key && !isElementOptional(it) }
+    }
+}

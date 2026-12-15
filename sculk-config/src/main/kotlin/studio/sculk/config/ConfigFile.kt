@@ -3,6 +3,7 @@ package studio.sculk.config
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.serializer
+import org.snakeyaml.engine.v2.nodes.MappingNode
 import studio.sculk.SculkFailure
 import studio.sculk.SculkFailureException
 import studio.sculk.SculkHandle
@@ -101,11 +102,32 @@ public class ConfigFile<T : Any> internal constructor(
     @SculkExperimental
     public fun plan(): SculkResult<ConfigPlan> = synchronized(lock) { ConfigLoader.plan(path, serializer, options) }
 
-    /** The settings an editor can change, depth first, with their current values; see [ConfigField]. */
-    public fun fields(): List<ConfigField> {
-        val (value, text) = synchronized(lock) { current to lastWritten }
-        return ConfigFields.of(serializer, options.module, YamlEncoding.encode(serializer, value, options.module), YamlTree.parse(text))
-    }
+    /**
+     * The settings an editor can change, depth first, with their current values; see [ConfigField]. The settings inside
+     * the entries of lists and maps are listed too, at paths such as `wheel-rewards[2].weight`; [collections] lists
+     * the lists and maps themselves. The settings of a section that is null are not listed until it is set.
+     */
+    public fun fields(): List<ConfigField> = layout(collect = false).fields
+
+    /**
+     * The lists and maps of the configuration, and its sections that may be null, depth first, each before the
+     * collections inside its entries: what an editor needs to add, remove, move and rename entries through [ConfigEdit].
+     * Lists and maps of sealed choices are left to the file.
+     */
+    @SculkExperimental
+    public fun collections(): List<ConfigCollection> = layout(collect = true).collections
+
+    /**
+     * What [fields] would list after [edits], for an editor that shows a change set before saving it, such as the
+     * settings of an entry it inserted. Fails when an edit cannot be applied, as [check] does; the result is not
+     * checked otherwise, so a value a load would refuse is listed as it was entered. Never blocks on file I/O.
+     */
+    @SculkExperimental
+    public fun fields(edits: List<ConfigEdit>): SculkResult<List<ConfigField>> = preview(edits).map { it.fields }
+
+    /** What [collections] would list after [edits]; see [fields] with edits. Never blocks on file I/O. */
+    @SculkExperimental
+    public fun collections(edits: List<ConfigEdit>): SculkResult<List<ConfigCollection>> = preview(edits).map { it.collections }
 
     /**
      * Sets each setting in [changes], a path from [fields] to its new value as text, and saves the
@@ -116,8 +138,25 @@ public class ConfigFile<T : Any> internal constructor(
      *
      * Blocks on file I/O: never call it on a tick thread.
      */
-    public fun update(changes: Map<String, String>): SculkResult<T> {
-        val saved = synchronized(lock) { edited(changes).flatMap(::write) }
+    @OptIn(SculkExperimental::class)
+    public fun update(changes: Map<String, String>): SculkResult<T> = update(sets(changes))
+
+    /**
+     * Applies [edits] in order and saves the result as [save] does, failing the same way: values set, and entries of
+     * lists and maps inserted, copied, removed, moved and renamed, all or none. Each edit addresses the value as the
+     * edits before it left it; see [ConfigEdit]. The result must pass every check a load runs, or nothing changes and
+     * the failure names the path that did not, such as `wheel-rewards[2].weight`. The edits are made to the value as
+     * it is when the file is held, so concurrent updates never undo one another; put [ConfigCollection.unchanged] first
+     * to refuse them instead when an index may have moved since it was read.
+     *
+     * The operator's comments stay with their entries: an entry moved or renamed keeps its own, a removed entry's go
+     * with it, and an inserted entry carries its class's `@Comment` lines, as a generated file would.
+     *
+     * Blocks on file I/O: never call it on a tick thread.
+     */
+    @SculkExperimental
+    public fun update(edits: List<ConfigEdit>): SculkResult<T> {
+        val saved = synchronized(lock) { edited(edits).flatMap { edited -> write(edited.value, edited.replay) } }
         return saved.onSuccess(::notifyAll)
     }
 
@@ -127,17 +166,37 @@ public class ConfigFile<T : Any> internal constructor(
      * entered and saves later. Never blocks on file I/O, so it is safe on a tick thread.
      */
     @SculkExperimental
-    public fun check(changes: Map<String, String>): SculkResult<T> = edited(changes)
+    public fun check(changes: Map<String, String>): SculkResult<T> = check(sets(changes))
 
-    private fun edited(changes: Map<String, String>): SculkResult<T> {
-        val known = fields().associateBy { it.path }
-        val unknown = changes.keys.firstOrNull { it !in known }
-        if (unknown != null) return InvalidConfig(path.name, unknown, null, "a setting of this configuration", unknown)
-        // A non-nullable text setting is always literal text, so empty text or `null` stays text instead of clearing it.
-        val text = changes.keys.filterTo(HashSet()) { key ->
-            known[key]?.let { it.kind == ConfigField.Kind.TEXT && !it.nullable } == true
-        }
-        return ConfigLoader.edit(path, serializer, options, current, changes, text)
+    /**
+     * The value [update] with [edits] would save, checked by the same rules and failing the same way, without writing
+     * the file, changing [value] or running a listener. Never blocks on file I/O, so it is safe on a tick thread.
+     */
+    @SculkExperimental
+    public fun check(edits: List<ConfigEdit>): SculkResult<T> = edited(edits).map { it.value }
+
+    @OptIn(SculkExperimental::class)
+    private fun sets(changes: Map<String, String>): List<ConfigEdit> = changes.map { (key, value) -> ConfigEdit.Set(key, value) }
+
+    @OptIn(SculkExperimental::class)
+    private fun edited(edits: List<ConfigEdit>): SculkResult<ConfigLoader.Edited<T>> =
+        ConfigLoader.edit(path, serializer, options, current, edits)
+
+    private fun layout(collect: Boolean): ConfigLayout {
+        val (value, text) = synchronized(lock) { current to lastWritten }
+        return ConfigLoader.layout(
+            serializer,
+            options,
+            YamlEncoding.encode(serializer, value, options.module),
+            YamlTree.parse(text),
+            collect,
+        )
+    }
+
+    @OptIn(SculkExperimental::class)
+    private fun preview(edits: List<ConfigEdit>): SculkResult<ConfigLayout> {
+        val (value, text) = synchronized(lock) { current to lastWritten }
+        return ConfigLoader.preview(path, serializer, options, value, text, edits)
     }
 
     /** Runs [listener] with the new value after every successful reload or save. */
@@ -199,7 +258,8 @@ public class ConfigFile<T : Any> internal constructor(
     private fun refresh(): SculkResult<T> = synchronized(lock) { ConfigLoader.read(path, serializer, options).map(::install) }
 
     // Caller holds lock, so no reload or other save moves lastWritten between the check and the write.
-    private fun write(value: T): SculkResult<T> = ConfigLoader.save(path, serializer, options, value, lastWritten).map(::install)
+    private fun write(value: T, prepare: (MappingNode) -> Unit = {}): SculkResult<T> =
+        ConfigLoader.save(path, serializer, options, value, lastWritten, prepare).map(::install)
 
     private fun install(loaded: ConfigLoader.Loaded<T>): T {
         lastWritten = loaded.text

@@ -4,6 +4,7 @@ import kotlinx.serialization.KSerializer
 import org.snakeyaml.engine.v2.exceptions.MarkedYamlEngineException
 import org.snakeyaml.engine.v2.exceptions.YamlEngineException
 import org.snakeyaml.engine.v2.nodes.MappingNode
+import org.snakeyaml.engine.v2.nodes.Node
 import org.snakeyaml.engine.v2.nodes.NodeTuple
 import org.snakeyaml.engine.v2.nodes.ScalarNode
 import org.snakeyaml.engine.v2.nodes.Tag
@@ -35,7 +36,7 @@ internal object ConfigLoader {
     /**
      * Merges [value] into the file and writes it only if the merged file loads back as valid, and only
      * if the file still holds [lastWritten]: anything else is an operator's edit, refused as a [ConfigConflict].
-     * A missing file is written anew.
+     * A missing file is written anew. [prepare] edits the file's tree before the merge.
      */
     fun <T : Any> save(
         path: Path,
@@ -43,6 +44,7 @@ internal object ConfigLoader {
         options: ConfigOptions<T>,
         value: T,
         lastWritten: String,
+        prepare: (MappingNode) -> Unit = {},
     ): SculkResult<Loaded<T>> {
         val onDisk = guarded(path, "save") {
             try {
@@ -54,7 +56,7 @@ internal object ConfigLoader {
         return onDisk.flatMap { original ->
             if (original != null && original != lastWritten) return@flatMap ConfigConflict(path.name)
             guarded(path, "save") {
-                val tree = original?.let(YamlTree::parse) ?: YamlTree.emptyMapping()
+                val tree = original?.let(YamlTree::parse)?.also(prepare) ?: YamlTree.emptyMapping()
                 YamlTree.merge(tree, YamlEncoding.encode(serializer, value, options.module)) { text ->
                     Placeholders.resolveLeniently(text, options.environment)
                 }
@@ -68,26 +70,62 @@ internal object ConfigLoader {
         }
     }
 
-    /**
-     * [current] with each path in [changes] set to its literal text, decoded and checked as a load would; nothing is written.
-     * A path in [text] is always text, so `null` or empty text there is that text rather than null.
-     */
+    /** An edited value, and the structural edits a save applies to the file's tree before merging it. */
+    class Edited<T>(val value: T, val replay: (MappingNode) -> Unit)
+
+    /** [current] with [edits] applied in order, decoded and checked as a load would; nothing is written. */
+    @OptIn(SculkExperimental::class)
     fun <T : Any> edit(
         path: Path,
         serializer: KSerializer<T>,
         options: ConfigOptions<T>,
         current: T,
-        changes: Map<String, String>,
-        text: Set<String>,
-    ): SculkResult<T> = guarded(path, "edit") {
-        val tree = YamlEncoding.encode(serializer, current, options.module) as MappingNode
-        changes.forEach { (key, value) ->
-            // Security boundary: edited text comes from players, so a placeholder in it must never read the environment.
-            val escaped = Placeholders.escape(value)
-            YamlTree.set(tree, key, if (key in text) YamlEncoding.text(escaped) else YamlEncoding.scalar(escaped))
-        }
-        decode(tree, serializer, options, DecodeContext(path.name, options.environment, options.module))
+        edits: List<ConfigEdit>,
+    ): SculkResult<Edited<T>> = guarded(path, "edit") {
+        val editing = editing(path, serializer, options, current, raw = null)
+        edits.forEach(editing::apply)
+        Edited(decode(editing.tree, serializer, options, DecodeContext(path.name, options.environment, options.module)), editing::replay)
     }
+
+    /**
+     * The settings and collections of [current] with [edits] applied, read against [text], the file as last written, for
+     * its placeholders. The result is not checked: an edit that cannot be applied fails, a value a load would refuse
+     * does not.
+     */
+    @OptIn(SculkExperimental::class)
+    fun <T : Any> preview(
+        path: Path,
+        serializer: KSerializer<T>,
+        options: ConfigOptions<T>,
+        current: T,
+        text: String,
+        edits: List<ConfigEdit>,
+    ): SculkResult<ConfigLayout> = guarded(path, "edit") {
+        val editing = editing(path, serializer, options, current, YamlTree.parse(text))
+        edits.forEach(editing::apply)
+        layout(serializer, options, editing.tree, editing.raw, collect = true)
+    }
+
+    /** The settings, and with [collect] the collections, of [encoded], read against [raw], the file's tree, for placeholders. */
+    fun <T : Any> layout(serializer: KSerializer<T>, options: ConfigOptions<T>, encoded: Node, raw: Node?, collect: Boolean): ConfigLayout =
+        ConfigLayouts(options.module, keys(options), collect).of(ConfigSchema.root(serializer.descriptor, options.module), encoded, raw)
+
+    // A map key reads the environment as a value does; the encoded tree escapes its keys, so they read as written.
+    private fun keys(options: ConfigOptions<*>): (String) -> String = { text -> Placeholders.resolveLeniently(text, options.environment) }
+
+    private fun <T : Any> editing(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>, current: T, raw: MappingNode?) =
+        ConfigEditing(
+            path.name,
+            ConfigSchema.root(serializer.descriptor, options.module),
+            options.module,
+            keys(options),
+            YamlEncoding.encode(serializer, current, options.module) as MappingNode,
+            raw,
+        ) { tree ->
+            val context = DecodeContext(path.name, options.environment, options.module, lenient = true)
+            val value = ValueDecoder(context, tree, "", ignoredKeys = setOf(SculkConfig.VERSION_KEY)).decodeSerializableValue(serializer)
+            YamlEncoding.encode(serializer, value, options.module) as MappingNode
+        }
 
     private inline fun <T> guarded(path: Path, operation: String, block: () -> T): SculkResult<T> {
         val file = path.name
