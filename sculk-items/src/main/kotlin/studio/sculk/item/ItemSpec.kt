@@ -527,7 +527,11 @@ public class ItemSpecBuilder internal constructor(
     /** How many the stack holds, 1 to [ItemSpec.MAX_STACK] and at most [maxStackSize]. */
     public var amount: Int = 1
 
-    /** The item's name, a MiniMessage template; null keeps the material's own name. */
+    /**
+     * The item's name, a MiniMessage template; null keeps the material's own name. Minecraft names heads, potions,
+     * written books and some other items from what they hold; on those the name is written as [customName] too, which
+     * shows over it.
+     */
     public var name: String? = null
     internal val lore = mutableListOf<String>()
     internal val enchantments = linkedMapOf<Key, Int>()
@@ -691,7 +695,7 @@ public class ItemSpecBuilder internal constructor(
     internal val data = mutableListOf<PdcValue<*>>()
     internal val values = linkedMapOf<String, String>()
 
-    /** Appends lore lines, each a MiniMessage template. */
+    /** Appends lore lines, each a MiniMessage template; a line that sets no colour is gray, and none is italic unless it says so. */
     public fun lore(vararg lines: String) {
         lore += lines
     }

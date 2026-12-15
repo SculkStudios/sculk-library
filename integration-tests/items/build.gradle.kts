@@ -22,6 +22,8 @@ registerServerSuite(
     resultsPath = "plugins/SculkItems/results.properties",
     required = listOf(
         "name-and-lore",
+        "uncoloured-lore-is-gray",
+        "a-name-shows-over-the-items-own",
         "values-are-plain-text",
         "unbreakable",
         "hidden-parts",

@@ -7,6 +7,7 @@ import io.papermc.paper.registry.tag.Tag
 import io.papermc.paper.registry.tag.TagKey
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.TextDecoration
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Color
@@ -30,10 +31,13 @@ import studio.sculk.item.CustomModel
 import studio.sculk.item.ItemSpec
 import studio.sculk.item.KineticWeapon
 import studio.sculk.item.PiercingWeapon
+import studio.sculk.item.Potion
+import studio.sculk.item.Profile
 import studio.sculk.item.SwingAnimation
 import studio.sculk.item.TooltipPart
 import studio.sculk.item.UseEffects
 import studio.sculk.item.Weapon
+import studio.sculk.item.WrittenBook
 import studio.sculk.item.item
 import studio.sculk.itest.harness.Scenarios
 import studio.sculk.paper.PaperRuntime
@@ -97,6 +101,44 @@ class ItemsCheckPlugin : JavaPlugin() {
                 !lore[0].italicAt("Hums") &&
                 lore[1].italicAt("Whispers")
             ok to "name '$name', lore ${lore.map { plain.serialize(it) }}, italic ${lore[0].italicAt("Hums")} ${lore[1].italicAt("Whispers")}"
+        }
+        results.verdict("uncoloured-lore-is-gray") {
+            val lines = item(Material.PAPER) { lore("plain", "<red>red", "a <red>b") }.create().lore().orEmpty()
+            val colours = lines.map { it.color() }
+            (colours == listOf(NamedTextColor.GRAY, NamedTextColor.RED, NamedTextColor.GRAY)) to "line colours $colours"
+        }
+        results.verdict("a-name-shows-over-the-items-own") {
+            // effectiveName is the name the client draws, worked out by the server's own copy of that code.
+            val renamed = ItemStack.of(Material.PAPER).apply { setData(DataComponentTypes.CUSTOM_NAME, Component.text("Old name")) }
+            val specs = mapOf(
+                "head" to item(Material.PLAYER_HEAD) {
+                    name = "<gold>Top voter"
+                    profile = Profile(name = "Notch")
+                },
+                "head-by-uuid" to item(Material.PLAYER_HEAD) {
+                    name = "<gold>Top voter"
+                    profile = Profile(uuid = UUID(0L, 42L))
+                },
+                "potion" to item(Material.POTION) {
+                    name = "<gold>Top voter"
+                    potion = Potion(base = Key.key("minecraft:healing"))
+                },
+                "book" to item(Material.WRITTEN_BOOK) {
+                    name = "<gold>Top voter"
+                    writtenBook = WrittenBook(title = "Diary", author = "Steve", pages = listOf(Component.text("Day one")))
+                },
+                "renamed-base" to ItemSpec.from(renamed).getOrThrow().with { name = "<gold>Top voter" },
+                "plain" to item(Material.PAPER) { name = "<gold>Top voter" },
+            )
+            val shown = specs.mapValues { (_, spec) ->
+                val made = spec.create()
+                val custom = made.getData(DataComponentTypes.CUSTOM_NAME)
+                Triple(plain.serialize(made.effectiveName()), custom != null, custom?.decoration(TextDecoration.ITALIC))
+            }
+            val upright = shown - "plain"
+            val ok = upright.values.all { it == Triple("Top voter", true, TextDecoration.State.FALSE) } &&
+                shown["plain"] == Triple("Top voter", false, null)
+            ok to "name, custom name set, italic: $shown"
         }
         results.verdict("values-are-plain-text") {
             val head = item(Material.PLAYER_HEAD) {

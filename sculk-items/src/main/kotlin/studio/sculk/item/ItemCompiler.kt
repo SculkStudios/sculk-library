@@ -10,6 +10,7 @@ import io.papermc.paper.registry.RegistryAccess
 import io.papermc.paper.registry.RegistryKey
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.TextDecoration
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import org.bukkit.Registry
@@ -178,7 +179,7 @@ internal object ItemCompiler {
         spec.name?.let { stack.setData(DataComponentTypes.ITEM_NAME, text.render(it, resolver)) }
         spec.customName?.let { stack.setData(DataComponentTypes.CUSTOM_NAME, plainStyle(text.render(it, resolver))) }
         if (spec.lore.isNotEmpty()) {
-            stack.setData(DataComponentTypes.LORE, ItemLore.lore(spec.lore.map { line -> plainStyle(text.render(line, resolver)) }))
+            stack.setData(DataComponentTypes.LORE, ItemLore.lore(spec.lore.map { line -> loreStyle(text.render(line, resolver)) }))
         }
         if (spec.enchantments.isNotEmpty()) {
             val enchantments = ItemEnchantments.itemEnchantments()
@@ -219,6 +220,7 @@ internal object ItemCompiler {
         ComponentWriter.write(stack, spec, text, resolver)
         if (spec.unbreakable) adapter.unbreakable(stack)
         ComponentWriter.writeRaw(stack, spec)
+        if (spec.name != null && spec.customName == null) keepName(stack, spec)
         if (spec.hideTooltip || spec.hidden.isNotEmpty() || spec.hiddenComponents.isNotEmpty() || spec.splitLines != null) {
             adapter.hide(stack, spec.hideTooltip, spec.hidden, ComponentWriter.componentTypes(spec.hiddenComponents), spec.splitLines)
         }
@@ -231,6 +233,22 @@ internal object ItemCompiler {
         return stack
     }
 
-    // Lore is italic unless told otherwise; a template that sets italic itself keeps it.
+    // Minecraft names some items from another component: a head from its profile, a potion from its contents, a
+    // written book from its title, a renamed base from its custom name. Only a custom name shows over those. A head
+    // is always given one, as its profile may gain a name only once the client has looked it up.
+    private fun keepName(stack: ItemStack, spec: ItemSpec) {
+        if (spec.components.any { it.type == DataComponentTypes.CUSTOM_NAME }) return
+        val name = stack.getData(DataComponentTypes.ITEM_NAME) ?: return
+        // The server wraps the name it picks in one that carries the rarity's colour.
+        val picked = stack.effectiveName()
+        if (stack.hasData(DataComponentTypes.PROFILE) || (picked != name && picked.children() != listOf(name))) {
+            stack.setData(DataComponentTypes.CUSTOM_NAME, plainStyle(name))
+        }
+    }
+
+    // Lore and custom names are italic unless told otherwise; a template that sets italic itself keeps it.
     private fun plainStyle(line: Component): Component = line.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE)
+
+    // The client draws lore without a colour in dark purple, unreadable on its tooltip.
+    internal fun loreStyle(line: Component): Component = plainStyle(line).colorIfAbsent(NamedTextColor.GRAY)
 }
