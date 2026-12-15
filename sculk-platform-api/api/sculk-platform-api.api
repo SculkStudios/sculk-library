@@ -76,6 +76,19 @@ public final class studio/sculk/messaging/PluginMessaging$Companion {
 	public final fun requireChannel (Ljava/lang/String;)V
 }
 
+public final class studio/sculk/runtime/Outage {
+	public fun <init> (Lstudio/sculk/runtime/SculkLog;Ljava/lang/String;Lstudio/sculk/time/SculkClock;)V
+	public synthetic fun <init> (Lstudio/sculk/runtime/SculkLog;Ljava/lang/String;Lstudio/sculk/time/SculkClock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun failed (Ljava/lang/String;Ljava/lang/Throwable;)Z
+	public final fun failed (Lstudio/sculk/SculkFailure;)Z
+	public static synthetic fun failed$default (Lstudio/sculk/runtime/Outage;Ljava/lang/String;Ljava/lang/Throwable;ILjava/lang/Object;)Z
+	public final fun getFailedAttempts ()I
+	public final fun getName ()Ljava/lang/String;
+	public final fun isDown ()Z
+	public final fun recovered ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class studio/sculk/runtime/PlatformInfo {
 	public fun <init> (Lstudio/sculk/runtime/PlatformInfo$Kind;Ljava/lang/String;Lstudio/sculk/version/MinecraftVersion;I)V
 	public synthetic fun <init> (Lstudio/sculk/runtime/PlatformInfo$Kind;Ljava/lang/String;Lstudio/sculk/version/MinecraftVersion;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -98,6 +111,23 @@ public final class studio/sculk/runtime/PlatformInfo$Kind : java/lang/Enum {
 	public final fun isRegionized ()Z
 	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/runtime/PlatformInfo$Kind;
 	public static fun values ()[Lstudio/sculk/runtime/PlatformInfo$Kind;
+}
+
+public final class studio/sculk/runtime/QuietLog : studio/sculk/runtime/SculkLog {
+	public fun <init> (Lstudio/sculk/runtime/SculkLog;Lkotlin/jvm/functions/Function0;Lstudio/sculk/time/SculkClock;)V
+	public synthetic fun <init> (Lstudio/sculk/runtime/SculkLog;Lkotlin/jvm/functions/Function0;Lstudio/sculk/time/SculkClock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun debug (Ljava/lang/String;)V
+	public final fun debug (Lkotlin/jvm/functions/Function0;)V
+	public fun error (Ljava/lang/String;Ljava/lang/Throwable;)V
+	public fun info (Ljava/lang/String;)V
+	public final fun isDebugging ()Z
+	public final fun resetOnce (Ljava/lang/String;)Z
+	public fun toString ()Ljava/lang/String;
+	public fun warn (Ljava/lang/String;Ljava/lang/Throwable;)V
+	public final fun warnEvery-dWUq8MI (Ljava/lang/String;JLjava/lang/String;Ljava/lang/Throwable;)Z
+	public static synthetic fun warnEvery-dWUq8MI$default (Lstudio/sculk/runtime/QuietLog;Ljava/lang/String;JLjava/lang/String;Ljava/lang/Throwable;ILjava/lang/Object;)Z
+	public final fun warnOnce (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)Z
+	public static synthetic fun warnOnce$default (Lstudio/sculk/runtime/QuietLog;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;ILjava/lang/Object;)Z
 }
 
 public abstract interface class studio/sculk/runtime/SculkLog {

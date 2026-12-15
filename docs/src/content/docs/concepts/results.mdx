@@ -164,6 +164,39 @@ A sink is one suspending function, `FailureSink { report -> }`, called on `Async
 time, so it may post to a webhook or write a file. A sink that throws loses only its own copy; the
 count is `failures.failedWrites`. In tests, `RecordingFailureSink` from the test kit keeps every report.
 
+### Logging without repeating yourself
+
+Code that retries, or that meets the same missing plugin on every call, would write the same line again and
+again. Two experimental helpers beside `SculkLog` keep that out of the log.
+
+`QuietLog` wraps a log for one component. `warnOnce(key, message)` writes a key's line once until
+`resetOnce(key)`; `warnEvery(key, window, message)` writes at most once per window and says how many lines it held
+back; `debug { }` writes only while the `debug` function you pass answers true, asked at each call so a config
+reload turns it on or off. Every other line passes through, so it replaces the component's `log` field. Keys
+belong to the instance, so two components never share one.
+
+`Outage(log, name)` reports something that can be down on its edges only: the first `failed(...)` writes a
+warning, later ones write nothing, and the next `recovered()` writes one line with how long it was down and how
+many attempts failed.
+
+```kotlin
+@OptIn(SculkExperimental::class)
+override suspend fun start() {
+    val log = QuietLog(sculk.log, debug = { debugEnabled })
+    val database = Outage(sculk.log, "The vote database")
+
+    when (val read = Database.open(sculk.scope, settings)) {
+        is SculkResult.Success -> database.recovered()
+        is SculkFailure -> database.failed(read)
+    }
+    log.warnOnce("vault", "Vault is not installed; paid rewards wait in /vote claim.")
+    log.debug { "Connected to the vote database." }
+}
+```
+
+Both are thread-safe, and a line they hold back allocates nothing. `RecordingLog` from the test kit keeps every
+line they write, and both take a `SculkClock`, so a test drives their windows with `FakeClock`.
+
 ## Secret
 
 `Secret` wraps a value that must never appear in logs, failures, diagnostics or generated files.

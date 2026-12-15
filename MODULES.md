@@ -60,7 +60,9 @@ fireworks.
   the flow is execution ownership and needs nothing else, so a plugin's own points never bring Vault;
   `sculk-vault` adapts `Economy` to it with `toBalance`. `FakeBalance` is in `sculk-testkit`.
 - `sculk-platform-api`: live inspection is `inspect()`; plugin messaging is `studio.sculk.messaging`;
-  failure reporting with dedup, rate limits and redaction is `studio.sculk.failure`.
+  failure reporting with dedup, rate limits and redaction is `studio.sculk.failure`. Since 6.3,
+  `QuietLog` (once per key, once per window, a reloadable debug switch) and `Outage` (a warning when
+  something goes down and a line when it is back, nothing between) sit beside `SculkLog`, experimental.
 - `sculk-testkit`: other modules ship their fakes in their own `testing` package. The fake runtime
   asserts the required against the actual context; `assertClean()` audits leaks and
   `RecordingFailureSink` captures failures.
