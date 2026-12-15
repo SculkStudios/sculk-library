@@ -165,6 +165,18 @@ class VaultEconomyTest {
     }
 
     @Test
+    fun `a provider whose transfer throws at once is a failed operation and is not tried again in two halves`() = runTest {
+        val unlocked = Ledger(EconomyApi.VAULT_UNLOCKED, transferring = { error("the provider was unregistered") }).apply {
+            balances[alex] = BigDecimal("5")
+        }
+        val economy = VaultEconomy(EmptyCoroutineContext, listOf(unlocked))
+
+        assertInstanceOf(SculkFailure.OperationFailed::class.java, economy.transfer(alex, sam, BigDecimal("2")))
+
+        assertEquals(mapOf(alex to BigDecimal("5")), unlocked.balances)
+    }
+
+    @Test
     fun `a provider's asynchronous answer is awaited`() = runTest {
         val unlocked = Ledger(EconomyApi.VAULT_UNLOCKED, async = true).apply { balances[alex] = BigDecimal("7") }
         val economy = VaultEconomy(EmptyCoroutineContext, listOf(unlocked))
@@ -208,6 +220,7 @@ class VaultEconomyTest {
         private val depositGate: CompletableFuture<Unit>? = null,
         private val whileWithdrawing: () -> Unit = {},
         private val crashAfterDeposit: Boolean = false,
+        private val transferring: () -> Call<Outcome>? = { null },
     ) : EconomyBackend {
         var lastDeposit: CompletableFuture<Outcome>? = null
 
@@ -260,7 +273,7 @@ class VaultEconomyTest {
             }
         }
 
-        override fun transfer(from: UUID, to: UUID, amount: BigDecimal, currency: String?): Call<Outcome>? = null
+        override fun transfer(from: UUID, to: UUID, amount: BigDecimal, currency: String?): Call<Outcome>? = transferring()
 
         override fun createAccount(account: UUID, name: String): Call<Boolean> =
             call { if (account in balances) false else true.also { balances[account] = BigDecimal.ZERO } }

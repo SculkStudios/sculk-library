@@ -121,8 +121,13 @@ internal class VaultEconomy(
         positive(amount)?.let { return it }
         if (from == to) return SculkFailure.InvalidInput("Transfer", "two different accounts", "$from twice")
         val backend = backend(currency) { return it }
-        backend.transfer(from, to, amount, currency)?.let { call ->
-            return outcome(operation, backend) { call }.let { result -> if (result is SculkFailure) result else SculkResult.ok() }
+        val direct = try {
+            backend.transfer(from, to, amount, currency)
+        } catch (failure: Exception) {
+            return SculkFailure.OperationFailed(operation, failure)
+        }
+        if (direct != null) {
+            return outcome(operation, backend) { direct }.let { result -> if (result is SculkFailure) result else SculkResult.ok() }
         }
         val taken = outcome("withdraw $amount from $from", backend) { backend.withdraw(from, amount, currency) }
         if (taken is SculkFailure) return taken
