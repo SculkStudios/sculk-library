@@ -101,7 +101,7 @@ fails the build with the reason.
 | Flavour | `LIBRARY_LOADER` | `SHADE` |
 | --- | --- | --- |
 | `BUKKIT` | `libraries:` in `plugin.yml`; Paper downloads them from its Maven Central mirror | Shaded and relocated |
-| `PAPER` | A generated `PluginLoader` hands them to Paper's `MavenLibraryResolver` through `MAVEN_CENTRAL_DEFAULT_MIRROR` | Shaded and relocated |
+| `PAPER` | A generated `PluginLoader` hands them to Paper's `MavenLibraryResolver` through `MAVEN_CENTRAL_DEFAULT_MIRROR`, then repo.sculk.studio for a Sculk release the mirror does not have yet | Shaded and relocated |
 | `VELOCITY` | Not available: Velocity has no library loader | Shaded and relocated (the default) |
 
 A Velocity plugin can instead set `packaging = Packaging.VELOCITY_RUNTIME` (experimental): its jar leaves out

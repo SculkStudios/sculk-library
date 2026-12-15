@@ -51,3 +51,11 @@ signing key, the Central token and the deploy key are secrets of the `release` e
 reviewers to that environment gates the upload. GitHub Pages has a soft bandwidth limit of 100 GB a month, which
 repo.sculk.studio could reach only if it became the main source; if it does, it moves to a CDN. Listing the plugin
 on the Plugin Portal later only adds a second source for the markers and changes no coordinates.
+
+## Amendment, 2026-12-15: the generated Paper loader also asks repo.sculk.studio
+
+Paper's Central mirror can trail Central by a day or more after a release, and a plugin built against a new Sculk
+then failed to start on every server that had not cached it. The loader the Gradle and Maven plugins generate for a
+`PAPER` plugin now adds `https://repo.sculk.studio` last when a listed library is Sculk's own. The server still asks
+the mirror first, so the repository serves only what the mirror lacks, which keeps it inside the bandwidth limit
+above. A `BUKKIT` plugin's `libraries:` list can name no repository and still waits for the mirror.

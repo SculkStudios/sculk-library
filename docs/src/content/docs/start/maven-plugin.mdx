@@ -154,6 +154,10 @@ can only name artifacts on Maven Central, so `libraryRepositories` on a `BUKKIT`
 `PAPER` flavour, whose loader reads them, or shade what is not on Central. A snapshot library gets a warning,
 because Central has none and the server would fail to download it at startup.
 
+Servers download from Paper's mirror of Central, which can take a day or more to hold a new release. The
+generated Paper loader asks repo.sculk.studio for a Sculk module the mirror does not have yet; `libraries:` in
+`plugin.yml` cannot, so a `BUKKIT` plugin built against a Sculk released today may not start until it does.
+
 The plugin does not shade; `maven-shade-plugin` does, configured the way Sculk needs. Ask for that
 configuration and paste it into `<build><plugins>`:
 
