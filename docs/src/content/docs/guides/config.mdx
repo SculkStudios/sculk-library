@@ -305,6 +305,9 @@ every property, as a generated file does.
 A plugin rebuilt on Sculk inherits its old `config.yml` files, and those usually have a different
 shape and no `config-version` key.
 
+A present `config-version` must be an integer between zero and the plugin's current version.
+An invalid version fails planning and loading at that key and line, before any migration or write.
+
 **A file without `config-version`** is taken to be at version 1 and runs every migration from 1.
 That is the default, and it does not change between releases. When the old files come from before the
 plugin used Sculk, set the experimental `assumeVersion = 0` and write their upgrade as

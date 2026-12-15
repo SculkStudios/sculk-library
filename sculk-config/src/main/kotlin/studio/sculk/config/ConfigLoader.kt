@@ -304,16 +304,22 @@ internal object ConfigLoader {
         context: DecodeContext,
     ): Upgraded<T> {
         val tree = YamlTree.parse(original)
-        val versionNode = YamlTree.get(tree, SculkConfig.VERSION_KEY) as? ScalarNode
+        val versionNode = tree.value.firstOrNull { YamlTree.keyOf(it) == SculkConfig.VERSION_KEY }
         require(options.assumeVersion in 0..options.version) {
             "assumeVersion is ${options.assumeVersion}; it must be between 0 and the current version ${options.version}."
         }
-        val fileVersion = versionNode?.value?.toIntOrNull() ?: options.assumeVersion
-        if (fileVersion > options.version) {
-            val line = tree.value.firstOrNull { YamlTree.keyOf(it) == SculkConfig.VERSION_KEY }?.keyNode?.line()
-            val newer = "This file was written by a newer version of the plugin."
+        val fileVersion = if (versionNode == null) options.assumeVersion else (versionNode.valueNode as? ScalarNode)?.value?.toIntOrNull()
+        if (fileVersion == null || fileVersion !in 0..options.version) {
+            val newer = "This file was written by a newer version of the plugin.".takeIf { fileVersion != null && fileVersion > options.version }
             throw ConfigDecodingException(
-                InvalidConfig(path.name, SculkConfig.VERSION_KEY, line, "at most ${options.version}", "$fileVersion", newer),
+                InvalidConfig(
+                    path.name,
+                    SculkConfig.VERSION_KEY,
+                    versionNode?.keyNode?.line(),
+                    "an integer between 0 and ${options.version}",
+                    fileVersion?.toString() ?: "an invalid version",
+                    newer,
+                ),
             )
         }
         val changes = mutableListOf<ConfigChange>()
