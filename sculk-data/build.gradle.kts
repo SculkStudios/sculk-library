@@ -16,6 +16,7 @@ dependencies {
     testImplementation(project(":sculk-data-sqlite"))
     testImplementation(project(":sculk-testkit"))
     testImplementation(libs.coroutines.test)
+    testImplementation(libs.serialization.json)
     testRuntimeOnly(libs.sqlite.jdbc)
 }
 

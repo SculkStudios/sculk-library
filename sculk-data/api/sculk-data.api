@@ -476,6 +476,81 @@ public final synthetic class studio/sculk/data/GeneratedKey$Impl : studio/sculk/
 	public fun <init> ()V
 }
 
+public final class studio/sculk/data/Grant {
+	public final fun getCreatedAt ()Ljava/time/Instant;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getOwner ()Ljava/lang/String;
+	public final fun getReason ()Ljava/lang/String;
+	public final fun getValue ()Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/data/GrantAudit {
+	public final fun getRows ()J
+	public final fun getUndecodable ()Ljava/util/List;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/data/GrantBatch {
+	public final fun getGrants ()Ljava/util/List;
+	public final fun getUndecodable ()Ljava/util/List;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/data/GrantCodec {
+	public static final field Companion Lstudio/sculk/data/GrantCodec$Companion;
+	public abstract fun decode (Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public abstract fun encode (Ljava/lang/Object;)Ljava/lang/String;
+}
+
+public final class studio/sculk/data/GrantCodec$Companion {
+	public final fun of (Lkotlinx/serialization/StringFormat;Lkotlinx/serialization/KSerializer;)Lstudio/sculk/data/GrantCodec;
+}
+
+public final class studio/sculk/data/GrantNotRequeued : studio/sculk/SculkFailure {
+	public fun <init> (Lstudio/sculk/data/GrantRow;Lstudio/sculk/SculkFailure;Lstudio/sculk/SculkFailure;)V
+	public final fun getDelivery ()Lstudio/sculk/SculkFailure;
+	public fun getHint ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getRequeue ()Lstudio/sculk/SculkFailure;
+	public final fun getRow ()Lstudio/sculk/data/GrantRow;
+}
+
+public final class studio/sculk/data/GrantRow {
+	public static final field Companion Lstudio/sculk/data/GrantRow$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()J
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)Lstudio/sculk/data/GrantRow;
+	public static synthetic fun copy$default (Lstudio/sculk/data/GrantRow;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JILjava/lang/Object;)Lstudio/sculk/data/GrantRow;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCreatedAt ()J
+	public final fun getId ()Ljava/lang/String;
+	public final fun getOwner ()Ljava/lang/String;
+	public final fun getPayload ()Ljava/lang/String;
+	public final fun getReason ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class studio/sculk/data/GrantRow$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lstudio/sculk/data/GrantRow$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lstudio/sculk/data/GrantRow;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lstudio/sculk/data/GrantRow;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class studio/sculk/data/GrantRow$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
 public abstract interface annotation class studio/sculk/data/Id : java/lang/annotation/Annotation {
 }
 
@@ -526,6 +601,29 @@ public final class studio/sculk/data/Order {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/data/PendingGrants {
+	public static final field Companion Lstudio/sculk/data/PendingGrants$Companion;
+	public fun <init> (Lstudio/sculk/data/Repository;Lstudio/sculk/data/GrantCodec;Lstudio/sculk/time/SculkClock;)V
+	public synthetic fun <init> (Lstudio/sculk/data/Repository;Lstudio/sculk/data/GrantCodec;Lstudio/sculk/time/SculkClock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun audit (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun count (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun enqueue (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun pending (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun redeem (Lstudio/sculk/data/Grant;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun requeue (Lstudio/sculk/data/Grant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun take (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/data/PendingGrants$Companion {
+	public final fun getINDEXES ()Ljava/util/List;
+}
+
+public final class studio/sculk/data/PendingGrantsKt {
+	public static final fun pendingGrants (Lstudio/sculk/data/Database;Ljava/lang/String;Lstudio/sculk/data/GrantCodec;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun pendingGrants$default (Lstudio/sculk/data/Database;Ljava/lang/String;Lstudio/sculk/data/GrantCodec;Lstudio/sculk/time/SculkClock;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
 public final class studio/sculk/data/PoolConfig {
 	public static final field Companion Lstudio/sculk/data/PoolConfig$Companion;
 	public fun <init> ()V
@@ -572,6 +670,21 @@ public final class studio/sculk/data/QueryKt {
 	public static final fun caseWhen (Lstudio/sculk/data/Condition;Lstudio/sculk/data/Assignment;Lstudio/sculk/data/Assignment;)Lstudio/sculk/data/Assignment;
 	public static final fun like (Lstudio/sculk/data/Field;Ljava/lang/String;)Lstudio/sculk/data/Condition;
 	public static final fun likeLiteral (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public abstract interface class studio/sculk/data/Redemption {
+}
+
+public final class studio/sculk/data/Redemption$Delivered : studio/sculk/data/Redemption {
+	public final fun getValue ()Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/data/Redemption$Taken : studio/sculk/data/Redemption {
+	public static final field INSTANCE Lstudio/sculk/data/Redemption$Taken;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class studio/sculk/data/Repository {
@@ -717,6 +830,12 @@ public final class studio/sculk/data/TransactionRetry {
 
 public final class studio/sculk/data/TransactionRetry$Companion {
 	public final fun getNONE ()Lstudio/sculk/data/TransactionRetry;
+}
+
+public final class studio/sculk/data/UndecodableGrant {
+	public final fun getFailure ()Lstudio/sculk/SculkFailure;
+	public final fun getRow ()Lstudio/sculk/data/GrantRow;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class studio/sculk/data/testing/FakeDatabase : studio/sculk/data/Database {

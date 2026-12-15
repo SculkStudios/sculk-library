@@ -13,6 +13,7 @@ import studio.sculk.SculkResult
 import studio.sculk.Secret
 import studio.sculk.config.SculkConfig
 import studio.sculk.data.Database
+import studio.sculk.data.GrantCodec
 import studio.sculk.data.Id
 import studio.sculk.data.Repository
 import studio.sculk.data.field
@@ -113,3 +114,11 @@ val today: String get() = unreachable()
 /** The entity "Values for rows already there" adds a property to. */
 @Serializable
 data class VotePlayer(@Id val uuid: String, val totalVotes: Long = 0, val firstVoteRewarded: Boolean = false)
+
+/** What "Pay later" queues, how it is stored, and how a player is given it. */
+@Serializable
+data class Reward(val item: String, val amount: Int)
+
+val rewardCodec: GrantCodec<Reward> get() = unreachable()
+
+fun Player.give(reward: Reward): SculkResult<Unit> = unreachable()

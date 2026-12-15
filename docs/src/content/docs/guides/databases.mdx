@@ -708,6 +708,48 @@ MariaDB, and a busy or locked file on SQLite. No other failure is retried.
 A transaction inside another joins it and keeps the outer one's options; a conflict inside it fails
 the outer transaction, which retries only if the outer options say so.
 
+## Pay later
+
+A reward earned while its player is offline, or while their inventory is full, has to wait.
+`PendingGrants` keeps such rewards in a table until they can be paid, and never pays one twice:
+
+```kotlin
+import studio.sculk.data.Redemption
+import studio.sculk.data.pendingGrants
+
+val grants = database.pendingGrants("pending_rewards", rewardCodec).getOrThrow()
+
+// Earned: queued, inside the transaction that recorded the vote if there is one.
+grants.enqueue(uuid, "vote:minecraft-mp", Reward("diamond", 3)).getOrThrow()
+
+// Later, when the player is online:
+for (grant in grants.pending(uuid).getOrThrow().grants) {
+    when (grants.redeem(grant) { reward -> player.give(reward) }.getOrThrow()) {
+        is Redemption.Delivered -> player.sendMessage("You received ${grant.value.amount} ${grant.value.item}.")
+        Redemption.Taken -> Unit // another server paid it first
+    }
+}
+```
+
+- **Never twice.** `redeem` first deletes the row, and only the call whose delete removed it delivers.
+  Of any number of servers redeeming one grant at once, exactly one delivers it. `take(id)` is that
+  delete on its own, for code that pays in its own way.
+- **A failed delivery is put back.** When the delivery fails or throws, the grant goes back under its
+  own id and `redeem` returns the failure. `requeue` does this by hand; requeueing one grant twice
+  queues it once.
+- **On a crash.** A grant is out of the queue once taken, so a server that stops between the delete
+  and the delivery loses that grant rather than paying it twice. When the delivery is a write to the
+  same database, such as a balance, call `redeem` inside `database.transaction { }`: the delete and
+  the write then commit together, and the grant is paid exactly once whenever the server stops.
+- **Rows that do not decode stay.** A payload `GrantCodec` cannot read, such as a reward a later
+  version removed, is listed in `undecodable` and is never paid or deleted. `audit()` reads the whole
+  queue, a page at a time, and lists them without changing anything.
+
+`GrantCodec.of(Json, serializer<Reward>())` stores a serializable value in any kotlinx string format.
+The table is created with an index over the owner and the time each grant was queued.
+`PendingGrants(repository, codec)` takes a repository you opened yourself; declare
+`PendingGrants.INDEXES` on it. With `FakeDatabase` it behaves the same.
+
 ## Raw SQL
 
 For SQL a repository cannot express, such as a join or an engine function, `connection` lends a JDBC
