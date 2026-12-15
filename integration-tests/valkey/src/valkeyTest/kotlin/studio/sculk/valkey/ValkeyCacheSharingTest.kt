@@ -4,6 +4,9 @@
 package studio.sculk.valkey
 
 import io.lettuce.core.ClientOptions
+import io.lettuce.core.event.command.CommandListener
+import io.lettuce.core.event.command.CommandStartedEvent
+import io.lettuce.core.protocol.CommandType
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -12,17 +15,21 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import studio.sculk.annotation.SculkInternal
 import studio.sculk.SculkFailureException
 import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.cache.Cache
 import studio.sculk.cache.CacheLookup
 import studio.sculk.cache.CacheSettings
 import studio.sculk.cache.valkey.ValkeyCaches
+import studio.sculk.cache.valkey.ValkeyCodec
 import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
 import studio.sculk.testkit.FakeExecutor
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -104,5 +111,111 @@ class ValkeyCacheSharingTest {
         eventually("the late server holds both values") {
             late.getIfPresent("steve") == CacheLookup.Present("level 30") && late.getIfPresent("alex") == CacheLookup.Present("level 2")
         }
+    }
+
+    @Test
+    fun `an invalidation that arrives while a later server fills its copy is not undone by the value read before it`() {
+        val lobby = server().profiles()
+        lobby.put("steve", "level 30")
+        val late = duringBootstrap(1, settings) { replica, _ ->
+            lobby.invalidate("steve")
+            lobby.put("alex", "level 2")
+            eventually("the late server applied both events") { replica.getIfPresent("alex") == CacheLookup.Present("level 2") }
+        }
+        assertEquals(CacheLookup.Missing, late.getIfPresent("steve"))
+    }
+
+    @Test
+    fun `a full change set stops bootstrap instead of forgetting invalidations or growing without bound`() {
+        server().profiles().put("steve", "level 30")
+        val late = duringBootstrap(1, CacheSettings(maximumSize = 1)) { replica, _ ->
+            replica.invalidate("first")
+            replica.invalidate("second")
+        }
+        assertEquals(CacheLookup.Missing, late.getIfPresent("steve"))
+    }
+
+    @Test
+    fun `skipping a changed key leaves room for the next bootstrap candidate`() {
+        val lobby = server().profiles()
+        val values = mapOf("steve" to "level 30", "alex" to "level 2")
+        values.forEach(lobby::put)
+        var skipped = ""
+        val late = duringBootstrap(2, CacheSettings(maximumSize = 1)) { replica, first ->
+            skipped = first
+            replica.invalidate(first)
+        }
+        assertEquals(CacheLookup.Missing, late.getIfPresent(skipped))
+        val other = values.keys.single { it != skipped }
+        assertEquals(CacheLookup.Present(values.getValue(other)), late.getIfPresent(other))
+    }
+
+    @Test
+    fun `a seed cannot evict a value put while it was being decoded`() {
+        server().profiles().put("steve", "level 30")
+        val late = duringBootstrap(1, CacheSettings(maximumSize = 1)) { replica, _ -> replica.put("alex", "level 2") }
+        assertEquals(CacheLookup.Present("level 2"), late.getIfPresent("alex"))
+    }
+
+    private fun duringBootstrap(
+        count: Int,
+        limits: CacheSettings,
+        change: (Cache<String, String>, String) -> Unit,
+    ): Cache<String, String> {
+        eventually("the values reached Valkey") { valkey.client.connect().use { it.sync().keys("$prefix:profiles:*").size == count } }
+        val reading = CountDownLatch(1)
+        val goOn = CountDownLatch(1)
+        val first = AtomicReference<String>()
+        val strings = ValkeyCodec.cbor(String.serializer())
+        val slow = object : ValkeyCodec<String> by strings {
+            override fun decode(bytes: ByteArray): String {
+                val key = strings.decode(bytes)
+                if (first.compareAndSet(null, key)) {
+                    reading.countDown()
+                    check(goOn.await(10, TimeUnit.SECONDS))
+                }
+                return key
+            }
+        }
+        val late = server().cache("profiles", limits, slow, strings)
+        try {
+            check(reading.await(5, TimeUnit.SECONDS))
+            change(late, first.get())
+        } finally {
+            goOn.countDown()
+        }
+        // Only the cache's load supervisor remains in this dedicated scope once bootstrap has finished.
+        eventually("bootstrap finished") { scopes.last().snapshot().coroutines == 1 }
+        return late
+    }
+
+    @Test
+    fun `a cache opened during bulk deletion drops its seeds and keeps later writes`() {
+        val deleting = CountDownLatch(1)
+        val goOn = CountDownLatch(1)
+        val listener = object : CommandListener {
+            override fun commandStarted(event: CommandStartedEvent) {
+                if (event.command.type == CommandType.UNLINK) {
+                    deleting.countDown()
+                    check(goOn.await(10, TimeUnit.SECONDS))
+                }
+            }
+        }
+        valkey.client.addListener(listener)
+        val late = try {
+            val lobby = server().profiles()
+            lobby.put("steve", "level 30")
+            lobby.invalidateAll()
+            check(deleting.await(5, TimeUnit.SECONDS))
+            server().profiles().also { replica ->
+                eventually("the replica read the pending deletion") { replica.getIfPresent("steve") == CacheLookup.Present("level 30") }
+                replica.put("alex", "level 2")
+            }
+        } finally {
+            goOn.countDown()
+            valkey.client.removeListener(listener)
+        }
+        eventually("the replica dropped the seed") { late.getIfPresent("steve") == CacheLookup.Missing }
+        assertEquals(CacheLookup.Present("level 2"), late.getIfPresent("alex"))
     }
 }
