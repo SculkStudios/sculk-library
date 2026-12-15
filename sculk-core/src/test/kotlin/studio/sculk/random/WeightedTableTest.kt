@@ -2,10 +2,13 @@ package studio.sculk.random
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import studio.sculk.SculkFailure
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.getOrThrow
 import kotlin.random.Random
 
 @OptIn(SculkExperimental::class)
@@ -124,6 +127,33 @@ class WeightedTableTest {
         assertThrows(IllegalArgumentException::class.java) { WeightedTable(listOf("a" to 1, "a" to 2)) }
         assertThrows(IllegalArgumentException::class.java) { wheel.pick(-1) }
         assertThrows(IllegalArgumentException::class.java) { wheel.filter { false } }
+    }
+
+    @Test
+    fun `weights from a config file are a result, and a bad one names where it came from instead of throwing`() {
+        assertEquals(wheel.entries, WeightedTable.of(wheel.entries).getOrThrow().entries)
+        assertEquals(listOf("key" to 5), WeightedTable.of(linkedMapOf("key" to 5)).getOrThrow().entries)
+
+        val result = WeightedTable.of(listOf("a" to 1, "b" to 0), "crates.yml: rewards")
+        val zero = assertInstanceOf(SculkFailure.InvalidInput::class.java, result)
+        assertEquals("crates.yml: rewards", zero.location)
+        assertEquals("b=0", zero.received)
+        assertInstanceOf(SculkFailure.InvalidInput::class.java, WeightedTable.of(emptyMap<String, Int>()))
+        assertInstanceOf(SculkFailure.InvalidInput::class.java, WeightedTable.of(listOf("a" to 1, "a" to 2)))
+    }
+
+    @Test
+    fun `a forced pity pick draws exactly as the guaranteed items' own table does, every time`() {
+        val rule = PityRule(setOf("iron", "diamond"), within = 3)
+        val guaranteed = wheel.filter { it in rule.guaranteed }
+        repeat(50) { seed ->
+            val forced = wheel.pickWithPity(rule, sincePity = 2, Random(seed))
+            assertTrue(forced.forced)
+            assertEquals(guaranteed.pick(Random(seed)), forced.item)
+        }
+        val other = PityRule(setOf("coal"), within = 1)
+        assertEquals("coal", wheel.pickWithPity(other, 0, Random(1)).item)
+        assertEquals(guaranteed.pick(Random(7)), wheel.pickWithPity(rule, 2, Random(7)).item)
     }
 
     @Test

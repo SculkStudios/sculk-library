@@ -423,6 +423,7 @@ public final class studio/sculk/random/PityRule {
 }
 
 public final class studio/sculk/random/WeightedTable {
+	public static final field Companion Lstudio/sculk/random/WeightedTable$Companion;
 	public fun <init> (Ljava/util/List;)V
 	public fun <init> (Ljava/util/Map;)V
 	public final fun filter (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/random/WeightedTable;
@@ -439,6 +440,13 @@ public final class studio/sculk/random/WeightedTable {
 	public final fun pickWithPity (Lstudio/sculk/random/PityRule;ILkotlin/random/Random;)Lstudio/sculk/random/PityPick;
 	public static synthetic fun pickWithPity$default (Lstudio/sculk/random/WeightedTable;Lstudio/sculk/random/PityRule;ILkotlin/random/Random;ILjava/lang/Object;)Lstudio/sculk/random/PityPick;
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/random/WeightedTable$Companion {
+	public final fun of (Ljava/util/List;Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun of (Ljava/util/Map;Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public static synthetic fun of$default (Lstudio/sculk/random/WeightedTable$Companion;Ljava/util/List;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public static synthetic fun of$default (Lstudio/sculk/random/WeightedTable$Companion;Ljava/util/Map;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/service/ServiceRegistry {
