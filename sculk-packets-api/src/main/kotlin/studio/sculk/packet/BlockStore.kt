@@ -14,7 +14,9 @@ internal class BlockStore(private val engine: PacketEngine, private val name: St
     private val lock = Any()
     private val blocks = ConcurrentHashMap<UUID, ConcurrentHashMap<WorldKey, WorldBlocks>>()
     private var guards: List<PacketHandle> = emptyList()
-    private var closed = false
+
+    // Written under lock.
+    @Volatile private var closed = false
 
     override fun set(viewer: UUID, world: WorldKey, position: BlockPosition, block: PacketBlock) {
         set(viewer, world, mapOf(position to block))
@@ -25,9 +27,9 @@ internal class BlockStore(private val engine: PacketEngine, private val name: St
         synchronized(lock) {
             check(!closed) { "The client blocks of '$name' are closed." }
             if (guards.isEmpty()) guards = listOf(guardSingle(), guardMany())
+            of(viewer, world).putAll(blocks)
         }
-        of(viewer, world).putAll(blocks)
-        if (engine.source.world(viewer) == world) sendAll(viewer, blocks)
+        if (engine.source.world(viewer) == world) sendAll(viewer, world, blocks)
     }
 
     override fun find(viewer: UUID, world: WorldKey, position: BlockPosition): PacketBlock? = blocks[viewer]?.get(world)?.get(position)
@@ -45,7 +47,7 @@ internal class BlockStore(private val engine: PacketEngine, private val name: St
 
     fun chunkSent(viewer: UUID, world: WorldKey, chunkX: Int, chunkZ: Int) {
         val here = blocks[viewer]?.get(world)?.chunk(PacketKeys.chunk(chunkX, chunkZ))?.toMap().orEmpty()
-        if (here.isNotEmpty()) sendAll(viewer, here)
+        if (here.isNotEmpty()) sendAll(viewer, world, here)
     }
 
     fun left(viewer: UUID) {
@@ -68,10 +70,12 @@ internal class BlockStore(private val engine: PacketEngine, private val name: St
         ConcurrentHashMap()
     }.computeIfAbsent(world) { WorldBlocks() }
 
-    private fun sendAll(viewer: UUID, changes: Map<BlockPosition, PacketBlock>) {
+    private fun sendAll(viewer: UUID, world: WorldKey, changes: Map<BlockPosition, PacketBlock>) {
         val single = changes.entries.singleOrNull()
         val packet = if (single != null) BlockChange(single.key, single.value) else MultiBlockChange(changes)
         engine.source.send(viewer, packet, silently = true)
+        // A close that ran meanwhile restored these before they were sent.
+        if (closed) engine.source.resendBlocks(viewer, world, changes.keys)
     }
 
     // Asked on the network thread before a block packet is decoded: only a viewer with client blocks in its chunk.

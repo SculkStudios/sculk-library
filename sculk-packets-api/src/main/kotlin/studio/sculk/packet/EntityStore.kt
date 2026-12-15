@@ -11,7 +11,11 @@ internal class EntityStore(private val engine: PacketEngine, private val name: S
     // By chunk, so a chunk send, which comes for every chunk every player loads, reads only its own entities.
     private val byChunk = ConcurrentHashMap<ChunkAt, MutableSet<VirtualEntityImpl>>()
 
-    @Volatile private var closed = false
+    // Publishing an entity and closing exclude each other, so close never misses one; nothing is sent under it.
+    private val lifecycle = Any()
+
+    // Written under lifecycle.
+    private var closed = false
 
     override val all: Collection<VirtualEntity> get() = entities.values.toList()
 
@@ -22,16 +26,21 @@ internal class EntityStore(private val engine: PacketEngine, private val name: S
         values: EntityValues,
         viewers: Collection<UUID>,
     ): VirtualEntity {
-        check(!closed) { "The virtual entities of '$name' are closed; the entity would never be removed." }
+        synchronized(lifecycle) { checkOpen() }
         checkFields(entityType, values)
         val entity =
             VirtualEntityImpl(engine, this, engine.source.nextEntityId(world), UUID.randomUUID(), entityType, world, position, values)
-        entities[entity.world to entity.entityId] = entity
-        index(entity, position)
-        engine.claim(entity)
+        synchronized(lifecycle) {
+            checkOpen()
+            entities[entity.world to entity.entityId] = entity
+            index(entity, position)
+            engine.claim(entity)
+        }
         viewers.forEach(entity::show)
         return entity
     }
+
+    private fun checkOpen() = check(!closed) { "The virtual entities of '$name' are closed; the entity would never be removed." }
 
     override fun byId(entityId: Int): VirtualEntity? = entities.values.firstOrNull { it.entityId == entityId }
 
@@ -74,9 +83,12 @@ internal class EntityStore(private val engine: PacketEngine, private val name: S
     }
 
     override fun close() {
-        if (closed) return
-        closed = true
-        entities.values.toList().forEach(VirtualEntityImpl::close)
+        val open = synchronized(lifecycle) {
+            if (closed) return
+            closed = true
+            entities.values.toList()
+        }
+        open.forEach(VirtualEntityImpl::close)
         engine.forget(this)
     }
 

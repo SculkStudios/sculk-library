@@ -2,8 +2,10 @@ package studio.sculk.packet
 
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import studio.sculk.SculkHandle
 import studio.sculk.execution.EntityRef
 import studio.sculk.execution.WorldKey
@@ -41,11 +43,38 @@ class StoreLifecycleTest {
         assertEquals(listOf<Class<*>>(SpawnEntity::class.java), backend.sent.map { it.javaClass })
     }
 
+    @Test
+    fun `a spawn overtaken by its store closing leaves no entity behind`() {
+        val entities = packets.entities(runtime.scope)
+        backend.worlds[steve] = OVERWORLD
+        backend.onNextId = entities::close
+        assertThrows<IllegalStateException> { entities.spawn("minecraft:armor_stand", OVERWORLD, HERE, viewers = listOf(steve)) }
+        backend.sink.chunkSent(steve, OVERWORLD, 0, 0)
+        assertEquals(emptyList<ClientboundPacket>(), backend.sent)
+        assertTrue(entities.all.isEmpty())
+    }
+
+    @Test
+    fun `client blocks sent while their store closes are restored afterwards`() {
+        val blocks = packets.blocks(runtime.scope)
+        val origin = BlockPosition(0, 64, 0)
+        backend.worlds[steve] = OVERWORLD
+        backend.onWorldRead = blocks::close
+        blocks.set(steve, OVERWORLD, origin, PacketBlock("minecraft:gold_block"))
+        assertEquals(listOf<Any>("restored", BlockChange(origin, PacketBlock("minecraft:gold_block")), "restored"), backend.client)
+        assertNull(blocks.find(steve, OVERWORLD, origin))
+    }
+
     /** Keeps what is sent, in order, and runs a test's step where the engine calls out. */
     private class RecordingBackend : PacketBackend {
         lateinit var sink: PacketSink
         val worlds = HashMap<UUID, WorldKey>()
-        val sent = mutableListOf<ClientboundPacket>()
+
+        /** What the client was sent, with each restoring of real blocks among it. */
+        val client = mutableListOf<Any>()
+        val sent: List<ClientboundPacket> get() = client.filterIsInstance<ClientboundPacket>()
+        var onNextId: () -> Unit = {}
+        var onWorldRead: () -> Unit = {}
         private var ids = 0
 
         override val name: String get() = "Recording"
@@ -57,15 +86,23 @@ class StoreLifecycleTest {
             return SculkHandle.once {}
         }
 
-        override fun send(viewer: UUID, packet: ClientboundPacket, silently: Boolean): Boolean = sent.add(packet)
+        override fun send(viewer: UUID, packet: ClientboundPacket, silently: Boolean): Boolean = client.add(packet)
 
-        override fun nextEntityId(world: WorldKey): Int = ++ids
+        override fun nextEntityId(world: WorldKey): Int {
+            onNextId()
+            return ++ids
+        }
 
-        override fun world(viewer: UUID): WorldKey? = worlds[viewer]
+        override fun world(viewer: UUID): WorldKey? {
+            onWorldRead()
+            return worlds[viewer]
+        }
 
         override fun entity(viewer: UUID): EntityRef? = null
 
-        override fun resendBlocks(viewer: UUID, world: WorldKey, positions: Collection<BlockPosition>) = Unit
+        override fun resendBlocks(viewer: UUID, world: WorldKey, positions: Collection<BlockPosition>) {
+            client += "restored"
+        }
 
         override fun protocolVersion(viewer: UUID): Int? = null
 
