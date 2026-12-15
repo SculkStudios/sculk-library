@@ -14,6 +14,12 @@ import java.util.IdentityHashMap
  * command that failed. One gate may hold any number of commands, and a plugin may keep several, each
  * opened when what its commands need is ready.
  *
+ * **An argument type of the plugin's own still parses while the gate is closed.** The platform parses
+ * every argument before the gate can answer, and only Sculk's dynamic choices, `suggests` providers and
+ * Paper's `offlinePlayer` lookups are held back. So an [ArgumentType.parse] or [ArgumentType.suggest]
+ * of the plugin's own must not read what the gate waits for: read it in the command's body, or offer
+ * the values through a dynamic choice, which accepts any word while the gate is closed.
+ *
  * A gate opens once and stays open. Thread-safe: open it from any thread; a command already answered
  * is not run later. A start that is refused never opens it: the plugin is disabled on Paper, Folia and
  * Canvas, and its runtime closed on Velocity, which removes its commands.

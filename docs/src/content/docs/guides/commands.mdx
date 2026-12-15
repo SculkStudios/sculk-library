@@ -511,9 +511,16 @@ from a config read on each call or from [translations](/guides/text/) in the sen
 While the gate is closed, completion leaks nothing and cannot fail on state that does not exist yet:
 completions given with `suggests` and a `choice(name) { source -> … }` offer nothing, and that choice
 accepts any word, so the sender reads the reply rather than an invalid-argument error. Literal words,
-fixed choices and the built-in types complete as usual. An argument type of your own still parses and
-completes, so it must not read what the gate waits for. On Paper, a player lookup given to
+fixed choices and the built-in types complete as usual. On Paper, a player lookup given to
 `offlinePlayer` is not asked while the gate is closed.
+
+<Aside type="caution" title="Your own argument types run while the gate is closed">
+  The platform parses every argument before the gate can answer, so the `parse` and `suggest` of an
+  `ArgumentType` you wrote still run while the gate is closed. They must not read what the gate
+  waits for: a type that looks up a site in a config not yet loaded throws, or fails with an error
+  the gate was meant to replace. Read that state in the command's body, or offer the values with
+  `choice(name) { source -> … }`, which the gate holds back.
+</Aside>
 
 A gate opens once, from any thread, and stays open. One gate may hold several commands, and a plugin
 may keep several gates: a command that diagnoses a stalled start can open as soon as the licence
