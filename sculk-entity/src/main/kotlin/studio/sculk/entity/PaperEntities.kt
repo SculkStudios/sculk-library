@@ -44,6 +44,9 @@ internal class PaperEntities(private val runtime: SculkRuntime, private val plug
     private val seatsByEntity = ConcurrentHashMap<UUID, PaperSeat>()
     private val seatsByRider = ConcurrentHashMap<UUID, PaperSeat>()
     private val modifiers: MutableSet<PaperModifier> = ConcurrentHashMap.newKeySet()
+
+    // Whose modifier is on the entity, also while a closed handle's removal still waits; changed on the entity's thread.
+    private val placed = ConcurrentHashMap<ModifierSlot, PaperModifier>()
     private val controls: MutableSet<PaperControls> = ConcurrentHashMap.newKeySet()
     private val goals: MutableSet<PaperGoalHandle> = ConcurrentHashMap.newKeySet()
     private val listener = TrackingListener()
@@ -154,14 +157,23 @@ internal class PaperEntities(private val runtime: SculkRuntime, private val plug
         val outcome = withEntity(entity) {
             if (!entity.isValid) return@withEntity null
             val handle = PaperModifier(this@PaperEntities, entity, resolved, attribute, modifier, scope)
-            handle.apply()
-            modifiers += handle
+            place(handle)
             scope.own(handle)
             handle
         }
         return outcome.getOrNull()?.let { SculkResult.success(it) }
             ?: SculkFailure.InvalidInput("entity ${entity.uniqueId}", "an entity in the world", "one that was removed")
     }
+
+    /** Puts [handle]'s modifier on its entity, ending the handle of the one it replaces. The caller owns the entity. */
+    internal fun place(handle: PaperModifier) {
+        handle.apply()
+        modifiers += handle
+        placed.put(handle.slot, handle)?.finish(removeFromEntity = false)
+    }
+
+    /** Gives up [modifier]'s place, from its entity's thread; false when another handle has it by now. */
+    internal fun vacate(modifier: PaperModifier): Boolean = placed.remove(modifier.slot, modifier)
 
     override suspend fun controls(rider: Player, scope: ResourceScope, onChange: (Steering) -> Unit): SculkResult<Controls> {
         check(!closed && !scope.isClosed) { "Cannot follow controls for closed scope '${scope.name}'." }
@@ -279,7 +291,12 @@ internal class PaperEntities(private val runtime: SculkRuntime, private val plug
             val id = event.entity.uniqueId
             handles[id]?.leftWorld(event.entity, cause.name)
             seatsByEntity[id]?.finish(SeatEnd.REMOVED)
-            if (event.entity !is Player) modifiers.filter { it.entity == id }.forEach { it.finish(removeFromEntity = false) }
+            if (event.entity !is Player) {
+                placed.values.filter { it.entity == id }.forEach { modifier ->
+                    vacate(modifier)
+                    modifier.finish(removeFromEntity = false)
+                }
+            }
             goals.filter { it.entity == id }.forEach { it.finish(removeFromEntity = false) }
         }
 
@@ -301,7 +318,7 @@ internal class PaperEntities(private val runtime: SculkRuntime, private val plug
             val id = event.player.uniqueId
             seatsByRider[id]?.finish(SeatEnd.QUIT)
             controls.filter { it.rider == id }.forEach(PaperControls::close)
-            modifiers.filter { it.entity == id }.forEach { modifier ->
+            placed.values.filter { it.entity == id }.forEach { modifier ->
                 modifier.removeNow()
                 modifier.finish(removeFromEntity = false)
             }
