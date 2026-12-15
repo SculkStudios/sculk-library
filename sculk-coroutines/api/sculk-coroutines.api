@@ -351,7 +351,9 @@ public final class studio/sculk/task/Debouncer {
 public final class studio/sculk/task/TasksKt {
 	public static final fun batches (Lstudio/sculk/execution/SculkScope;ILstudio/sculk/execution/ExecutionContext;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;)Lkotlinx/coroutines/Job;
 	public static synthetic fun batches$default (Lstudio/sculk/execution/SculkScope;ILstudio/sculk/execution/ExecutionContext;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lkotlinx/coroutines/Job;
+	public static final fun cron (Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lstudio/sculk/execution/ExecutionContext;Lstudio/sculk/time/SculkClock;Lkotlin/jvm/functions/Function1;)Lkotlinx/coroutines/Job;
 	public static final fun cron (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/task/CronExpression;Ljava/time/ZoneId;Lstudio/sculk/execution/ExecutionContext;Lstudio/sculk/time/SculkClock;Lkotlin/jvm/functions/Function1;)Lkotlinx/coroutines/Job;
+	public static synthetic fun cron$default (Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lstudio/sculk/execution/ExecutionContext;Lstudio/sculk/time/SculkClock;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lkotlinx/coroutines/Job;
 	public static synthetic fun cron$default (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/task/CronExpression;Ljava/time/ZoneId;Lstudio/sculk/execution/ExecutionContext;Lstudio/sculk/time/SculkClock;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lkotlinx/coroutines/Job;
 	public static final fun delayed (Lstudio/sculk/execution/SculkScope;ILstudio/sculk/execution/ExecutionContext;Lkotlin/jvm/functions/Function1;)Lkotlinx/coroutines/Job;
 	public static synthetic fun delayed$default (Lstudio/sculk/execution/SculkScope;ILstudio/sculk/execution/ExecutionContext;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lkotlinx/coroutines/Job;
@@ -365,6 +367,8 @@ public final class studio/sculk/task/TasksKt {
 	public static synthetic fun repeating-7Q0yyfQ$default (Lstudio/sculk/execution/SculkScope;JLstudio/sculk/execution/ExecutionContext;JLkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lkotlinx/coroutines/Job;
 	public static final fun repeating-ck1zr5g (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/execution/EntityRef;JJLkotlin/jvm/functions/Function1;)Lkotlinx/coroutines/Job;
 	public static synthetic fun repeating-ck1zr5g$default (Lstudio/sculk/execution/SculkScope;Lstudio/sculk/execution/EntityRef;JJLkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lkotlinx/coroutines/Job;
+	public static final fun repeating-zkXUZaI (Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function0;Lstudio/sculk/execution/ExecutionContext;JLkotlin/jvm/functions/Function1;)Lkotlinx/coroutines/Job;
+	public static synthetic fun repeating-zkXUZaI$default (Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function0;Lstudio/sculk/execution/ExecutionContext;JLkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lkotlinx/coroutines/Job;
 }
 
 public final class studio/sculk/task/Throttler {

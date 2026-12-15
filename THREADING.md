@@ -129,6 +129,11 @@ closes its resources in `Async` after the drain, so a quit or the end of a round
 tick; its parent's close waits for it. A `finally` block that writes suspends under
 `withContext(NonCancellable)`, as every suspension in a cancelled coroutine must.
 
+`repeating` and `cron` also take functions for their period, schedule and zone (experimental). The
+task calls them in its own context at every check, at least once a second's worth of ticks, so
+they must be cheap and must not block; `ConfigFile.value` is both, which is how a schedule follows a
+reloaded configuration without being restarted.
+
 Scope hierarchy, each a `ResourceScope` with a coroutine scope attached. The plugin scope and
 explicit child scopes exist today; the per-player, per-entity, per-world and per-session scopes
 arrive with the modules that own those lifetimes.

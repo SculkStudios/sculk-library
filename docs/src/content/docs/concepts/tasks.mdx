@@ -144,6 +144,60 @@ waiting. A time skipped by a daylight-saving jump
 runs that many minutes after the jump; a time repeated when the clocks go back runs once. Its times
 are wall-clock times; ticks only pace the checks.
 
+## Schedules that follow a reload
+
+`repeating` and `cron` also take functions instead of values (experimental):
+`repeating(every = { ... })` for the period, `cron({ ... }, { ... })` for the schedule and the zone.
+The task reads them again at every check, at least once a second's worth of ticks, so a period or a
+zone kept in a [configuration file](/guides/config/) follows a reload without restarting anything:
+no `onChange` listener, no child scope to close and open again, no record of the values in use.
+
+```kotlin
+import kotlinx.serialization.Serializable
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.config.ConfigFile
+import studio.sculk.execution.SculkScope
+import studio.sculk.getOrThrow
+import studio.sculk.task.CronExpression
+import studio.sculk.task.cron
+import studio.sculk.task.repeating
+import java.time.ZoneId
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+
+@Serializable
+data class Schedules(
+    val sweep: Duration = 5.minutes,
+    val zone: String = "Europe/Amsterdam",
+)
+
+@OptIn(SculkExperimental::class)
+fun startSchedules(scope: SculkScope, settings: ConfigFile<Schedules>) {
+    scope.repeating(every = { settings.value.sweep }) {
+        // as often as the file says, after a reload too
+    }
+    val awards = CronExpression.parse("0 4 * * *").getOrThrow()
+    scope.cron({ awards }, { ZoneId.of(settings.value.zone) }) {
+        // 04:00 in the zone the file says
+    }
+}
+```
+
+`ConfigFile.value` is always a complete, valid configuration and reading it never blocks, which is
+what these functions need: they run in the task's context at every check, so they must be cheap
+and must not block. One that throws ends the task, and the failure is reported.
+
+- **Repeating** measures the time since the last run against the current period. When a reload
+  shortens the period below the time already waited, the action runs at once; when it lengthens
+  it, the wait goes on.
+- **Cron** plans the next run afresh from the moment it sees a change, so changing the schedule or
+  the zone never runs the action by itself, and a run that was due under the old schedule is
+  dropped.
+
+The tasks take functions rather than returning a handle to reschedule: a handle would need a
+listener to call it, with a lifetime of its own, while a function reads whatever the source holds
+now, a reloaded file or a value a command changed.
+
 ## Batches over ticks
 
 `batches` walks a changing collection a few items per tick, resuming where it left off and
