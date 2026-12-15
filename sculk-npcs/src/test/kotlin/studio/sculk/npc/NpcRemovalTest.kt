@@ -16,12 +16,17 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
+import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.capability.Capability
 import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.SculkExecutor
+import studio.sculk.execution.SculkScope
+import studio.sculk.execution.WorldKey
 import studio.sculk.getOrThrow
 import studio.sculk.paper.PaperCapabilities
 import studio.sculk.paper.ref
+import studio.sculk.runtime.SculkRuntime
 import studio.sculk.testkit.FakeRuntime
 import studio.sculk.text.Text
 import java.lang.reflect.InvocationHandler
@@ -38,15 +43,32 @@ class NpcRemovalTest {
     private val listeners = mutableListOf<Listener>()
     private val tickets = mutableSetOf<Pair<Any?, Any?>>()
     private var ticketRemovals = 0
+    private var closingRegions = false
+
+    // A server that stops while a region task is handed over: the runtime retires the task and the scheduler refuses it.
+    private val stopping = object : SculkExecutor by executor {
+        override fun schedule(context: ExecutionContext, delayTicks: Int, work: SculkExecutor.Work): SculkHandle {
+            if (!closingRegions || context !is ExecutionContext.Region) return executor.schedule(context, delayTicks, work)
+            work.retired()
+            throw IllegalStateException("the plugin is disabled")
+        }
+    }
+    private val scope = SculkScope.root("npcs", stopping) { throw it }
     private val standing = mutableSetOf<Entity>()
     private val world: World = fake(World::class.java) { _, method, args ->
         when (method) {
             "getUID" -> UUID(0, 1)
+
             "getKey" -> NamespacedKey.minecraft("overworld")
+
             "isChunkLoaded" -> true
+
             "getChunkAtAsync" -> CompletableFuture.completedFuture(null)
+
             "addPluginChunkTicket" -> tickets.add(args[0] to args[1])
+
             "removePluginChunkTicket" -> tickets.remove(args[0] to args[1]).also { ticketRemovals++ }
+
             else -> null
         }
     }
@@ -63,7 +85,10 @@ class NpcRemovalTest {
     }
     private val plugin: Plugin = fake(Plugin::class.java) { _, method, _ -> if (method == "getServer") server else null }
     private val adapter = fake(MannequinAdapter::class.java) { _, method, _ -> if (method == "spawn") mannequin() else null }
-    private val npcs = Npcs(runtime, plugin, Text.DEFAULT) { adapter }
+    private val ownRuntime = object : SculkRuntime by runtime {
+        override val scope get() = this@NpcRemovalTest.scope
+    }
+    private val npcs = Npcs(ownRuntime, plugin, Text.DEFAULT) { adapter }
 
     init {
         // Bukkit.setServer asks for build information only a real server provides.
@@ -71,7 +96,10 @@ class NpcRemovalTest {
     }
 
     @AfterEach
-    fun close() = runtime.close()
+    fun close() {
+        scope.close()
+        runtime.close()
+    }
 
     private fun spawn(): Npc = executor.run { npcs.spawn(Location(world, 8.0, 64.0, 8.0), npc {}) }.getOrThrow()
 
@@ -118,6 +146,19 @@ class NpcRemovalTest {
         assertEquals(emptySet<Any>(), tickets)
     }
 
+    @Test
+    fun `a ticket both retired and refused as the server stops is given up once`() {
+        val npc = spawn()
+        val neighbour = spawn()
+        closingRegions = true
+        leave(npc.entity as Entity)
+        closingRegions = false
+        assertEquals(setOf<Any>(0 to 0), tickets)
+        neighbour.close()
+        settle()
+        assertEquals(emptySet<Any>(), tickets)
+    }
+
     private fun leave(entity: Entity) {
         if (!standing.remove(entity)) return
         executor.remove(entity.ref)
@@ -136,7 +177,12 @@ class NpcRemovalTest {
                 "getType" -> EntityType.ARMOR_STAND
 
                 "remove" -> {
-                    check(executor.owns(ExecutionContext.Entity((self as Entity).ref))) { "this thread does not own the mannequin" }
+                    // The region it stands in owns it too.
+                    val owners = listOf(
+                        ExecutionContext.Entity((self as Entity).ref),
+                        ExecutionContext.Region(WorldKey("minecraft:overworld"), 0, 0),
+                    )
+                    check(owners.any(executor::owns)) { "this thread does not own the mannequin" }
                     leave(self)
                     null
                 }

@@ -24,12 +24,14 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.capability.Capability
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkExecutor
 import studio.sculk.execution.WorldKey
 import studio.sculk.paper.PaperCapabilities
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.PluginChunkTickets
 import studio.sculk.paper.ref
 import studio.sculk.paper.requireSameOption
 import studio.sculk.paper.service
@@ -49,9 +51,12 @@ import java.util.concurrent.atomic.AtomicBoolean
  * gave one, and [drawings] draws what mannequins cannot; a later call naming a different [text] or
  * [drawings] throws [IllegalStateException].
  */
+@OptIn(SculkInternal::class)
 @SculkExperimental
 public fun Npcs(runtime: PaperRuntime, text: Text? = null, drawings: NpcDrawings? = null): Npcs {
-    val npcs = runtime.service(Npcs::class) { Npcs(runtime, runtime.plugin, text ?: Text.DEFAULT, drawings, MannequinAdapters::load) }
+    val npcs = runtime.service(Npcs::class) {
+        Npcs(runtime, runtime.plugin, text ?: Text.DEFAULT, drawings, runtime.chunkTickets, MannequinAdapters::load)
+    }
     requireSameOption("Npcs", "text", text, npcs.text)
     requireSameOption("Npcs", "drawings", drawings, npcs.drawings)
     return npcs
@@ -71,16 +76,17 @@ public fun Npcs(runtime: PaperRuntime, text: Text? = null, drawings: NpcDrawings
  * location, head turning on the NPC's own thread, and click handlers on the clicking player's. A
  * drawn NPC has no thread of its own; its drawing says where it works.
  */
+@OptIn(SculkInternal::class)
 @SculkExperimental
 public class Npcs internal constructor(
     private val runtime: SculkRuntime,
     internal val plugin: Plugin,
     internal val text: Text,
     internal val drawings: NpcDrawings? = null,
+    private val tickets: PluginChunkTickets = PluginChunkTickets(plugin),
     adapters: () -> MannequinAdapter,
 ) {
     private val npcs = ConcurrentHashMap<UUID, Npc>()
-    private val tickets = ChunkTickets()
     private val listener = NpcListener()
     private val listening = AtomicBoolean()
     private val adapter: MannequinAdapter by lazy(adapters)
@@ -161,9 +167,8 @@ public class Npcs internal constructor(
                 )
             }
             val entity = adapter.spawn(at) { mannequin -> setUp(mannequin, spec, known) }
-            val chunk = ChunkKey(world.uid, chunkX, chunkZ)
-            if (tickets.acquire(chunk)) world.addPluginChunkTicket(chunkX, chunkZ, plugin)
-            val npc = Npc(this@Npcs, spec, entity, chunk, at, entity.uniqueId)
+            val hold = ChunkHold(world.uid, chunkX, chunkZ, tickets.acquire(world, chunkX, chunkZ))
+            val npc = Npc(this@Npcs, spec, entity, hold, at, entity.uniqueId)
             npcs[npc.id] = npc
             val names = if (spec.nameFor != null) drawings?.nameMannequin(drawn(npc, known), entity) else null
             npc.start(scope, ::lookEvery, { started -> if (known == null) resolveSkin(started) else null }, names)
@@ -225,18 +230,18 @@ public class Npcs internal constructor(
         }
         schedule(
             context,
-            object : SculkExecutor.Work {
+            work = object : SculkExecutor.Work {
                 override fun run() = action()
             },
         )
     }
 
-    /** Schedules [work] for the next tick; a refusal means the server or plugin is shutting down, and the work is dropped. */
-    internal fun schedule(context: ExecutionContext, work: SculkExecutor.Work) {
+    /** Schedules [work] for the next tick; a refusal means the server or plugin is shutting down, and [refused] runs here instead. */
+    internal fun schedule(context: ExecutionContext, refused: () -> Unit = {}, work: SculkExecutor.Work) {
         try {
             executor.schedule(context, 0, work)
         } catch (_: IllegalStateException) {
-            // Shutting down: nothing scheduled now would run.
+            refused()
         }
     }
 
@@ -245,24 +250,23 @@ public class Npcs internal constructor(
     }
 
     /**
-     * Gives up [chunk]'s ticket once no NPC stands in it. With [later] the removal always waits for the
-     * region's next tick: retired entity tasks and entity-removal events run where Paper forbids touching the world.
+     * Gives up [hold], one NPC's. With [later] it waits for the region's next tick: retired entity
+     * tasks and entity-removal events run where Paper forbids touching the world.
      */
-    internal fun releaseChunk(chunk: ChunkKey, later: Boolean) {
-        if (!tickets.release(chunk)) return
-        val world = Bukkit.getWorld(chunk.world) ?: return
-        val context = ExecutionContext.Region(WorldKey(world.key.asString()), chunk.x, chunk.z)
-        if (!later && executor.owns(context)) {
-            world.removePluginChunkTicket(chunk.x, chunk.z, plugin)
+    internal fun releaseChunk(hold: ChunkHold, later: Boolean) {
+        val world = if (later) Bukkit.getWorld(hold.world) else null
+        if (world == null) {
+            hold.ticket.close()
             return
         }
+        // A closing runtime may both retire this and refuse it; the ticket is given up once all the same.
         schedule(
-            context,
-            object : SculkExecutor.Work {
-                override fun run() {
-                    // Another NPC may have taken the chunk again while this waited.
-                    if (tickets.count(chunk) == 0) world.removePluginChunkTicket(chunk.x, chunk.z, plugin)
-                }
+            ExecutionContext.Region(WorldKey(world.key.asString()), hold.x, hold.z),
+            refused = hold.ticket::close,
+            work = object : SculkExecutor.Work {
+                override fun run() = hold.ticket.close()
+
+                override fun retired() = hold.ticket.close()
             },
         )
     }

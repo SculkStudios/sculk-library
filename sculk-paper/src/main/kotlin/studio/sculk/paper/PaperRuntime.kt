@@ -71,6 +71,10 @@ public class PaperRuntime internal constructor(
         )
     }
 
+    /** The plugin's chunk tickets, counted across every Sculk module that keeps a chunk loaded. */
+    @SculkInternal
+    public val chunkTickets: PluginChunkTickets by lazy { PluginChunkTickets(plugin) }
+
     @SculkExperimental
     override fun handlers(): List<HandlerSnapshot> = if (eventsDelegate.isInitialized()) events.handlers() else emptyList()
 

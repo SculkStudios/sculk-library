@@ -31,7 +31,7 @@ public class Npc internal constructor(
      * the wrong place.
      */
     public val entity: LivingEntity?,
-    internal val chunk: ChunkKey?,
+    private val hold: ChunkHold?,
     location: Location,
     /** The NPC's id: its mannequin's UUID, or one of its own for a drawn NPC. [Npcs.npc] finds a mannequin's NPC by entity. */
     public val id: UUID,
@@ -105,7 +105,8 @@ public class Npc internal constructor(
         }
         npcs.schedule(
             context,
-            object : SculkExecutor.Work {
+            refused = { release(later = false) },
+            work = object : SculkExecutor.Work {
                 override fun run() = remove(entity)
 
                 override fun retired() = release(later = true)
@@ -120,8 +121,8 @@ public class Npc internal constructor(
     }
 
     private fun release(later: Boolean) {
-        val chunk = chunk ?: return
-        if (released.compareAndSet(false, true)) npcs.releaseChunk(chunk, later)
+        val hold = hold ?: return
+        if (released.compareAndSet(false, true)) npcs.releaseChunk(hold, later)
     }
 
     override fun toString(): String = "Npc(${spec.name?.template ?: id}, spawned=$isSpawned)"
