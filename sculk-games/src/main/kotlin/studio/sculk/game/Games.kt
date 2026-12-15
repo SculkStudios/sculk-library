@@ -75,7 +75,7 @@ public class Games(public val scope: SculkScope, public val host: GameHost) {
      */
     public fun reconnected(member: GameMember): Game<*>? {
         val game = members[member.id] ?: return null
-        return game.takeIf { it.reconnect(member.id) }
+        return game.takeIf { it.reconnect(member) }
     }
 
     /** Whether this thread is inside a change of any game here, and so holds that game's lock. */

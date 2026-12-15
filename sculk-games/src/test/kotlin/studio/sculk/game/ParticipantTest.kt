@@ -229,4 +229,31 @@ class ParticipantTest {
             assertEquals(3, alice.score)
         }
     }
+
+    @Test
+    fun `a returning player's participant shows the member they came back as, through a rejoin and through a join`() {
+        val returns = mapOf<String, (GameTester<Phase>, GameMember) -> Unit>(
+            "rejoin" to { test, member -> test.games.reconnected(member) },
+            "join" to { test, member -> test.game.join(member) },
+        )
+        returns.forEach { (name, comeBack) ->
+            val seen = mutableListOf<Pair<GameMember, String>>()
+            val spec = plainGame {
+                rejoin = RejoinPolicy.UntilEnd
+                onRejoin { seen += it.member to it.name }
+            }
+            GameTester(spec).use { test ->
+                val alice = test.join("Alice")
+                test.game.transition(Phase.Playing)
+                test.disconnect("Alice")
+                val renamed = GameMember.of(alice.id, "Alicia")
+                comeBack(test, renamed)
+                assertSame(renamed, seen.single().first, name)
+                assertEquals("Alicia", seen.single().second, name)
+                assertSame(alice, test.game.participant(alice.id))
+                assertSame(renamed, alice.member)
+                assertFalse(alice.scope.isClosed)
+            }
+        }
+    }
 }

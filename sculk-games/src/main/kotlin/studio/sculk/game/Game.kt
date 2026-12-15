@@ -120,7 +120,7 @@ public class Game<S : Any> internal constructor(
         val existing = byId[member.id]
         when {
             existing != null && !existing.isConnected -> {
-                reconnect(existing)
+                reconnect(existing, member)
                 SculkResult.success(existing)
             }
 
@@ -278,9 +278,9 @@ public class Game<S : Any> internal constructor(
         }
     }
 
-    internal fun reconnect(id: UUID): Boolean = locked {
-        val participant = byId[id]?.takeIf { !it.isConnected }
-        if (participant != null) reconnect(participant)
+    internal fun reconnect(member: GameMember): Boolean = locked {
+        val participant = byId[member.id]?.takeIf { !it.isConnected }
+        if (participant != null) reconnect(participant, member)
         participant != null
     }
 
@@ -388,7 +388,8 @@ public class Game<S : Any> internal constructor(
         return SculkResult.success(participant)
     }
 
-    private fun reconnect(participant: GameParticipant) {
+    private fun reconnect(participant: GameParticipant, member: GameMember) {
+        participant.member = member
         participant.isConnected = true
         participant.grace?.cancel()
         participant.grace = null
