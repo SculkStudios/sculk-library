@@ -4,14 +4,16 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.lifecycle.Lifecycle
 import studio.sculk.lifecycle.LifecyclePhase
 
-@OptIn(SculkExperimental::class)
+@OptIn(SculkExperimental::class, SculkInternal::class)
 class LifecycleAwaitTest {
     @Test
     fun `awaiting a phase already entered returns at once`() = runTest {
@@ -53,5 +55,17 @@ class LifecycleAwaitTest {
         waiter.join()
 
         assertTrue(waiter.isCancelled)
+    }
+
+    @Test
+    fun `a cancelled waiter leaves nothing registered on the lifecycle`() = runTest {
+        val lifecycle = Lifecycle(LifecyclePhase.LOAD)
+        val waiters = (1..3).map { launch(start = CoroutineStart.UNDISPATCHED) { lifecycle.await(LifecyclePhase.READY) } }
+        assertEquals(6, lifecycle.pendingActions, "each waiter registered for its phase and for stopping")
+
+        waiters.forEach { it.cancel() }
+        waiters.forEach { it.join() }
+
+        assertEquals(0, lifecycle.pendingActions)
     }
 }
