@@ -73,6 +73,49 @@ class SidebarLeaseTest {
     }
 
     @Test
+    fun `closing before creation leaves the main board alone and cannot displace a replacement`() {
+        val first = sink()
+        first.sidebar(shown)
+        first.release()
+        executor.tick(2)
+        assertEquals(0, created)
+        assertEquals(0, assignments.size)
+        assertSame(main, current)
+        changeName()
+        assertEquals(listOf("main"), writes)
+
+        val second = sink()
+        second.sidebar(shown)
+        second.release()
+        sink().sidebar(shown)
+        executor.tick(2)
+        assertEquals(1, created)
+        assertSame(assignments.single(), current)
+        changeName()
+        assertEquals(listOf("main", "board1"), writes)
+    }
+
+    @Test
+    fun `closing during creation or before assignment leaves no board receiving names`() {
+        lateinit var first: PaperSink
+        first = PaperSink(tasks, player, names) {
+            first.release()
+            board("cancelled") to objective
+        }
+        first.sidebar(shown)
+        executor.tick(2)
+        val second = sink()
+        second.sidebar(shown)
+        executor.tick()
+        second.release()
+        executor.tick()
+        assertEquals(0, assignments.size)
+        assertSame(main, current)
+        changeName()
+        assertEquals(listOf("main"), writes)
+    }
+
+    @Test
     fun `only the main and currently leased boards receive name changes after displacement`() {
         val sink = sink()
         repeat(3) {

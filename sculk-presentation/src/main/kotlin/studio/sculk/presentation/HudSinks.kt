@@ -31,20 +31,16 @@ internal class PaperSink(
 ) : HudSink {
     private val bars = HashMap<String, BossBar>()
 
-    // Written on the global tick on Canvas and read on the player's thread.
-    @Volatile private var board: Scoreboard? = null
+    // Each acquisition has its own identity, even when the same HUD hides and shows again.
+    private class Lease(val main: Scoreboard, @Volatile var latest: Shown.Sidebar) {
+        @Volatile var board: Scoreboard? = null
 
-    @Volatile private var objective: Objective? = null
+        // Only the global owner writes the objective and its line cache.
+        var objective: Objective? = null
+        var filled: Shown.Sidebar? = null
+    }
 
-    @Volatile private var previous: Scoreboard? = null
-
-    @Volatile private var creating = false
-
-    @Volatile private var latest: Shown.Sidebar? = null
-
-    // What fill last wrote and into which objective; touched only where scoreboard writes run.
-    private var filled: Shown.Sidebar? = null
-    private var filledInto: Objective? = null
+    @Volatile private var lease: Lease? = null
 
     // Through the lane, so a message or a warmup holding the bar keeps it until it ends.
     override fun actionBar(text: Component) {
@@ -79,22 +75,21 @@ internal class PaperSink(
             release()
             return true
         }
-        latest = shown
         val main = names.main()
         val current = player.scoreboard
-        val ours = board
-        // The lease: take the player's board only from the main board, never from another plugin's.
-        if (current !== main && current !== ours) {
+        val active = lease
+        if (current !== main && current !== active?.board) {
             release()
             return false
         }
-        if (ours == null) {
-            if (!creating) create(main)
-            return true
+        val request = active ?: Lease(main, shown).also { lease = it }
+        request.latest = shown
+        request.board?.let { if (current === main) player.scoreboard = it }
+        tasks.onGlobal {
+            if (lease !== request) return@onGlobal
+            val objective = request.objective
+            if (objective == null) create(request) else fill(request, objective)
         }
-        // Created on the global tick but not yet handed to the player, or reset to the main board since.
-        if (current === main) onPlayer { if (board === ours && player.scoreboard === main) player.scoreboard = ours }
-        writes { objective?.let { made -> latest?.let { fill(made, it) } } }
         return true
     }
 
@@ -104,31 +99,37 @@ internal class PaperSink(
     override fun belowName(shown: Shown.BelowName?, perViewer: PerViewer<Component>?): Boolean = names.belowName(player.name, shown?.text)
 
     // Canvas requires creating the board, like every scoreboard write, on the global tick.
-    private fun create(main: Scoreboard) {
-        creating = true
-        previous = main
-        writes {
-            // Cleared even when a write throws, or this HUD would never try to make a sidebar again.
-            try {
-                val (created, made) = newSidebar(latest?.title ?: Component.empty())
-                made.setDisplaySlot(DisplaySlot.SIDEBAR)
-                latest?.let { fill(made, it) }
-                names.adopt(created)
-                objective = made
-                board = created
-                onPlayer { if (board === created && player.scoreboard === main) player.scoreboard = created }
-            } finally {
-                creating = false
+    private fun create(request: Lease) {
+        val (created, made) = newSidebar(request.latest.title)
+        made.setDisplaySlot(DisplaySlot.SIDEBAR)
+        request.filled = null
+        fill(request, made)
+        if (lease !== request) return
+        names.adopt(created)
+        request.objective = made
+        request.board = created
+        // Release either saw the published board and dropped it, or invalidated this lease before publication.
+        if (lease !== request) {
+            names.drop(created)
+            return
+        }
+        tasks.onEntity(player) {
+            if (lease !== request) return@onEntity
+            val current = player.scoreboard
+            if (current === request.main) {
+                player.scoreboard = created
+            } else if (current !== created) {
+                release()
             }
         }
     }
 
-    private fun fill(objective: Objective, shown: Shown.Sidebar) {
+    private fun fill(request: Lease, objective: Objective) {
         // Reading a score's name or format back converts it from the server's text each time, so lines unchanged
         // since the last fill of this objective are skipped without asking.
-        val before = filled?.takeIf { filledInto === objective }
-        filled = shown
-        filledInto = objective
+        val shown = request.latest
+        val before = request.filled
+        request.filled = shown
         if (before == shown) return
         if (before == null || before.title != shown.title) {
             if (objective.displayName() != shown.title) objective.displayName(shown.title)
@@ -159,21 +160,11 @@ internal class PaperSink(
 
     /** Gives back the board the player had, if Sculk's is still the one they see. */
     override fun release() {
-        latest = null
-        val ours = board ?: return
-        val back = previous ?: names.main()
-        board = null
-        objective = null
+        val active = lease ?: return
+        lease = null
+        val ours = active.board ?: return
         names.drop(ours)
-        if (player.isOnline && player.scoreboard === ours) player.scoreboard = back
-    }
-
-    private fun writes(action: () -> Unit) {
-        if (REGIONIZED) tasks.onGlobal(action = action) else action()
-    }
-
-    private fun onPlayer(action: () -> Unit) {
-        tasks.onEntity(player, action = action)
+        if (player.isOnline && player.scoreboard === ours) player.scoreboard = active.main
     }
 
     private companion object {
