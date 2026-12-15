@@ -424,7 +424,15 @@ public class ConfigFile<T : Any> internal constructor(
 
     private fun notifyAll(value: T) {
         var first: Exception? = null
-        notify(value) { error -> first?.addSuppressed(error) ?: run { first = error } }
+        notify(value) { error ->
+            val thrown = first
+            // Two listeners may throw one shared instance, which cannot be suppressed by itself.
+            if (thrown == null) {
+                first = error
+            } else if (thrown !== error) {
+                thrown.addSuppressed(error)
+            }
+        }
         first?.let { throw it }
     }
 
