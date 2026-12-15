@@ -1,18 +1,24 @@
 package studio.sculk.io
 
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import studio.sculk.SculkFailure
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.getOrThrow
+import java.nio.file.FileSystemException
 import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
@@ -77,6 +83,46 @@ class AtomicFilesTest {
         AtomicFiles.replace(target, "new").getOrThrow()
 
         assertEquals(group, Files.getPosixFilePermissions(target))
-        assertFalse(Files.exists(folder.resolve(".shared.yml.tmp")))
+        assertEquals(listOf(target), folder.listDirectoryEntries())
+    }
+
+    @Test
+    fun `two writers replacing one file at once each put their own contents there whole and leave nothing beside it`() {
+        val target = folder.resolve("doctor.json").apply { writeText("old") }
+        val ready = CountDownLatch(2)
+        val turns = List(2) { CountDownLatch(1) }
+        val writers = List(2) { index ->
+            CompletableFuture.runAsync(
+                {
+                    DurableFiles.replace(target, "writer $index".toByteArray()) { from, to ->
+                        ready.countDown()
+                        turns[index].await()
+                        DurableFiles.moveAtomically(from, to)
+                    }
+                },
+                { writer -> thread { writer.run() } },
+            )
+        }
+        assertTrue(ready.await(10, TimeUnit.SECONDS), "both writers stand just before their rename")
+
+        for (index in turns.indices) {
+            turns[index].countDown()
+            writers[index].get(10, TimeUnit.SECONDS)
+            assertEquals("writer $index", target.readText())
+        }
+        assertEquals(listOf(target), folder.listDirectoryEntries())
+    }
+
+    @Test
+    fun `a writer that fails leaves the staged contents of another writer alone`() {
+        val target = folder.resolve("doctor.json").apply { writeText("old") }
+        DurableFiles.replace(target, "kept".toByteArray()) { from, to ->
+            assertThrows(FileSystemException::class.java) {
+                DurableFiles.replace(target, "lost".toByteArray()) { _, _ -> throw FileSystemException("disk full") }
+            }
+            DurableFiles.moveAtomically(from, to)
+        }
+        assertEquals("kept", target.readText())
+        assertEquals(listOf(target), folder.listDirectoryEntries())
     }
 }
