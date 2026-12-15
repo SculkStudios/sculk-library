@@ -75,7 +75,9 @@ import kotlin.time.TimeMark
  * [migrate] checks and records versions and checksums exactly as an engine does but runs no
  * statement, so what a script does, additive migration, column types and engine collations are
  * tested on a real engine. Migration history is stamped with [clock]. [engine] is what [Database.engine] reports,
- * none by default; pass the engine the code under test branches on. Thread-safe.
+ * none by default; pass the engine the code under test branches on. As [DatabaseEngine.MYSQL] or
+ * [DatabaseEngine.MARIADB] it refuses, as they do, to open a repository inside a transaction when its
+ * table or an index of it is not there yet. Thread-safe.
  */
 @SculkExperimental
 public class FakeDatabase(
@@ -106,6 +108,8 @@ public class FakeDatabase(
     private val retried = AtomicLong()
     private val waiting = AtomicInteger()
 
+    private val commitsSchemaChanges = engine == DatabaseEngine.MYSQL || engine == DatabaseEngine.MARIADB
+
     override val isClosed: Boolean get() = closed.get()
 
     override suspend fun <T : Any, K : Any> repository(
@@ -123,6 +127,10 @@ public class FakeDatabase(
         val schema = EntitySchema.of(entity, id, table, options.columnNames).withIndexes(options.indexes)
         options.backfills(schema)
         if (isClosed) return refuse(SculkFailure.Closed("Database $name"))
+        if (inTransaction() && commitsSchemaChanges && tables[table.lowercase()]?.missing(schema.indexes)?.isEmpty() != true) {
+            val reason = "$table needs a schema change, which $engine commits at once, so it cannot be opened inside a transaction."
+            return refuse(DatabaseFailure.SchemaRefused(name, table, listOf(reason)))
+        }
         val stored = tables.computeIfAbsent(table.lowercase()) { FakeTable(entity.descriptor.serialName, schema) }
         checkModelled(stored, schema)
         if (options.schema == SchemaMode.STRICT) {

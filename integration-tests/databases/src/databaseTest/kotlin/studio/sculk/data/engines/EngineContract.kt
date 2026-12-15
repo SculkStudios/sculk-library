@@ -888,6 +888,28 @@ abstract class EngineContract {
     }
 
     @Test
+    fun `a table opened for the first time inside a transaction never commits the writes before it`() = real {
+        val wallets = database.repository<Player, String>(table("wallets")).getOrThrow()
+        val created = table("purchases")
+        wallets.insert(Player("a", 100)).getOrThrow()
+        val commitsSchema = database.engine == DatabaseEngine.MYSQL || database.engine == DatabaseEngine.MARIADB
+
+        val outcome = database.transaction {
+            wallets.update(field<String>("id") eq "a", field<Int>("coins") minus 60).getOrThrow()
+            val opened = database.repository<Entry, Long>(created)
+            if (commitsSchema) assertInstanceOf(DatabaseFailure.SchemaRefused::class.java, opened) else opened.getOrThrow()
+            error("the purchase failed")
+        }
+
+        assertInstanceOf(SculkFailure.OperationFailed::class.java, outcome)
+        assertEquals(100, wallets.findById("a").getOrThrow()?.coins)
+        assertFalse(database.tableExists(created).getOrThrow())
+        // A table that needs no change opens inside a transaction on every engine.
+        database.repository<Entry, Long>(created).getOrThrow()
+        database.transaction { database.repository<Entry, Long>(created).getOrThrow().insert(Entry(1, "a", 1)).getOrThrow() }.getOrThrow()
+    }
+
+    @Test
     fun `tables are found and counted by name, and renamed all or none, their derived indexes following them`() = real {
         val live = table("live")
         val archive = table("archive")

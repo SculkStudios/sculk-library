@@ -8,6 +8,7 @@ import kotlinx.serialization.Serializable
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import studio.sculk.SculkFailure
@@ -86,5 +87,26 @@ class RefusedCallTest {
 
         assertInstanceOf(DatabaseFailure.SchemaRefused::class.java, outcome, database.name)
         assertEquals(100L, ledger.balance())
+    }
+
+    @Test
+    fun `on an engine that commits schema changes the fake refuses to open a new table inside a transaction`() = real {
+        listOf(DatabaseEngine.MYSQL, DatabaseEngine.MARIADB).forEach { engine ->
+            val database = FakeDatabase(engine = engine)
+            val ledger = ledger(database)
+
+            val outcome = database.transaction {
+                ledger.update(id eq 1L, amount minus 60L).getOrThrow()
+                database.repository<Entry, Long>("ledger").getOrThrow()
+                database.repository<Purchase, String>("purchases")
+                "carried on"
+            }
+
+            assertInstanceOf(DatabaseFailure.SchemaRefused::class.java, outcome, "$engine")
+            assertEquals(100L, ledger.balance())
+            assertNull(database.inspect("purchases").getOrThrow())
+        }
+        val lite = FakeDatabase(engine = DatabaseEngine.SQLITE)
+        lite.transaction { lite.repository<Purchase, String>("purchases").getOrThrow() }.getOrThrow()
     }
 }

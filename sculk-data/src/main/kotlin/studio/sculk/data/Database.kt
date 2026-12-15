@@ -66,6 +66,10 @@ public interface Database : SculkHandle {
      * lacks a property with no default is refused with [DatabaseFailure.SchemaRefused], changing
      * nothing, since no row could be read once the column was added.
      *
+     * Open repositories before a [transaction] that uses them. MySQL and MariaDB commit a transaction
+     * when a schema changes, so there one opened inside a transaction is refused with
+     * [DatabaseFailure.SchemaRefused] when its table needs any change, and the transaction rolls back.
+     *
      * Throws [IllegalArgumentException] when [entity] cannot be stored: it is not a class, has a
      * property that is not a boolean, number, character, string, enum or a value class over one of
      * those, has a name that is not a plain identifier, or does not have exactly one [Id] property of

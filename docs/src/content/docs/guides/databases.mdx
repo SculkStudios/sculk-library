@@ -857,6 +857,9 @@ fails with `DatabaseFailure.SchemaRefused`, listing every reason, and the table 
 - On PostgreSQL and SQLite the change runs in one transaction, so a failure part-way leaves the table
   as it was. MySQL and MariaDB commit each schema change on its own: a failure there part-way, such as
   a lost connection, leaves the steps before it applied, and opening the repository again finishes them.
+- Open repositories at startup, before any transaction that uses them. MySQL and MariaDB commit the open
+  transaction when a schema changes, so there a repository opened inside `database.transaction { }` whose
+  table is missing or needs a change is refused with `SchemaRefused`, and the transaction rolls back.
 
 ### Values for rows already there
 

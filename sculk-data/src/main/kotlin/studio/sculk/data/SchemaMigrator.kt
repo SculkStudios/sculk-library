@@ -62,7 +62,8 @@ internal object SchemaMigrator {
 
     /**
      * Plans [schema] against its table and applies the plan unless it is refused, returning it either
-     * way; a refused plan changed nothing. A repeated unique index throws the constraint violation the
+     * way; a refused plan changed nothing, and a change that would commit the transaction [connection] is in
+     * is refused. A repeated unique index throws the constraint violation the
      * engine would. When [atomic], the plan runs in one transaction, and a plan that failed because
      * another server made the same change first rolls back and counts as done; [discard] then removes a
      * connection that could not roll back from the pool.
@@ -80,6 +81,12 @@ internal object SchemaMigrator {
         if (planned.schemaRefusals.isNotEmpty()) return plan
         planned.repeated?.let { throw SQLIntegrityConstraintViolationException(it, UNIQUE_VIOLATION) }
         if (planned.steps.isEmpty()) return plan
+        if (!connection.autoCommit && !statements.transactionalDdl) {
+            return plan.refusedFor(
+                "${schema.table} needs a schema change, which ${statements.engine} commits at once together with " +
+                    "everything written before it, so it cannot be opened for the first time inside a transaction.",
+            )
+        }
         if (atomic) {
             applyAtomically(connection, schema, statements, options, planned.steps, discard)
         } else {
@@ -105,6 +112,9 @@ internal object SchemaMigrator {
             if (!madeElsewhere(connection, schema, statements, options)) throw error
         }
     }
+
+    private fun SchemaPlan.refusedFor(reason: String): SchemaPlan =
+        SchemaPlan(table, createsTable, addedColumns, createdIndexes, statements, drift, refusals + reason, filledColumns, possibleRenames)
 
     // MySQL and MariaDB commit each schema change on their own, so each step stands alone.
     private fun applyEach(
