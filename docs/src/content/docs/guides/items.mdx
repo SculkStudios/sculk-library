@@ -445,6 +445,8 @@ Names and lore saved as JSON components become MiniMessage templates.
 ```kotlin
 // stacks it; what does not fit drops at their feet
 Inventories.give(player, coin, amount = 200)
+// gives what fits and drops nothing: keep the rest for later
+val given = Inventories.tryGive(player, coin, amount = 200)
 // 200
 Inventories.count(player.inventory, coin)
 // all or nothing: false, and nothing taken, if short
@@ -457,6 +459,10 @@ coin.matches(stack, ItemMatch.TYPE)
 // exactly what coin.create() makes, amount aside
 coin.matches(stack, ItemMatch.EXACT)
 ```
+
+`tryGive` returns how many it gave, from zero when the inventory is full to the amount asked, and never
+drops an item, so a reward that must not be lost on the ground stays owed for the rest. It also takes any
+`Inventory`, such as a reward chest. Like the others, call it on the thread that owns the inventory.
 
 `ItemMatch.ID` is the default: a spec with an `id` matches any stack carrying that id, however its
 name or damage changed; a spec without one compares as `EXACT`. These read and change a live
