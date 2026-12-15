@@ -297,7 +297,8 @@ val vanished = effects.waypoints.hide(staffMember).getOrThrow()
 ```
 
 - `show` puts any living entity on the locator bar with a style (`DEFAULT`, `BOWTIE` or a
-  resource-pack style), a colour (`null` for Minecraft's own) and a range. A later `show` of the
+  resource-pack style), a colour (`null` for Minecraft's own) and a range. The range replaces the
+  entity's own while it shows, so a player can be shown to those nearby only. A later `show` of the
   same entity replaces it.
 - `hide` takes any entity off every bar, players included, until its handle closes. Hiding wins over
   showing.
