@@ -106,6 +106,11 @@ Everything in it is masked first by a `Redactor`. `Redactor.default` masks what 
 order stay as written, so support sees the file the owner edits. Tell it about secrets it cannot guess: the
 secret fields of a Sculk [configuration](/guides/config/) by path, and values the plugin holds.
 
+`withSecrets` masks whole values of at least six characters, longest first, before patterns can split
+them. This includes URL and form encodings. The defaults also mask passwords in connection URLs
+with an empty user, and HTTP and HTTPS Discord webhooks on subdomains. YAML keys are recognised
+inside nested lists. Review the bundle before sharing it, especially for unusual file formats.
+
 ```kotlin
 @OptIn(SculkExperimental::class)
 suspend fun bundle(): SculkResult<Path> {

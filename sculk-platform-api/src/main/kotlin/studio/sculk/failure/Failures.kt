@@ -7,15 +7,18 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.Secret
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
 import studio.sculk.runtime.SculkLog
 import studio.sculk.time.SculkClock
+import java.net.URLEncoder
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.time.Instant
+import java.util.BitSet
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
@@ -110,11 +113,79 @@ public class FailureSettings(
          * pairs, bearer tokens, user and password in a URL, and Discord webhook URLs.
          */
         public val DEFAULT_REDACTIONS: List<Regex> = listOf(
-            Regex("""(?i)\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)(\s*[=:]\s*)("[^"]*"|[^\s&;,"]+)"""),
-            Regex("""(?i)\bbearer\s+[\w.~+/=-]+"""),
-            Regex("""(?<=://)[^/\s:@]+:[^/\s@]+(?=@)"""),
-            Regex("""https://(?:ptb\.|canary\.)?discord(?:app)?\.com/api/webhooks/\S+"""),
+            Regex(
+                """(?i)\bhttps?+://(?:(?!discord(?:app)?\.com[:/])[a-z0-9-]++\.)*+""" +
+                    """discord(?:app)?\.com(?::\d++)?/api/(?:v\d++/)?webhooks/[^\s"']++""",
+            ),
+            // Use the last @, allowing an empty user and raw / or @ in the password. Never cross another scheme.
+            Regex("""(?<=://)(?![^/\s:@]++:\d++[/?#])[^/\s:@?#]*+:(?>[^\s"':]|:(?!//))+(?=@)"""),
+            Regex(
+                """(?i)\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)(\h*+[=:]\h*+)""" +
+                    """("(?:\\.|[^"\\\r\n])*+"|'(?:''|[^'\r\n])*+'|[^\s&;,"]++)""",
+            ),
+            Regex("""(?i)\bbearer\h++[\w.~+/=-]++"""),
         )
+    }
+}
+
+/** The same literal and pattern passes protect failure sinks and Doctor output. */
+@SculkInternal
+public class CredentialMask(secrets: Collection<Secret>, minimum: Int) {
+    private val values = secrets.map(Secret::reveal).filter { it.isNotEmpty() && it.length >= minimum }
+        .flatMap { value ->
+            val form = URLEncoder.encode(value, Charsets.UTF_8)
+            val uri = form.replace("+", "%20").replace("*", "%2A").replace("%7E", "~")
+            listOf(value, form, form.replace("+", "%20"), uri)
+        }.map(::normaliseEscapes).distinct().sortedByDescending { it.length }
+
+    // Percent escapes are case insensitive. Keep the original spelling of everything we do not mask.
+    private fun normaliseEscapes(text: String): String = if ('%' in text) ESCAPE.replace(text) { it.value.uppercase() } else text
+
+    private fun maskKnown(text: String): String {
+        if (values.isEmpty()) return text
+        val escaped = if (values.any { '%' in it }) normaliseEscapes(text) else text
+        // Mark on the original input so masking one value cannot break a partially overlapping match.
+        val hidden = BitSet()
+        for (value in values) {
+            val search = if ('%' in value) escaped else text
+            var start = search.indexOf(value)
+            while (start >= 0) {
+                hidden.set(start, start + value.length)
+                start = search.indexOf(value, start + value.length)
+            }
+        }
+        if (hidden.isEmpty) return text
+        return buildString {
+            var from = 0
+            var start = hidden.nextSetBit(0)
+            while (start >= 0) {
+                append(text, from, start)
+                append(Secret.REDACTED)
+                from = hidden.nextClearBit(start)
+                start = hidden.nextSetBit(from)
+            }
+            append(text, from, text.length)
+        }
+    }
+
+    /** Mask whole values first, before a shorter secret or a pattern can split one and expose its tail. */
+    public fun mask(text: String, patterns: List<Regex>): String {
+        var result = maskKnown(text)
+        for (pattern in patterns) {
+            result = pattern.replace(result) { match ->
+                // A key=value pair keeps its key so a report still says which setting was involved.
+                if (match.groups.size > 3 && match.groups[2] != null) {
+                    match.groupValues[1] + match.groupValues[2] + Secret.REDACTED
+                } else {
+                    Secret.REDACTED
+                }
+            }
+        }
+        return result
+    }
+
+    private companion object {
+        val ESCAPE = Regex("%[0-9a-fA-F]{2}")
     }
 }
 
@@ -136,6 +207,7 @@ public class FailureSettings(
 public class Failures private constructor(private val settings: FailureSettings, private val clock: SculkClock) :
     FailureReporter,
     SculkHandle {
+    private val credentials = CredentialMask(settings.secrets, MIN_SECRET_LENGTH)
     private val queue = Channel<FailureReport>(settings.queue)
     private val lock = Any()
     private val lastReported = HashMap<String, Long>()
@@ -188,24 +260,7 @@ public class Failures private constructor(private val settings: FailureSettings,
         }
     }
 
-    private fun redact(text: String): String {
-        var result = text
-        settings.secrets.map(Secret::reveal).filter { it.length >= MIN_SECRET_LENGTH }.forEach {
-            result =
-                result.replace(it, Secret.REDACTED)
-        }
-        settings.redact.forEach { pattern ->
-            result = pattern.replace(result) { match ->
-                // Keep a key=value pair's key so the report still says which setting was involved.
-                if (match.groups.size > 3 && match.groups[2] != null) {
-                    "${match.groupValues[1]}${match.groupValues[2]}${Secret.REDACTED}"
-                } else {
-                    Secret.REDACTED
-                }
-            }
-        }
-        return result
-    }
+    private fun redact(text: String): String = credentials.mask(text, settings.redact)
 
     private suspend fun deliver(sinks: List<FailureSink>) {
         for (report in queue) {

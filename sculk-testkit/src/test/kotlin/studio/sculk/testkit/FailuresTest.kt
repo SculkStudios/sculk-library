@@ -30,6 +30,15 @@ class FailuresTest {
     private fun failure(message: String, cause: Throwable? = null) = SculkFailure.OperationFailed(message, cause ?: IOException("down"))
 
     @Test
+    fun `a longer known credential and a userless connection string leave no suffix in a failure`() {
+        val failures = open(FailureSettings(secrets = listOf(Secret("hunter2"), Secret("hunter2 & more"))))
+        failures.report(failure("hunter2 & more redis://:userless@db"))
+        runtime.executor.tick(3)
+        val text = sink.reports.single().text
+        assertTrue("<redacted> redis://<redacted>@db" in text, text)
+    }
+
+    @Test
     fun `the same failure is reported once per window with the count of those held back`() {
         val failures = open(FailureSettings(dedupWindow = 1.minutes))
         repeat(5) { failures.report(failure("reach the database")) }

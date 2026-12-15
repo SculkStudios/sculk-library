@@ -32,6 +32,70 @@ class RedactorTest {
     """.trimMargin()
 
     @Test
+    fun `mixed percent escapes and partly overlapping secrets leave no fragments`() {
+        val redactor = Redactor.default.withSecrets(listOf(Secret("foo/bar:baz"), Secret("bar:bazqux")))
+        assertEquals("<redacted>", redactor.text("foo%2fbar%3Abaz"))
+        assertEquals("<redacted>", redactor.text("foo/bar:bazqux"))
+        assertEquals("FOO%2fbar%3Abaz", redactor.text("FOO%2fbar%3Abaz"))
+    }
+
+    @Test
+    fun `escaped quotes inside a credential do not expose the rest of its value`() {
+        val text = """PASSWORD="some\" quoted & secret" token='a''b c' after"""
+        assertEquals("PASSWORD=<redacted> token=<redacted> after", Redactor.default.text(text))
+    }
+
+    @Test
+    fun `whole known values win over patterns and substrings in either registration order`() {
+        val secrets = listOf(Secret("hunter2"), Secret("hunter2&more, please"), Secret("token=unseen;tail"))
+        for (order in listOf(secrets, secrets.reversed())) {
+            val redactor = Redactor.default.withSecrets(order)
+            assertEquals("password=<redacted> <redacted>", redactor.text("password=hunter2&more, please token=unseen;tail"))
+            assertEquals("<redacted>", redactor.text("hunter2%26more%2C+please"))
+            assertEquals("<redacted>", redactor.text("hunter2%26more%2c%20please"))
+            assertEquals("HUNTER2", redactor.text("HUNTER2"))
+        }
+    }
+
+    @Test
+    fun `URL passwords can omit the user and contain slashes and at signs`() {
+        for (credentials in listOf(":hunter2", "user:p@ss/word", ":p/word@abc")) {
+            assertEquals("REDIS://<redacted>@cache:6379/0", Redactor.default.text("REDIS://$credentials@cache:6379/0"))
+        }
+        val ordinary = "http://server:8080/docs/@alex https://example.org/users/@alex name@example.org"
+        assertEquals(ordinary, Redactor.default.text(ordinary))
+    }
+
+    @Test
+    fun `Discord webhooks are masked across schemes and hosts but ordinary links survive`() {
+        for (url in listOf("http://eu.discordapp.com/api/webhooks/1/abc", "HTTPS://A.B.DISCORD.COM/api/v10/webhooks/1/abc")) {
+            assertEquals("hook <redacted>", Redactor.default.text("hook $url"))
+        }
+        val ordinary = "https://notdiscord.com/api/webhooks/1/x https://discord.com/channels/1"
+        assertEquals(ordinary, Redactor.default.text(ordinary))
+    }
+
+    @Test
+    fun `nested list keys and every continuation of a secret scalar are masked`() {
+        val yaml = "hooks:\n  -   'Credential': 'first\n        last'\n      site: A\n  - - TOKEN: >2-\n        private\nnext: ok"
+        assertEquals(
+            "hooks:\n  -   'Credential': <redacted>\n      site: A\n  - - TOKEN: <redacted>\nnext: ok",
+            Redactor.default.yaml(yaml),
+        )
+        val plain = "password: first\n  rest\nsite: ok"
+        assertEquals("password: <redacted>\nsite: ok", Redactor.default.yaml(plain))
+        assertEquals("tokens: <redacted>\nsite: ok", Redactor.default.yaml("tokens:\n- first\n- second\nsite: ok"))
+    }
+
+    @Test
+    fun `long unrelated lines and deeply nested lists do not exhaust the stack`() {
+        val text = "https://" + "sub.".repeat(20000) + "example.com"
+        assertEquals(text, Redactor.default.text(text))
+        val prefix = "- ".repeat(20000)
+        assertEquals(prefix + "token: <redacted>", Redactor.default.yaml(prefix + "token: private"))
+    }
+
+    @Test
     fun `a YAML value under a secret key is masked, and its comments and other keys stay as written`() {
         val masked = Redactor.default.yaml(config)
 

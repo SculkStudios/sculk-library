@@ -3,6 +3,7 @@ package studio.sculk.doctor
 import studio.sculk.Secret
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.diagnostics.Finding
+import studio.sculk.failure.CredentialMask
 import studio.sculk.failure.FailureSettings
 
 /**
@@ -26,21 +27,12 @@ public class Redactor private constructor(
     /** Words that make a YAML key a secret when its name contains one, compared without case. */
     public val secretKeys: List<String>,
     private val secretPaths: Set<String>,
-    private val known: List<String>,
+    private val known: List<Secret>,
 ) {
-    /** Masks credentials in [text] by value: [patterns], then every secret given to [withSecrets]. */
-    public fun text(text: String): String {
-        val masked = patterns.fold(text) { result, pattern ->
-            pattern.replace(result) { match ->
-                if (match.groups.size > 3 && match.groups[2] != null) {
-                    "${match.groupValues[1]}${match.groupValues[2]}${Secret.REDACTED}"
-                } else {
-                    Secret.REDACTED
-                }
-            }
-        }
-        return known.fold(masked) { result, secret -> result.replace(secret, Secret.REDACTED) }
-    }
+    private val credentials = CredentialMask(known, MIN_SECRET_LENGTH)
+
+    /** Masks known secrets and their URL-encoded forms, longest first, then what [patterns] match. */
+    public fun text(text: String): String = credentials.mask(text, patterns)
 
     /** Masks a YAML document by key and then by value; lines that are not `key: value` pass through to the value pass. */
     public fun yaml(text: String): String = text(byKey(text))
@@ -57,11 +49,8 @@ public class Redactor private constructor(
      * Also masks each of [secrets] wherever it appears, such as the database password the plugin read. A value shorter
      * than [MIN_SECRET_LENGTH] is ignored, since masking it would blank unrelated text.
      */
-    public fun withSecrets(secrets: Collection<Secret>): Redactor {
-        val added = secrets.map { it.reveal() }.filter { it.length >= MIN_SECRET_LENGTH }
-        // Longest first, so a secret that contains another is masked whole.
-        return Redactor(patterns, secretKeys, secretPaths, (known + added).distinct().sortedByDescending { it.length })
-    }
+    public fun withSecrets(secrets: Collection<Secret>): Redactor =
+        Redactor(patterns, secretKeys, secretPaths, (known + secrets).distinct())
 
     /** [withSecrets] for one value. */
     public fun withSecret(secret: Secret): Redactor = withSecrets(listOf(secret))
@@ -96,10 +85,13 @@ public class Redactor private constructor(
         val parents = ArrayList<Pair<Int, String>>()
         // Lines indented deeper than this belong to a section, list or block scalar under a secret key, and are left out.
         var dropDeeperThan = -1
+        var dropList = false
         for (line in text.lines()) {
             val indent = line.indexOfFirst { !it.isWhitespace() }.let { if (it < 0) Int.MAX_VALUE else it }
             if (dropDeeperThan >= 0) {
                 if (line.isBlank() || indent > dropDeeperThan) continue
+                // YAML allows a sequence at the same indentation as its parent key.
+                if (dropList && indent == dropDeeperThan && LIST_ITEM.containsMatchIn(line)) continue
                 dropDeeperThan = -1
             }
             val match = if (line.trimStart().startsWith("#")) null else KEY_LINE.matchEntire(line)
@@ -107,19 +99,21 @@ public class Redactor private constructor(
                 out += line
                 continue
             }
-            val keyIndent = match.groupValues[1].length + match.groupValues[2].length
+            val keyIndent = match.groupValues[1].length
             while (parents.isNotEmpty() && parents.last().first >= keyIndent) parents.removeAt(parents.size - 1)
-            val key = match.groupValues[3].trim().trim('"', '\'')
+            val key = match.groupValues[2].trim().trim('"', '\'')
             val path = parents.map { it.second } + key
-            val value = match.groupValues[5]
+            val value = match.groupValues[3]
             val opens = value.isBlank() || value.startsWith("#")
             if (!isSecret(path)) {
                 out += line
                 if (opens) parents += keyIndent to key
                 continue
             }
-            out += line.substring(0, keyIndent) + match.groupValues[3] + ": " + Secret.REDACTED
-            if (opens || BLOCK.matches(value)) dropDeeperThan = keyIndent
+            out += line.substring(0, keyIndent) + match.groupValues[2] + ": " + Secret.REDACTED
+            // Plain and quoted scalars can span lines too, with no block indicator.
+            dropDeeperThan = keyIndent
+            dropList = opens
         }
         // A dropped block at the end also drops the empty string after the last newline.
         if (text.endsWith("\n") && out.lastOrNull() != "") out += ""
@@ -153,8 +147,8 @@ public class Redactor private constructor(
         /** Masks [FailureSettings.DEFAULT_REDACTIONS] by value and [DEFAULT_SECRET_KEYS] by key. */
         public val default: Redactor = Redactor(FailureSettings.DEFAULT_REDACTIONS, DEFAULT_SECRET_KEYS, emptySet(), emptyList())
 
-        private val KEY_LINE = Regex("""^(\s*)(- )?("[^"]*"|'[^']*'|[^\s#'"-][^:#]*?)\s*:(\s+(.*))?$""")
-        private val BLOCK = Regex("""^[|>][+-]?\d*\s*(#.*)?$""")
+        private val KEY_LINE = Regex("""^(\h*+(?:-\h++)*+)("[^"]*+"|'[^']*+'|[^\s#'":][^:#]*+)\h*+:(?:\h++(.*))?$""")
+        private val LIST_ITEM = Regex("""^\h*+-(?:\h|$)""")
         private val INDEX = Regex("""\[\d+]""")
 
         private fun normalise(path: String) = path.replace(INDEX, "").lowercase()
