@@ -135,7 +135,8 @@ internal class PaperChatPlatform(private val runtime: PaperRuntime, private val 
 
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     fun onChat(event: AsyncChatEvent) {
-        val sender = players[event.player.uniqueId] ?: return
+        // Nobody tracked is a player who already left: without this the message would go out with no mute check or filter.
+        val sender = players[event.player.uniqueId] ?: return run { event.isCancelled = true }
         val signed = event.signedMessage()
         when (val decision = engine.decide(sender, signed.message(), null, signed.signature())) {
             is Decision.Blocked -> {

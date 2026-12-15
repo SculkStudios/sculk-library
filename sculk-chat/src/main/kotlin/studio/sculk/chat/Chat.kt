@@ -63,7 +63,7 @@ public interface Chat {
     /** Adds [filter] to the pipeline; lower [order] runs first, equal orders in the order added. */
     public fun filter(filter: ChatFilter, order: Int = 0): SculkHandle
 
-    /** Adds a mute check, asked before every filter. */
+    /** Adds a mute check, asked before every filter. One that throws blocks the message, as a filter that throws does. */
     public fun mute(check: MuteCheck): SculkHandle
 
     /** Runs [handler] for every message a filter flagged, after it was delivered or blocked. */

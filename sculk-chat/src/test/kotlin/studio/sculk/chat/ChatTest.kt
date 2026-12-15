@@ -178,6 +178,8 @@ class ChatTest {
         chat.mute { player -> if (player.id == alex.id) "You are muted for 5 minutes." else null }
         assertEquals("You are muted for 5 minutes.", chat.chat(alex.id, "hi").blocked)
         assertNull(chat.chat(sam.id, "hi").blocked)
+        chat.mute { error("database down") }
+        assertEquals("Your message could not be checked.", chat.chat(sam.id, "hi").blocked)
         assertEquals("You are muted.", plain.serialize(chat.blockedNotice("You are muted.")))
     }
 
@@ -205,6 +207,14 @@ class ChatTest {
         assertEquals("see (" + "*".repeat(18) + ")", seen("see (https://x.io/a?b=c)"))
         assertEquals("docs at https://docs.sculk.studio/x", seen("docs at https://docs.sculk.studio/x"))
         assertEquals("e.g. a sentence. Fine", seen("e.g. a sentence. Fine"))
+        assertEquals("*".repeat(34), seen("https://sculk.studio@evil.example/"))
+        assertEquals("*".repeat(25), seen("sculk.studio@evil.example"))
+        assertEquals("*".repeat(15), seen("go:evil.example"))
+        assertEquals("*".repeat(17), seen("evil.example:join"))
+        assertEquals("*".repeat(25), seen("evil.example:sculk.studio"))
+        assertEquals("sculk.studio:25565 note:this", seen("sculk.studio:25565 note:this"))
+        assertEquals("mail steve@evil.example at 12:30", seen("mail steve@evil.example at 12:30"))
+        assertEquals("https://steve@sculk.studio:443/x", seen("https://steve@sculk.studio:443/x"))
     }
 
     @Test
