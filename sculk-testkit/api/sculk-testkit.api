@@ -241,6 +241,7 @@ public final class studio/sculk/testkit/FakeExecutor : studio/sculk/execution/Sc
 	public fun <init> ()V
 	public fun <init> (Lstudio/sculk/testkit/FakeExecutor$ThreadModel;ILjava/lang/String;)V
 	public synthetic fun <init> (Lstudio/sculk/testkit/FakeExecutor$ThreadModel;ILjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun awaitBlocking-HG0u8IE (Lkotlinx/coroutines/Job;J)Z
 	public final fun getCurrentTick ()J
 	public final fun getHistory ()Ljava/util/List;
 	public final fun getModel ()Lstudio/sculk/testkit/FakeExecutor$ThreadModel;

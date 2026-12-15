@@ -57,6 +57,39 @@ public fun SculkScope.repeating(
 ): Job = repeating(ticksOf(every), context, ticksOf(initialDelay), action)
 
 /**
+ * Runs [action] every [every] in [context], first after [initialDelay], as the [Duration] overload
+ * does, reading [every] again at least once a second's worth of ticks while it waits. A period
+ * kept in a reloadable configuration is followed with no restart:
+ * `repeating(every = { settings.value.sweepInterval }) { sweep() }`.
+ *
+ * The time since the last run is measured against the current period, so when the period shrinks
+ * below the time already waited, [action] runs at once, and when it grows the wait goes on. [every]
+ * runs in [context] at every check, so it must be cheap and must not block, as reading
+ * `ConfigFile.value` is. One that throws or returns an infinite span ends the schedule, and the
+ * failure is reported.
+ */
+@SculkExperimental
+public fun SculkScope.repeating(
+    every: () -> Duration,
+    context: ExecutionContext = ExecutionContext.Global,
+    initialDelay: Duration = Duration.ZERO,
+    action: suspend () -> Unit,
+): Job = startIn(context) {
+    delayTicks(ticksOf(initialDelay))
+    while (currentCoroutineContext().isActive) {
+        runReporting(action)
+        var waited = 0
+        while (true) {
+            val period = ticksOf(every())
+            if (waited >= period) break
+            val step = minOf(period - waited, RECHECK_TICKS)
+            delayTicks(step)
+            waited += step
+        }
+    }
+}
+
+/**
  * Runs [action] every [periodTicks] on the thread owning [entity], wherever it moves, first after
  * [initialDelayTicks]. The schedule ends by itself when the entity is removed, a player quitting
  * included; cancelling the job or closing the scope ends it earlier. Otherwise as [repeating].
@@ -105,18 +138,53 @@ public fun SculkScope.cron(
     context: ExecutionContext = ExecutionContext.Global,
     clock: SculkClock = SculkClock.SYSTEM,
     action: suspend () -> Unit,
-): Job = startIn(context) {
+): Job = startIn(context) { runCron({ cron }, { zone }, clock, action) }
+
+/**
+ * Runs [action] on the cron schedule [cron] gives, in the zone [zone] gives, in [context], as the
+ * value overload does, reading both again at every check, at least once a second's worth of ticks.
+ * A schedule kept in a reloadable configuration follows it with no restart:
+ * `cron({ settings.value.awards }, { settings.value.zone }) { award() }`.
+ *
+ * A change plans the next run afresh from the moment it is seen, so changing the time or the zone
+ * never runs [action] by itself, and a run already due under the old schedule is dropped. Both
+ * functions run in [context] at every check, so they must be cheap and must not block, as reading
+ * `ConfigFile.value` is. One that throws ends the schedule, and the failure is reported.
+ */
+@SculkExperimental
+public fun SculkScope.cron(
+    cron: () -> CronExpression,
+    zone: () -> ZoneId = ZoneId::systemDefault,
+    context: ExecutionContext = ExecutionContext.Global,
+    clock: SculkClock = SculkClock.SYSTEM,
+    action: suspend () -> Unit,
+): Job = startIn(context) { runCron(cron, zone, clock, action) }
+
+private suspend fun runCron(cron: () -> CronExpression, zone: () -> ZoneId, clock: SculkClock, action: suspend () -> Unit) {
+    var schedule = cron()
+    var inZone = zone()
+    var next = nextRun(schedule, inZone, clock.now())
     while (currentCoroutineContext().isActive) {
-        val next = checkNotNull(cron.nextAfter(clock.now().atZone(zone))) { "'$cron' has no future run." }.toInstant()
-        while (true) {
-            val left = java.time.Duration.between(clock.now(), next)
-            if (left.isNegative || left.isZero) break
-            // Capped so a lagging server, whose ticks run long, rechecks the wall clock every second's worth.
-            delayTicks(Math.ceilDiv(left.toMillis(), SculkExecutor.MILLIS_PER_TICK).coerceIn(1, CRON_RECHECK_TICKS.toLong()).toInt())
+        val left = java.time.Duration.between(clock.now(), next)
+        if (left.isNegative || left.isZero) {
+            runReporting(action)
+            next = nextRun(schedule, inZone, clock.now())
+            continue
         }
-        runReporting(action)
+        // Capped so a lagging server, whose ticks run long, rechecks the wall clock every second's worth.
+        delayTicks(Math.ceilDiv(left.toMillis(), SculkExecutor.MILLIS_PER_TICK).coerceIn(1, RECHECK_TICKS.toLong()).toInt())
+        val newSchedule = cron()
+        val newZone = zone()
+        if (newSchedule != schedule || newZone != inZone) {
+            schedule = newSchedule
+            inZone = newZone
+            next = nextRun(schedule, inZone, clock.now())
+        }
     }
 }
+
+private fun nextRun(cron: CronExpression, zone: ZoneId, after: java.time.Instant): java.time.Instant =
+    checkNotNull(cron.nextAfter(after.atZone(zone))) { "'$cron' has no future run." }.toInstant()
 
 /**
  * Walks a changing collection [perTick] items per tick, resuming where it left off, and starts
@@ -273,4 +341,4 @@ private suspend fun runReporting(action: suspend () -> Unit) {
     }
 }
 
-private const val CRON_RECHECK_TICKS = 20
+private const val RECHECK_TICKS = 20
