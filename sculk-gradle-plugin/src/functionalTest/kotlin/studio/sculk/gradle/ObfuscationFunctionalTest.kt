@@ -30,7 +30,7 @@ class ObfuscationFunctionalTest {
         parentFile.mkdirs()
     }.writeText(text.trimIndent() + "\n")
 
-    private fun fixture(obfuscate: String, checks: String) {
+    private fun fixture(obfuscate: String, checks: String, probe: String = "probe(\"com.example.shop.ConfigProbe\")") {
         write("gradle.properties", "org.gradle.jvmargs=-Xmx768m\norg.gradle.daemon.idletimeout=120000\nkotlin.daemon.jvmargs=-Xmx768m")
         write(
             "settings.gradle.kts",
@@ -95,7 +95,7 @@ class ObfuscationFunctionalTest {
                 modules("paper")
                 $obfuscate
                 doctor {
-                    probe("com.example.shop.ConfigProbe")
+                    $probe
                     requireStrings("%%__USER__%%")
                     requireMetadataVersion()
                     maxClassVersion = 65
@@ -232,5 +232,60 @@ class ObfuscationFunctionalTest {
         assertTrue(output.contains("at com.example.shop.Lookup.find("), output)
         assertTrue(output.contains("shop:always"), output)
         assertTrue(output.contains("sculk:forbidden-package"), output)
+    }
+
+    @Test
+    fun `a probe in the test source set runs against the obfuscated jar from outside it and the release checks pass`() {
+        val checks = listOf(
+            "keptNames(\"com.example.shop.ShopPlugin\", \"com.example.shop.Reflected\")",
+            "renamed(\"com.example.shop.licence\")",
+            "onlyPackages(\"com.example.shop\")",
+            "metadataVersionNot(\"0.9\")",
+        )
+        fixture(
+            obfuscate = "obfuscate { keep(\"com.example.shop.Reflected\"); rule(\"-repackageclasses com.example.shop.obf\") }",
+            checks = checks.joinToString("\n                    "),
+            probe = "probe(\"com.example.shop.ReleaseProbe\", \"test\")",
+        )
+        write(
+            "src/main/kotlin/com/example/shop/licence/Gate.kt",
+            """
+            package com.example.shop.licence
+
+            class Gate {
+                fun open(): Boolean = System.getProperty("shop.licence") != null
+            }
+            """,
+        )
+        write(
+            "src/test/kotlin/com/example/shop/ReleaseProbe.kt",
+            """
+            package com.example.shop
+
+            import java.nio.file.Path
+            import java.util.zip.ZipFile
+
+            object ReleaseProbe {
+                fun run(jar: Path) {
+                    val entries = ZipFile(jar.toFile()).use { zip -> zip.entries().asSequence().map { it.name }.toList() }
+                    check("com/example/shop/ShopPlugin.class" in entries) { entries.toString() }
+                    check(entries.none { it.contains("ReleaseProbe") }) { entries.toString() }
+                    check(Reflected::class.java.classLoader !== ReleaseProbe::class.java.classLoader)
+                }
+            }
+            """,
+        )
+        val result = runner("sculkProbe", "sculkDoctor").build()
+        assertEquals(TaskOutcome.SUCCESS, result.task(":sculkProbe")?.outcome, result.output)
+        assertEquals(TaskOutcome.SUCCESS, result.task(":sculkDoctor")?.outcome, result.output)
+
+        val shipped = entries("fixture-1.0.jar")
+        assertFalse(shipped.any { it.contains("ReleaseProbe") }, shipped.toString())
+        assertFalse(shipped.any { it.startsWith("com/example/shop/licence/") && it.endsWith(".class") }, shipped.toString())
+        val doctor = projectDir.resolve("build/reports/sculk/doctor.json").readText()
+        assertTrue(doctor.contains("\"errors\": 0"), doctor)
+        listOf("kept-name", "renamed", "unexpected-package", "stale-metadata-version").forEach { id ->
+            assertTrue(doctor.contains("\"id\": \"sculk:$id\""), doctor)
+        }
     }
 }

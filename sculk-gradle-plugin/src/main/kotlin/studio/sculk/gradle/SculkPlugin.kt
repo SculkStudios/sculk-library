@@ -17,6 +17,7 @@ import org.gradle.api.attributes.LibraryElements
 import org.gradle.api.attributes.Usage
 import org.gradle.api.attributes.java.TargetJvmEnvironment
 import org.gradle.api.file.DuplicatesStrategy
+import org.gradle.api.file.FileCollection
 import org.gradle.api.file.RegularFile
 import org.gradle.api.file.SourceDirectorySet
 import org.gradle.api.plugins.JavaPlugin
@@ -516,7 +517,9 @@ public abstract class SculkPlugin : Plugin<Project> {
             it.keeps.set(obfuscation.keeps)
             it.rules.set(obfuscation.rules)
             it.rulesFiles.from(obfuscation.rulesFiles)
-            it.probeClass.set(sculk.doctor.probeClass)
+            // A probe that ships in the jar keeps its name; one from a source set is not in the jar to keep.
+            val doctorSpec = sculk.doctor
+            it.probeClass.set(project.provider { doctorSpec.probeClass.orNull.takeUnless { doctorSpec.probeSourceSet.isPresent } })
             it.javaLauncher.convention(toolchains.launcherFor(toolchain))
             it.outputJar.set(
                 shadowJar.flatMap { task -> task.destinationDirectory }.zip(releaseName) { dir, name -> dir.file("$name.jar") },
@@ -534,6 +537,8 @@ public abstract class SculkPlugin : Plugin<Project> {
         val toolchain = project.extensions.getByType(JavaPluginExtension::class.java).toolchain
         val obfuscate = project.tasks.named("sculkObfuscate", SculkObfuscate::class.java)
         val noMapping = project.layout.buildDirectory.file(project.provider<String> { null })
+        val sourceSets = project.extensions.getByType(SourceSetContainer::class.java)
+        val probeSourceSet = sculk.doctor.probeSourceSet
         return project.tasks.register("sculkProbe", SculkProbe::class.java) {
             it.group = LifecycleBasePlugin.VERIFICATION_GROUP
             it.description = "Loads the finished plugin jar beside its libraries and runs the probe sculk { doctor { probe() } } names."
@@ -543,6 +548,8 @@ public abstract class SculkPlugin : Plugin<Project> {
                 configurations.named(JavaPlugin.RUNTIME_CLASSPATH_CONFIGURATION_NAME),
             )
             it.probeClass.set(sculk.doctor.probeClass)
+            it.probeClasses.from(probeSourceSet.map<FileCollection> { name -> sourceSets.getByName(name).output }.orElse(project.files()))
+            it.dependsOn(probeSourceSet.map { name -> listOf(sourceSets.getByName(name).classesTaskName) }.orElse(emptyList()))
             it.mappingFile.set(
                 sculk.obfuscation.enabled.flatMap { enabled -> if (enabled) obfuscate.flatMap { task -> task.mappingFile } else noMapping },
             )

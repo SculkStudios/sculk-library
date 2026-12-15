@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.objectweb.asm.ClassWriter
+import org.objectweb.asm.Opcodes
 
 class JarChecksTest {
     private fun bytesOf(type: Class<*>): ByteArray =
@@ -69,6 +71,86 @@ class JarChecksTest {
         val broken = PluginJarCheck("shop:broken", Severity.WARNING, "-") { error("boom") }.run(jar)
         assertEquals(Severity.ERROR, broken.single().severity)
         assertTrue(broken.single().message.contains("boom"))
+    }
+
+    // A class file as a compiler would write it, with a static getHandlerList() when [handlers] is set.
+    private fun classFile(name: String, superName: String, handlers: Boolean = false, abstract: Boolean = false): ByteArray {
+        val writer = ClassWriter(0)
+        val access = Opcodes.ACC_PUBLIC or (if (abstract) Opcodes.ACC_ABSTRACT else 0)
+        writer.visit(Opcodes.V21, access, name, null, superName, null)
+        if (handlers) {
+            writer.visitMethod(Opcodes.ACC_PUBLIC or Opcodes.ACC_STATIC, "getHandlerList", "()Lorg/bukkit/event/HandlerList;", null, null)
+                .visitEnd()
+        }
+        writer.visitEnd()
+        return writer.toByteArray()
+    }
+
+    private val released = PluginJar.of(
+        "shop-2.0.jar",
+        mapOf(
+            "com/example/shop/Shop.class" to classFile("com/example/shop/Shop", "java/lang/Object"),
+            "com/example/shop/api/ShopEvent.class" to
+                classFile("com/example/shop/api/ShopEvent", "org/bukkit/event/Event", abstract = true),
+            "com/example/shop/api/BuyEvent.class" to
+                classFile("com/example/shop/api/BuyEvent", "com/example/shop/api/ShopEvent", handlers = true),
+            "com/example/shop/api/SellEvent.class" to classFile("com/example/shop/api/SellEvent", "com/example/shop/api/ShopEvent"),
+            "com/example/shop/a/b.class" to classFile("com/example/shop/a/b", "java/lang/Object"),
+            "com/example/shop/licence/Check.class" to classFile("com/example/shop/licence/Check", "java/lang/Object"),
+            "org/slf4j/Logger.class" to classFile("org/slf4j/Logger", "java/lang/Object"),
+            "paper-plugin.yml" to "name: Shop\nversion: 2.0\nmain: com.example.shop.Shop\n".toByteArray(),
+            "plugin.yml" to "name: Shop\nversion: 1.9\nmain: com.example.shop.Shop\ndescription: Shop, since 1.9.1\n".toByteArray(),
+        ),
+    )
+
+    @Test
+    fun `every metadata file must declare the build's version, so a stale plugin yml beside paper-plugin yml is found`() {
+        assertEquals(
+            listOf("plugin.yml declares version 1.9, but the build is version 2.0."),
+            JarChecks.metadataVersion("2.0").run(released).map { it.message },
+        )
+    }
+
+    @Test
+    fun `a previous version named anywhere in the metadata is found, but not inside a longer version`() {
+        assertEquals(
+            listOf("plugin.yml still names 1.9, a version released before this build."),
+            JarChecks.metadataVersionNot(listOf("1.9", "1.8")).run(released).map { it.message },
+        )
+        assertEquals("sculk:stale-metadata-version", JarChecks.metadataVersionNot(listOf("1.9")).run(released).single().checkId)
+        assertTrue(JarChecks.metadataVersionNot(listOf("1")).run(jar).isEmpty())
+    }
+
+    @Test
+    fun `kept names must survive under their names and an event must keep its static getHandlerList`() {
+        assertTrue(JarChecks.keptNames(listOf("com.example.shop.Shop", "com/example/shop/api/BuyEvent")).run(released).isEmpty())
+        assertEquals(
+            listOf(
+                "No class lies under com.example.gone under its name.",
+                "com.example.shop.Missing is not in the jar under its name.",
+                "com.example.shop.api.SellEvent is a Bukkit event without a static getHandlerList(), so no listener can register for it.",
+            ),
+            JarChecks.keptNames(listOf("com.example.shop.api.*", "com.example.shop.Missing", "com.example.gone.*")).run(released)
+                .map { it.message },
+        )
+    }
+
+    @Test
+    fun `a package obfuscation should have renamed must be empty`() {
+        assertTrue(JarChecks.renamed(listOf("com.example.shop.internal")).run(released).isEmpty())
+        assertEquals(
+            listOf("1 classes are still under com.example.shop.licence, such as com.example.shop.licence.Check."),
+            JarChecks.renamed(listOf("com/example/shop/licence/")).run(released).map { it.message },
+        )
+    }
+
+    @Test
+    fun `only the allowed packages may hold classes`() {
+        assertTrue(JarChecks.onlyPackages(listOf("com.example.shop", "org.slf4j")).run(released).isEmpty())
+        assertEquals(
+            listOf("1 classes lie outside the allowed packages, in org.slf4j, such as org.slf4j.Logger."),
+            JarChecks.onlyPackages(listOf("com.example.shop")).run(released).map { it.message },
+        )
     }
 
     @Test

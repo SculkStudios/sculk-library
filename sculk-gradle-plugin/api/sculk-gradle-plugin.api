@@ -37,15 +37,25 @@ public abstract class studio/sculk/gradle/DoctorSpec {
 	public final fun check (Ljava/lang/String;Lstudio/sculk/tooling/doctor/JarCheck;)V
 	public final fun forbidPackages ([Ljava/lang/String;)V
 	public final fun forbidStrings ([Ljava/lang/String;)V
+	public abstract fun getAllowedPackages ()Lorg/gradle/api/provider/SetProperty;
 	public abstract fun getForbiddenPackages ()Lorg/gradle/api/provider/SetProperty;
 	public abstract fun getForbiddenStrings ()Lorg/gradle/api/provider/SetProperty;
+	public abstract fun getKeptClasses ()Lorg/gradle/api/provider/SetProperty;
 	public abstract fun getMaxClassVersion ()Lorg/gradle/api/provider/Property;
 	public abstract fun getMetadataVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getPreviousVersions ()Lorg/gradle/api/provider/SetProperty;
 	public abstract fun getProbeClass ()Lorg/gradle/api/provider/Property;
+	public abstract fun getProbeSourceSet ()Lorg/gradle/api/provider/Property;
 	public abstract fun getRelocations ()Lorg/gradle/api/provider/MapProperty;
+	public abstract fun getRenamedPackages ()Lorg/gradle/api/provider/SetProperty;
 	public abstract fun getRequiredStrings ()Lorg/gradle/api/provider/SetProperty;
+	public final fun keptNames ([Ljava/lang/String;)V
+	public final fun metadataVersionNot ([Ljava/lang/String;)V
+	public final fun onlyPackages ([Ljava/lang/String;)V
 	public final fun probe (Ljava/lang/String;)V
+	public final fun probe (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun relocated (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun renamed ([Ljava/lang/String;)V
 	public final fun requireMetadataVersion ()V
 	public final fun requireStrings ([Ljava/lang/String;)V
 }
@@ -331,6 +341,7 @@ public abstract class studio/sculk/gradle/SculkProbe : org/gradle/api/DefaultTas
 	public abstract fun getMappingFile ()Lorg/gradle/api/file/RegularFileProperty;
 	public abstract fun getPluginJar ()Lorg/gradle/api/file/RegularFileProperty;
 	public abstract fun getProbeClass ()Lorg/gradle/api/provider/Property;
+	public abstract fun getProbeClasses ()Lorg/gradle/api/file/ConfigurableFileCollection;
 	public abstract fun getReport ()Lorg/gradle/api/file/RegularFileProperty;
 	public final fun probe ()V
 }
