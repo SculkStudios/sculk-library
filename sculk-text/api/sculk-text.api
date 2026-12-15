@@ -359,6 +359,7 @@ public final class studio/sculk/text/TextHover$Companion {
 
 public final class studio/sculk/text/Theme {
 	public static final field Companion Lstudio/sculk/text/Theme$Companion;
+	public final fun collisions (Ljava/util/Collection;)Ljava/util/Set;
 	public final fun get (Ljava/lang/String;)Lstudio/sculk/text/ThemeStyle;
 	public final fun getNames ()Ljava/util/Set;
 	public final fun with (Ljava/lang/String;Lstudio/sculk/text/ThemeStyle;)Lstudio/sculk/text/Theme;
