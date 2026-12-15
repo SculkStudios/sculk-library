@@ -218,8 +218,7 @@ internal object YamlTree {
         existing is ScalarNode &&
             generated is ScalarNode &&
             baseline == null &&
-            resolve(existing.value) == resolve(generated.value) &&
-            NodeDecoder.isNull(existing) == NodeDecoder.isNull(generated) -> existing
+            Sections.read(existing, resolve) == Sections.read(generated, resolve) -> existing
 
         else -> generated.also { copyComments(existing, it) }
     }

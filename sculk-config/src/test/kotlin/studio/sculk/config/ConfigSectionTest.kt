@@ -45,6 +45,26 @@ class ConfigSectionTest {
     private val rewardSerializers = SerializersModule { contextual(Reward::class, RewardSerializer) }
 
     @Test
+    fun `migration and save retain a scalar's new kind even when its text is unchanged`() {
+        val original = mapOf("kind" to "coins", "amount" to 42L, "quoted" to "42", "glow" to true)
+        val changed = mapOf("kind" to "coins", "amount" to "42", "quoted" to 42L, "glow" to "true")
+        file.writeText("daily:\n  kind: 'coins'\n  amount: 42 # amount\n  quoted: '42'\n  glow: true # show\n")
+        val options: ConfigOptions<Rewards>.() -> Unit = {
+            serializers = rewardSerializers
+            version = 2
+            migration(1) { transform("daily") { changed } }
+        }
+        val config = SculkConfig.load(file, options).getOrThrow()
+        assertEquals(changed, config.value.daily.values)
+        assertEquals(changed, config.reload().getOrThrow().daily.values)
+        assertTrue("amount: '42' # amount" in file.readText(), file.readText())
+        config.save(Rewards(Reward(original))).getOrThrow()
+        assertEquals(original, SculkConfig.load(file, options).getOrThrow().value.daily.values)
+        assertTrue("glow: true # show" in file.readText())
+        assertTrue("kind: 'coins'" in file.readText())
+    }
+
+    @Test
     fun `a section reads as plain values in file order, with placeholders resolved`() {
         file.writeText(
             "daily:\n  kind: item\n  amount: 3\n  chance: 0.5\n  glow: true\n  note: null\n  quoted: '12'\n" +
