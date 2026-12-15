@@ -16,7 +16,7 @@ class BotEvent(val kind: String, val fields: List<String>, val receivedNanos: Lo
 }
 
 /** The single consumer of the client's event stream. A terminal event ends every subsequent observation. */
-open class BotEvents internal constructor(private val name: String) {
+open class BotEvents internal constructor(private val name: String, private val now: () -> Long = System::nanoTime) {
     private val events = LinkedBlockingQueue<BotEvent>()
     private val seen = mutableListOf<BotEvent>()
 
@@ -49,22 +49,23 @@ open class BotEvents internal constructor(private val name: String) {
         return event
     }
 
-    private fun observe(kind: String, deadline: Long, matches: (BotEvent) -> Boolean): BotEvent? {
+    private fun observe(deadline: Long, matches: (BotEvent) -> Boolean): BotEvent? {
         while (true) {
-            val left = deadline - System.nanoTime()
-            val event = poll(minOf(left.coerceAtLeast(0), TimeUnit.SECONDS.toNanos(1)))
-            if (event == null) {
-                if (System.nanoTime() >= deadline) return null
-                continue
+            val left = deadline - now()
+            if (left <= 0) {
+                terminal?.let { error(it) }
+                exitFailure()?.let { error(it) }
+                return null
             }
-            if (event.kind == kind && matches(event)) return event
+            val event = poll(minOf(left, TimeUnit.SECONDS.toNanos(1))) ?: continue
+            if (matches(event)) return event
             terminal?.let { error(it) }
         }
     }
 
     /** The next event matching [kind] and [matches] within [seconds], skipping others. */
     fun await(kind: String, seconds: Long = 30, matches: (BotEvent) -> Boolean = { true }): BotEvent =
-        observe(kind, System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds), matches)
+        observe(now() + TimeUnit.SECONDS.toNanos(seconds)) { it.kind == kind && matches(it) }
             ?: error("$name saw no $kind within ${seconds}s; it saw ${seen.takeLast(12)}")
 
     /**
@@ -91,14 +92,10 @@ open class BotEvents internal constructor(private val name: String) {
      * goes into the view.
      */
     fun awaitView(window: String, seconds: Long = 30, matches: (Map<Int, String>) -> Boolean): Map<Int, String> {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds)
-        while (true) {
-            windows[window]?.let { if (matches(it)) return it.toMap() }
-            val left = deadline - System.nanoTime()
-            if (left <= 0) error("window $window never matched; the client shows ${windows[window]}")
-            val event = poll(minOf(left, TimeUnit.SECONDS.toNanos(1))) ?: continue
-            if (event.kind == "DISCONNECTED") error("$name was disconnected: ${event.fields}")
-        }
+        windows[window]?.let { if (matches(it)) return it.toMap() }
+        observe(now() + TimeUnit.SECONDS.toNanos(seconds)) { windows[window]?.let(matches) == true }
+            ?: error("window $window never matched; the client shows ${windows[window]}")
+        return windows.getValue(window).toMap()
     }
 
     /** Passes over every event received so far, so a later [sees] watches only what arrives after this call. */
@@ -114,35 +111,20 @@ open class BotEvents internal constructor(private val name: String) {
 
     /** Whether an event matching [kind] and [matches] arrives within [millis]; for proving something did not happen. */
     fun sees(kind: String, millis: Long, matches: (BotEvent) -> Boolean = { true }): Boolean =
-        observe(kind, System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis), matches) != null
+        observe(now() + TimeUnit.MILLISECONDS.toNanos(millis)) { it.kind == kind && matches(it) } != null
 
     /**
      * Waits until the open window shows [name] in [slot], whether the server sent that slot alone or
      * the whole window, as it does when it resynchronises after a refused click.
      */
-    fun awaitSlot(slot: Int, name: String, seconds: Long = 30): BotEvent {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds)
-        while (true) {
-            val left = TimeUnit.NANOSECONDS.toSeconds(deadline - System.nanoTime()).coerceAtLeast(1)
-            val event = awaitAny(setOf("SLOT", "CONTENT"), left)
-            val shown = if (event.kind == "SLOT") event.fields[2].toInt() == slot && event.fields[3] == name else event.slots()[slot] == name
-            if (shown) return event
-            if (System.nanoTime() >= deadline) error("$name never showed in slot $slot; last ${seen.takeLast(6)}")
-        }
-    }
-
-    private fun awaitAny(kinds: Set<String>, seconds: Long): BotEvent {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds)
-        while (true) {
-            val event = poll(TimeUnit.SECONDS.toNanos(1))
-            if (event == null) {
-                if (System.nanoTime() >= deadline) error("$name saw none of $kinds within ${seconds}s; it saw ${seen.takeLast(12)}")
-                continue
+    fun awaitSlot(slot: Int, name: String, seconds: Long = 30): BotEvent =
+        observe(now() + TimeUnit.SECONDS.toNanos(seconds)) { event ->
+            when (event.kind) {
+                "SLOT" -> event.fields[2].toInt() == slot && event.fields[3] == name
+                "CONTENT" -> event.slots()[slot] == name
+                else -> false
             }
-            if (event.kind == "DISCONNECTED") error("$name was disconnected: ${event.fields}")
-            if (event.kind in kinds) return event
-        }
-    }
+        } ?: error("$name never showed in slot $slot; last ${seen.takeLast(6)}")
 }
 
 /**
