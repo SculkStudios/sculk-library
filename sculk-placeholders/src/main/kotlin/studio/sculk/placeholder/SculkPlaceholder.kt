@@ -116,6 +116,8 @@ public sealed class SculkPlaceholder<T : Any>(
 
     /** The tag's [raw] arguments read against [arguments]; a missing, extra or invalid one is a failure naming it. */
     internal fun parse(raw: List<String>): SculkResult<List<Any>> {
+        // Most tags take no arguments, and every render of one passes here.
+        if (raw.isEmpty() && arguments.isEmpty()) return NO_ARGUMENTS
         if (raw.size > arguments.size) {
             return SculkFailure.InvalidInput("<${key.tag}>", "at most ${arguments.size} arguments", "${raw.size}")
         }
@@ -302,3 +304,5 @@ public class RelationalPlaceholder<T : Any> internal constructor(
 }
 
 private val FAILURE_REPORT_INTERVAL = 1.minutes
+
+private val NO_ARGUMENTS: SculkResult<List<Any>> = SculkResult.success(emptyList())
