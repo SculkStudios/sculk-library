@@ -2,6 +2,7 @@
 
 package studio.sculk.execution
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -21,7 +22,6 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.diagnostics.ScopeSnapshot
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
@@ -49,20 +49,23 @@ public class SculkScope private constructor(
     public val resources: ResourceScope,
     override val coroutineContext: CoroutineContext,
     private val parent: SculkScope?,
-    private val draining: ConcurrentHashMap<SculkScope, Job>,
+    private val draining: HashMap<SculkScope, Job>,
 ) : CoroutineScope,
     SculkHandle {
     public val name: String get() = resources.name
 
     public val execution: SculkExecution get() = checkNotNull(coroutineContext[SculkExecution])
 
-    public val isClosed: Boolean get() = closingLater.get() || resources.isClosed
+    public val isClosed: Boolean get() = closing || resources.isClosed
 
-    // Guarded by drainLock, together with drainsTaken: once a close has taken the actions, none can be added.
-    private val drainLock = Any()
+    // [draining] holds the drains under way, by the scope whose close started each, and is the one lock of the whole
+    // tree: a close takes the actions below it and publishes the drain that runs them in one step, so every other close
+    // finds either the actions or their drain. Only bookkeeping runs under it. These three are guarded by it.
     private val drains = ArrayList<CloseAction>()
-    private var drainsTaken = false
-    private val closingLater = AtomicBoolean()
+    private var plan: DrainPlan? = null
+
+    @Volatile
+    private var closing = false
 
     /**
      * Reports background failures of resources opened in this scope through the failure handler its
@@ -84,7 +87,7 @@ public class SculkScope private constructor(
 
     /** A scope that closes with this one, or earlier on its own. */
     public fun child(name: String): SculkScope {
-        check(!closingLater.get()) { "Scope '${this.name}' is closed; a child of it would never run." }
+        check(!closing) { "Scope '${this.name}' is closed; a child of it would never run." }
         val child = attach(resources.child(name), coroutineContext + SupervisorJob(coroutineContext[Job]), this, draining)
         children[child.resources] = child
         child.resources.onClosing { children.remove(child.resources) }
@@ -155,56 +158,56 @@ public class SculkScope private constructor(
             "A close action needs a timeout above zero and at most $MAX_CLOSE_TIMEOUT, not $timeout."
         }
         val registered = CloseAction(timeout, action)
-        synchronized(drainLock) {
-            check(!drainsTaken && !isClosing()) { "Scope '$name' is closed; the close action would never run." }
+        synchronized(draining) {
+            check(!isClosing()) { "Scope '$name' is closed; the close action would never run." }
             drains += registered
         }
-        return SculkHandle { synchronized(drainLock) { drains.remove(registered) } }
+        return SculkHandle { synchronized(draining) { drains.remove(registered) } }
     }
 
     /**
      * Cancels this scope's coroutines, runs its [onClose] actions and closes its resources. Returns
-     * before the resources close only for a child scope with actions to run; see [onClose].
+     * before the resources close only for a child scope with actions to run; see [onClose]. When a
+     * scope above is closing at the same time and already runs those actions, it also closes the
+     * resources after them.
      */
     override fun close() {
         if (parent == null) return resources.close()
-        // Decided under the lock onClose takes, so a second close during the drain never closes the resources early.
-        val later = synchronized(drainLock) {
-            if (closingLater.get()) return
-            hasCloseWork().also { if (it) closingLater.set(true) }
+        synchronized(draining) {
+            if (closing) return
+            closing = true
         }
-        if (!later) return resources.close()
         coroutineContext.cancel(CancellationException("Scope '$name' closed."))
-        val plan = takePlan()
-        // Registered before the drain can finish, so the entry it removes is always its own.
-        val drain = drainScope().launchJob(execution.dispatcher(ExecutionContext.Async), CoroutineStart.LAZY) {
-            try {
-                drainBounded(plan)
-            } finally {
-                closingOnThisThread.set(this@SculkScope)
+        val async = execution.dispatcher(ExecutionContext.Async)
+        val drain = synchronized(draining) {
+            // The close of a scope above runs these actions: closing the resources now would take them from under it.
+            if (plan?.finished == false) return
+            claim(async) {
+                closingOnThisThread.set(this)
                 try {
                     resources.close()
                 } catch (failure: Exception) {
                     failures.report(SculkFailure.OperationFailed("close scope '$name'", failure))
                 } finally {
                     closingOnThisThread.remove()
-                    draining.remove(this@SculkScope)
                 }
             }
         }
-        draining[this] = drain
-        drain.start()
+        if (drain == null) resources.close() else drain.start()
     }
 
     override fun toString(): String = "SculkScope($name)"
 
-    // Runs while the resource scope closes, after cancelling: the root waits here; a child its parent
-    // closes finds nothing left to run, because the parent's plan took its actions.
+    // Runs while the resource scope closes, after cancelling: the root waits here; a scope whose actions a close
+    // already took, its own or one above it, has nothing left to run.
     private fun drainBeforeResources() {
-        val plan = takePlan()
-        if (plan.isEmpty) return
-        val drain = drainScope().launchJob(execution.dispatcher(ExecutionContext.Async)) { drainBounded(plan) }
-        val limit = minOf(plan.bound, MAX_CLOSE_TIMEOUT) + SAFETY_MARGIN
+        val async = execution.dispatcher(ExecutionContext.Async)
+        val (drain, bound) = synchronized(draining) {
+            val drain = claim(async) {} ?: return
+            drain to checkNotNull(plan).bound
+        }
+        drain.start()
+        val limit = minOf(bound, MAX_CLOSE_TIMEOUT) + SAFETY_MARGIN
         if (!execution.executor.awaitBlocking(drain, limit)) {
             drain.cancel()
             failures.report(
@@ -215,6 +218,25 @@ public class SculkScope private constructor(
                 ),
             )
         }
+    }
+
+    // Call holding [draining]. Takes every close action in and below this scope and publishes the drain that will run
+    // them and then [afterwards]; null when there is nothing to wait for or another close took them. The drain is only
+    // created here: the caller starts it once it let go of the lock, and a close above that waits for it starts it too.
+    private fun claim(async: CoroutineDispatcher, afterwards: () -> Unit): Job? {
+        if (plan != null) return null
+        val taken = takePlan()
+        if (taken.isEmpty) return null
+        val drain = drainScope().launchJob(async, CoroutineStart.LAZY) {
+            try {
+                drainBounded(taken)
+            } finally {
+                afterwards()
+            }
+        }
+        draining[this] = drain
+        drain.invokeOnCompletion { synchronized(draining) { draining.remove(this) } }
+        return drain
     }
 
     private suspend fun drainBounded(plan: DrainPlan) {
@@ -229,16 +251,13 @@ public class SculkScope private constructor(
         }
     }
 
-    private fun hasCloseWork(): Boolean =
-        synchronized(drainLock) { drains.isNotEmpty() } || children.values.any { it.hasCloseWork() } || pendingBelow().isNotEmpty()
-
     private fun takePlan(): DrainPlan {
-        val own = synchronized(drainLock) {
-            drainsTaken = true
-            drains.asReversed().toList().also { drains.clear() }
-        }
+        val own = drains.asReversed().toList()
+        drains.clear()
         val below = children.values.map { it.takePlan() }.filterNot { it.isEmpty }
-        return DrainPlan(this, own, below, pendingBelow())
+        val taken = DrainPlan(this, own, below, pendingBelow())
+        if (plan == null && !taken.isEmpty) plan = taken
+        return taken
     }
 
     // Drains of scopes below this one that closed on their own and are still running. A scope never
@@ -258,6 +277,10 @@ public class SculkScope private constructor(
     private class CloseAction(val timeout: Duration, val action: suspend () -> Unit)
 
     private class DrainPlan(val scope: SculkScope, val actions: List<CloseAction>, val children: List<DrainPlan>, val pending: List<Job>) {
+        // Whether the actions of this scope and of those below it have run, or the wait for them is over.
+        @Volatile
+        var finished = false
+
         val isEmpty: Boolean get() = actions.isEmpty() && children.isEmpty() && pending.isEmpty()
 
         val window: Duration get() = actions.maxOfOrNull { it.timeout } ?: Duration.ZERO
@@ -293,14 +316,14 @@ public class SculkScope private constructor(
         public fun root(name: String, executor: SculkExecutor, onFailure: (Throwable) -> Unit): SculkScope {
             val execution = SculkExecution(executor)
             val handler = CoroutineExceptionHandler { _, error -> onFailure(error) }
-            return attach(ResourceScope.root(name), SupervisorJob() + execution + execution.home + handler, null, ConcurrentHashMap())
+            return attach(ResourceScope.root(name), SupervisorJob() + execution + execution.home + handler, null, HashMap())
         }
 
         private fun attach(
             resources: ResourceScope,
             context: CoroutineContext,
             parent: SculkScope?,
-            draining: ConcurrentHashMap<SculkScope, Job>,
+            draining: HashMap<SculkScope, Job>,
         ): SculkScope {
             val scope = SculkScope(resources, context, parent, draining)
             resources.onClosing { context.cancel(CancellationException("Scope '${resources.name}' closed.")) }
@@ -309,6 +332,14 @@ public class SculkScope private constructor(
         }
 
         private suspend fun drain(plan: DrainPlan) {
+            try {
+                runPlan(plan)
+            } finally {
+                plan.finished = true
+            }
+        }
+
+        private suspend fun runPlan(plan: DrainPlan) {
             coroutineScope {
                 plan.children.forEach { child -> launchJob { drain(child) } }
                 plan.pending.forEach { pending -> launchJob { pending.join() } }
