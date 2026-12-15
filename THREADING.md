@@ -117,6 +117,18 @@ its coroutines first and only then closes its resources, newest first, so no cor
 a resource that is already closed. A repeating, cron or batch task whose run throws reports the
 failure and keeps its schedule.
 
+A scope with `onClose` actions (experimental) drains between those two steps. Its resources close
+only once its cancelled coroutines have finished their `finally` blocks and its actions have run,
+or once the wait has timed out, which is reported to the scope's failure handler. Actions run in
+`Async` and nowhere else: while a plugin disables no game thread takes work (rule 8), and on Folia
+the closing thread need not own the region a coroutine was in. Each action has its own timeout, 5
+seconds by default and 30 at most, and the wait for the coroutines is bounded by the largest of
+them; one close waits 30 seconds at most in all, so a plugin's disable stays bounded. The root
+scope's close blocks the disabling thread for that wait. A child scope's close returns at once and
+closes its resources in `Async` after the drain, so a quit or the end of a round never stalls a
+tick; its parent's close waits for it. A `finally` block that writes suspends under
+`withContext(NonCancellable)`, as every suspension in a cancelled coroutine must.
+
 Scope hierarchy, each a `ResourceScope` with a coroutine scope attached. The plugin scope and
 explicit child scopes exist today; the per-player, per-entity, per-world and per-session scopes
 arrive with the modules that own those lifetimes.

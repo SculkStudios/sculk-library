@@ -153,6 +153,7 @@ public final class studio/sculk/execution/SculkExecutionKt {
 public abstract interface class studio/sculk/execution/SculkExecutor {
 	public static final field Companion Lstudio/sculk/execution/SculkExecutor$Companion;
 	public static final field MILLIS_PER_TICK J
+	public fun awaitBlocking-HG0u8IE (Lkotlinx/coroutines/Job;J)Z
 	public abstract fun getPlatform ()Ljava/lang/String;
 	public abstract fun getRegionShift ()I
 	public fun liveTasks ()Ljava/util/List;
@@ -167,6 +168,7 @@ public final class studio/sculk/execution/SculkExecutor$Companion {
 }
 
 public final class studio/sculk/execution/SculkExecutor$DefaultImpls {
+	public static fun awaitBlocking-HG0u8IE (Lstudio/sculk/execution/SculkExecutor;Lkotlinx/coroutines/Job;J)Z
 	public static fun liveTasks (Lstudio/sculk/execution/SculkExecutor;)Ljava/util/List;
 }
 
@@ -197,11 +199,15 @@ public final class studio/sculk/execution/SculkScope : kotlinx/coroutines/Corout
 	public final fun isClosed ()Z
 	public final fun launch (Lkotlin/coroutines/CoroutineContext;Lkotlinx/coroutines/CoroutineStart;Lkotlin/jvm/functions/Function2;)Lkotlinx/coroutines/Job;
 	public static synthetic fun launch$default (Lstudio/sculk/execution/SculkScope;Lkotlin/coroutines/CoroutineContext;Lkotlinx/coroutines/CoroutineStart;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lkotlinx/coroutines/Job;
+	public final fun onClose-VtjQ1oo (JLkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
+	public static synthetic fun onClose-VtjQ1oo$default (Lstudio/sculk/execution/SculkScope;JLkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/SculkHandle;
 	public final fun snapshot ()Lstudio/sculk/diagnostics/ScopeSnapshot;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class studio/sculk/execution/SculkScope$Companion {
+	public final fun getDEFAULT_CLOSE_TIMEOUT-UwyO8pc ()J
+	public final fun getMAX_CLOSE_TIMEOUT-UwyO8pc ()J
 	public final fun root (Ljava/lang/String;Lstudio/sculk/execution/SculkExecutor;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/execution/SculkScope;
 }
 

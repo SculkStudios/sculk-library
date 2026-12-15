@@ -187,7 +187,8 @@ with coroutines attached. `runtime.scope` is the plugin's root scope.
   player session, per minigame round, per open menu.
 - `close()` first cancels every coroutine started in the scope, then closes its resources newest
   first, so no coroutine runs against a resource that is already closed. It does not wait for the
-  cancelled coroutines to unwind: on Folia the closing thread may own the region they need.
+  cancelled coroutines to unwind, unless the scope has `onClose` actions (below): on Folia the
+  closing thread may own the region they need.
 
 ```kotlin
 import kotlinx.coroutines.awaitCancellation
@@ -214,6 +215,63 @@ class Round(plugin: SculkScope, id: Int) {
 On Paper, `PlayerScopes` gives each online player a scope that closes when they quit (see
 [events](/guides/events/)). There is no scope that closes when an entity is removed or a world
 unloads; create a child scope for that and close it yourself.
+
+### Last writes before resources close
+
+`onClose(timeout) { }` (experimental) runs a suspending action when the scope closes: after its
+coroutines are cancelled and have finished their `finally` blocks, and before any of its resources
+close. Use it for the writes a scope owes on its way out: flushing a write-behind cache, saving an
+interrupted countdown, a final stats row.
+
+```kotlin
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.execution.SculkScope
+import studio.sculk.execution.delayTicks
+import kotlin.time.Duration.Companion.seconds
+
+interface PartyStore {
+    suspend fun saveCountdown(secondsLeft: Int)
+
+    suspend fun flush()
+}
+
+@OptIn(SculkExperimental::class)
+fun startParty(scope: SculkScope, store: PartyStore) {
+    scope.onClose(timeout = 10.seconds) { store.flush() }
+    scope.launch {
+        var left = 60
+        try {
+            while (left > 0) {
+                delayTicks(20)
+                left--
+            }
+        } finally {
+            // A cancelled coroutine suspends only under NonCancellable.
+            withContext(NonCancellable) { store.saveCountdown(left) }
+        }
+    }
+}
+```
+
+When the plugin disables, the countdown is cancelled, its `finally` block saves what was left,
+the store is flushed, and only then does the database the store writes through close.
+
+- Actions run in `Async`, never on a game thread: while a plugin disables, game threads take no
+  more work, so an action must not need `withGlobal`, `withRegion` or `withEntity`.
+- Each action has its own `timeout`: 5 seconds by default (`SculkScope.DEFAULT_CLOSE_TIMEOUT`),
+  30 at most (`MAX_CLOSE_TIMEOUT`). The wait for the scope's coroutines to unwind is bounded by
+  the largest timeout among its actions, and one close waits 30 seconds at most in all, so a
+  plugin's disable stays bounded. Keep timeouts short: a hosting panel kills a server that takes
+  too long to stop.
+- An action that throws or overruns, and coroutines still unwinding when the wait ends, are
+  reported to the scope's failure handler; the close goes on and the resources close.
+- Child scopes' actions run first, side by side, then the scope's own, newest first.
+- Closing the root scope blocks the disabling thread for that bounded wait. Closing a child scope,
+  such as a player's session, returns at once: its coroutines are cancelled, `isClosed` is true,
+  and its resources close in `Async` after its actions, so a quit never stalls a tick. The
+  parent's close waits for it.
 
 ## SculkHandle
 
