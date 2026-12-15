@@ -243,7 +243,7 @@ A copy runs on Paper and Canvas: the template is copied off the tick threads wit
 `session.lock`, and created on the global thread with a void generator, so terrain outside the template stays
 empty. On 26.1 and later, where one level holds every dimension, the template is a dimension folder (`region`,
 `entities`, `poi`) and each copy a dimension of the server's level. Copies a crash left behind are deleted
-before the first new one.
+before the first new one; a copy made since the server started, or whose world is loaded, is kept.
 
 ## Test a game without a server
 

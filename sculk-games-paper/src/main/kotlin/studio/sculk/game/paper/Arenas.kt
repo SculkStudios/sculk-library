@@ -15,6 +15,7 @@ import studio.sculk.annotation.SculkInternal
 import studio.sculk.execution.WorldKey
 import studio.sculk.execution.delayTicks
 import studio.sculk.execution.withAsync
+import studio.sculk.execution.withGlobal
 import studio.sculk.game.Game
 import studio.sculk.game.GameParticipant
 import studio.sculk.game.GameVenue
@@ -29,13 +30,18 @@ import studio.sculk.world.WorldStorage
 import studio.sculk.world.WorldUnloadRefused
 import studio.sculk.world.Worlds
 import java.io.IOException
+import java.io.UncheckedIOException
+import java.lang.management.ManagementFactory
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.exists
+import kotlin.io.path.getLastModifiedTime
 import kotlin.io.path.isDirectory
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
@@ -169,7 +175,8 @@ public object Arenas {
     /**
      * A fresh copy of the world folder [template] for every game, named `<id>-copy-<n>`: copied off the
      * tick threads, loaded through [Worlds.create] on the global region, and unloaded without saving
-     * and deleted once its game ends. Copies a crash left behind are deleted before the first copy.
+     * and deleted once its game ends. Copies a crash left behind are deleted before the first copy; a
+     * copy made since this server started, or holding a loaded world, is never one of them.
      *
      * On 1.21.11 and before [template] is a world folder, `level.dat` and `region` included; on 26.1
      * and later, where one level holds every dimension, it is a dimension folder holding `region`,
@@ -219,10 +226,11 @@ private class CopiedArenas(
             )
         }
         val copy = try {
-            withAsync {
-                if (swept.compareAndSet(false, true)) ArenaFiles.sweep(copiesFolder(), loadedFolders())
-                copyToFreeFolder()
+            if (swept.compareAndSet(false, true)) {
+                val loaded = withGlobal { loadedFolders() }
+                withAsync { sweep(loaded) }
             }
+            withAsync { copyToFreeFolder() }
         } catch (failed: IOException) {
             return SculkFailure.OperationFailed("copy the arena template $template", failed)
         }
@@ -287,8 +295,21 @@ private class CopiedArenas(
         WorldStorage.Layout.LEVEL_DIMENSIONS -> copiesFolder().resolve(key.value.substringAfter(':'))
     }
 
-    private fun loadedFolders(): Set<Path> =
-        Bukkit.getWorlds().mapTo(HashSet()) { WorldStorage.dimensionDirectory(it).toAbsolutePath().normalize() }
+    private fun sweep(loaded: List<Path?>) {
+        val started = Instant.ofEpochMilli(ManagementFactory.getRuntimeMXBean().startTime)
+        ArenaFiles.sweep(copiesFolder(), loaded, started) { folder, failure ->
+            runtime.log.warn("$folder may hold arena copies an earlier run left behind, but could not be cleaned up and is kept.", failure)
+        }
+    }
+
+    // A world can keep its files in its own folder, its dimension's or both; null stands for one that names neither.
+    private fun loadedFolders(): List<Path?> = Bukkit.getWorlds().flatMap { world ->
+        try {
+            listOf(WorldStorage.dimensionDirectory(world), world.worldFolder.toPath())
+        } catch (unknown: RuntimeException) {
+            listOf(null)
+        }
+    }
 
     private companion object {
         const val MAX_NAME_TRIES = 100
@@ -329,14 +350,49 @@ internal object ArenaFiles {
     /** Deletes [folder] and everything in it; nothing happens when it does not exist. */
     fun delete(folder: Path) {
         if (!folder.exists()) return
-        Files.walk(folder).use { paths -> paths.sorted(Comparator.reverseOrder()).forEach(Files::delete) }
+        try {
+            Files.walk(folder).use { paths -> paths.sorted(Comparator.reverseOrder()).forEach(Files::delete) }
+        } catch (unreadable: UncheckedIOException) {
+            throw unreadable.cause ?: IOException(unreadable)
+        }
     }
 
-    /** Deletes every marked copy in [parent] that is not one of the [loaded] folders. */
-    fun sweep(parent: Path, loaded: Set<Path>) {
+    /**
+     * Deletes every copy in [parent] marked before [started], when this server did, unless one of the
+     * [loaded] world folders is it or lies in it. Keeps every copy while a loaded world's folder is
+     * unknown (null) or cannot be resolved, and any copy that cannot be read or deleted; [onKept] hears why.
+     */
+    fun sweep(
+        parent: Path,
+        loaded: List<Path?>,
+        started: Instant,
+        delete: (Path) -> Unit = ::delete,
+        onKept: (Path, IOException) -> Unit,
+    ) {
         if (!parent.isDirectory()) return
-        parent.listDirectoryEntries()
-            .filter { it.isDirectory() && it.resolve(MARKER).exists() && it.toAbsolutePath().normalize() !in loaded }
-            .forEach(::delete)
+        val copies: List<Path>
+        val inUse: List<Path>
+        try {
+            copies = parent.listDirectoryEntries().filter { it.isDirectory(LinkOption.NOFOLLOW_LINKS) && it.resolve(MARKER).exists() }
+            inUse = loaded.map { resolved(it ?: throw IOException("a loaded world does not say where its files are")) }
+        } catch (unknown: IOException) {
+            return onKept(parent, unknown)
+        }
+        copies.forEach { copy ->
+            try {
+                val folder = copy.toRealPath()
+                val leftover = copy.resolve(MARKER).getLastModifiedTime().toInstant() < started && inUse.none { it.startsWith(folder) }
+                if (leftover) delete(copy)
+            } catch (failure: IOException) {
+                onKept(copy, failure)
+            }
+        }
+    }
+
+    // Links resolved as far as the path exists, so one folder named two ways compares equal.
+    private fun resolved(path: Path): Path {
+        val absolute = path.toAbsolutePath().normalize()
+        val existing = generateSequence(absolute) { it.parent }.firstOrNull { it.exists() } ?: return absolute
+        return existing.toRealPath().resolve(existing.relativize(absolute)).normalize()
     }
 }

@@ -12,11 +12,17 @@ import studio.sculk.execution.WorldKey
 import studio.sculk.game.TeamAssignment
 import studio.sculk.game.gameSpec
 import studio.sculk.game.testing.GameTester
+import java.io.IOException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Path
+import java.nio.file.attribute.FileTime
+import java.time.Instant
 import kotlin.io.path.createDirectories
+import kotlin.io.path.createFile
 import kotlin.io.path.exists
+import kotlin.io.path.name
 import kotlin.io.path.readText
+import kotlin.io.path.setLastModifiedTime
 import kotlin.io.path.writeText
 
 class ArenaTest {
@@ -87,20 +93,82 @@ class ArenaTest {
         assertEquals("someone else's", taken.resolve("level.dat").readText())
     }
 
+    private val started = Instant.parse("2026-01-01T12:00:00Z")
+    private val kept = mutableListOf<Pair<String, String?>>()
+
+    private fun Path.copy(name: String, marked: Instant = started.minusSeconds(60)): Path = resolve(name).createDirectories().also { copy ->
+        copy.resolve("level.dat").writeText(name)
+        copy.resolve(ArenaFiles.MARKER).createFile().setLastModifiedTime(FileTime.from(marked))
+    }
+
+    private fun sweep(worlds: Path, vararg loaded: Path?, delete: (Path) -> Unit = ArenaFiles::delete) =
+        ArenaFiles.sweep(worlds, loaded.toList(), started, delete) { folder, failure -> kept += folder.name to failure.message }
+
     @Test
-    fun `a sweep deletes marked copies that are not loaded and nothing else`(@TempDir dir: Path) {
-        val template = dir.resolve("template").createDirectories()
-        template.resolve("level.dat").writeText("level")
-        val worlds = dir.resolve("worlds")
-        val leftover = worlds.resolve("skyfall-copy-1").also { ArenaFiles.copyTemplate(template, it) }
-        val loaded = worlds.resolve("skyfall-copy-2").also { ArenaFiles.copyTemplate(template, it) }
+    fun `a sweep deletes marked copies that are not loaded and nothing else`(@TempDir worlds: Path) {
+        val leftover = worlds.copy("skyfall-copy-1")
+        val loaded = worlds.copy("skyfall-copy-2")
         val unmarked = worlds.resolve("skyfall-copy-3").createDirectories()
 
-        ArenaFiles.sweep(worlds, setOf(loaded.toAbsolutePath().normalize()))
+        sweep(worlds, loaded)
 
         assertFalse(leftover.exists())
-        assertTrue(loaded.exists())
+        assertTrue(loaded.resolve("level.dat").exists())
         assertTrue(unmarked.exists())
+        assertTrue(kept.isEmpty())
+    }
+
+    @Test
+    fun `a sweep keeps a copy whose loaded world keeps its files in a folder inside it`(@TempDir worlds: Path) {
+        val nether = worlds.copy("hell-copy-1")
+        val end = worlds.copy("void-copy-1")
+        val leftover = worlds.copy("hell-copy-10")
+
+        sweep(worlds, nether.resolve("DIM-1"), end.resolve("DIM1"))
+
+        assertTrue(nether.resolve("level.dat").exists())
+        assertTrue(end.resolve("level.dat").exists())
+        assertFalse(leftover.exists())
+    }
+
+    @Test
+    fun `a sweep keeps a copy made since the server started, which may be about to load`(@TempDir worlds: Path) {
+        val preparing = worlds.copy("skyfall-copy-1", marked = started.plusSeconds(5))
+
+        sweep(worlds)
+
+        assertTrue(preparing.resolve("level.dat").exists())
+    }
+
+    @Test
+    fun `a sweep deletes nothing while a loaded world's folder is unknown`(@TempDir worlds: Path) {
+        val copy = worlds.copy("skyfall-copy-1")
+
+        sweep(worlds, null)
+
+        assertTrue(copy.resolve("level.dat").exists())
+        assertEquals(1, kept.size)
+    }
+
+    @Test
+    fun `a sweep keeps a copy it cannot delete and goes on with the others`(@TempDir worlds: Path) {
+        val stuck = worlds.copy("skyfall-copy-1")
+        val leftover = worlds.copy("skyfall-copy-2")
+
+        sweep(worlds) { copy -> if (copy == stuck) throw IOException("in use") else ArenaFiles.delete(copy) }
+
+        assertTrue(stuck.resolve("level.dat").exists())
+        assertFalse(leftover.exists())
+        assertEquals(listOf<Pair<String, String?>>("skyfall-copy-1" to "in use"), kept)
+    }
+
+    @Test
+    fun `a sweep recognises a loaded world however its path is written`(@TempDir worlds: Path) {
+        val loaded = worlds.copy("skyfall-copy-1")
+
+        sweep(worlds, worlds.resolve("other").resolve("..").resolve("skyfall-copy-1"))
+
+        assertTrue(loaded.resolve("level.dat").exists())
     }
 
     @Test
