@@ -3,6 +3,7 @@ package studio.sculk.tooling.doctor
 import org.objectweb.asm.Opcodes
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
+import java.io.File
 import java.io.Serializable
 
 /**
@@ -32,8 +33,12 @@ public class PluginJarCheck(
     override val summary: String get() = fix
     override val docsUrl: String get() = ""
 
-    override fun run(facts: PluginJar): List<Finding> = try {
-        check.check(facts).map { Finding(id, severity, it, fix) }
+    override fun run(facts: PluginJar): List<Finding> = run(facts, null)
+
+    /** Expands kept-name wildcards against the plugin's own [original] jar when supplied. */
+    public fun run(facts: PluginJar, original: File?): List<Finding> = try {
+        val messages = if (check is JarChecks.KeptNames) check.check(facts, original) else check.check(facts)
+        messages.map { Finding(id, severity, it, fix) }
     } catch (failure: RuntimeException) {
         listOf(Finding(id, Severity.ERROR, "The check threw $failure.", "Fix the check in sculk { doctor { } }; it must not throw."))
     }
@@ -195,20 +200,20 @@ public object JarChecks {
             Regex("""(?<![\w.-])[vV]?${Regex.escape(version)}(?!\w|\.\w)""").containsMatchIn(text)
     }
 
-    private class KeptNames(private val names: List<String>) : JarCheck {
-        override fun check(jar: PluginJar): List<String> = names.flatMap { name ->
-            if (name.endsWith(".*")) {
-                val prefix = name.removeSuffix("*")
-                val classes = jar.classNames.filter { it.startsWith(prefix) }
+    internal class KeptNames(private val names: List<String>) : JarCheck {
+        override fun check(jar: PluginJar): List<String> = check(jar, null)
+
+        fun check(jar: PluginJar, original: File?): List<String> {
+            val originals by lazy { original?.let { PluginJar.read(it).classNames } ?: jar.classNames }
+            return names.flatMap { name ->
+                val classes = if (name.endsWith(".*")) originals.filter { it.startsWith(name.dropLast(1)) } else listOf(name)
                 if (classes.isEmpty()) {
-                    listOf("No class lies under ${prefix.removeSuffix(".")} under its name.")
+                    listOf("No class lies under ${name.removeSuffix(".*")} under its name.")
                 } else {
-                    classes.mapNotNull { handlerListProblem(jar, it) }
+                    classes.mapNotNull {
+                        if (it !in jar.classNames) "$it is not in the jar under its name." else handlerListProblem(jar, it)
+                    }
                 }
-            } else if (name !in jar.classNames) {
-                listOf("$name is not in the jar under its name.")
-            } else {
-                listOfNotNull(handlerListProblem(jar, name))
             }
         }
 

@@ -127,7 +127,7 @@ public abstract class DoctorSpec {
     /**
      * Fails the build unless each of [classes], binary names such as `com.example.Shop`, is in the jar under its own name,
      * and each Bukkit event among them keeps its static `getHandlerList()`. A name ending in `.*` stands for every class
-     * in that package and below: `keptNames("com.example.shop.api.*")` holds a public API, events included.
+     * in that package and below in the plain plugin jar, including generated and nested classes.
      */
     public fun keptNames(vararg classes: String) {
         keptClasses.addAll(*classes)

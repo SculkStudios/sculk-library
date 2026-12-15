@@ -119,7 +119,7 @@ public abstract class SculkDoctor : DefaultTask() {
         val compatibilityCatalogue = if (compatibility == null) emptyList() else CompatibilityChecks.catalogue()
         val checks = pluginChecks.get()
         val jar = if (checks.isEmpty()) null else PluginJar.read(pluginJar.get().asFile)
-        val pluginFindings = jar?.let { finished -> checks.flatMap { it.run(finished) } }.orEmpty()
+        val pluginFindings = jar?.let { finished -> checks.flatMap { it.run(finished, pluginClasses.orNull?.asFile) } }.orEmpty()
         val report = DoctorReport(
             build.findings + compatibilityFindings + pluginFindings,
             BuildChecks.catalogue() + compatibilityCatalogue + checks,

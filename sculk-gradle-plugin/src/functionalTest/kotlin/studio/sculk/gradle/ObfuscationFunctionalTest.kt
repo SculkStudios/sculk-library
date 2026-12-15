@@ -220,6 +220,22 @@ class ObfuscationFunctionalTest {
     }
 
     @Test
+    fun `wildcard checks name every missing API class even when other classes remain in the package`() {
+        write("src/main/java/com/example/shop/api/Shop.java", "package com.example.shop.api; public interface Shop {}")
+        write("src/main/java/com/example/shop/api/Price.java", "package com.example.shop.api; public interface Price {}")
+        val check = "keptNames(\"com.example.shop.api.*\")"
+        for (rule in listOf("", "rule(\"-repackageclasses com.example.shop.hidden\")")) {
+            fixture("obfuscate { keep(\"com.example.shop.api.Shop\"); $rule }", check)
+            val failed = runner("sculkDoctor").buildAndFail()
+            assertEquals(TaskOutcome.FAILED, failed.task(":sculkDoctor")?.outcome, failed.output)
+            assertTrue(failed.output.contains("com.example.shop.api.Price is not in the jar under its name"), failed.output)
+        }
+        fixture("obfuscate { keep(\"com.example.shop.api.**\") }", check)
+        val passed = runner("sculkDoctor").build()
+        assertEquals(TaskOutcome.SUCCESS, passed.task(":sculkDoctor")?.outcome, passed.output)
+    }
+
+    @Test
     fun `a missing keep rule fails the probe with a readable stack trace and failing checks fail the Doctor`() {
         val failing = listOf("forbidPackages(\"com.example.shop\")", "check(\"shop:always\") { listOf(\"This check always fails.\") }")
         fixture(obfuscate = "obfuscate()", checks = failing.joinToString("\n                    "))
