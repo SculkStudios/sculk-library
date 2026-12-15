@@ -368,7 +368,7 @@ public abstract class SculkPlugin : Plugin<Project> {
             ShadedMinimize.configure(shadow, classpaths.shade, minimizing, sculk.minimizeKeeps, minimizeRoots.flatMap { it.rootsJar })
         }
         val plainJar = tasks.named(JavaPlugin.JAR_TASK_NAME, Jar::class.java).flatMap { it.archiveFile }
-        val finalJar = configureObfuscation(project, sculk, shadowJar, plainJar)
+        val finalJar = configureObfuscation(project, sculk, shadowJar, plainJar, libraryRelocations)
         tasks.named(LifecycleBasePlugin.ASSEMBLE_TASK_NAME) { it.dependsOn(shadowJar, finalJar) }
         SculkPublishing.register(project, sculk, finalJar)
         configureResourcePack(project, sculk, sourceSets)
@@ -483,6 +483,7 @@ public abstract class SculkPlugin : Plugin<Project> {
         sculk: SculkExtension,
         shadowJar: TaskProvider<ShadowJar>,
         plainJar: Provider<RegularFile>,
+        libraryRelocations: Provider<List<Pair<String, String>>>,
     ): Provider<RegularFile> {
         val obfuscation = sculk.obfuscation
         val configurations = project.configurations
@@ -516,7 +517,12 @@ public abstract class SculkPlugin : Plugin<Project> {
             )
             it.proguardClasspath.from(proguard)
             it.keeps.set(obfuscation.keeps)
-            it.rules.set(obfuscation.rules)
+            it.rules.addAll(
+                libraryRelocations.map { pairs ->
+                    pairs.filter { it.first == "kotlinx" }.map { Obfuscation.serializationRules(it.second) }
+                },
+            )
+            it.rules.addAll(obfuscation.rules)
             it.rulesFiles.from(obfuscation.rulesFiles)
             // A probe that ships in the jar keeps its name; one from a source set is not in the jar to keep.
             val doctorSpec = sculk.doctor

@@ -30,7 +30,12 @@ class ObfuscationFunctionalTest {
         parentFile.mkdirs()
     }.writeText(text.trimIndent() + "\n")
 
-    private fun fixture(obfuscate: String, checks: String, probe: String = "probe(\"com.example.shop.ConfigProbe\")") {
+    private fun fixture(
+        obfuscate: String,
+        checks: String,
+        probe: String = "probe(\"com.example.shop.ConfigProbe\")",
+        shade: Boolean = false,
+    ) {
         write("gradle.properties", "org.gradle.jvmargs=-Xmx768m\norg.gradle.daemon.idletimeout=120000\nkotlin.daemon.jvmargs=-Xmx768m")
         write(
             "settings.gradle.kts",
@@ -86,13 +91,14 @@ class ObfuscationFunctionalTest {
 
             dependencies {
                 compileOnly("io.papermc.paper:paper-api:$paperApi")
-                sculkLibrary("org.jetbrains.kotlinx:kotlinx-serialization-json:$serializationVersion")
+                ${if (shade) "implementation" else "sculkLibrary"}("org.jetbrains.kotlinx:kotlinx-serialization-json:$serializationVersion")
             }
 
             sculk {
                 flavour = PluginFlavour.PAPER
                 mainClass = "com.example.shop.ShopPlugin"
                 modules("paper")
+                ${if (shade) "packaging = studio.sculk.tooling.Packaging.SHADE" else ""}
                 $obfuscate
                 doctor {
                     $probe
@@ -127,6 +133,14 @@ class ObfuscationFunctionalTest {
 
             @Serializable
             enum class Mode { FAST, SAFE }
+
+            @Serializable
+            data class Named(val count: Int) {
+                companion object Factory
+            }
+
+            @Serializable
+            object Singleton
 
             object Licence {
                 const val USER = "%%__USER__%%"
@@ -168,6 +182,10 @@ class ObfuscationFunctionalTest {
                     check(Json.decodeFromString(Settings.serializer(), text) == settings)
                     val reflective = kotlinx.serialization.serializer(Settings::class.java)
                     check(Json.decodeFromString(reflective, text) == settings)
+                    val named = kotlinx.serialization.serializer(Named::class.java)
+                    check(Json.decodeFromString(named, Json.encodeToString(Named.serializer(), Named(4))) == Named(4))
+                    val singleton = kotlinx.serialization.serializer(Singleton::class.java)
+                    check(Json.decodeFromString(singleton, "{}") === Singleton)
                     check(JoinListener::class.java.declaredMethods.any { it.isAnnotationPresent(EventHandler::class.java) })
                     Lookup().find("com.example.shop.Reflected")
                 }
@@ -217,6 +235,20 @@ class ObfuscationFunctionalTest {
 
         val second = runner("build").build()
         assertTrue(second.output.contains("Reusing configuration cache"), second.output)
+    }
+
+    @Test
+    fun `relocated serialization finds companions and objects in the obfuscated jar`() {
+        for (prefix in listOf("com.example.shop.libs", "custom.hidden")) {
+            val relocation = if (prefix == "custom.hidden") "relocationPrefix = \"$prefix\"" else ""
+            fixture("obfuscate { keep(\"com.example.shop.Reflected\") }\n$relocation", "", shade = true)
+            val result = runner("sculkProbe").build()
+            assertEquals(TaskOutcome.SUCCESS, result.task(":sculkProbe")?.outcome, result.output)
+            val shipped = entries("fixture-1.0.jar")
+            assertTrue("${prefix.replace('.', '/')}/kotlinx/serialization/KSerializer.class" in shipped)
+            assertFalse("com/example/shop/Settings.class" in shipped)
+            assertFalse("kotlinx/serialization/KSerializer.class" in shipped)
+        }
     }
 
     @Test
