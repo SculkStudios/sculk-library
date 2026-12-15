@@ -10,16 +10,15 @@ import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.placeholder.PlaceholderRegistry
-import studio.sculk.presentation.AnimationResolver
 import studio.sculk.presentation.HudEngine
 import studio.sculk.presentation.HudLayout
+import studio.sculk.presentation.HudRenderer
 import studio.sculk.presentation.HudSink
 import studio.sculk.presentation.NametagText
 import studio.sculk.presentation.PerViewer
 import studio.sculk.presentation.Rendered
 import studio.sculk.presentation.Shown
 import studio.sculk.presentation.SidebarSection
-import studio.sculk.text.RecordingResolver
 import studio.sculk.text.Text
 
 /**
@@ -47,6 +46,7 @@ public class FakeHud(
 ) {
     private val shown = Recorder()
     private val sections = ArrayList<SidebarSection>()
+    private val renderer = HudRenderer(layout, text, { now })
     private val engine = HudEngine(layout, player, ::render, shown) { sections }
     private var now = 0L
 
@@ -123,13 +123,7 @@ public class FakeHud(
 
     override fun toString(): String = "FakeHud(${player.name}, ticks=$now)"
 
-    private fun render(template: String): Rendered {
-        val used = HashSet<String>()
-        lateinit var resolver: TagResolver
-        val animated = AnimationResolver(layout.animations, text, { now }) { resolver }
-        resolver = RecordingResolver(TagResolver.resolver(animated, placeholders?.resolver(player) ?: TagResolver.empty()), used)
-        return Rendered(text.render(template, resolver), used)
-    }
+    private fun render(template: String): Rendered = renderer.render(template, placeholders?.resolver(player) ?: TagResolver.empty())
 
     private fun plain(component: Component): String = PlainTextComponentSerializer.plainText().serialize(component)
 

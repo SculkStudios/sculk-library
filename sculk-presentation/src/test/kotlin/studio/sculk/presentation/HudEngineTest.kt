@@ -3,6 +3,8 @@
 package studio.sculk.presentation
 
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.entity.Player
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -11,6 +13,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.text.Text
 import java.lang.reflect.Proxy
 import java.util.UUID
 
@@ -108,6 +111,47 @@ class HudEngineTest {
         val plainHud = HudEngine(hud { nametag(prefix = "Coins <coins>") }, player, ::render, perViewer, renderFor)
         plainHud.wake(0)
         assertEquals(listOf("shared", "shared"), seen, "without a relational tag every viewer gets the shared text")
+    }
+
+    @Test
+    fun `per-viewer nametags and below-name lines resolve each animation frame with the viewer's values`() {
+        val layout = hud {
+            animation("spin", 5, "A", "B")
+            animation("nested", 5, "X<relation>", "Y<relation>")
+            nametag("<spin>", "<relation>")
+            belowName("<nested>")
+        }
+        var now = 0L
+        val renderer = HudRenderer(layout, Text.DEFAULT, { now })
+        val viewers = mapOf(UUID.randomUUID() to "ally", UUID.randomUUID() to "enemy")
+        val seen = mutableListOf<String>()
+        val plain = PlainTextComponentSerializer.plainText()
+        val board = object : HudSink by sink {
+            override val perViewer: Boolean get() = true
+
+            override fun nametag(shown: Shown.Nametag?, perViewer: PerViewer<NametagText>?): Boolean {
+                viewers.keys.forEach { viewer ->
+                    val tag = requireNotNull(perViewer?.forViewer(viewer))
+                    seen += plain.serialize(tag.prefix) + plain.serialize(tag.suffix)
+                }
+                return true
+            }
+
+            override fun belowName(shown: Shown.BelowName?, perViewer: PerViewer<Component>?): Boolean {
+                viewers.keys.forEach { seen += plain.serialize(requireNotNull(perViewer?.forViewer(it))) }
+                return true
+            }
+        }
+        val pair: ViewerRender = { viewer, template ->
+            renderer.render(template, Placeholder.unparsed("relation", viewers.getValue(viewer)))
+        }
+        val engine = HudEngine(layout, player, { renderer.render(it, TagResolver.empty()) }, board, pair)
+        assertEquals(5L, engine.wake(now))
+        assertEquals(listOf("Aally", "Aenemy", "Xally", "Xenemy"), seen)
+        seen.clear()
+        now = 5
+        assertEquals(10L, engine.wake(now))
+        assertEquals(listOf("Bally", "Benemy", "Yally", "Yenemy"), seen)
     }
 
     @Test

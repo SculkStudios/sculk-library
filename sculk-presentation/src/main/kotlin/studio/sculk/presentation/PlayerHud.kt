@@ -32,6 +32,7 @@ public class PlayerHud internal constructor(
     private val sink: HudSink = PaperSink(huds.tasks, player, huds.names, huds.lanes).let { native ->
         huds.boards?.let { BoardSink(native, it.attach(player, ::refresh)) } ?: native
     }
+    private val renderer = HudRenderer(layout, text, ::now, ::watch)
     private val engine = HudEngine(layout, player, ::render, sink, ::renderFor) { huds.liveSections }
     private val start = TimeSource.Monotonic.markNow()
     private var pending: Long? = null
@@ -112,21 +113,13 @@ public class PlayerHud internal constructor(
         sink.release()
     }
 
-    private fun render(template: String): Rendered {
-        val used = HashSet<String>()
-        val values = placeholders?.resolver(player) ?: TagResolver.empty()
-        lateinit var resolver: TagResolver
-        val animated = AnimationResolver(layout.animations, text, ::now) { resolver }
-        resolver = RecordingResolver(TagResolver.resolver(animated, values), used, ::watch)
-        return Rendered(text.render(template, resolver), used)
-    }
+    private fun render(template: String): Rendered = renderer.render(template, placeholders?.resolver(player) ?: TagResolver.empty())
 
     // The resolver for the pair adds relational placeholders, such as an ally or enemy colour.
     private fun renderFor(viewer: UUID, template: String): Rendered? {
         val registry = placeholders ?: return null
         val other = plugin.server.getPlayer(viewer) ?: return null
-        val used = HashSet<String>()
-        return Rendered(text.render(template, RecordingResolver(registry.resolver(other, player), used, ::watch)), used)
+        return renderer.render(template, registry.resolver(other, player))
     }
 
     private fun watch(tag: String) {
@@ -158,5 +151,21 @@ public class PlayerHud internal constructor(
 
     private companion object {
         val TICK: Duration = 50.milliseconds
+    }
+}
+
+/** Frames inherit the same placeholder binding and dependency tracking as the outer template. */
+internal class HudRenderer(
+    private val layout: HudLayout,
+    private val text: Text,
+    private val tick: () -> Long,
+    private val watch: (String) -> Unit = {},
+) {
+    fun render(template: String, values: TagResolver): Rendered {
+        val used = HashSet<String>()
+        lateinit var resolver: TagResolver
+        val animated = AnimationResolver(layout.animations, text, tick) { resolver }
+        resolver = RecordingResolver(TagResolver.resolver(animated, values), used, watch)
+        return Rendered(text.render(template, resolver), used)
     }
 }
