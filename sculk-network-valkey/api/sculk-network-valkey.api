@@ -1,3 +1,24 @@
+public final class studio/sculk/network/valkey/NetworkPresence {
+	public static final field BATCH I
+	public static final field Companion Lstudio/sculk/network/valkey/NetworkPresence$Companion;
+	public synthetic fun <init> (Lstudio/sculk/network/Network;Lstudio/sculk/valkey/ValkeyKeys;JLkotlin/coroutines/CoroutineContext;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Lstudio/sculk/network/Network;Lstudio/sculk/valkey/ValkeyKeys;JLkotlin/coroutines/CoroutineContext;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getNode ()Ljava/lang/String;
+	public final fun getTtl-UwyO8pc ()J
+	public final fun joined (Ljava/util/UUID;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun keepAlive (Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function0;)Lstudio/sculk/SculkHandle;
+	public final fun left (Ljava/util/UUID;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun renew (Ljava/util/Collection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun sendToPlayer (Ljava/util/UUID;Lstudio/sculk/network/MessageType;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun serverOf (Ljava/util/UUID;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/network/valkey/NetworkPresence$Companion {
+	public final fun getDEFAULT_TTL-UwyO8pc ()J
+	public final fun getMIN_TTL-UwyO8pc ()J
+}
+
 public final class studio/sculk/network/valkey/ValkeyTransport : studio/sculk/network/NetworkTransport {
 	public static final field Companion Lstudio/sculk/network/valkey/ValkeyTransport$Companion;
 	public static final field DEFAULT_MAX_FRAME I
