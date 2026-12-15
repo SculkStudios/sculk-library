@@ -58,6 +58,28 @@ sculk.commands().register(command("shop") { doctor.addBranch(this) })
 
 On Velocity, pass your `@DataDirectory` path: `sculk.doctor(dataDirectory = dataDirectory)`.
 
+### Before the plugin is ready
+
+Paper takes commands only until `start()` first suspends. A plugin that checks a licence or opens a
+database before it should be diagnosed declares `/sculk doctor` with its other commands and holds it
+behind a [`CommandGate`](/guides/commands/#commands-that-wait-for-start) until then. While the gate is
+closed the command answers the gate's template and runs nothing: no check runs and `doctor.json` is not
+written. The gate can be its own, opened as soon as the licence check passes, so the Doctor can still
+diagnose a start that stalls later.
+
+```kotlin
+private val licensed = CommandGate()
+
+override suspend fun start() {
+    val doctor = sculk.doctor()
+    sculk.commands().register(doctor.command().gated(licensed))
+    checkLicence() // suspends
+    licensed.open()
+}
+```
+
+The same holds for a branch under your own command: gate the command, and the branch waits with it.
+
 ### Telling the Doctor what you need
 
 By default an integration whose plugin is missing, or packet features with no backend, are warnings: each

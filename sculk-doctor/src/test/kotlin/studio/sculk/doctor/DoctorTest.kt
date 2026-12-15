@@ -4,16 +4,20 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import studio.sculk.command.CommandDispatcher
+import studio.sculk.command.CommandGate
 import studio.sculk.command.CommandResult
+import studio.sculk.command.command
 import studio.sculk.diagnostics.DoctorCheck
 import studio.sculk.diagnostics.Finding
 import studio.sculk.diagnostics.Severity
 import studio.sculk.doctor.testing.FakeFactSource
 import studio.sculk.getOrThrow
+import studio.sculk.testkit.CommandTester
 import studio.sculk.testkit.FakeCommandSource
 import studio.sculk.testkit.FakeRuntime
 import java.nio.file.Files
@@ -138,6 +142,41 @@ class DoctorTest {
         val console = FakeCommandSource.console()
         assertEquals(CommandResult.Success, runtime.executor.run { dispatcher.execute(console, "myplugin doctor") })
         assertTrue(console.plainMessages.single().startsWith("Sculk Doctor"))
+    }
+
+    @Test
+    fun `a doctor command declared behind a gate runs no check and writes no dump until the gate opens`() {
+        val source = FakeFactSource(missingLuckPerms)
+        val doctor = doctor(source)
+        val licensed = CommandGate()
+        val dispatcher = CommandDispatcher().apply { register(doctor.command().gated(licensed)) }
+        val console = FakeCommandSource.console()
+
+        val closed = runtime.executor.run { dispatcher.execute(console, "sculk doctor") }
+        assertTrue(closed is CommandResult.Failed, "$closed")
+        assertEquals(0, source.collections)
+        assertFalse(Files.exists(folder.resolve(Doctor.JSON_FILE)))
+        assertNull(doctor.latest)
+
+        licensed.open()
+        assertEquals(CommandResult.Success, runtime.executor.run { dispatcher.execute(console, "sculk doctor") })
+        assertEquals(1, source.collections)
+        assertTrue(Files.exists(folder.resolve(Doctor.JSON_FILE)))
+        assertTrue(console.plainMessages.last().startsWith("Sculk Doctor for TestPlugin"))
+    }
+
+    @Test
+    fun `the doctor branch under the plugin's own gated command waits for that gate and answers its reply`() {
+        val doctor = doctor()
+        val gate = CommandGate { "<warning>MyPlugin is checking its licence." }
+        val tester = CommandTester(command("myplugin") { doctor.addBranch(this) }.gated(gate))
+        val console = FakeCommandSource.console()
+
+        runtime.executor.run { tester.run(console, "myplugin doctor") }.fails("MyPlugin is checking its licence.")
+        runtime.executor.run { tester.run(console, "myplugin doctor live") }.fails("MyPlugin is checking its licence.")
+        gate.open()
+        runtime.executor.run { tester.run(console, "myplugin doctor") }.succeeds()
+        assertTrue(Files.exists(folder.resolve(Doctor.JSON_FILE)))
     }
 
     @Test

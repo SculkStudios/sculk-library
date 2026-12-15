@@ -137,14 +137,17 @@ public class Doctor(
     /**
      * `/<name> doctor`: runs the Doctor, writes `doctor.json` and shows the report to the sender. Only
      * senders with [permission] see or run it; on Paper an unregistered node is granted to operators only.
-     * Register it with the platform's command registrar while the plugin enables.
+     * Register it with the platform's command registrar while the plugin enables. A plugin that should not
+     * be diagnosed until a later step of its start, such as a licence check, registers
+     * `command().gated(gate)`: until the gate opens it runs no check and writes nothing.
      */
     public fun command(name: String = DEFAULT_COMMAND, vararg aliases: String, permission: String = PERMISSION): CommandSpec =
         commandSpec(name, *aliases) { addBranch(this, permission) }
 
     /**
      * Adds the `doctor` branch to [builder], a command the plugin already has, giving `/myplugin doctor`
-     * and `/myplugin doctor live`, which lists what the runtime has alive ([SculkRuntime.inspect]).
+     * and `/myplugin doctor live`, which lists what the runtime has alive ([SculkRuntime.inspect]). The
+     * branch waits behind any gate the finished command is held by ([studio.sculk.command.CommandSpec.gated]).
      */
     public fun addBranch(builder: CommandBuilder, permission: String = PERMISSION) {
         val doctor = this
