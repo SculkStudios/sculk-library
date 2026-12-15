@@ -569,6 +569,25 @@ confirmations. `assertTreeSnapshot(spec, path)` compares a command's tree, as `s
 it, with a file in your tests. The first run writes the file; after a deliberate change, run the
 tests with `-Dsculk.updateSnapshots=true` to rewrite it.
 
+A source checks permissions as a server with a permissions plugin does. `deny(node)` is an explicit
+`false`: it refuses a node even when the descriptor's default is `EVERYONE` or the source holds `*`.
+Set `registered` to the descriptors your plugin registers, and a granted parent reaches the children
+it declares while a denial on a child still wins, by the rules of
+[`PermissionResolver`](/guides/permissions/#testing):
+
+```kotlin
+val tester = CommandTester(shop)
+val alex = FakeCommandSource("Alex", permissions = setOf("shop.admin"))
+alex.registered = ShopPermissions.permissions
+
+tester.run(alex, "shop prices set 5").succeeds()
+alex.deny("shop.admin.prices")
+tester.run(alex, "shop prices set 5").endsAs(CommandResult.UnknownCommand::class)
+```
+
+`grant` replaces a denial and `revoke` clears either. Without `registered`, only the node itself, `*`
+and the descriptor's own default decide, so a granted parent reaches no child.
+
 `CommandDispatcher` is the interpreter underneath, for tests that need it directly:
 
 ```kotlin

@@ -11,6 +11,7 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.placeholder.PlaceholderKey
 import studio.sculk.placeholder.PlaceholderRegistry
 import java.util.logging.Level
 
@@ -23,6 +24,8 @@ internal class PlaceholderApiAdapter(private val runtime: PaperRuntime) : Placeh
         namespace: String,
         escaping: ExportEscaping,
         aliases: List<PlaceholderAlias>,
+        unknown: (params: String) -> String?,
+        noAudience: (key: PlaceholderKey) -> String?,
     ): SculkResult<SculkHandle> {
         require(NAMESPACE.matches(namespace)) {
             "PlaceholderAPI identifier '$namespace' must be a Sculk placeholder namespace: lower-case letters, digits or '-'."
@@ -30,7 +33,7 @@ internal class PlaceholderApiAdapter(private val runtime: PaperRuntime) : Placeh
         if (PlaceholderAPI.isRegistered(namespace)) {
             return SculkFailure.InvalidInput("PlaceholderAPI identifier", "one no other expansion holds", namespace)
         }
-        val export = PlaceholderExport(registry, namespace, escaping, aliases) { placeholder, failure ->
+        val export = PlaceholderExport(registry, namespace, escaping, aliases, unknown, noAudience) { placeholder, failure ->
             runtime.plugin.logger.log(Level.WARNING, "Placeholder ${placeholder.key} failed for PlaceholderAPI.", failure)
         }
         val expansion = SculkExpansion(export, runtime)

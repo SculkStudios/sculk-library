@@ -13,6 +13,7 @@ import org.bukkit.entity.Player
 import studio.sculk.SculkResult
 import studio.sculk.placeholder.AudiencePlaceholder
 import studio.sculk.placeholder.GlobalPlaceholder
+import studio.sculk.placeholder.PlaceholderKey
 import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.placeholder.RelationalPlaceholder
 import studio.sculk.placeholder.SculkPlaceholder
@@ -59,23 +60,32 @@ internal class PapiTagResolver(
 
 /**
  * Answers PlaceholderAPI's requests for one namespace of a [registry]: `params` is what follows the
- * identifier, a placeholder name with `:`-separated arguments. Null leaves the placeholder as written.
+ * identifier, a placeholder name with `:`-separated arguments. Null leaves the placeholder as written;
+ * [unknown] and [noAudience] answer, escaped as a value is, where this export would otherwise return null
+ * for a name nothing matches or an audience placeholder with no player to answer for.
  */
 internal class PlaceholderExport(
     private val registry: PlaceholderRegistry,
     val namespace: String,
     private val escaping: ExportEscaping,
     private val aliases: List<PlaceholderAlias>,
+    private val unknown: (String) -> String?,
+    private val noAudience: (PlaceholderKey) -> String?,
     private val report: (SculkPlaceholder<*>, Throwable) -> Unit,
 ) {
     private val known = ConcurrentHashMap<String, SculkPlaceholder<*>>()
 
     fun request(audience: Audience?, params: String): String? {
-        val (placeholder, arguments) = find(params) ?: return null
+        val (placeholder, arguments) = find(params) ?: return unknown(params)?.let(::escape)
         return answer(placeholder) {
             when (placeholder) {
                 is GlobalPlaceholder<*> -> show(placeholder, placeholder.value(arguments))
-                is AudiencePlaceholder<*> -> audience?.let { show(placeholder, placeholder.value(it, arguments)) }
+
+                is AudiencePlaceholder<*> -> when (audience) {
+                    null -> absent(placeholder)
+                    else -> show(placeholder, placeholder.value(audience, arguments))
+                }
+
                 is RelationalPlaceholder<*> -> null
             }
         }
@@ -83,21 +93,28 @@ internal class PlaceholderExport(
 
     /** [request] for the offline player with [uniqueId]: an audience placeholder answers only when it answers offline. */
     fun requestOffline(uniqueId: UUID, name: String?, params: String): String? {
-        val (placeholder, arguments) = find(params) ?: return null
+        val (placeholder, arguments) = find(params) ?: return unknown(params)?.let(::escape)
         return answer(placeholder) {
             when (placeholder) {
                 is GlobalPlaceholder<*> -> show(placeholder, placeholder.value(arguments))
-                is AudiencePlaceholder<*> -> placeholder.takeIf { it.answersOffline }?.let { show(it, it.value(uniqueId, name, arguments)) }
+
+                is AudiencePlaceholder<*> -> when {
+                    placeholder.answersOffline -> show(placeholder, placeholder.value(uniqueId, name, arguments))
+                    else -> absent(placeholder)
+                }
+
                 is RelationalPlaceholder<*> -> null
             }
         }
     }
 
     fun relational(viewer: Audience, target: Audience, params: String): String? {
-        val (placeholder, arguments) = find(params) ?: return null
+        val (placeholder, arguments) = find(params) ?: return unknown(params)?.let(::escape)
         if (placeholder !is RelationalPlaceholder<*>) return null
         return answer(placeholder) { show(placeholder, placeholder.value(viewer, target, arguments)) }
     }
+
+    private fun absent(placeholder: SculkPlaceholder<*>): String? = noAudience(placeholder.key)?.let(::escape)
 
     private fun find(params: String): Pair<SculkPlaceholder<*>, List<String>>? =
         named(params) ?: aliases.firstNotNullOfOrNull { alias -> alias.rewrite(params)?.let(::named) }

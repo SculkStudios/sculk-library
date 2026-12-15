@@ -9,6 +9,7 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.placeholder.PlaceholderKey
 import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.placeholderapi.ExportEscaping
 import studio.sculk.placeholderapi.PapiReader
@@ -50,8 +51,10 @@ public class FakePlaceholderApi : PlaceholderApiBridge {
         namespace: String,
         escaping: ExportEscaping,
         aliases: List<PlaceholderAlias>,
+        unknown: (params: String) -> String?,
+        noAudience: (key: PlaceholderKey) -> String?,
     ): SculkResult<SculkHandle> {
-        val export = PlaceholderExport(registry, namespace, escaping, aliases) { _, failure -> throw failure }
+        val export = PlaceholderExport(registry, namespace, escaping, aliases, unknown, noAudience) { _, failure -> throw failure }
         if (exports.putIfAbsent(namespace, export) != null) {
             return SculkFailure.InvalidInput("PlaceholderAPI identifier", "one no other expansion holds", namespace)
         }

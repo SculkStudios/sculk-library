@@ -1,6 +1,7 @@
 package studio.sculk.text
 
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 
 /**
@@ -18,6 +19,14 @@ public class Theme private constructor(private val styles: Map<String, ThemeStyl
     /** The style named [name], or null when the theme has none. */
     public operator fun get(name: String): ThemeStyle? = styles[name]
 
+    /**
+     * The names among [names] that are also styles of this theme, in the order given. A placeholder
+     * with such a name fills `<name>` for its render instead of the style, so a template that uses
+     * the style loses it; assert this is empty for every placeholder name a plugin passes.
+     */
+    @SculkExperimental
+    public fun collisions(names: Collection<String>): Set<String> = names.filterTo(LinkedHashSet()) { it in styles }
+
     /** A copy with [name] set to [style]. */
     public fun with(name: String, style: ThemeStyle): Theme = Theme(styles + (validName(name) to style))
 
@@ -32,6 +41,12 @@ public class Theme private constructor(private val styles: Map<String, ThemeStyl
             val style = styles[name]?.takeIf { name !in hidden } ?: return@replace match.value
             if (slash.isEmpty()) style.open else style.close
         }
+    }
+
+    /** The styles among [names] that [template] opens or closes as a tag. */
+    internal fun used(template: String, names: Set<String>): Set<String> {
+        if ('<' !in template) return emptySet()
+        return TAG.findAll(template).mapNotNullTo(LinkedHashSet()) { match -> match.groupValues[2].takeIf { it in names } }
     }
 
     @SculkStable

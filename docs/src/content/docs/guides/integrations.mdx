@@ -325,6 +325,25 @@ other than `_` and `:`, so a value with an underscore, `all_time` here, gets its
 out, listed before the general one. A registered name always wins; then the aliases are tried in
 order, and a name none answers is left for PlaceholderAPI to show as written.
 
+A plugin whose old expansion answered those cases itself keeps that output with two fallbacks.
+`unknown` gets what followed `daisyvotes_` when no name or alias matches it, and `noAudience` gets
+the key of an audience placeholder asked with no player, or for an offline player it does not answer
+offline:
+
+```kotlin
+papi.export(
+    placeholders,
+    "daisyvotes",
+    unknown = { "" },
+    noAudience = { key -> if (key.tag == "daisyvotes_points") "0" else null },
+).getOrThrow()
+```
+
+A fallback that returns null keeps "shown as written", which is what both do by default. What a
+fallback returns is escaped like any value. A placeholder that matched but failed, such as one given
+an argument it refuses, is still shown as written: the fallbacks answer only for a missing name or a
+missing player. Both run on the thread that asks, so they must not block.
+
 ## MiniPlaceholders
 
 `miniPlaceholders()` exports a namespace of Sculk placeholders as a MiniPlaceholders expansion:

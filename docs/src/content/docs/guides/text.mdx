@@ -282,9 +282,9 @@ markup in a value, `<head:Notch>` inside a player's name is printed as text.
 A theme gives semantic names to styles: templates say `<primary>`, `<muted>` or `<danger>` instead
 of a colour, so restyling a plugin is one edit to the theme rather than a search through every
 message. Theme styles are expanded in the template before parsing, never in values, so a value
-cannot pull in a style. A style name may not shadow a MiniMessage tag, and a placeholder may not
-share its name with a style. The default theme defines `primary`, `secondary`, `value`, `muted`,
-`success`, `warning` and `danger`; each plugin is expected to choose its own colours.
+cannot pull in a style. A style name may not shadow a MiniMessage tag. The default theme defines
+`primary`, `secondary`, `value`, `muted`, `success`, `warning` and `danger`; each plugin is expected
+to choose its own colours.
 
 ```kotlin
 import studio.sculk.text.Text
@@ -294,6 +294,23 @@ import studio.sculk.text.ThemeStyle
 val orange = ThemeStyle.Solid("#FF8800", listOf("bold"))
 val text = Text(Theme.DEFAULT.with("primary", orange))
 ```
+
+A placeholder named like a style takes that name for its render: with a placeholder called `value`,
+every `<value>` in the template prints the value, and the text the style was meant to colour loses
+it. Two checks catch this before a player sees it. `theme.collisions(names)` returns the names that
+are also styles, so a test can assert that none of the placeholder names your messages use is one:
+
+```kotlin
+import org.junit.jupiter.api.Assertions.assertEquals
+import studio.sculk.text.Theme
+
+val placeholders = listOf("player", "amount", "points")
+assertEquals(emptySet<String>(), Theme.DEFAULT.collisions(placeholders))
+```
+
+In development mode (`-Dsculk.development=true`, which the Gradle plugin's `runServer` sets), the
+first render of each template that loses a style this way logs a warning naming the style. The check
+runs only when a template is expanded for the first time, and not at all outside development mode.
 
 ## Measuring text
 

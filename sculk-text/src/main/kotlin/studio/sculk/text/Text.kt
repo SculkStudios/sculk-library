@@ -30,6 +30,8 @@ public class Text private constructor(
     private val cacheSize: Int,
     // Template tags installed by withGlyphs; kept apart from miniMessage so a custom one is used as given.
     private val glyphs: TagResolver?,
+    // Where a template that loses a style to a placeholder is reported; null outside development mode.
+    private val collisionWarnings: ((String) -> Unit)?,
 ) {
     /**
      * A renderer with [theme], parsing with [miniMessage] and keeping up to [cacheSize] expanded
@@ -39,7 +41,7 @@ public class Text private constructor(
         theme: Theme,
         miniMessage: MiniMessage = MiniMessage.miniMessage(),
         cacheSize: Int = DEFAULT_CACHE_SIZE,
-    ) : this(theme, miniMessage, cacheSize, null)
+    ) : this(theme, miniMessage, cacheSize, null, DEVELOPMENT_WARNINGS)
 
     /**
      * What translations parse with: [miniMessage] with the glyph tags added. Adventure's translator
@@ -59,6 +61,9 @@ public class Text private constructor(
     private val compiled: BoundedCache<String, Any>? = if (miniMessage === MiniMessage.miniMessage()) BoundedCache(cacheSize) else null
     private val contexts = RenderContexts(miniMessage)
 
+    // Templates already reported, so each warns once; kept in development mode only.
+    private val warned: MutableSet<String>? = collisionWarnings?.let { ConcurrentHashMap.newKeySet() }
+
     /** [template] with the theme's styles expanded into MiniMessage tags. */
     internal fun expand(template: String): String = expanded.getOrPut(template) { theme.expand(template) }
 
@@ -66,7 +71,20 @@ public class Text private constructor(
     private fun expand(template: String, resolver: TagResolver): String {
         if (theme.names.none(resolver::has)) return expand(template)
         val hidden = theme.names.filterTo(HashSet(), resolver::has)
-        return expanded.getOrPut(template to hidden) { theme.expand(template, hidden) }
+        return expanded.getOrPut(template to hidden) {
+            collisionWarnings?.let { warn -> warnHidden(template, hidden, warn) }
+            theme.expand(template, hidden)
+        }
+    }
+
+    // Runs on an expansion cache miss in development mode only, so a production render never pays for it.
+    private fun warnHidden(template: String, hidden: Set<String>, warn: (String) -> Unit) {
+        val lost = theme.used(template, hidden)
+        if (lost.isEmpty() || warned?.add(template) != true) return
+        warn(
+            "Template \"$template\" uses the theme style ${lost.joinToString { "<$it>" }}, but a placeholder of the same name " +
+                "fills it, so the style is not applied. Rename the placeholder to keep the style.",
+        )
     }
 
     /**
@@ -75,7 +93,9 @@ public class Text private constructor(
      * [TextHover] is a tag that puts its click or hover on the text it encloses, as in
      * `render("Vote <link>here</link>", "link" to TextActions.openUrl(url).getOrThrow())`; anything
      * else is its string form, unparsed. A value named like a theme style takes that name for this render, so
-     * `render("<value>", "value" to x)` shows x and the style is not applied. A name that is not
+     * `render("<value>", "value" to x)` shows x and the style is not applied: [Theme.collisions] finds such names
+     * in a test, and in development mode the first render of each template that loses a style this way logs a
+     * warning naming it. A name that is not
      * lower-case letters, digits, `_` or `-` throws [IllegalArgumentException].
      */
     public fun render(template: String, vararg values: Pair<String, Any?>): Component = render(template, resolverOf(values.asList()))
@@ -121,7 +141,7 @@ public class Text private constructor(
     public fun placeholders(values: Map<String, Any?>): TagResolver = resolverOf(values.toList())
 
     /** This renderer with a different theme, its MiniMessage and glyphs kept, and an empty cache. */
-    public fun withTheme(theme: Theme): Text = Text(theme, miniMessage, cacheSize, glyphs)
+    public fun withTheme(theme: Theme): Text = Text(theme, miniMessage, cacheSize, glyphs, collisionWarnings)
 
     /**
      * This renderer with `<glyph:name>` and `<shift:N>` from [glyphs] in every template, its theme and
@@ -129,7 +149,10 @@ public class Text private constructor(
      * stay unparsed, so a value can never draw a glyph. A later call replaces the earlier glyphs.
      */
     @SculkExperimental
-    public fun withGlyphs(glyphs: Glyphs): Text = Text(theme, miniMessage, cacheSize, glyphs.resolver())
+    public fun withGlyphs(glyphs: Glyphs): Text = Text(theme, miniMessage, cacheSize, glyphs.resolver(), collisionWarnings)
+
+    /** This renderer reporting style collisions to [warn] instead of the development-mode log, or to nothing when null. */
+    internal fun withCollisionWarnings(warn: ((String) -> Unit)?): Text = Text(theme, miniMessage, cacheSize, glyphs, warn)
 
     @OptIn(SculkExperimental::class)
     internal fun resolverOf(values: List<Pair<String, Any?>>): TagResolver {
@@ -152,6 +175,14 @@ public class Text private constructor(
     public companion object {
         /** Expanded templates a renderer keeps unless told otherwise. */
         public const val DEFAULT_CACHE_SIZE: Int = 512
+
+        // SculkRuntime.DEVELOPMENT_PROPERTY, read by name: sculk-text sits below the platform API. Declared before
+        // DEFAULT, whose construction reads it while the companion initialises.
+        private val DEVELOPMENT_WARNINGS: ((String) -> Unit)? = if (System.getProperty("sculk.development").toBoolean()) {
+            System.getLogger("studio.sculk.text").let { log -> { message: String -> log.log(System.Logger.Level.WARNING, message) } }
+        } else {
+            null
+        }
 
         /**
          * The renderer with [Theme.DEFAULT], the standard MiniMessage and the default cache size: the

@@ -185,6 +185,40 @@ class PlaceholderApiTest {
         assertNull(papi.request("shop", "price:many"))
     }
 
+    @Test
+    fun `an unknown name in the namespace is answered by the unknown fallback with what followed the namespace`() {
+        registry.global("votes:sites") { 3 }
+        papi.export(registry, "votes", unknown = { params -> if (params.startsWith("legacy")) "" else null }).getOrThrow()
+        assertEquals("", papi.request("votes", "legacy_total"))
+        assertEquals("", papi.requestOffline("votes", "legacy_total", steve.uniqueId))
+        assertNull(papi.request("votes", "missing"))
+        assertEquals("3", papi.request("votes", "sites"))
+    }
+
+    @Test
+    fun `an audience placeholder with no player to answer for is answered by the no-audience fallback`() {
+        registry.audience("votes:points") { 12 }
+        papi.export(registry, "votes", noAudience = { key -> if (key.tag == "votes_points") "0" else null }).getOrThrow()
+        assertEquals("0", papi.request("votes", "points", null))
+        assertEquals("0", papi.requestOffline("votes", "points", steve.uniqueId, "Steve"))
+        assertEquals("12", papi.request("votes", "points", steve))
+    }
+
+    @Test
+    fun `a fallback leaves a placeholder that failed for PlaceholderAPI to show`() {
+        registry.global("votes:price", arguments = listOf(PlaceholderArgument.integer("count", 1, 64))) { 1 }
+        papi.export(registry, "votes", unknown = { "" }, noAudience = { "0" }).getOrThrow()
+        assertNull(papi.request("votes", "price:many"))
+    }
+
+    @Test
+    fun `a fallback is escaped as a value is`() {
+        registry.audience("votes:points") { 12 }
+        papi.export(registry, "votes", unknown = { "<red>?" }, noAudience = { "<red>0" }).getOrThrow()
+        assertEquals("\\<red>?", papi.request("votes", "missing"))
+        assertEquals("\\<red>0", papi.request("votes", "points", null))
+    }
+
     private class Viewer(val uniqueId: UUID) : Audience {
         private val pointers = Pointers.builder().withStatic(Identity.UUID, uniqueId).build()
 

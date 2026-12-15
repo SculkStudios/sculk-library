@@ -194,8 +194,11 @@ and used only when LuckPerms is installed.
 
 `sculk-testkit` has `FakePermissions`, which registers as the platforms do and refuses a node
 registered twice, and `FakePermissionSubject`, which resolves defaults and children with Bukkit's
-rules. `FakeCommandSource` applies a descriptor's default unless it was granted the node, and takes
-a `context` for contextual checks.
+rules. `FakeCommandSource` applies a descriptor's default unless it was granted or denied the node,
+and takes a `context` for contextual checks. Set its `registered` to your group's `permissions` and
+it follows children with the same rules: a granted parent reaches its children, and `deny(node)`, an
+explicit `false`, beats the parent's grant, a default of `EVERYONE` and `*`. See
+[testing commands](/guides/commands/#testing).
 
 ```kotlin
 import org.junit.jupiter.api.Assertions.assertFalse

@@ -10,6 +10,7 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.integration.IntegrationLoader
 import studio.sculk.paper.PaperIntegrationHost
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.placeholder.PlaceholderKey
 import studio.sculk.placeholder.PlaceholderRegistry
 
 /**
@@ -51,6 +52,16 @@ public interface PlaceholderApiBridge {
      * `%daisyvotes_top_monthly_1_name%`, answered by one placeholder with arguments; see
      * [PlaceholderAlias]. A registered name is tried first, then each alias in order.
      *
+     * Two fallbacks answer in place of "shown as written", so a migrating plugin keeps its documented
+     * output. [unknown] gets what followed the namespace's `_` when no name or alias in the namespace
+     * matches it; [noAudience] gets the key of an audience placeholder asked with no player, or for an
+     * offline player it does not answer offline. Both run on the thread that asks and must not block;
+     * null keeps PlaceholderAPI's "as written", the default. What they return is escaped as a value is:
+     *
+     * ```kotlin
+     * papi.export(registry, "daisyvotes", unknown = { "" }, noAudience = { "0" })
+     * ```
+     *
      * The expansion lasts until the handle or the runtime's scope closes. Exporting a namespace
      * another expansion already holds fails with [SculkFailure.InvalidInput].
      */
@@ -59,6 +70,8 @@ public interface PlaceholderApiBridge {
         namespace: String,
         escaping: ExportEscaping = ExportEscaping.MINIMESSAGE,
         aliases: List<PlaceholderAlias> = emptyList(),
+        unknown: (params: String) -> String? = { null },
+        noAudience: (key: PlaceholderKey) -> String? = { null },
     ): SculkResult<SculkHandle>
 
     /** [TAG] for [player], or for no player when null: `<papi:'server_online'>`. */
