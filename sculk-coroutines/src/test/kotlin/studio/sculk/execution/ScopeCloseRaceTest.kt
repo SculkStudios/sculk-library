@@ -2,6 +2,7 @@
 
 package studio.sculk.execution
 
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -126,6 +127,25 @@ class ScopeCloseRaceTest {
         }
         plugin.close()
         assertEquals(listOf("saved", "session closed", "plugin flushed"), events)
+    }
+
+    @Test
+    fun `a close from a coroutine already in Async runs the close actions on another thread instead of waiting for itself`() {
+        plugin.resources.onClose { events += "database closed" }
+        plugin.onClose { events += "saved" }
+        val closed = CountDownLatch(1)
+        val other = SculkScope.root("other", executor) { failures += it }
+        val async = other.execution.dispatcher(ExecutionContext.Async)
+        other.launch(async) {
+            // Resumed inline on the same thread, so whatever it starts there waits until it suspends.
+            launch(async) {
+                plugin.close()
+                closed.countDown()
+            }
+        }
+        assertTrue(closed.await(5, TimeUnit.SECONDS), "the close waited for itself: $events")
+        assertEquals(listOf("saved", "database closed"), events)
+        assertTrue(failures.isEmpty(), "$failures")
     }
 
     @Test

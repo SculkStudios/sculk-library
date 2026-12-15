@@ -193,7 +193,7 @@ public class SculkScope private constructor(
                 }
             }
         }
-        if (drain == null) resources.close() else drain.start()
+        if (drain == null) resources.close() else startElsewhere(drain)
     }
 
     override fun toString(): String = "SculkScope($name)"
@@ -206,7 +206,7 @@ public class SculkScope private constructor(
             val drain = claim(async) {} ?: return
             drain to checkNotNull(plan).bound
         }
-        drain.start()
+        startElsewhere(drain)
         val limit = minOf(bound, MAX_CLOSE_TIMEOUT) + SAFETY_MARGIN
         if (!execution.executor.awaitBlocking(drain, limit)) {
             drain.cancel()
@@ -237,6 +237,28 @@ public class SculkScope private constructor(
         draining[this] = drain
         drain.invokeOnCompletion { synchronized(draining) { draining.remove(this) } }
         return drain
+    }
+
+    // On a thread that already owns Async, start() may only queue the drain behind the coroutine running there, which
+    // may be the very one that waits for it here or in a close above. A worker of its own starts it instead.
+    private fun startElsewhere(drain: Job) {
+        val executor = execution.executor
+        if (!executor.owns(ExecutionContext.Async)) {
+            drain.start()
+            return
+        }
+        val begin = object : SculkExecutor.Work {
+            override fun run() {
+                drain.start()
+            }
+
+            override fun retired() = drain.cancel()
+        }
+        try {
+            executor.schedule(ExecutionContext.Async, 0, begin)
+        } catch (refused: IllegalStateException) {
+            drain.cancel(CancellationException("${executor.platform} refused to close scope '$name' in Async.", refused))
+        }
     }
 
     private suspend fun drainBounded(plan: DrainPlan) {
