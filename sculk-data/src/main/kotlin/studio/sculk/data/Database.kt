@@ -186,7 +186,12 @@ public interface Database : SculkHandle {
      * failure, when an operation inside it failed (even if [block] carried on), when [block] throws,
      * or when the commit fails; a [studio.sculk.SculkFailureException] thrown by
      * [studio.sculk.getOrThrow] becomes its own failure. Rolls back and rethrows when the caller is
-     * cancelled. A transaction started inside another on the same database joins it.
+     * cancelled or [block] ends in an [Error]. A transaction started inside another on the same
+     * database joins it; one that failed, or was cancelled part-way, fails the one it joined.
+     *
+     * What it returns is what the database holds: once the commit succeeded the result is a success,
+     * even for a caller cancelled meanwhile, and a commit whose outcome the driver could not tell, such
+     * as one cut off by a lost connection, is a [DatabaseFailure.QueryFailed] and is never retried.
      *
      * Holds one connection until it ends; with a pool of one, as on SQLite, a repository call from a
      * coroutine outside the transaction waits until it ends.

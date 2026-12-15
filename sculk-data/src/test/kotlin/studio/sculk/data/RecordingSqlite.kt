@@ -21,6 +21,16 @@ object RecordingSqlite : DatabaseDriver {
     @Volatile
     var beforeStatement: (() -> Unit)? = null
 
+    /**
+     * Run on the connection's thread before and after each call on a connection, given the method's name,
+     * `setAutoCommit` with its argument; throwing from one fails the call as the driver would.
+     */
+    @Volatile
+    var beforeCall: ((String) -> Unit)? = null
+
+    @Volatile
+    var afterCall: ((String) -> Unit)? = null
+
     /** The query timeout, in seconds, of every prepared statement when it is executed. */
     val queryTimeouts: ConcurrentLinkedQueue<Int> = ConcurrentLinkedQueue()
 
@@ -51,7 +61,10 @@ class RecordingDriver : Driver {
                 RecordingSqlite.threads += Thread.currentThread().name
                 RecordingSqlite.beforeStatement?.invoke()
             }
+            val call = if (method.name == "setAutoCommit") "setAutoCommit(${args?.single()})" else method.name
+            RecordingSqlite.beforeCall?.invoke(call)
             val result = invoke(connection, method, args)
+            RecordingSqlite.afterCall?.invoke(call)
             if (result is PreparedStatement) recording(result) else result
         } as Connection
     }

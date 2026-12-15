@@ -64,7 +64,8 @@ internal object SchemaMigrator {
      * Plans [schema] against its table and applies the plan unless it is refused, returning it either
      * way; a refused plan changed nothing. A repeated unique index throws the constraint violation the
      * engine would. When [atomic], the plan runs in one transaction, and a plan that failed because
-     * another server made the same change first rolls back and counts as done.
+     * another server made the same change first rolls back and counts as done; [discard] then removes a
+     * connection that could not roll back from the pool.
      */
     fun migrate(
         connection: Connection,
@@ -72,6 +73,7 @@ internal object SchemaMigrator {
         statements: Statements,
         options: RepositoryOptions,
         atomic: Boolean,
+        discard: (Connection) -> Unit,
     ): SchemaPlan {
         val planned = plan(connection, schema, statements, options)
         val plan = planned.plan
@@ -79,7 +81,7 @@ internal object SchemaMigrator {
         planned.repeated?.let { throw SQLIntegrityConstraintViolationException(it, UNIQUE_VIOLATION) }
         if (planned.steps.isEmpty()) return plan
         if (atomic) {
-            applyAtomically(connection, schema, statements, options, planned.steps)
+            applyAtomically(connection, schema, statements, options, planned.steps, discard)
         } else {
             applyEach(connection, schema, statements, options, planned.steps)
         }
@@ -95,16 +97,12 @@ internal object SchemaMigrator {
         statements: Statements,
         options: RepositoryOptions,
         steps: List<SchemaStep>,
+        discard: (Connection) -> Unit,
     ) {
-        connection.autoCommit = false
         try {
-            steps.forEach { it.run(connection) }
-            connection.commit()
-        } catch (error: Throwable) {
-            runCatching { connection.rollback() }.exceptionOrNull()?.let(error::addSuppressed)
-            if (error !is SQLException || !madeElsewhere(connection, schema, statements, options)) throw error
-        } finally {
-            runCatching { connection.autoCommit = true }
+            connection.transacting(discard) { steps.forEach { it.run(connection) } }
+        } catch (error: SQLException) {
+            if (!madeElsewhere(connection, schema, statements, options)) throw error
         }
     }
 

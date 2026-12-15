@@ -98,7 +98,7 @@ internal class MigrationRunner(
     private val statements = Statements(dialect, schema)
     private val lockName = "sculk-migrations/$table"
 
-    /** Applies [scripts]; [discard] removes a connection whose lock could not be released from the pool. */
+    /** Applies [scripts]; [discard] removes a connection that could not roll back or release the lock from the pool. */
     fun run(connection: Connection, scripts: List<MigrationScript>, discard: (Connection) -> Unit): SculkResult<MigrationReport> {
         if (!dialect.lockMigrations(connection, lockName, MigrationPlan.LOCK_WAIT)) {
             return SculkFailure.Timeout(
@@ -108,7 +108,7 @@ internal class MigrationRunner(
             )
         }
         try {
-            return locked(connection, scripts)
+            return locked(connection, scripts, discard)
         } finally {
             try {
                 dialect.unlockMigrations(connection, lockName)
@@ -118,9 +118,13 @@ internal class MigrationRunner(
         }
     }
 
-    private fun locked(connection: Connection, scripts: List<MigrationScript>): SculkResult<MigrationReport> {
+    private fun locked(
+        connection: Connection,
+        scripts: List<MigrationScript>,
+        discard: (Connection) -> Unit,
+    ): SculkResult<MigrationReport> {
         // The history table is Sculk's own and holds the lock's connection, so it evolves step by step outside a transaction.
-        SchemaMigrator.migrate(connection, schema, statements, RepositoryOptions.DEFAULT, atomic = false)
+        SchemaMigrator.migrate(connection, schema, statements, RepositoryOptions.DEFAULT, atomic = false, discard)
         val history = history(connection)
         val pending = when (val planned = MigrationPlan.pending(database, table, scripts, history)) {
             is SculkResult.Success -> planned.value
@@ -128,7 +132,7 @@ internal class MigrationRunner(
         }
         val applied = mutableListOf<Int>()
         for (script in pending) {
-            when (val outcome = apply(connection, script)) {
+            when (val outcome = apply(connection, script, discard)) {
                 is SculkResult.Success -> if (outcome.value) applied += script.version
                 is SculkFailure -> return outcome
             }
@@ -138,31 +142,24 @@ internal class MigrationRunner(
     }
 
     /** True when [script] ran, false when another process recorded it first. */
-    private fun apply(connection: Connection, script: MigrationScript): SculkResult<Boolean> {
+    private fun apply(connection: Connection, script: MigrationScript, discard: (Connection) -> Unit): SculkResult<Boolean> {
         val started = clock.monotonicNanos()
-        connection.autoCommit = false
-        try {
-            // Another process may have applied it since the history was read, where the lock is not server-wide.
-            if (recorded(connection, script.version)) {
-                connection.rollback()
-                return SculkResult.success(false)
+        return try {
+            connection.transacting(discard) {
+                // Another process may have applied it since the history was read, where the lock is not server-wide.
+                val pending = !recorded(connection, script.version)
+                if (pending) {
+                    script.statements.forEach { sql -> connection.createStatement().use { it.execute(sql) } }
+                    record(connection, script, started, success = true)
+                }
+                SculkResult.success(pending)
             }
-            script.statements.forEach { sql -> connection.createStatement().use { it.execute(sql) } }
-            record(connection, script, started, success = true)
-            connection.commit()
-            return SculkResult.success(true)
         } catch (error: SQLException) {
-            runCatching { connection.rollback() }.exceptionOrNull()?.let(error::addSuppressed)
             // Without transactional DDL the statements before the failure stay applied; the failed row stops the next run.
             if (!dialect.transactionalDdl) {
-                runCatching {
-                    connection.autoCommit = true
-                    record(connection, script, started, success = false)
-                }.exceptionOrNull()?.let(error::addSuppressed)
+                runCatching { record(connection, script, started, success = false) }.exceptionOrNull()?.let(error::addSuppressed)
             }
-            return DatabaseFailure.QueryFailed(database, "apply migration ${script.version} (${script.description})", error)
-        } finally {
-            runCatching { connection.autoCommit = true }
+            DatabaseFailure.QueryFailed(database, "apply migration ${script.version} (${script.description})", error)
         }
     }
 

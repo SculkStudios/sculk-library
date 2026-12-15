@@ -284,34 +284,29 @@ public class FakeDatabase(
         deadline: TimeMark?,
         block: suspend () -> R,
     ): SculkResult<R> {
-        val value = try {
+        var committed = false
+        try {
             val ran = TransactionRuns.bounded(deadline) { withContext(transaction) { block() } }
-            if (ran == null) {
-                restore(transaction.snapshot)
-                return TransactionRuns.timeout(name, options)
-            }
-            ran.value
+                ?: return TransactionRuns.timeout(name, options)
+            transaction.failure?.let { return it }
+            committed = true
+            return SculkResult.success(ran.value)
         } catch (cancelled: CancellationException) {
-            restore(transaction.snapshot)
             throw cancelled
         } catch (error: Exception) {
-            restore(transaction.snapshot)
             return blockFailure(error)
+        } finally {
+            if (!committed) restore(transaction.snapshot)
         }
-        transaction.failure?.let { failure ->
-            restore(transaction.snapshot)
-            return failure
-        }
-        return SculkResult.success(value)
     }
 
     private suspend fun <R> join(transaction: FakeTransaction, block: suspend () -> R): SculkResult<R> {
         val value = try {
             block()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            return blockFailure(error).also(transaction::fail)
+        } catch (error: Throwable) {
+            val failure = blockFailure(error).also(transaction::fail)
+            if (error is CancellationException || error !is Exception) throw error
+            return failure
         }
         return transaction.failure ?: SculkResult.success(value)
     }
@@ -337,6 +332,9 @@ public class FakeDatabase(
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             failureOf(operation, error).also { failure -> inside?.fail(failure) }
+        } catch (error: Error) {
+            inside?.fail(SculkFailure.OperationFailed(operation, error))
+            throw error
         }
     }
 
@@ -350,7 +348,7 @@ public class FakeDatabase(
     }
 
     // A block that throws is the caller's code failing, not a statement.
-    private fun blockFailure(error: Exception): SculkFailure =
+    private fun blockFailure(error: Throwable): SculkFailure =
         (error as? SculkFailureException)?.failure ?: SculkFailure.OperationFailed("run a transaction on database $name", error)
 
     private fun failureOf(operation: String, error: Exception): SculkFailure = when (error) {
