@@ -212,6 +212,8 @@ val result = batch.await()
   a tick, and `await` returns `BatchCancelled` with how far it got.
 - A batch whose world is unloaded fails with `OperationFailed`. It never writes to a world you load
   under the same key afterwards.
+- A large batch, whose edits touch more than 1,024 chunks together, is split off the tick threads:
+  `progress.value.parts` is 0 until that is done.
 
 <Aside type="caution" title="Not atomic">
   A batch that is cancelled or fails leaves what it wrote. Run it again or undo it yourself. For

@@ -63,10 +63,10 @@ internal class BatchRun private constructor(
     private val access: ChunkAccess,
     private val edits: BlockEdits,
     private val options: BatchOptions,
-    private val parts: List<List<ChunkPosition>>,
-    private val byChunk: Map<ChunkPosition, IntArray>,
+    private val regionShift: Int?,
+    private val planned: Plan?,
 ) : BlockBatch {
-    private val state = MutableStateFlow(BatchProgress(0, edits.volume, 0, parts.size))
+    private val state = MutableStateFlow(BatchProgress(0, edits.volume, 0, planned?.parts?.size ?: 0))
     private val outcome = CompletableDeferred<SculkResult<BatchProgress>>()
     private val closed = AtomicBoolean()
 
@@ -84,7 +84,12 @@ internal class BatchRun private constructor(
     private fun start(scope: SculkScope, owner: ResourceScope) {
         val started = scope.launch {
             val result: SculkResult<BatchProgress> = SculkResult.catching("edit blocks in ${access.world}") {
-                runParts(scope.execution)
+                // The scope's own context is a tick thread.
+                val plan = planned ?: withContext(scope.execution.dispatcher(ExecutionContext.Async)) {
+                    plan(edits, regionShift) { ensureActive() }
+                }
+                state.update { it.copy(parts = plan.parts.size) }
+                runParts(scope.execution, plan)
                 state.value
             }
             outcome.complete(result)
@@ -99,16 +104,16 @@ internal class BatchRun private constructor(
     }
 
     // Awaited rather than only joined: a part whose region refused it is cancelled, which a scope counts as done.
-    private suspend fun runParts(execution: SculkExecution) = coroutineScope {
+    private suspend fun runParts(execution: SculkExecution, plan: Plan) = coroutineScope {
         try {
-            parts.map { chunks -> async { runPart(execution, chunks) } }.awaitAll()
+            plan.parts.map { chunks -> async { runPart(execution, plan, chunks) } }.awaitAll()
         } catch (lost: CancellationException) {
             ensureActive()
             throw IllegalStateException("The server stopped running part of the batch, as when its world is unloaded.", lost)
         }
     }
 
-    private suspend fun runPart(execution: SculkExecution, chunks: List<ChunkPosition>) {
+    private suspend fun runPart(execution: SculkExecution, plan: Plan, chunks: List<ChunkPosition>) {
         val budget = Budget(options.blocksPerTick)
         access.requireLoaded()
         chunks.take(LOOKAHEAD).forEach(access::prefetch)
@@ -120,7 +125,7 @@ internal class BatchRun private constructor(
             withContext(execution.dispatcher(region)) {
                 access.hold(chunk)
                 try {
-                    writeChunk(chunk, budget)
+                    writeChunk(chunk, plan.byChunk[chunk] ?: IntArray(0), budget)
                 } finally {
                     access.release(chunk)
                 }
@@ -131,8 +136,7 @@ internal class BatchRun private constructor(
 
     // Runs on the chunk's owner; delayTicks resumes through the same region dispatcher, so every
     // slice is written by whichever region owns the chunk at that tick.
-    private suspend fun writeChunk(chunk: ChunkPosition, budget: Budget) {
-        val operations = byChunk[chunk] ?: return
+    private suspend fun writeChunk(chunk: ChunkPosition, operations: IntArray, budget: Budget) {
         val minX = chunk.x shl 4
         val minZ = chunk.z shl 4
         for (index in operations) {
@@ -168,9 +172,15 @@ internal class BatchRun private constructor(
         var written = 0L
     }
 
+    /** The chunks of each part, and for each chunk the indices of the operations touching it, in order. */
+    private class Plan(val parts: List<List<ChunkPosition>>, val byChunk: Map<ChunkPosition, IntArray>)
+
     companion object {
         /** Chunks a part asks the server to load ahead of the one it is writing. */
         private const val LOOKAHEAD = 4
+
+        /** The most chunks, counted once per edit, split on the calling thread, often a tick's; a larger batch is split off it. */
+        internal const val MAX_PLANNED_BY_CALLER = 1024L
 
         /**
          * Validates [edits] against [access]'s height, partitions them and starts them in [scope], owned
@@ -193,23 +203,29 @@ internal class BatchRun private constructor(
                     "${bounds.minY} to ${bounds.maxY}",
                 )
             }
-            val byChunk = chunksOf(edits)
-            val parts = partition(byChunk.keys, regionShift)
-            val run = BatchRun(access, edits, options, parts, byChunk)
+            val run = BatchRun(access, edits, options, regionShift, if (isSmall(edits)) plan(edits, regionShift) {} else null)
             run.start(scope, owner)
             return SculkResult.success(run)
         }
 
-        /** For each chunk an edit touches, the indices of the operations touching it, in order. */
-        private fun chunksOf(edits: BlockEdits): Map<ChunkPosition, IntArray> {
+        private fun isSmall(edits: BlockEdits): Boolean {
+            var left = MAX_PLANNED_BY_CALLER
+            return edits.operations.all { operation ->
+                val chunks = ChunkArea.under(operation.box).size
+                (chunks <= left).also { left -= chunks }
+            }
+        }
+
+        private inline fun plan(edits: BlockEdits, regionShift: Int?, checkpoint: () -> Unit): Plan {
             val lists = LinkedHashMap<ChunkPosition, MutableList<Int>>()
             edits.operations.forEachIndexed { index, operation ->
                 val area = ChunkArea.under(operation.box)
                 for (z in area.minZ..area.maxZ) {
+                    checkpoint()
                     for (x in area.minX..area.maxX) lists.getOrPut(ChunkPosition(x, z)) { ArrayList(2) } += index
                 }
             }
-            return lists.mapValues { (_, indices) -> indices.toIntArray() }
+            return Plan(partition(lists.keys, regionShift), lists.mapValues { (_, indices) -> indices.toIntArray() })
         }
 
         /** Chunks grouped by section at [shift], or all in one part; each part ordered for locality. */

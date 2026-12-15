@@ -110,7 +110,10 @@ public data class BatchOptions(public val blocksPerTick: Int = 4096, public val 
     }
 }
 
-/** How far a batch has come: [applied] of [total] writes, and [partsDone] of [parts] region parts finished. */
+/**
+ * How far a batch has come: [applied] of [total] writes, and [partsDone] of [parts] region parts finished.
+ * [parts] is 0 while a large batch, whose edits touch more than 1,024 chunks together, is still being split off the tick threads.
+ */
 @SculkExperimental
 public data class BatchProgress(public val applied: Long, public val total: Long, public val partsDone: Int, public val parts: Int) {
     /** From 0 to 1; 1 for an empty batch. */

@@ -219,23 +219,6 @@ class FakeWorldsTest {
     }
 
     @Test
-    fun `a batch one of whose regions the server refuses fails instead of reporting success`() {
-        val refusing = object : SculkExecutor by executor {
-            override fun schedule(context: ExecutionContext, delayTicks: Int, work: SculkExecutor.Work): SculkHandle {
-                check((context as? ExecutionContext.Region)?.chunkX != 16) { "The region's world is not loaded." }
-                return executor.schedule(context, delayTicks, work)
-            }
-        }
-        val scope = SculkScope.root("refusing", refusing) { failures += it }
-        val worlds = FakeWorlds(scope, 4).add(overworld).add(arena, minY = 0, maxY = 128)
-        val batch = worlds.edit(arena, BlockEdits.fill(BlockBox(0, 0, 0, 16 * 17 - 1, 0, 15), stone)).getOrThrow()
-        val result = executor.run { batch.await() }
-        assertTrue(result is SculkFailure.OperationFailed, "gave $result")
-        assertTrue(worlds.heldChunks(arena).isEmpty())
-        scope.close()
-    }
-
-    @Test
     fun `a ticket from before a world was unloaded holds and releases nothing in the one loaded next`() {
         val worlds = worlds()
         val area = ChunkArea(0, 0, 1, 1)
@@ -272,6 +255,44 @@ class FakeWorldsTest {
         assertTrue(result is SculkFailure.OperationFailed, "gave $result")
         assertEquals(0, worlds.writtenBlocks(arena))
         assertTrue(worlds.heldChunks(arena).isEmpty())
+    }
+
+    @Test
+    fun `a batch one of whose regions the server refuses fails instead of reporting success`() {
+        val refusing = object : SculkExecutor by executor {
+            override fun schedule(context: ExecutionContext, delayTicks: Int, work: SculkExecutor.Work): SculkHandle {
+                check((context as? ExecutionContext.Region)?.chunkX != 16) { "The region's world is not loaded." }
+                return executor.schedule(context, delayTicks, work)
+            }
+        }
+        val scope = SculkScope.root("refusing", refusing) { failures += it }
+        val worlds = FakeWorlds(scope, 4).add(overworld).add(arena, minY = 0, maxY = 128)
+        val batch = worlds.edit(arena, BlockEdits.fill(BlockBox(0, 0, 0, 16 * 17 - 1, 0, 15), stone)).getOrThrow()
+        val result = executor.run { batch.await() }
+        assertTrue(result is SculkFailure.OperationFailed, "gave $result")
+        assertTrue(worlds.heldChunks(arena).isEmpty())
+        scope.close()
+    }
+
+    @Test
+    fun `a large batch is split after it started, not by the caller, and writes everything`() {
+        val worlds = worlds()
+        val chunks = 1_025
+        val batch = worlds.edit(arena, BlockEdits.fill(BlockBox(0, 0, 0, 16 * chunks - 1, 0, 0), stone)).getOrThrow()
+        assertEquals(0, batch.progress.value.parts)
+        val result = executor.run(maxTicks = 10_000) { batch.await() }.getOrThrow()
+        assertEquals(chunks * 16L, result.applied)
+        assertEquals(65, result.parts)
+        assertEquals(65, result.partsDone)
+    }
+
+    @Test
+    fun `closing a large batch before it was split cancels it`() {
+        val worlds = worlds()
+        val batch = worlds.edit(arena, BlockEdits.fill(BlockBox(0, 0, 0, 16 * 2_000 - 1, 0, 0), stone)).getOrThrow()
+        batch.close()
+        assertTrue(executor.run { batch.await() } is BatchCancelled)
+        assertEquals(0, worlds.writtenBlocks(arena))
     }
 
     @Test
