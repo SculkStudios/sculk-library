@@ -125,7 +125,8 @@ of the two it means, and Bukkit habits such as `config.getString(...)` stop comp
   failure reads like a decoding one: file, key, line, what was expected and what was found. Every
   rule runs; the failure names the first violation and counts the rest.
 - **Environment placeholders.** `${NAME}` and `${NAME:-default}` resolve from the environment on
-  load and are never written back on save. `$${NAME}` is the literal text, which is how saved text
+  load. Saving an unchanged typed value keeps the placeholder and its quoting, even when the
+  environment spells an integer with leading zeros or uses another case for an enum. `$${NAME}` is the literal text, which is how saved text
   that contains `${` reads back unchanged. In `fields()`, the settings an editor may change, a
   setting the file reads from the environment has `fromEnvironment` set and shows its placeholder,
   never the variable's value; `update` writes text literally, so an editor's input cannot read a

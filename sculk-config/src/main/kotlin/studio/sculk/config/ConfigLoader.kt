@@ -50,16 +50,16 @@ internal object ConfigLoader {
         serializer: KSerializer<T>,
         options: ConfigOptions<T>,
         value: T,
-        lastWritten: String,
+        lastWritten: Loaded<T>,
         prepare: (MappingNode) -> Unit = {},
     ): SculkResult<Loaded<T>> {
         return guarded(path, "save") { path.readIfPresent() }.flatMap { original ->
-            if (original != null && original != lastWritten) return@flatMap ConfigConflict(path.name)
+            if (original != null && original != lastWritten.text) return@flatMap ConfigConflict(path.name)
             guarded(path, "save") {
                 val tree = original?.let(YamlTree::parse)?.also(prepare) ?: YamlTree.emptyMapping()
-                YamlTree.merge(tree, YamlEncoding.encode(serializer, value, options.module)) { text ->
-                    Placeholders.resolveLeniently(text, options.environment)
-                }
+                // Replay structural changes on both trees so moved and copied entries keep their own typed baseline.
+                val baseline = (YamlEncoding.encode(serializer, lastWritten.value, options.module) as MappingNode).also(prepare)
+                YamlTree.merge(tree, YamlEncoding.encode(serializer, value, options.module), baseline, keys(options))
                 setVersion(tree, options.version, first = original == null)
                 val saved = decode(tree, serializer, options, DecodeContext(path.name, options.environment, options.module))
                 val text = YamlTree.print(tree)

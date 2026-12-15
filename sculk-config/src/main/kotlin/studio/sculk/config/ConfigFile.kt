@@ -336,7 +336,7 @@ public class ConfigFile<T : Any> internal constructor(
 
     // Caller holds lock, so no reload or other save moves lastWritten between the check and the write.
     private fun write(value: T, prepare: (MappingNode) -> Unit = {}): SculkResult<T> =
-        ConfigLoader.save(path, serializer, options, value, lastWritten, prepare).map(::install)
+        ConfigLoader.save(path, serializer, options, value, ConfigLoader.Loaded(current, lastWritten), prepare).map(::install)
 
     private fun install(loaded: ConfigLoader.Loaded<T>): T {
         lastWritten = loaded.text

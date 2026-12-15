@@ -94,6 +94,15 @@ class ConfigCollectionEditTest {
     private fun ConfigFile<PrizesFile>.collection(path: String) = collections().single { it.path == path }
 
     @Test
+    fun `a moved integer keeps its noncanonical placeholder and comment`() {
+        file.writeText("slots:\n  - 1\n  - '\${SLOT}' # chosen\n")
+        val config = SculkConfig.load<WheelPrize>(file) { environment = { "002" } }.getOrThrow()
+        config.update(listOf(ConfigEdit.Move("slots[1]", 0))).getOrThrow()
+        assertTrue("'\${SLOT}' # chosen" in file.readText(), file.readText())
+        assertEquals(listOf(2, 1), config.reload().getOrThrow().slots)
+    }
+
+    @Test
     fun `fields list the settings inside list and map entries, and collections describe the lists and maps`() {
         val config = load()
         val fields = config.fields().associateBy { it.path }

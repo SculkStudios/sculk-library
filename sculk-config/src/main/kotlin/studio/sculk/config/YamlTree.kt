@@ -149,18 +149,18 @@ internal object YamlTree {
     /**
      * Writes [generated]'s values into [existing], keeping the operator's comments, key order and
      * unknown keys. A map takes exactly [generated]'s entries, keeping the comments of those that
-     * remain. A list keeps each item's comments by position. A scalar whose resolved text already
-     * equals the new value, and that is null exactly when the new value is, is left exactly as
-     * written, so `${DATABASE_PASSWORD}` is never replaced by the secret it resolves to.
+     * remain. A list keeps each item's comments by position. An unchanged typed value keeps the
+     * original spelling, including placeholders whose resolved text the encoder would normalise.
      */
-    fun merge(existing: Node, generated: Node, resolve: (String) -> String): Node = when {
+    fun merge(existing: Node, generated: Node, baseline: Node? = null, resolve: (String) -> String): Node = when {
         existing is MappingNode && generated is MappingNode && YamlEncoding.isMap(generated) -> existing.apply {
             val previous = value.toList()
             value.clear()
             generated.value.mapTo(value) { entry ->
                 val key = keyOf(entry)?.let(resolve)
                 val kept = previous.firstOrNull { keyOf(it)?.let(resolve) == key }
-                if (kept == null) entry else NodeTuple(kept.keyNode, merge(kept.valueNode, entry.valueNode, resolve))
+                val before = (baseline as? MappingNode)?.value?.firstOrNull { keyOf(it)?.let(resolve) == key }?.valueNode
+                if (kept == null) entry else NodeTuple(kept.keyNode, merge(kept.valueNode, entry.valueNode, before, resolve))
             }
         }
 
@@ -171,19 +171,29 @@ internal object YamlTree {
                 if (index < 0) {
                     value.add(tuple)
                 } else {
-                    value[index] = NodeTuple(value[index].keyNode, merge(value[index].valueNode, tuple.valueNode, resolve))
+                    val before = (baseline as? MappingNode)?.let { get(it, key) }
+                    value[index] = NodeTuple(value[index].keyNode, merge(value[index].valueNode, tuple.valueNode, before, resolve))
                 }
             }
         }
 
         existing is SequenceNode && generated is SequenceNode -> SequenceNode(
             generated.tag,
-            generated.value.mapIndexed { index, item -> existing.value.getOrNull(index)?.let { merge(it, item, resolve) } ?: item },
+            generated.value.mapIndexed { index, item ->
+                val before = (baseline as? SequenceNode)?.value?.getOrNull(index)
+                existing.value.getOrNull(index)?.let { merge(it, item, before, resolve) } ?: item
+            },
             generated.flowStyle,
         ).also { copyComments(existing, it) }
 
         existing is ScalarNode &&
             generated is ScalarNode &&
+            baseline is ScalarNode &&
+            baseline.tag == generated.tag && baseline.value == generated.value -> existing
+
+        existing is ScalarNode &&
+            generated is ScalarNode &&
+            baseline == null &&
             resolve(existing.value) == resolve(generated.value) &&
             NodeDecoder.isNull(existing) == NodeDecoder.isNull(generated) -> existing
 

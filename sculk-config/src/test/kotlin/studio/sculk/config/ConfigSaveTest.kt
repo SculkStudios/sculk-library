@@ -38,6 +38,22 @@ class ConfigSaveTest {
     ): ConfigFile<Settings> = SculkConfig.load<Settings>(file, options).getOrThrow()
 
     @Test
+    fun `a save keeps the spelling and order of unchanged typed placeholders`() {
+        val original = "mode: '\${MODE}' # game\nmax-players: \"\${LIMIT}\" # cap\n"
+        file.writeText(original)
+        var limit = "0025"
+        val config = load { environment = { if (it == "MODE") "Hard_Core" else limit } }
+        assertEquals(25, config.value.maxPlayers)
+        config.save(config.value.copy(welcomeMessage = "Hi")).getOrThrow()
+        assertTrue(file.readText().startsWith(original), file.readText())
+        limit = "42"
+        assertEquals(42, config.reload().getOrThrow().maxPlayers)
+        config.save(config.value.copy(maxPlayers = 27)).getOrThrow()
+        assertTrue("max-players: 27 # cap" in file.readText())
+        assertEquals(27, config.reload().getOrThrow().maxPlayers)
+    }
+
+    @Test
     fun `a load and a save both refuse a change made during validation`() {
         val edit = "# operator\nmax-players: 8\n"
         file.writeText("legacy: true\n")
