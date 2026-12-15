@@ -21,6 +21,7 @@ import studio.sculk.command.paper.commands
 import studio.sculk.command.paper.offlinePlayer
 import studio.sculk.command.paper.onlinePlayer
 import studio.sculk.command.paper.success
+import studio.sculk.permission.PermissionGroup
 import studio.sculk.testkit.CommandTester
 import studio.sculk.testkit.FakeCommandSource
 import studio.sculk.text.Translations
@@ -45,3 +46,12 @@ internal val warp: CommandSpec get() = unreachable()
 internal val knownVoters: PlayerLookup get() = unreachable()
 
 internal fun reset(player: Player): Unit = unreachable()
+
+/** A command whose branches check ShopPermissions. */
+internal val shop: CommandSpec get() = unreachable()
+
+internal object ShopPermissions : PermissionGroup("shop") {
+    val prices = permission("admin.prices", "Change prices")
+    val stock = permission("admin.stock", "Change stock")
+    val admin = permission("admin", "Every admin command", children = listOf(prices, stock))
+}
