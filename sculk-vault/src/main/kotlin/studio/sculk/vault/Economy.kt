@@ -35,9 +35,10 @@ import kotlin.time.Duration.Companion.seconds
  *
  * Money calls complete and report: [deposit], [withdraw] and [transfer] run to the end once started,
  * even when the caller is cancelled (a player quits, an entity context is refused), and return what
- * the provider did; a provider's asynchronous answer is never cancelled. So take the money first,
- * from `ExecutionContext.Async`, then enter the player's context to deliver what was bought, and
- * refund with [deposit] when that context reports the player `Gone`.
+ * the provider did, also to a caller whose own context was refused while the provider worked, which
+ * then continues on a thread that owns nothing. A provider's asynchronous answer is never cancelled.
+ * So take the money first, from `ExecutionContext.Async`, then enter the player's context to deliver
+ * what was bought, and refund with [deposit] when that context reports the player `Gone`.
  *
  * Every provider call is bounded by the timeout given to [economy], even a money call that ignores
  * cancellation: a provider that never answers fails with `SculkFailure.Timeout` rather than holding

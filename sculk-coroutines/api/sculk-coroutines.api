@@ -26,6 +26,24 @@ public final class studio/sculk/economy/UndeliveredPurchase : studio/sculk/Sculk
 	public final fun getRefunded ()Z
 }
 
+public final class studio/sculk/economy/UnsettledPurchase : studio/sculk/SculkFailure {
+	public fun <init> (Lstudio/sculk/economy/UnsettledPurchase$Step;Ljava/lang/Object;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Lstudio/sculk/economy/UnsettledPurchase$Step;Ljava/lang/Object;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getCause ()Ljava/lang/Throwable;
+	public fun getHint ()Ljava/lang/String;
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getReceipt ()Ljava/lang/Object;
+	public final fun getStep ()Lstudio/sculk/economy/UnsettledPurchase$Step;
+}
+
+public final class studio/sculk/economy/UnsettledPurchase$Step : java/lang/Enum {
+	public static final field CHARGE Lstudio/sculk/economy/UnsettledPurchase$Step;
+	public static final field DELIVERY Lstudio/sculk/economy/UnsettledPurchase$Step;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/economy/UnsettledPurchase$Step;
+	public static fun values ()[Lstudio/sculk/economy/UnsettledPurchase$Step;
+}
+
 public final class studio/sculk/execution/BlockingCallKt {
 	public static final fun withBlockingCall-WPwdCS8 (Ljava/lang/String;JLstudio/sculk/FailureReporter;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun withBlockingCall-WPwdCS8$default (Ljava/lang/String;JLstudio/sculk/FailureReporter;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
