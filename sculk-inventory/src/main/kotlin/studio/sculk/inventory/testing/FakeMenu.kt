@@ -217,9 +217,22 @@ public class FakeMenu<S : Any>(
 
     /**
      * Ends the menu as [reason] would on a server, the player leaving or the runtime closing, running its close
-     * and leave handlers once; nothing happens once it has ended.
+     * and leave handlers once; nothing happens once it has ended. See [leaveWithoutClose] for the ends `onClose` misses.
      */
     public fun leave(reason: MenuLeaveReason) {
+        end(reason, closeHandler = true)
+    }
+
+    /**
+     * Ends the menu as [leave] does but without its close handler, as a server does for a session that never opened and
+     * at a shutdown where the platform refuses the player's thread: what must happen for every session belongs in
+     * `onLeave`, and this shows a test that it does.
+     */
+    public fun leaveWithoutClose(reason: MenuLeaveReason = MenuLeaveReason.SHUT_DOWN) {
+        end(reason, closeHandler = false)
+    }
+
+    private fun end(reason: MenuLeaveReason, closeHandler: Boolean) {
         if (!isOpen) return
         isOpen = false
         leftWith = reason
@@ -227,7 +240,7 @@ public class FakeMenu<S : Any>(
         held.clear()
         if (reason == MenuLeaveReason.SHUT_DOWN) work.shutDown = true
         try {
-            spec.onClose?.invoke(state, player)
+            if (closeHandler) spec.onClose?.invoke(state, player)
             spec.onLeave?.invoke(state, player, reason)
         } finally {
             if (reason == MenuLeaveReason.LEFT || reason == MenuLeaveReason.SHUT_DOWN) work.cancel()

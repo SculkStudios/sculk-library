@@ -635,6 +635,8 @@ public final class studio/sculk/inventory/testing/FakeMenu {
 	public final fun isOpen ()Z
 	public final fun items (Lstudio/sculk/inventory/MenuInput;)Ljava/util/List;
 	public final fun leave (Lstudio/sculk/inventory/MenuLeaveReason;)V
+	public final fun leaveWithoutClose (Lstudio/sculk/inventory/MenuLeaveReason;)V
+	public static synthetic fun leaveWithoutClose$default (Lstudio/sculk/inventory/testing/FakeMenu;Lstudio/sculk/inventory/MenuLeaveReason;ILjava/lang/Object;)V
 	public final fun next (Lstudio/sculk/inventory/MenuSpec;)Lstudio/sculk/inventory/testing/FakeMenu;
 	public final fun put (ILorg/bukkit/inventory/ItemStack;Lorg/bukkit/event/inventory/ClickType;)Lorg/bukkit/inventory/ItemStack;
 	public static synthetic fun put$default (Lstudio/sculk/inventory/testing/FakeMenu;ILorg/bukkit/inventory/ItemStack;Lorg/bukkit/event/inventory/ClickType;ILjava/lang/Object;)Lorg/bukkit/inventory/ItemStack;

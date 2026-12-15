@@ -217,6 +217,21 @@ class FakeMenuLifecycleTest {
     }
 
     @Test
+    fun `a menu ended without its close handler still runs its leave handler`() {
+        val heard = mutableListOf<String>()
+        val menu = menu<Int>(MenuLayout.chest(1)) {
+            render { }
+            onClose { _, _ -> heard += "close" }
+            onLeave { _, _, reason -> heard += "leave $reason" }
+        }
+        FakeMenu(menu, 0, steve.player).apply {
+            leaveWithoutClose()
+            close()
+        }
+        assertEquals(listOf("leave SHUT_DOWN"), heard)
+    }
+
+    @Test
     fun `an interval drawn from the state ticks quickly while it spins and stops when it settles`() {
         data class Reel(val spinning: Boolean, val frame: Int = 0)
         val sounds = mutableListOf<Long>()

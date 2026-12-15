@@ -18,6 +18,7 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.config.ConfigFile
 import studio.sculk.config.SculkConfig
 import studio.sculk.getOrThrow
+import studio.sculk.inventory.MenuLeaveReason
 import studio.sculk.task.Answer
 import studio.sculk.text.Text
 import java.nio.file.Path
@@ -90,6 +91,17 @@ class ConfigAdminSessionTest {
         config.reload().getOrThrow()
         assertTrue(daisy.messages.none { "changed" in it }, daisy.messages.toString())
         assertEquals(0, daisy.redraws)
+    }
+
+    @Test
+    fun `an editor whose menu never opened leaves no session and no listener on its file`() = runTest {
+        val shop = EditorHarness(shop(), backgroundScope)
+        shop.menu.leaveWithoutClose(MenuLeaveReason.CLOSED)
+        assertFalse(shop.session.isOpen)
+        assertTrue(shop.sessions.of(shop.config).isEmpty())
+        shop.config.path.writeText(shop.config.path.readText().replace("slots: 27", "slots: 30"))
+        shop.config.reload().getOrThrow()
+        assertTrue(shop.messages.isEmpty(), shop.messages.toString())
     }
 
     @Test
