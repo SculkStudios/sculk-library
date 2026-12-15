@@ -128,7 +128,9 @@ internal class VirtualEntityImpl(
     values: EntityValues,
 ) : VirtualEntity {
     private val lock = Any()
-    private val shownTo = LinkedHashSet<UUID>()
+
+    // Changed under lock; read without it by clicks, so a connection never waits for a broadcast.
+    private val shownTo = ConcurrentHashMap.newKeySet<UUID>()
     private var at = position
     private var current = values
     private var closed = false
@@ -141,6 +143,8 @@ internal class VirtualEntityImpl(
     override val position: EntityPosition get() = synchronized(lock) { at }
     override val values: EntityValues get() = synchronized(lock) { current }
     override val viewers: Set<UUID> get() = synchronized(lock) { shownTo.toSet() }
+
+    internal fun sees(viewer: UUID): Boolean = viewer in shownTo
     override val isClosed: Boolean get() = synchronized(lock) { closed }
 
     override fun show(viewer: UUID): Boolean = synchronized(lock) {
@@ -196,7 +200,8 @@ internal class VirtualEntityImpl(
         val click = VirtualClick(viewer, this, packet.action, packet.hand, packet.sneaking)
         val reach = checksReach
         engine.onViewer(viewer, release = { pendingClicks.remove(viewer) }) {
-            if (!reach || engine.reaches(viewer, world, position)) handler(click)
+            // The entity may have been hidden or closed while the click waited for the viewer's thread.
+            if (sees(viewer) && (!reach || engine.reaches(viewer, world, position))) handler(click)
         }
     }
 

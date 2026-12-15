@@ -322,6 +322,22 @@ class PacketsTest {
     }
 
     @Test
+    fun `a click still waiting when its entity is hidden or closed is never handled`() {
+        val entities = packets.entities(runtime.scope)
+        val hidden = entities.spawn("minecraft:interaction", world, EntityPosition(0.0, 64.0, 0.0), viewers = listOf(steve.id))
+        val closed = entities.spawn("minecraft:interaction", world, EntityPosition(0.0, 64.0, 0.0), viewers = listOf(steve.id))
+        val clicks = CopyOnWriteArrayList<VirtualClick>()
+        listOf(hidden, closed).forEach { entity ->
+            entity.onClick { clicks += it }
+            packets.clientSends(steve.id, InteractEntity(entity.entityId, InteractEntity.Action.ATTACK, null, sneaking = false))
+        }
+        hidden.hide(steve.id)
+        closed.close()
+        runtime.executor.tick()
+        assertEquals(emptyList<VirtualClick>(), clicks)
+    }
+
+    @Test
     fun `display fields are refused on entities that have none`() {
         val entities = packets.entities(runtime.scope)
         assertThrows<IllegalArgumentException> {

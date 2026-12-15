@@ -13,6 +13,7 @@ import studio.sculk.getOrThrow
 import studio.sculk.packet.spi.EntityLayout
 import studio.sculk.packet.spi.PacketBackend
 import studio.sculk.packet.spi.PacketSink
+import studio.sculk.packet.spi.PacketVerdict
 import studio.sculk.packet.spi.ViewerReach
 import studio.sculk.testkit.FakeRuntime
 import studio.sculk.version.MinecraftVersion
@@ -105,6 +106,21 @@ class StoreLifecycleTest {
         assertNull(blocks.find(steve, OVERWORLD, origin))
     }
 
+    @Test
+    fun `a click is matched while the entity is being sent to its viewers`() {
+        backend.worlds[steve] = OVERWORLD
+        val entity = packets.entities(runtime.scope).spawn("minecraft:interaction", OVERWORLD, HERE, viewers = listOf(steve))
+        val click = InteractEntity(entity.entityId, InteractEntity.Action.ATTACK, null, sneaking = false)
+        var verdict: PacketVerdict? = null
+        backend.onSend = {
+            backend.onSend = {}
+            // Another connection's thread, while this one holds the entity for the whole send.
+            Thread { verdict = backend.sink.received(steve, click) }.apply { start() }.join(5_000)
+        }
+        entity.move(EntityPosition(1.0, 64.0, 0.0))
+        assertEquals(PacketVerdict.Cancel, verdict)
+    }
+
     /** Keeps what is sent, in order, and runs a test's step where the engine calls out. */
     private class RecordingBackend : PacketBackend {
         lateinit var sink: PacketSink
@@ -115,6 +131,7 @@ class StoreLifecycleTest {
         val sent: List<ClientboundPacket> get() = client.filterIsInstance<ClientboundPacket>()
         var onNextId: () -> Unit = {}
         var onWorldRead: () -> Unit = {}
+        var onSend: () -> Unit = {}
         private var ids = 0
 
         override val name: String get() = "Recording"
@@ -126,7 +143,10 @@ class StoreLifecycleTest {
             return SculkHandle.once {}
         }
 
-        override fun send(viewer: UUID, packet: ClientboundPacket, silently: Boolean): Boolean = client.add(packet)
+        override fun send(viewer: UUID, packet: ClientboundPacket, silently: Boolean): Boolean {
+            onSend()
+            return client.add(packet)
+        }
 
         override fun nextEntityId(world: WorldKey): Int {
             onNextId()

@@ -256,7 +256,7 @@ internal class PacketEngine(
             val click = event.packet
             val world = source.world(event.viewer) ?: return@register
             val entity = entitiesById[world to click.entityId] ?: return@register
-            if (event.viewer !in entity.viewers) return@register
+            if (!entity.sees(event.viewer)) return@register
             // The server knows no entity by this id; handing it on would only make it log the miss.
             event.cancelled = true
             entity.clicked(event.viewer, click)
