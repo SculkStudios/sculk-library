@@ -186,10 +186,13 @@ if (install != null) {
   whatever the case of the name; services only you have keep their tokens.
 - **Port.** NuVotifier's `host` and `port` replace yours. Remove NuVotifier before opening the
   receiver: two receivers cannot share a port, and the second fails to open with a message saying so.
+- **Protocol v1.** When NuVotifier's `disable-v1-protocol` is true, v1 stays off in the result even
+  if yours accepts it, so a takeover never reopens a protocol the owner closed.
 
 A part NuVotifier's folder has but that does not read, such as half a key pair or a port that is not
 a number, is left out and described in `install.problems`, which never quotes a key or a token. A
-folder with no `config.yml` reads as null, so on a proxy whose NuVotifier keeps its settings in
+`config.yml` that is not valid YAML fails the read with its line number and the problem, never the
+line itself, which may hold a token. A folder with no `config.yml` reads as null, so on a proxy whose NuVotifier keeps its settings in
 another file, load its `rsa` folder with `VotifierKeys.load` and copy the tokens by hand.
 
 ### Ports and firewalls
