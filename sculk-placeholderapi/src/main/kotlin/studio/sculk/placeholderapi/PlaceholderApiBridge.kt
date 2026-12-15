@@ -54,8 +54,9 @@ public interface PlaceholderApiBridge {
      *
      * Two fallbacks answer in place of "shown as written", so a migrating plugin keeps its documented
      * output. [unknown] gets what followed the namespace's `_` when no name or alias in the namespace
-     * matches it; [noAudience] gets the key of an audience placeholder asked with no player, or for an
-     * offline player it does not answer offline. Both run on the thread that asks and must not block;
+     * matches it or a matched placeholder refuses its arguments. [noAudience] gets the key of an
+     * audience placeholder asked with no player, or for an offline player it does not answer offline.
+     * Both run on the thread that asks and must not block;
      * null keeps PlaceholderAPI's "as written", the default. What they return is escaped as a value is:
      *
      * ```kotlin

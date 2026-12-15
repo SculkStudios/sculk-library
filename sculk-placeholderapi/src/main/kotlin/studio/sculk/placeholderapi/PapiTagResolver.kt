@@ -10,6 +10,7 @@ import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
 import org.bukkit.OfflinePlayer
 import org.bukkit.entity.Player
+import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.placeholder.AudiencePlaceholder
 import studio.sculk.placeholder.GlobalPlaceholder
@@ -62,7 +63,7 @@ internal class PapiTagResolver(
  * Answers PlaceholderAPI's requests for one namespace of a [registry]: `params` is what follows the
  * identifier, a placeholder name with `:`-separated arguments. Null leaves the placeholder as written;
  * [unknown] and [noAudience] answer, escaped as a value is, where this export would otherwise return null
- * for a name nothing matches or an audience placeholder with no player to answer for.
+ * for an unknown name, a refused argument or an audience placeholder with no player to answer for.
  */
 internal class PlaceholderExport(
     private val registry: PlaceholderRegistry,
@@ -79,11 +80,11 @@ internal class PlaceholderExport(
         val (placeholder, arguments) = find(params) ?: return unknown(params)?.let(::escape)
         return answer(placeholder) {
             when (placeholder) {
-                is GlobalPlaceholder<*> -> show(placeholder, placeholder.value(arguments))
+                is GlobalPlaceholder<*> -> show(params, placeholder, placeholder.value(arguments))
 
                 is AudiencePlaceholder<*> -> when (audience) {
                     null -> absent(placeholder)
-                    else -> show(placeholder, placeholder.value(audience, arguments))
+                    else -> show(params, placeholder, placeholder.value(audience, arguments))
                 }
 
                 is RelationalPlaceholder<*> -> null
@@ -96,10 +97,10 @@ internal class PlaceholderExport(
         val (placeholder, arguments) = find(params) ?: return unknown(params)?.let(::escape)
         return answer(placeholder) {
             when (placeholder) {
-                is GlobalPlaceholder<*> -> show(placeholder, placeholder.value(arguments))
+                is GlobalPlaceholder<*> -> show(params, placeholder, placeholder.value(arguments))
 
                 is AudiencePlaceholder<*> -> when {
-                    placeholder.answersOffline -> show(placeholder, placeholder.value(uniqueId, name, arguments))
+                    placeholder.answersOffline -> show(params, placeholder, placeholder.value(uniqueId, name, arguments))
                     else -> absent(placeholder)
                 }
 
@@ -111,7 +112,7 @@ internal class PlaceholderExport(
     fun relational(viewer: Audience, target: Audience, params: String): String? {
         val (placeholder, arguments) = find(params) ?: return unknown(params)?.let(::escape)
         if (placeholder !is RelationalPlaceholder<*>) return null
-        return answer(placeholder) { show(placeholder, placeholder.value(viewer, target, arguments)) }
+        return answer(placeholder) { show(params, placeholder, placeholder.value(viewer, target, arguments)) }
     }
 
     private fun absent(placeholder: SculkPlaceholder<*>): String? = noAudience(placeholder.key)?.let(::escape)
@@ -139,8 +140,11 @@ internal class PlaceholderExport(
 
     // The value came from this placeholder, so it is of the type its format takes.
     @Suppress("UNCHECKED_CAST")
-    private fun show(placeholder: SculkPlaceholder<*>, value: SculkResult<Any?>): String? =
-        (value as? SculkResult.Success)?.let { escape(LEGACY.serialize((placeholder as SculkPlaceholder<Any>).render(it.value))) }
+    private fun show(params: String, placeholder: SculkPlaceholder<*>, value: SculkResult<Any?>): String? = when (value) {
+        is SculkResult.Success -> escape(LEGACY.serialize((placeholder as SculkPlaceholder<Any>).render(value.value)))
+        is SculkFailure.InvalidInput -> unknown(params)?.let(::escape)
+        is SculkFailure -> null
+    }
 
     // Legacy codes never contain '<' or '\', so escaping the serialised line touches only the value's text.
     private fun escape(line: String): String = when (escaping) {

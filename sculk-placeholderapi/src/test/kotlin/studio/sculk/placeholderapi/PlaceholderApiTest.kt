@@ -31,6 +31,18 @@ class PlaceholderApiTest {
     private val steve = Viewer(UUID.randomUUID())
 
     @Test
+    fun `a refused alias or relational argument keeps the original request for unknown`() {
+        val rank = PlaceholderArgument.integer("rank", min = 1)
+        registry.global("votes:top", arguments = listOf(rank)) { 1 }
+        registry.relational("votes:common", arguments = listOf(rank)) { 2 }
+        val aliases = listOf(PlaceholderAlias("top_{rank}", "top:{rank}"))
+        papi.export(registry, "votes", aliases = aliases, unknown = { it }).getOrThrow()
+        assertEquals("top_0", papi.request("votes", "top_0"))
+        assertEquals("common:0", papi.requestRelational("votes", "common:0", steve, steve))
+        assertNull(papi.request("votes", "common:1", steve))
+    }
+
+    @Test
     fun `a PlaceholderAPI value is inserted as a component and never parsed as MiniMessage`() {
         papi.set("player_name", "<red>Steve</red>")
         val line = text.render("Hi <papi:'player_name'>", papi.resolver(null))
@@ -205,10 +217,11 @@ class PlaceholderApiTest {
     }
 
     @Test
-    fun `a fallback leaves a placeholder that failed for PlaceholderAPI to show`() {
+    fun `unknown answers a refused argument with the original parameters and the export escapes the answer`() {
         registry.global("votes:price", arguments = listOf(PlaceholderArgument.integer("count", 1, 64))) { 1 }
-        papi.export(registry, "votes", unknown = { "" }, noAudience = { "0" }).getOrThrow()
-        assertNull(papi.request("votes", "price:many"))
+        papi.export(registry, "votes", unknown = { "<red>$it" }, noAudience = { "0" }).getOrThrow()
+        assertEquals("\\<red>price:many", papi.request("votes", "price:many"))
+        assertEquals("\\<red>price:0", papi.requestOffline("votes", "price:0", steve.uniqueId))
     }
 
     @Test

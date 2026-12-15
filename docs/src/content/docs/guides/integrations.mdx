@@ -382,7 +382,8 @@ out, listed before the general one. A registered name always wins; then the alia
 order, and a name none answers is left for PlaceholderAPI to show as written.
 
 A plugin whose old expansion answered those cases itself keeps that output with two fallbacks.
-`unknown` gets what followed `daisyvotes_` when no name or alias matches it, and `noAudience` gets
+`unknown` gets what followed `daisyvotes_` when no name or alias matches it or a matched
+placeholder refuses its arguments. `noAudience` gets
 the key of an audience placeholder asked with no player, or for an offline player it does not answer
 offline:
 
@@ -396,9 +397,9 @@ papi.export(
 ```
 
 A fallback that returns null keeps "shown as written", which is what both do by default. What a
-fallback returns is escaped like any value. A placeholder that matched but failed, such as one given
-an argument it refuses, is still shown as written: the fallbacks answer only for a missing name or a
-missing player. Both run on the thread that asks, so they must not block.
+fallback returns is escaped like any value. A refused argument passes the original name and arguments to
+`unknown`, even for an alias. Other failures still leave the placeholder as written. Both callbacks run on
+the thread that asks, so they must not block.
 
 ## MiniPlaceholders
 
