@@ -2,7 +2,10 @@ package studio.sculk.profile
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.AfterEach
@@ -15,12 +18,16 @@ import studio.sculk.SculkFailure
 import studio.sculk.execution.SculkScope
 import studio.sculk.failureOrNull
 import studio.sculk.getOrThrow
+import studio.sculk.testkit.FakeClock
 import studio.sculk.testkit.FakeExecutor
 import java.net.InetSocketAddress
 import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -40,7 +47,9 @@ class ProfilesTest {
     @Volatile
     private var stall = 0L
 
+    private val handlers = Executors.newFixedThreadPool(2)
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+        executor = handlers
         createContext("/") { exchange ->
             val path = exchange.requestURI.path
             requests += "${exchange.requestMethod} $path"
@@ -58,6 +67,7 @@ class ProfilesTest {
     fun stop() {
         scope.close()
         server.stop(0)
+        handlers.shutdownNow()
     }
 
     private fun answer(exchange: HttpExchange, path: String) {
@@ -184,6 +194,66 @@ class ProfilesTest {
         val next = real { profiles.findId("jeb_") }.failureOrNull()
         assertInstanceOf(ProfileLookupFailed::class.java, next)
         assertEquals(1, requests.size, "a blocked lookup sends nothing")
+    }
+
+    @Test
+    fun `a lookup waiting out a short rate limit sends nothing once another lookup was told to wait longer`() = runTest {
+        checkExtension(firstSeconds = 1, extendedSeconds = 120)
+    }
+
+    @Test
+    fun `a short extension cannot spend the same lookup's wait allowance twice`() = runTest {
+        checkExtension(firstSeconds = 4, extendedSeconds = 7)
+    }
+
+    private suspend fun checkExtension(firstSeconds: Int, extendedSeconds: Int) {
+        val clock = FakeClock()
+        val inFlight = CountDownLatch(1)
+        val sleeping = CountDownLatch(1)
+        overrides["/users/profiles/minecraft/notch"] = {
+            check(inFlight.await(5, TimeUnit.SECONDS))
+            send(it, 429, "", mapOf("Retry-After" to firstSeconds.toString()))
+        }
+        overrides["/users/profiles/minecraft/jeb_"] = {
+            inFlight.countDown()
+            check(sleeping.await(5, TimeUnit.SECONDS))
+            send(it, 429, "", mapOf("Retry-After" to extendedSeconds.toString()))
+        }
+        real {
+            coroutineScope {
+                val extended = CompletableDeferred<Unit>()
+                val api = MojangApi(settings, clock) { wait ->
+                    sleeping.countDown()
+                    extended.await()
+                    clock.advance(wait)
+                }
+                val short = async { api.id("notch") }
+                val long = try {
+                    api.id("jeb_")
+                } finally {
+                    extended.complete(Unit)
+                }
+                assertEquals(extendedSeconds.seconds, (long.failureOrNull() as ProfileLookupFailed).retryAfter)
+                assertEquals((extendedSeconds - firstSeconds).seconds, (short.await().failureOrNull() as ProfileLookupFailed).retryAfter)
+            }
+        }
+        assertEquals(2, requests.size, requests.toString())
+    }
+
+    @Test
+    fun `repeated short rate limits share one wait allowance`() = runTest {
+        val clock = FakeClock()
+        val path = "/users/profiles/minecraft/notch"
+        val limited: (HttpExchange) -> Unit = { send(it, 429, "", mapOf("Retry-After" to "4")) }
+        overrides[path] = {
+            overrides[path] = limited
+            limited(it)
+        }
+        val api = MojangApi(settings, clock) { clock.advance(it) }
+        val failure = real { api.id("notch") }.failureOrNull() as ProfileLookupFailed
+        assertEquals(4.seconds, failure.retryAfter)
+        assertEquals(4.seconds.inWholeNanoseconds, clock.monotonicNanos())
+        assertEquals(2, requests.size)
     }
 
     @Test

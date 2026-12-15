@@ -28,7 +28,11 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
 
 /** Mojang's three profile endpoints, read with the JDK client without blocking a thread. */
-internal class MojangApi(private val settings: ProfileSettings, private val clock: SculkClock) {
+internal class MojangApi(
+    private val settings: ProfileSettings,
+    private val clock: SculkClock,
+    private val pause: suspend (Duration) -> Unit = { delay(it) },
+) {
     // Monotonic nanos may be negative, so "never blocked" is a sentinel rather than a time in the past.
     private val blockedUntil = AtomicLong(NOT_BLOCKED)
     private val backoff = AtomicLong(0)
@@ -94,8 +98,18 @@ internal class MojangApi(private val settings: ProfileSettings, private val cloc
             .header("Accept", "application/json")
             .build()
         return withTimeoutOrNull(settings.requestTimeout) {
+            var allowance = settings.maxRateLimitWait
             repeat(MAX_ATTEMPTS) {
-                waitOutRateLimit(what)?.let { return@withTimeoutOrNull it }
+                // Extensions and subsequent 429s share the same wait budget for this lookup.
+                while (true) {
+                    val wait = remainingBlock() ?: break
+                    if (wait > allowance) {
+                        return@withTimeoutOrNull ProfileLookupFailed(what, "Mojang is limiting this server's requests", wait)
+                    }
+                    val start = clock.monotonicNanos()
+                    pause(wait)
+                    allowance -= (clock.monotonicNanos() - start).nanoseconds
+                }
                 val response = try {
                     CLIENT.sendAsync(built, BoundedBody.text(MAX_BODY_BYTES)).await()
                 } catch (failure: IOException) {
@@ -116,14 +130,6 @@ internal class MojangApi(private val settings: ProfileSettings, private val cloc
             }
             ProfileLookupFailed(what, "Mojang kept answering HTTP 429", remainingBlock())
         } ?: SculkFailure.Timeout("Looking up $what at Mojang", settings.requestTimeout)
-    }
-
-    /** Waits until the rate limit lifts, or returns the failure to give when that is longer than the caller may wait. */
-    private suspend fun waitOutRateLimit(what: String): SculkFailure? {
-        val wait = remainingBlock() ?: return null
-        if (wait > settings.maxRateLimitWait) return ProfileLookupFailed(what, "Mojang is limiting this server's requests", wait)
-        delay(wait)
-        return null
     }
 
     private fun remainingBlock(): Duration? {
