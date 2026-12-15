@@ -42,8 +42,14 @@ public interface VirtualEntities : SculkHandle {
         viewers: Collection<UUID> = emptyList(),
     ): VirtualEntity
 
-    /** The entity here with [entityId], or null. */
+    /**
+     * The entity here with [entityId], or null. From Minecraft 26.2 ids are per world, so with entities in more
+     * than one world this may be any of those with the id: give the world then.
+     */
     public fun byId(entityId: Int): VirtualEntity?
+
+    /** The entity here with [entityId] in [world], or null. */
+    public fun byId(world: WorldKey, entityId: Int): VirtualEntity? = all.firstOrNull { it.entityId == entityId && it.world == world }
 
     /** Destroys every entity here on every viewer's client and releases their ids. */
     override fun close()

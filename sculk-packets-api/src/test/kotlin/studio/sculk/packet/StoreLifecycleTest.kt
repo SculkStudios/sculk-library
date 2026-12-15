@@ -138,6 +138,19 @@ class StoreLifecycleTest {
     }
 
     @Test
+    fun `two worlds' entities with one id are told apart by their world`() {
+        backend.nextId = { 42 }
+        val entities = packets.entities(runtime.scope)
+        val here = entities.spawn("minecraft:armor_stand", OVERWORLD, HERE)
+        val there = entities.spawn("minecraft:armor_stand", NETHER, HERE)
+        assertEquals(here, entities.byId(OVERWORLD, 42))
+        assertEquals(there, entities.byId(NETHER, 42))
+        here.close()
+        assertNull(entities.byId(OVERWORLD, 42))
+        assertEquals(there, entities.byId(NETHER, 42))
+    }
+
+    @Test
     fun `no block packet is decoded once the last client block is cleared or its viewer left`() {
         val blocks = packets.blocks(runtime.scope)
         val origin = BlockPosition(0, 64, 0)

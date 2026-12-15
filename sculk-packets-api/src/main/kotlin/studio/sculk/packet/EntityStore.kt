@@ -49,6 +49,8 @@ internal class EntityStore(private val engine: PacketEngine, private val owner: 
 
     override fun byId(entityId: Int): VirtualEntity? = entities.values.firstOrNull { it.entityId == entityId }
 
+    override fun byId(world: WorldKey, entityId: Int): VirtualEntity? = entities[world to entityId]
+
     internal fun removed(entity: VirtualEntityImpl) {
         entities.remove(entity.world to entity.entityId, entity)
         unindex(entity, entity.position)
