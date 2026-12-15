@@ -229,6 +229,8 @@ The plugin then:
   jar was built with;
 - installs the runtime in `runVelocity`'s proxy.
 
+If you declare `pluginDependency("sculk")` yourself, it must be required. An optional declaration fails metadata generation.
+
 Your code does not change: extend `SculkVelocityPlugin` or call `SculkVelocity.attach` as above.
 Each plugin still gets its own runtime, scope and lifecycle; only the classes are shared. Build-time
 check SD009 fails a jar that carries its own Kotlin or a module the runtime already shares. The

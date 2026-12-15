@@ -136,14 +136,14 @@ public abstract class GenerateSculkMetadata : DefaultTask() {
         }
     }
 
-    // The author may declare the dependency already, optional or not; theirs is kept.
     private fun runtimeDependency(flavour: PluginFlavour, declared: List<PluginDependency>): List<PluginDependency> {
-        val wanted = flavour == PluginFlavour.VELOCITY && velocityRuntimeVersion.isPresent
-        return if (wanted && declared.none { it.name == PluginLayout.VELOCITY_RUNTIME_ID }) {
-            listOf(PluginDependency(PluginLayout.VELOCITY_RUNTIME_ID))
-        } else {
-            emptyList()
+        if (flavour != PluginFlavour.VELOCITY || !velocityRuntimeVersion.isPresent) return emptyList()
+        val runtime = declared.firstOrNull { it.name == PluginLayout.VELOCITY_RUNTIME_ID }
+            ?: return listOf(PluginDependency(PluginLayout.VELOCITY_RUNTIME_ID))
+        if (!runtime.required) {
+            throw GradleException("VELOCITY_RUNTIME requires the sculk plugin. Remove its optional declaration or set required = true.")
         }
+        return emptyList()
     }
 
     private companion object {

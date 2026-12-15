@@ -398,6 +398,19 @@ class SculkPluginFunctionalTest {
         val runtime = runner(gradleVersion, "printRuntimePlugin").build()
         // A snapshot resolves to its timestamped version.
         assertTrue(Regex("runtime plugin: sculk-velocity-runtime-[^ ,]+-plugin\\.jar\\s").containsMatchIn(runtime.output), runtime.output)
+
+        val script = projectDir.resolve("build.gradle.kts")
+        script.appendText("\nsculk { pluginDependency(\"sculk\"); pluginDependency(\"other\") { required = false } }\n")
+        runner(gradleVersion, "shadowJar").build()
+        val explicit = jarText("velocity-plugin.json")
+        assertEquals(1, Regex("\"id\": \"sculk\"").findAll(explicit).count(), explicit)
+        assertTrue(explicit.contains("{\"id\": \"sculk\", \"optional\": false}"), explicit)
+        assertTrue(explicit.contains("{\"id\": \"other\", \"optional\": true}"), explicit)
+
+        script.appendText("sculk { pluginDependency(\"sculk\") { required = false } }\n")
+        val failed = runner(gradleVersion, "generateSculkMetadata").buildAndFail()
+        assertEquals(TaskOutcome.FAILED, failed.task(":generateSculkMetadata")?.outcome, failed.output)
+        assertTrue(failed.output.contains("VELOCITY_RUNTIME requires the sculk plugin"), failed.output)
     }
 
     @ParameterizedTest
