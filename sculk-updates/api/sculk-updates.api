@@ -107,17 +107,19 @@ public final class studio/sculk/update/UpdateSource$Hangar : studio/sculk/update
 }
 
 public final class studio/sculk/update/UpdateSource$Json : studio/sculk/update/UpdateSource {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4 ()Ljava/lang/String;
 	public final fun component5 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/update/UpdateSource$Json;
-	public static synthetic fun copy$default (Lstudio/sculk/update/UpdateSource$Json;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/update/UpdateSource$Json;
+	public final fun component6 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)Lstudio/sculk/update/UpdateSource$Json;
+	public static synthetic fun copy$default (Lstudio/sculk/update/UpdateSource$Json;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lstudio/sculk/update/UpdateSource$Json;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getEndpoint ()Ljava/lang/String;
+	public final fun getExtraFields ()Ljava/util/List;
 	public fun getPage ()Ljava/lang/String;
 	public final fun getPageField ()Ljava/lang/String;
 	public fun getService ()Ljava/lang/String;
@@ -167,30 +169,41 @@ public final class studio/sculk/update/UpdateSource$PlainText : studio/sculk/upd
 
 public abstract interface class studio/sculk/update/UpdateStatus {
 	public abstract fun getCurrent ()Ljava/lang/String;
+	public fun getFields ()Ljava/util/Map;
 }
 
 public final class studio/sculk/update/UpdateStatus$Available : studio/sculk/update/UpdateStatus {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/update/UpdateStatus$Available;
-	public static synthetic fun copy$default (Lstudio/sculk/update/UpdateStatus$Available;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/update/UpdateStatus$Available;
+	public final fun component4 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)Lstudio/sculk/update/UpdateStatus$Available;
+	public static synthetic fun copy$default (Lstudio/sculk/update/UpdateStatus$Available;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lstudio/sculk/update/UpdateStatus$Available;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getCurrent ()Ljava/lang/String;
+	public fun getFields ()Ljava/util/Map;
 	public final fun getLatest ()Ljava/lang/String;
 	public final fun getPage ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/update/UpdateStatus$DefaultImpls {
+	public static fun getFields (Lstudio/sculk/update/UpdateStatus;)Ljava/util/Map;
+}
+
 public final class studio/sculk/update/UpdateStatus$UpToDate : studio/sculk/update/UpdateStatus {
-	public fun <init> (Ljava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;)Lstudio/sculk/update/UpdateStatus$UpToDate;
-	public static synthetic fun copy$default (Lstudio/sculk/update/UpdateStatus$UpToDate;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/update/UpdateStatus$UpToDate;
+	public final fun component2 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;Ljava/util/Map;)Lstudio/sculk/update/UpdateStatus$UpToDate;
+	public static synthetic fun copy$default (Lstudio/sculk/update/UpdateStatus$UpToDate;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lstudio/sculk/update/UpdateStatus$UpToDate;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getCurrent ()Ljava/lang/String;
+	public fun getFields ()Ljava/util/Map;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

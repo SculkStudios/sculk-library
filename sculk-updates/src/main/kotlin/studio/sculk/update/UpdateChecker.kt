@@ -97,34 +97,43 @@ internal class HttpUpdateChecker(
             return UpdateCheckFailed(source.service, failure.message ?: failure::class.java.simpleName)
         }
         if (response.statusCode() != OK) return UpdateCheckFailed(source.service, "HTTP ${response.statusCode()}")
-        val (latest, page) = parse(response.body()) ?: return UpdateCheckFailed(source.service, "no published version found")
-        val newer = PluginVersion.parse(latest) > PluginVersion.parse(current)
-        return SculkResult.success(if (newer) UpdateStatus.Available(current, latest, page) else UpdateStatus.UpToDate(current))
+        val release = parse(response.body()) ?: return UpdateCheckFailed(source.service, "no published version found")
+        val newer = PluginVersion.parse(release.latest) > PluginVersion.parse(current)
+        return SculkResult.success(
+            if (newer) {
+                UpdateStatus.Available(current, release.latest, release.page, release.fields)
+            } else {
+                UpdateStatus.UpToDate(current, release.fields)
+            },
+        )
     }
 
-    /** The newest version and its page, or null when the source lists none. */
-    private fun parse(body: String): Pair<String, String>? = when (source) {
-        is UpdateSource.Hangar -> body.trim().removeSurrounding("\"").takeIf { it.isNotEmpty() }?.let { it to source.page }
+    /** The newest version, its page and any extra fields read, or null when the source lists none. */
+    private fun parse(body: String): Release? = when (source) {
+        is UpdateSource.Hangar -> body.trim().removeSurrounding("\"").takeIf { it.isNotEmpty() }?.let { Release(it, source.page) }
 
         is UpdateSource.Modrinth -> (json(body) as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
             .filter { version -> version.string("version_type") in source.types }
             .filter { version -> source.loaders.isEmpty() || version.strings("loaders").any { it in source.loaders } }
             .maxByOrNull { version -> version.string("date_published").orEmpty() }
             ?.string("version_number")
-            ?.let { it to source.page }
+            ?.let { Release(it, source.page) }
 
         is UpdateSource.GitHub -> (json(body) as? JsonObject)?.let { release ->
-            release.string("tag_name")?.let { it to (release.string("html_url") ?: source.page) }
+            release.string("tag_name")?.let { Release(it, release.string("html_url") ?: source.page) }
         }
 
         is UpdateSource.Json -> json(body)?.let { document ->
             val page = source.pageField?.let { field -> document.at(field) }?.takeIf(::isWebAddress) ?: source.page
-            document.at(source.versionField)?.let { it to page }
+            val fields = source.extraFields.mapNotNull { field -> document.at(field)?.let { field to it } }.toMap()
+            document.at(source.versionField)?.let { Release(it, page, fields) }
         }
 
         is UpdateSource.PlainText -> body.trim().takeIf { it.isNotEmpty() && it.length <= MAX_VERSION_LENGTH && '\n' !in it }
-            ?.let { it to source.page }
+            ?.let { Release(it, source.page) }
     }
+
+    private class Release(val latest: String, val page: String, val fields: Map<String, String> = emptyMap())
 
     private fun accept(source: UpdateSource): String = when (source) {
         is UpdateSource.GitHub -> "application/vnd.github+json"

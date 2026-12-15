@@ -93,6 +93,24 @@ reads a file whose whole body is the version, `2.1.0`. Both use the same timeout
 other sources, and a document with no version at that path fails the check without throwing. The service named
 in messages is the URL's host unless you pass `service`.
 
+Anything else your document says, such as the oldest version you still support or a short notice, is read with
+`extraFields`. Each path that holds text lands in the status's `fields`, whether or not an update is available:
+
+```kotlin
+import studio.sculk.update.PluginVersion
+import studio.sculk.update.UpdateSource
+import studio.sculk.update.UpdateStatus
+
+val source = UpdateSource.Json(
+    "https://example.com/myplugin/latest.json",
+    extraFields = listOf("minimumSupported", "notice"),
+)
+
+fun unsupported(status: UpdateStatus, running: String): Boolean =
+    status.fields["minimumSupported"]
+        ?.let { PluginVersion.parse(running) < PluginVersion.parse(it) } ?: false
+```
+
 ## Let the owner switch it off
 
 Put `UpdateSettings` in your config class, so the switch is in your `config.yml`:
