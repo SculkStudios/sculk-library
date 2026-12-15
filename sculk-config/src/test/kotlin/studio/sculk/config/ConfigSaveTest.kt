@@ -27,6 +27,9 @@ data class Limits(
 )
 
 @Serializable
+private data class MutablePort(var port: Int = 0)
+
+@Serializable
 private data class District(val rows: Int = 2)
 
 @Serializable
@@ -42,6 +45,16 @@ class ConfigSaveTest {
         options: ConfigOptions<Settings>.() -> Unit = {
         },
     ): ConfigFile<Settings> = SculkConfig.load<Settings>(file, options).getOrThrow()
+
+    @Test
+    fun `changing a mutable value in place still replaces its old placeholder`() {
+        file.writeText("port: '\${PORT}' # custom\n")
+        val config = SculkConfig.load<MutablePort>(file) { environment = { "025565" } }.getOrThrow()
+        config.value.port = 25566
+        config.save(config.value).getOrThrow()
+        assertTrue("port: 25566 # custom" in file.readText(), file.readText())
+        assertEquals(25566, config.reload().getOrThrow().port)
+    }
 
     @Test
     fun `a divergent edit of either side of an anchor leaves both sections untouched`() {

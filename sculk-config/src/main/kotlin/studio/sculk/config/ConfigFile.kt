@@ -26,7 +26,8 @@ import kotlin.time.Duration.Companion.milliseconds
  * One typed configuration file. [value] is always a valid, fully decoded configuration: a reload
  * or save that fails to parse, migrate or validate leaves it and the file untouched and returns why.
  *
- * Thread-safe. Saving, updating and reloading are serialised; reads of [value] never block. Listeners
+ * Thread-safe. Saving, updating and reloading are serialised; readers take one snapshot of the
+ * value and its source text without waiting for a writer's file I/O. Listeners
  * run after the file is released, so a listener may itself save or reload.
  */
 @SculkStable
@@ -38,10 +39,7 @@ public class ConfigFile<T : Any> internal constructor(
     loaded: ConfigLoader.Loaded<T>,
 ) : SculkHandle {
     @Volatile
-    private var current: T = loaded.value
-
-    @Volatile
-    private var lastWritten: String = loaded.text
+    private var snapshot = loaded
 
     private val lock = Any()
     private val listeners = CopyOnWriteArrayList<(T) -> Unit>()
@@ -51,7 +49,7 @@ public class ConfigFile<T : Any> internal constructor(
     private var closed = false
 
     /** The last configuration loaded, reloaded, saved or updated; always valid. Never blocks. */
-    public val value: T get() = current
+    public val value: T get() = snapshot.value
 
     /**
      * Reads the file again. On success the new value replaces [value] and the listeners run on the
@@ -135,7 +133,7 @@ public class ConfigFile<T : Any> internal constructor(
      */
     @SculkExperimental
     public fun <E> get(path: String, serializer: KSerializer<E>, edits: List<ConfigEdit> = emptyList()): SculkResult<E> {
-        val value = synchronized(lock) { current }
+        val value = snapshot.value
         return ConfigLoader.get(this.path, this.serializer, options, value, path, serializer, edits)
     }
 
@@ -171,7 +169,7 @@ public class ConfigFile<T : Any> internal constructor(
      */
     @SculkExperimental
     public fun secretPaths(): List<String> {
-        val value = synchronized(lock) { current }
+        val value = snapshot.value
         return secrets().paths(root(), YamlEncoding.encode(serializer, value, options.module))
     }
 
@@ -183,7 +181,7 @@ public class ConfigFile<T : Any> internal constructor(
      */
     @SculkExperimental
     public fun redactedText(): String {
-        val text = synchronized(lock) { lastWritten }
+        val text = snapshot.text
         return YamlTree.print(secrets().redact(root(), YamlTree.parse(text)))
     }
 
@@ -243,23 +241,23 @@ public class ConfigFile<T : Any> internal constructor(
 
     @OptIn(SculkExperimental::class)
     private fun edited(edits: List<ConfigEdit>): SculkResult<ConfigLoader.Edited<T>> =
-        ConfigLoader.edit(path, serializer, options, current, edits)
+        ConfigLoader.edit(path, serializer, options, snapshot.value, edits)
 
     private fun layout(collect: Boolean): ConfigLayout {
-        val (value, text) = synchronized(lock) { current to lastWritten }
+        val loaded = snapshot
         return ConfigLoader.layout(
             serializer,
             options,
-            YamlEncoding.encode(serializer, value, options.module),
-            YamlTree.parse(text),
+            YamlEncoding.encode(serializer, loaded.value, options.module),
+            YamlTree.parse(loaded.text),
             collect,
         )
     }
 
     @OptIn(SculkExperimental::class)
     private fun preview(edits: List<ConfigEdit>): SculkResult<ConfigLayout> {
-        val (value, text) = synchronized(lock) { current to lastWritten }
-        return ConfigLoader.preview(path, serializer, options, value, text, edits)
+        val loaded = snapshot
+        return ConfigLoader.preview(path, serializer, options, loaded.value, loaded.text, edits)
     }
 
     /** Runs [listener] with the new value after every successful reload or save. */
@@ -332,13 +330,12 @@ public class ConfigFile<T : Any> internal constructor(
 
     private fun refresh(): SculkResult<T> = synchronized(lock) { ConfigLoader.read(path, serializer, options).map(::install) }
 
-    // Caller holds lock, so no reload or other save moves lastWritten between the check and the write.
+    // Caller holds lock, so no reload or other save moves the snapshot between the check and the write.
     private fun write(value: T, prepare: (MappingNode) -> Unit = {}): SculkResult<T> =
-        ConfigLoader.save(path, serializer, options, value, ConfigLoader.Loaded(current, lastWritten), prepare).map(::install)
+        ConfigLoader.save(path, serializer, options, value, snapshot, prepare).map(::install)
 
     private fun install(loaded: ConfigLoader.Loaded<T>): T {
-        lastWritten = loaded.text
-        current = loaded.value
+        snapshot = loaded
         return loaded.value
     }
 
@@ -347,7 +344,7 @@ public class ConfigFile<T : Any> internal constructor(
             // A watcher queued during a set commit must compare the final contents after any rollback.
             val result = synchronized(lock) {
                 val text = path.readIfPresent() ?: return
-                if (text == lastWritten) return
+                if (text == snapshot.text) return
                 refresh()
             }
             when (result) {

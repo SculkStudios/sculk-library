@@ -13,8 +13,8 @@ import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.flatMap
 import studio.sculk.io.DurableFiles
-import java.io.IOException
 import studio.sculk.map
+import java.io.IOException
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import kotlin.io.path.name
@@ -22,7 +22,10 @@ import kotlin.io.path.readText
 
 /** Reading, upgrading, validating and writing one file. Every path ends in a [SculkResult]. */
 internal object ConfigLoader {
-    class Loaded<T>(val value: T, val text: String)
+    class Loaded<T>(val value: T, val text: String, private val encoded: MappingNode) {
+        // Callers may mutate the value before saving. Only a private copy of its original encoding may receive structural edits.
+        fun baseline(): MappingNode = YamlTree.copy(encoded) as MappingNode
+    }
 
     class Staged<T>(val loaded: Loaded<T>, val destination: ConfigCommit) {
         fun commit(): SculkResult<Loaded<T>> = ConfigCommit.commit(listOf(destination)).map { loaded }
@@ -70,20 +73,21 @@ internal object ConfigLoader {
                     }.also(prepare)
                 } ?: YamlTree.emptyMapping()
                 // Replay structural changes on both trees so moved and copied entries keep their own typed baseline.
-                val baseline = (YamlEncoding.encode(serializer, lastWritten.value, options.module) as MappingNode).also(prepare)
+                val baseline = lastWritten.baseline().also(prepare)
                 val requested = YamlEncoding.encode(serializer, value, options.module)
                 val expected = shared?.let { YamlTree.print(requested) }
                 YamlTree.merge(tree, requested, baseline, keys(options))
                 setVersion(tree, options.version, first = original == null)
                 val saved = decode(tree, serializer, options, DecodeContext(path.name, options.environment, options.module))
+                val encoded = YamlEncoding.encode(serializer, saved, options.module) as MappingNode
                 shared?.let { conflict ->
-                    if (YamlTree.print(YamlEncoding.encode(serializer, saved, options.module)) != expected) {
+                    if (YamlTree.print(encoded) != expected) {
                         throw ConfigDecodingException(conflict)
                     }
                 }
                 val text = YamlTree.print(tree)
                 if (!YamlTree.readable(text)) throw ConfigDecodingException(unwritable(path))
-                Staged(Loaded(saved, text), ConfigCommit(path, original, text, ownerOnly(serializer, options)))
+                Staged(Loaded(saved, text, encoded), ConfigCommit(path, original, text, ownerOnly(serializer, options)))
             }.flatMap { it.commit() }
         }
     }
@@ -222,7 +226,7 @@ internal object ConfigLoader {
             version.blockComments = YamlEncoding.comments(options.header) + YamlEncoding.blankLine() + version.blockComments.orEmpty()
         }
         val text = YamlTree.print(tree)
-        return Staged(Loaded(defaults, text), ConfigCommit(path, null, text, ownerOnly(serializer, options)))
+        return Staged(Loaded(defaults, text, tree), ConfigCommit(path, null, text, ownerOnly(serializer, options)))
     }
 
     private fun <T : Any> upgrade(
@@ -233,9 +237,8 @@ internal object ConfigLoader {
         context: DecodeContext,
     ): Staged<T> {
         val upgraded = upgraded(path, original, serializer, options, context)
-        val text = if (upgraded.rewrites) upgraded.text else original
         val backup = if (upgraded.backsUp(options.version)) path.resolveSibling("${path.name}.v${upgraded.fileVersion}.bak") else null
-        return Staged(Loaded(upgraded.value, text), ConfigCommit(path, original, text, backup = backup))
+        return Staged(upgraded.loaded, ConfigCommit(path, original, upgraded.loaded.text, backup = backup))
     }
 
     /** The plain values of [path], as [Sections] reads them with text as written; nothing is written. */
@@ -298,8 +301,7 @@ internal object ConfigLoader {
 
     @OptIn(SculkExperimental::class)
     private class Upgraded<T>(
-        val value: T,
-        val text: String,
+        val loaded: Loaded<T>,
         val fileVersion: Int,
         val changes: List<ConfigChange>,
         val rewrites: Boolean,
@@ -329,7 +331,9 @@ internal object ConfigLoader {
         }
         val fileVersion = if (versionNode == null) options.assumeVersion else (versionNode.valueNode as? ScalarNode)?.value?.toIntOrNull()
         if (fileVersion == null || fileVersion !in 0..options.version) {
-            val newer = "This file was written by a newer version of the plugin.".takeIf { fileVersion != null && fileVersion > options.version }
+            val newer = "This file was written by a newer version of the plugin.".takeIf {
+                fileVersion != null && fileVersion > options.version
+            }
             throw ConfigDecodingException(
                 InvalidConfig(
                     path.name,
@@ -350,7 +354,8 @@ internal object ConfigLoader {
         if (options.strict) {
             context.unknownKeys.minByOrNull { it.line ?: Int.MAX_VALUE }?.let { throw ConfigDecodingException(unknown(path, it)) }
         }
-        YamlTree.fillMissing(tree, YamlEncoding.encode(serializer, value, options.module) as MappingNode) { key, node ->
+        val encoded = YamlEncoding.encode(serializer, value, options.module) as MappingNode
+        YamlTree.fillMissing(tree, encoded) { key, node ->
             changes += ConfigChange.Added(key, (node as? ScalarNode)?.value)
         }
         if (versionNode == null) changes += ConfigChange.Added(SculkConfig.VERSION_KEY, options.version.toString())
@@ -360,7 +365,8 @@ internal object ConfigLoader {
         val rewrites = text != original && YamlTree.readable(text)
         // The writer re-emits the whole tree: a file it would not print as it stands was laid out by someone else.
         val reformats = rewrites && YamlTree.print(YamlTree.parse(original)) != original
-        return Upgraded(value, text, fileVersion, changes, rewrites, versionAssumed = versionNode == null, reformats)
+        val loaded = Loaded(value, if (rewrites) text else original, encoded)
+        return Upgraded(loaded, fileVersion, changes, rewrites, versionAssumed = versionNode == null, reformats)
     }
 
     /** Adds the shipped entries of every [MergeDefaults] map that [tree] lacks; the defaults are decoded only when one has some. */
