@@ -23,6 +23,7 @@ import studio.sculk.annotation.SculkExperimental
 public class PlaceholderAlias(public val name: String, public val placeholder: String) {
     private val holes: List<String> = HOLE.findAll(name).map { it.groupValues[1] }.toList()
     private val pattern: Regex
+    private val insensitive: Regex
 
     init {
         require(name.isNotBlank() && '%' !in name && ':' !in name) {
@@ -34,11 +35,12 @@ public class PlaceholderAlias(public val name: String, public val placeholder: S
         require(unknown.isEmpty()) { "'$placeholder' uses ${unknown.joinToString { "{$it}" }}, which '$name' does not have." }
         val parts = HOLE.split(name).map(Regex::escape)
         pattern = Regex(parts.joinToString("([^_:]+)"))
+        insensitive = Regex(pattern.pattern, RegexOption.IGNORE_CASE)
     }
 
     /** [placeholder] with the holes filled from [params], or null when [params] is not this name. */
-    internal fun rewrite(params: String): String? {
-        val match = pattern.matchEntire(params) ?: return null
+    internal fun rewrite(params: String, ignoreCase: Boolean): String? {
+        val match = (if (ignoreCase) insensitive else pattern).matchEntire(params) ?: return null
         val values = holes.zip(match.groupValues.drop(1)).toMap()
         return HOLE.replace(placeholder) { hole -> values.getValue(hole.groupValues[1]) }
     }

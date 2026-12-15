@@ -31,6 +31,20 @@ class PlaceholderApiTest {
     private val steve = Viewer(UUID.randomUUID())
 
     @Test
+    fun `case folding matches names and alias literals only when requested and preserves arguments`() {
+        val name = PlaceholderArgument.text("name")
+        registry.global("shop:price", arguments = listOf(name)) { get(name) }
+        papi.export(registry, "shop").getOrThrow().use {
+            assertNull(papi.request("shop", "Price:Steve"))
+        }
+        val aliases = listOf(PlaceholderAlias("old_{name}", "price:{name}"))
+        papi.export(registry, "shop", ignoreCase = true, aliases = aliases, unknown = { it }).getOrThrow()
+        assertEquals("Steve", papi.request("shop", "PRICE:Steve"))
+        assertEquals("Steve", papi.request("shop", "Old_Steve"))
+        assertEquals("PRICE", papi.request("shop", "PRICE"))
+    }
+
+    @Test
     fun `a refused alias or relational argument keeps the original request for unknown`() {
         val rank = PlaceholderArgument.integer("rank", min = 1)
         registry.global("votes:top", arguments = listOf(rank)) { 1 }

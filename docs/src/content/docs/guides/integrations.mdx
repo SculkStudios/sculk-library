@@ -479,6 +479,10 @@ other than `_` and `:`, so a value with an underscore, `all_time` here, gets its
 out, listed before the general one. A registered name always wins; then the aliases are tried in
 order, and a name none answers is left for PlaceholderAPI to show as written.
 
+Names match exactly by default. Pass `ignoreCase = true` to `export` for older scoreboards that
+use mixed case. This also applies to literal parts of aliases. Arguments and text captured by
+alias holes keep their original case.
+
 A plugin whose old expansion answered those cases itself keeps that output with two fallbacks.
 `unknown` gets what followed `daisyvotes_` when no name or alias matches it or a matched
 placeholder refuses its arguments. `noAudience` gets

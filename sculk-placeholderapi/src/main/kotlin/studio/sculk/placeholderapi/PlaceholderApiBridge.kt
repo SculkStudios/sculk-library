@@ -75,6 +75,24 @@ public interface PlaceholderApiBridge {
         noAudience: (key: PlaceholderKey) -> String? = { null },
     ): SculkResult<SculkHandle>
 
+    /**
+     * As [export], optionally matching registered names and the literal parts of aliases without case.
+     * Arguments, alias captures and the original parameters passed to [unknown] keep their case.
+     */
+    public fun export(
+        registry: PlaceholderRegistry,
+        namespace: String,
+        ignoreCase: Boolean,
+        escaping: ExportEscaping = ExportEscaping.MINIMESSAGE,
+        aliases: List<PlaceholderAlias> = emptyList(),
+        unknown: (params: String) -> String? = { null },
+        noAudience: (key: PlaceholderKey) -> String? = { null },
+    ): SculkResult<SculkHandle> = if (ignoreCase) {
+        SculkFailure.UnsupportedCapability("Case-insensitive export", "this bridge supports exact names only")
+    } else {
+        export(registry, namespace, escaping, aliases, unknown, noAudience)
+    }
+
     // Keeps the 6.2 signature, and its defaults, for plugins compiled against it.
     @Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)
     public fun export(

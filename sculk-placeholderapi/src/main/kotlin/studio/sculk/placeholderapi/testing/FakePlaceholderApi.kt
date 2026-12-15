@@ -53,8 +53,20 @@ public class FakePlaceholderApi : PlaceholderApiBridge {
         aliases: List<PlaceholderAlias>,
         unknown: (params: String) -> String?,
         noAudience: (key: PlaceholderKey) -> String?,
+    ): SculkResult<SculkHandle> = export(registry, namespace, false, escaping, aliases, unknown, noAudience)
+
+    override fun export(
+        registry: PlaceholderRegistry,
+        namespace: String,
+        ignoreCase: Boolean,
+        escaping: ExportEscaping,
+        aliases: List<PlaceholderAlias>,
+        unknown: (params: String) -> String?,
+        noAudience: (key: PlaceholderKey) -> String?,
     ): SculkResult<SculkHandle> {
-        val export = PlaceholderExport(registry, namespace, escaping, aliases, unknown, noAudience) { _, failure -> throw failure }
+        val export = PlaceholderExport(registry, namespace, escaping, aliases, unknown, noAudience, ignoreCase) { _, failure ->
+            throw failure
+        }
         if (exports.putIfAbsent(namespace, export) != null) {
             return SculkFailure.InvalidInput("PlaceholderAPI identifier", "one no other expansion holds", namespace)
         }
