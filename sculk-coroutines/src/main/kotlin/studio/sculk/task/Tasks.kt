@@ -158,7 +158,10 @@ public fun SculkScope.cron(
     context: ExecutionContext = ExecutionContext.Global,
     clock: SculkClock = SculkClock.SYSTEM,
     action: suspend () -> Unit,
-): Job = startIn(context) { runCron(cron, zone, clock, action) }
+): Job = launch(execution.dispatcher(context)) {
+    // Dispatched, unlike startIn: the first thing to run is the caller's functions, which [context] must own.
+    runCron(cron, zone, clock, action)
+}
 
 private suspend fun runCron(cron: () -> CronExpression, zone: () -> ZoneId, clock: SculkClock, action: suspend () -> Unit) {
     var schedule = cron()
