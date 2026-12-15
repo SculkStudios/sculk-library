@@ -38,3 +38,16 @@ public annotation class NotBlank
 @SerialInfo
 @Target(AnnotationTarget.PROPERTY)
 public annotation class SecretValue
+
+/**
+ * Marks a map whose shipped entries, the property's default, are added to the file on load when it lacks their keys,
+ * so an update that ships a new entry reaches servers whose file already has the map. Entries the file has, and keys
+ * it adds, are never changed. A shipped key the operator deletes comes back on the next load: to turn one off, give
+ * its value a setting that does, such as `enabled: false`. Applies to a map in a section reached from the top of the
+ * file, not to one inside a list, a map or a sealed subtype; the type then needs a default for every property, as a
+ * generated file does.
+ */
+@SculkExperimental
+@SerialInfo
+@Target(AnnotationTarget.PROPERTY)
+public annotation class MergeDefaults

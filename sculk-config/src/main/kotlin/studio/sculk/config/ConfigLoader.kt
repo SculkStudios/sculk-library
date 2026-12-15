@@ -339,6 +339,7 @@ internal object ConfigLoader {
         for (from in fileVersion until options.version) {
             options.migrations[from]?.steps?.forEach { step -> step(tree, from)?.let(changes::add) }
         }
+        mergeDefaults(path, tree, serializer, options) { key, node -> changes += ConfigChange.Added(key, (node as? ScalarNode)?.value) }
         val value = decode(tree, serializer, options, context)
         if (options.strict) {
             context.unknownKeys.minByOrNull { it.line ?: Int.MAX_VALUE }?.let { throw ConfigDecodingException(unknown(path, it)) }
@@ -354,6 +355,29 @@ internal object ConfigLoader {
         // The writer re-emits the whole tree: a file it would not print as it stands was laid out by someone else.
         val reformats = rewrites && YamlTree.print(YamlTree.parse(original)) != original
         return Upgraded(value, original, text, fileVersion, changes, rewrites, versionAssumed = versionNode == null, reformats)
+    }
+
+    /** Adds the shipped entries of every [MergeDefaults] map that [tree] lacks; the defaults are decoded only when one has some. */
+    private fun <T : Any> mergeDefaults(
+        path: Path,
+        tree: MappingNode,
+        serializer: KSerializer<T>,
+        options: ConfigOptions<T>,
+        added: (String, Node) -> Unit,
+    ) {
+        val merger = ConfigDefaults(options.module) { text -> Placeholders.resolveLeniently(text, options.environment) }
+        merger.merge(ConfigSchema.root(serializer.descriptor, options.module), tree, {
+            val defaults = try {
+                decode(YamlTree.emptyMapping(), serializer, options, DecodeContext(path.name, options.environment, options.module))
+            } catch (invalid: ConfigDecodingException) {
+                throw IllegalStateException(
+                    "${serializer.descriptor.serialName} needs a valid default for every property to merge shipped entries: " +
+                        invalid.failure.message,
+                    invalid,
+                )
+            }
+            YamlEncoding.encode(serializer, defaults, options.module) as MappingNode
+        }, added)
     }
 
     private fun unknown(path: Path, key: UnknownKey) = InvalidConfig(

@@ -306,6 +306,13 @@ public final class studio/sculk/config/InvalidConfig : studio/sculk/SculkFailure
 	public final fun getReceived ()Ljava/lang/String;
 }
 
+public abstract interface annotation class studio/sculk/config/MergeDefaults : java/lang/annotation/Annotation {
+}
+
+public final synthetic class studio/sculk/config/MergeDefaults$Impl : studio/sculk/config/MergeDefaults {
+	public fun <init> ()V
+}
+
 public final class studio/sculk/config/MigrationBuilder {
 	public final fun remove (Ljava/lang/String;)V
 	public final fun rename (Ljava/lang/String;Ljava/lang/String;)V

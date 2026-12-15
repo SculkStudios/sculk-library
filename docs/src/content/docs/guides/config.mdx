@@ -86,7 +86,7 @@ of the two it means, and Bukkit habits such as `config.getString(...)` stop comp
   lines and a `config-version` key. Keys the file lacks, such as settings a new plugin version
   adds, are added with their defaults and `@Comment` lines after the operator's own keys; the
   operator's values and comments stay as they were. A map the operator already has is never
-  extended.
+  extended, unless it is marked `@MergeDefaults` (see [Shipped map entries](#shipped-map-entries)).
 - **Keeps what the operator wrote.** Comments, key order and unknown keys survive loading and
   saving. Saves are atomic.
 - **kebab-case keys.** `maxPlayers` is written `max-players`. Sealed hierarchies are selected with a
@@ -253,6 +253,37 @@ later. `get(path, serializer, edits)` reads one entry of that result as its type
 a summary; `holds(path, serializer)` says from the type alone whether a place holds that type, so
 `rewards[0]` answers for every entry even of an empty list; and `keysOf(path)` lists a section's keys
 in the order its class declares them, lists and maps included whether or not they hold anything.
+
+## Shipped map entries
+
+A map is the operator's: once the file has it, a load never adds to it. Mark a map whose entries
+the plugin ships, such as menu buttons or vote sites, with the experimental `@MergeDefaults`, and a
+load adds each entry of the property's default whose key the file lacks, so a button a new version
+ships reaches servers that already have the file. Entries the file has keep their values, and keys
+the operator added stay. Each entry added is listed by `plan()` as any added key is.
+
+```kotlin
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.config.MergeDefaults
+
+@Serializable
+data class Button(val command: String = "", val enabled: Boolean = true)
+
+@OptIn(SculkExperimental::class)
+@Serializable
+data class VoteMenu(
+    @MergeDefaults
+    val buttons: Map<String, Button> = mapOf(
+        "vote" to Button("vote"),
+        "top" to Button("vote top"),
+    ),
+)
+```
+
+A shipped key the operator deletes comes back on the next load, so give entries a value that turns
+one off, as `enabled` does here. The mark applies to a map in a section reached from the top of the
+file, not to one inside a list, another map or a sealed subtype, and the type needs a default for
+every property, as a generated file does.
 
 ## Upgrading files from an older plugin
 
