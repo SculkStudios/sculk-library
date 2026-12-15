@@ -58,23 +58,30 @@ public abstract class SculkVelocityPlugin(
     private fun onProxyInitialize(@Suppress("UNUSED_PARAMETER") event: ProxyInitializeEvent) {
         val created = SculkVelocity.attach(proxy, container, logger)
         runtime.set(created)
-        created.scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        var failed: Exception? = null
+        val starting = created.scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 start()
             } catch (cancelled: CancellationException) {
                 // A closed scope means the proxy is already shutting down; anything else is a failed start.
                 if (created.scope.isClosed) throw cancelled
-                fail(created, cancelled)
+                failed = cancelled
             } catch (failure: Exception) {
-                fail(created, failure)
+                failed = failure
             }
         }
+        // Closing waits for the scope's coroutines, this one included, so it begins once this one has ended.
+        starting.invokeOnCompletion { failed?.let { fail(created, it) } }
     }
 
     @OptIn(SculkExperimental::class)
-    private fun fail(created: VelocityRuntime, failure: Throwable) {
+    private fun fail(created: VelocityRuntime, failure: Exception) {
         created.log.startFailed(container.description.id, "Its Sculk runtime is closed until the proxy restarts.", failure)
-        shutDown(created)
+        try {
+            shutDown(created)
+        } catch (stopping: Exception) {
+            created.log.error("${container.description.id} failed to stop after its failed start.", stopping)
+        }
     }
 
     // Velocity finds a handler by its event parameter, which the body does not need.
