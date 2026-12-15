@@ -42,6 +42,8 @@ internal object SqliteDialect : Dialect {
 
     override fun returning(key: String): String = "RETURNING ${quote(key)}"
 
+    override fun updateReturning(columns: List<String>): String = "RETURNING ${columns.joinToString(", ", transform = ::quote)}"
+
     // No row locks: an IMMEDIATE transaction holds the only write lock from its start.
     override val forUpdate: String? get() = null
 

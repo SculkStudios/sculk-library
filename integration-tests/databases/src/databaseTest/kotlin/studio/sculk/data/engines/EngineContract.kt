@@ -241,6 +241,52 @@ abstract class EngineContract {
     }
 
     @Test
+    fun `a hundred concurrent increments that return their row each get their own count and none is lost`() = real {
+        val players = database.repository<Player, String>(table("votes")).getOrThrow()
+        players.insert(Player("steve", 0)).getOrThrow()
+        val id = field<String>("id")
+        val coins = field<Int>("coins")
+
+        val counts = (1..100).map {
+            async { players.updateAndGet(id eq "steve", coins plus 1).getOrThrow().single().coins }
+        }.awaitAll()
+
+        assertEquals((1..100).toList(), counts.sorted())
+        assertEquals(100, players.findById("steve").getOrThrow()?.coins)
+        assertEquals(emptyList<Player>(), players.updateAndGet(id eq "alex", coins plus 1).getOrThrow())
+    }
+
+    @Test
+    fun `of a hundred concurrent guarded withdrawals that return their row exactly one gets it`() = real {
+        val players = database.repository<Player, String>(table("wallets")).getOrThrow()
+        players.insert(Player("steve", 100)).getOrThrow()
+        val id = field<String>("id")
+        val coins = field<Int>("coins")
+
+        val spent = (1..100).map {
+            async { players.updateAndGet((id eq "steve") and (coins ge 60), coins minus 60).getOrThrow() }
+        }.awaitAll()
+
+        assertEquals(listOf(listOf(Player("steve", 40))), spent.filter { it.isNotEmpty() })
+    }
+
+    @Test
+    fun `an update that returns its row is undone with the transaction it ran in`() = real {
+        val players = database.repository<Player, String>(table("wallets")).getOrThrow()
+        players.insert(Player("steve", 1)).getOrThrow()
+        val id = field<String>("id")
+        val coins = field<Int>("coins")
+
+        val failed = database.transaction {
+            assertEquals(2, players.updateAndGet(id eq "steve", coins plus 1).getOrThrow().single().coins)
+            throw IllegalStateException("abort")
+        }
+
+        assertInstanceOf(SculkFailure::class.java, failed)
+        assertEquals(1, players.findById("steve").getOrThrow()?.coins)
+    }
+
+    @Test
     fun `of a hundred concurrent locked read-check-write withdrawals of 60 from 100 exactly one succeeds`() = real {
         val players = database.repository<Player, String>(table("wallets")).getOrThrow()
         players.insert(Player("steve", 100)).getOrThrow()
@@ -509,6 +555,12 @@ abstract class EngineContract {
         assertEquals(fake.select(queries.first()).getOrThrow(), engine.select(queries.first()).getOrThrow())
         assertEquals(3, engine.delete((amount eq 1) or (weight lt 0f)).getOrThrow())
         fake.delete((amount eq 1) or (weight lt 0f)).getOrThrow()
+        assertEquals(fake.select(queries.first()).getOrThrow(), engine.select(queries.first()).getOrThrow())
+        val raise = (active eq true) or owner.isNull()
+        assertEquals(
+            fake.updateAndGet(raise, amount plus 10L, owner setTo "raised").getOrThrow().sortedBy { it.id },
+            engine.updateAndGet(raise, amount plus 10L, owner setTo "raised").getOrThrow().sortedBy { it.id },
+        )
         assertEquals(fake.select(queries.first()).getOrThrow(), engine.select(queries.first()).getOrThrow())
     }
 

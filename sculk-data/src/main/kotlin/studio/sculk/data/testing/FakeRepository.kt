@@ -110,22 +110,30 @@ internal class FakeRepository<T : Any, K : Any>(
         return database.access("read from $table") { rows.read { stored -> stored.values.any { evaluator.matches(it, where) } } }
     }
 
-    override suspend fun update(where: Condition, vararg assignments: Assignment): SculkResult<Int> {
+    override suspend fun update(where: Condition, vararg assignments: Assignment): SculkResult<Int> =
+        change(where, assignments.toList()) { it.size }
+
+    override suspend fun updateAndGet(where: Condition, vararg assignments: Assignment): SculkResult<List<T>> =
+        change(where, assignments.toList()) { it.map(schema::decode) }
+
+    // One write holds the table, so the rows [result] receives are exactly the ones this change produced.
+    private suspend fun <R> change(where: Condition, assignments: List<Assignment>, result: (List<Row>) -> R): SculkResult<R> {
         QueryRules.check(schema, where)
-        val columns = QueryRules.check(schema, assignments.toList())
-        indexedAssignmentFailure(schema, assignments.toList())?.let { return it }
+        val columns = QueryRules.check(schema, assignments)
+        indexedAssignmentFailure(schema, assignments)?.let { return it }
         return database.access("update $table", write = true) {
-            rows.write { stored ->
-                val matched = stored.filterValues { evaluator.matches(it, where) }
-                matched.forEach { (key, row) ->
-                    stored[key] = row.toMutableList().also { updated ->
+            val changed = rows.write { stored ->
+                stored.filterValues { evaluator.matches(it, where) }.map { (key, row) ->
+                    val updated = row.toMutableList().also { updated ->
                         columns.zip(assignments).forEach { (column, assignment) ->
                             updated[column.index] = apply(row, column.index, assignment)
                         }
                     }
+                    stored[key] = updated
+                    updated
                 }
-                matched.size
             }
+            result(changed)
         }
     }
 

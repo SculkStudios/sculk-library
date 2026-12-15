@@ -90,6 +90,20 @@ public interface Repository<T : Any, K : Any> {
      */
     public suspend fun update(where: Condition, vararg assignments: Assignment): SculkResult<Int>
 
+    /**
+     * [update], returning every row it matched as it is after the change, in no particular order; an
+     * empty list when none matched. The change and the read are one atomic step, so the values are the
+     * ones this call produced: `updateAndGet(id eq player, votes plus 1)` gives each of any number of
+     * concurrent votes its own count, which a [findById] after [update] does not, as another write may
+     * land between the two.
+     *
+     * SQLite and PostgreSQL run it as one `UPDATE ... RETURNING`. MySQL and MariaDB, whose update
+     * returns no rows, lock the matching rows with `SELECT ... FOR UPDATE`, update them by key and read
+     * them back, in the open transaction or in one of their own; a concurrent write to those rows waits
+     * for it. Throws as [update] does.
+     */
+    public suspend fun updateAndGet(where: Condition, vararg assignments: Assignment): SculkResult<List<T>>
+
     /** Removes every row matching [where] and returns how many there were. Throws as [select] does. */
     public suspend fun delete(where: Condition): SculkResult<Int>
 

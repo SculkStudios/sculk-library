@@ -381,6 +381,38 @@ suspend fun countVote(player: String): Boolean {
   throws `IllegalArgumentException` instead: put the `caseWhen` first, as above.
 - `FakeDatabase` runs it the same way.
 
+### Read back what an update wrote
+
+`update` returns how many rows matched. When the caller needs the value the change produced, such as
+a vote count to reward every fiftieth vote, call `updateAndGet` instead. It takes the same condition
+and assignments and returns each matched row as the update left it, in one atomic step:
+
+```kotlin
+val votes = field(Voter::votes)
+
+/** Counts one vote for [player] and returns their new total; null when the player has no row. */
+suspend fun countAndGet(player: String): Int? {
+    val changed: List<Voter> = voters
+        .updateAndGet(field(Voter::uuid) eq player, votes plus 1)
+        .getOrThrow()
+    return changed.singleOrNull()?.votes
+}
+```
+
+A `findById` after `update` can read a later write: two servers that count a vote at the same moment
+can both read 50 and both reward it. `updateAndGet` gives every concurrent call its own result, so
+exactly one of them sees 50.
+
+- No row matched: an empty list, and nothing changed. A guard works as it does in `update`, so
+  `updateAndGet((uuid eq player) and (votes ge 10), votes minus 10)` returns the row only for the
+  spend that went through.
+- SQLite and PostgreSQL run it as one `UPDATE ... RETURNING`. MySQL has no `RETURNING`, and MariaDB
+  has it on updates only from 13.0, so on both Sculk locks the matching rows with
+  `SELECT ... FOR UPDATE`, updates them by key and reads them back, inside your transaction or in one
+  of its own. Another write to those rows waits until it ends.
+- Inside `database.transaction { }` it joins the transaction, and a rollback undoes the change.
+- Rows come back in no particular order. `FakeDatabase` returns the same rows.
+
 ### Large tables
 
 `select` reads every matching row into one list. For a table too large for that, `forEachPage` hands

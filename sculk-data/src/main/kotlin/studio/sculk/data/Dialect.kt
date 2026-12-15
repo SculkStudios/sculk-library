@@ -81,6 +81,14 @@ public interface Dialect {
     public fun returning(key: String): String?
 
     /**
+     * The clause appended to an `UPDATE` so it returns [columns] of every row it changed, in that
+     * order and as they are after the change, such as `RETURNING "id", "coins"`; null, the default,
+     * when the engine's update returns nothing. [Repository.updateAndGet] then locks the matching rows
+     * with [forUpdate] in a transaction, updates them by key and reads them back.
+     */
+    public fun updateReturning(columns: List<String>): String? = null
+
+    /**
      * A statement creating the index [name] on [columns] of [table], unique when [unique]. It runs
      * only once no index of that name was found, and a failure is checked against the table again, so
      * it needs no `IF NOT EXISTS`, which MySQL lacks.

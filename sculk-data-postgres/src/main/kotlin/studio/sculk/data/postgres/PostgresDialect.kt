@@ -40,6 +40,8 @@ internal object PostgresDialect : Dialect {
 
     override fun returning(key: String): String = "RETURNING ${quote(key)}"
 
+    override fun updateReturning(columns: List<String>): String = "RETURNING ${columns.joinToString(", ", transform = ::quote)}"
+
     // The database's default collation follows the locale; "C" compares by code point as the other engines do.
     override fun ordered(column: String, type: ColumnType): String = if (type == ColumnType.TEXT) "$column COLLATE \"C\"" else column
 

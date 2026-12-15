@@ -56,6 +56,9 @@ internal object MySqlDialect : Dialect {
     // MySQL has no RETURNING; Connector/J reports the AUTO_INCREMENT value as a generated key.
     override fun returning(key: String): String? = null
 
+    // No UPDATE ... RETURNING either, so updates that return their rows take the locked read-back.
+    override fun updateReturning(columns: List<String>): String? = null
+
     // MySQL takes OFFSET only after a LIMIT; this is its documented "no limit".
     override fun limit(limit: Boolean, offset: Boolean): String =
         if (!limit) "LIMIT 18446744073709551615 OFFSET ?" else super.limit(limit, offset)

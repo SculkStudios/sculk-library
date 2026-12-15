@@ -77,6 +77,11 @@ class SqliteTest {
     }
 
     @Test
+    fun `an update returns its rows through RETURNING with every column backticked`() {
+        assertEquals("RETURNING `id`, `order`", SqliteDialect.updateReturning(listOf("id", "order")))
+    }
+
+    @Test
     fun `an offset without a limit uses SQLite's no-limit form`() {
         assertEquals("LIMIT -1 OFFSET ?", SqliteDialect.limit(limit = false, offset = true))
         assertEquals("LIMIT ? OFFSET ?", SqliteDialect.limit(limit = true, offset = true))
