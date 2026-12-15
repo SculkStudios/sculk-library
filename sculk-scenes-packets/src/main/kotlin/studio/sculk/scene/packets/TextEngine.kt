@@ -10,6 +10,7 @@ import studio.sculk.packet.PacketPriority
 import studio.sculk.packet.PacketType
 import studio.sculk.packet.Packets
 import studio.sculk.scene.ViewerText
+import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -90,7 +91,8 @@ internal class TextEngine(
 
         @Volatile private var closed = false
 
-        override val viewers: Set<UUID> get() = sent.keys.toSet()
+        // A view, not a copy: a scene asks for it on every placeholder change, for every text it has.
+        override val viewers: Set<UUID> = Collections.unmodifiableSet(sent.keys)
 
         /** The viewer's text, or null while it renders on their thread; a placeholder may block or touch the world. */
         fun textFor(viewer: UUID): Component? {

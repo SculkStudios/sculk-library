@@ -30,7 +30,7 @@ public interface ViewerTexts {
 /** One text display drawn per viewer by a [ViewerTexts]. Thread-safe. */
 @SculkExperimental
 public interface ViewerText : SculkHandle {
-    /** The viewers whose clients have the entity now. */
+    /** The viewers whose clients have the entity now. May be a live view: copy it to keep one moment's viewers. */
     public val viewers: Set<UUID>
 
     /** Sends [text] to [viewer], if their client has the entity and was last sent something else. */
