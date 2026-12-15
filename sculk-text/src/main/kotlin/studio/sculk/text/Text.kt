@@ -61,6 +61,14 @@ public class Text private constructor(
     private val compiled: BoundedCache<String, Any>? = if (miniMessage === MiniMessage.miniMessage()) BoundedCache(cacheSize) else null
     private val contexts = RenderContexts(miniMessage)
 
+    // The tags every render has besides its resolver's: the glyphs, and stand-ins for object tags Adventure lacks.
+    private val others: TagResolver? = when {
+        glyphs == null && OBJECTS -> null
+        glyphs == null -> NO_OBJECTS
+        OBJECTS -> glyphs
+        else -> TagResolver.resolver(glyphs, NO_OBJECTS)
+    }
+
     /** [template] with the theme's styles expanded into MiniMessage tags. */
     internal fun expand(template: String): String = expansion(template).source
 
@@ -95,18 +103,11 @@ public class Text private constructor(
      * [resolver] has takes precedence over a theme style of the same name for this render.
      */
     public fun render(template: String, resolver: TagResolver): Component {
-        val others = when {
-            glyphs == null && OBJECTS -> null
-            glyphs == null -> NO_OBJECTS
-            OBJECTS -> glyphs
-            else -> TagResolver.resolver(glyphs, NO_OBJECTS)
-        }
-        val tags = if (others == null) resolver else TagResolver.resolver(resolver, others)
         val source = expand(template, resolver)
-        val cache = compiled ?: return miniMessage.deserialize(source, tags)
+        val cache = compiled ?: return miniMessage.deserialize(source, tagsWith(resolver))
         // MiniMessage costs microseconds a line; a compiled template only resolves its placeholders again.
         when (val known = cache.get(source)) {
-            is CompiledTemplate -> known.render(contexts, resolver, tags)?.let { return it }
+            is CompiledTemplate -> known.render(contexts, resolver, others)?.let { return it }
 
             null -> when (val made = CompiledTemplate.compile(miniMessage, source, resolver, others)) {
                 is CompiledTemplate.Compiled -> {
@@ -117,8 +118,10 @@ public class Text private constructor(
                 CompiledTemplate.REFUSED -> cache.getOrPut(source) { made }
             }
         }
-        return miniMessage.deserialize(source, tags)
+        return miniMessage.deserialize(source, tagsWith(resolver))
     }
+
+    private fun tagsWith(resolver: TagResolver): TagResolver = if (others == null) resolver else TagResolver.resolver(resolver, others)
 
     /**
      * [values] as placeholders, read exactly as [render] reads them, to combine with another resolver:
@@ -181,18 +184,19 @@ public class Text private constructor(
          */
         @SculkExperimental
         public val supportsObjects: Boolean get() = OBJECTS
-
-        private val OBJECTS: Boolean = try {
-            Class.forName("net.kyori.adventure.text.ObjectComponent", false, Component::class.java.classLoader)
-            true
-        } catch (_: ClassNotFoundException) {
-            false
-        }
-
-        // Adventure before 4.25 has no object components and would print these tags as text.
-        private val NO_OBJECTS = TagResolver.resolver(setOf("sprite", "head")) { _, _ -> Tag.selfClosingInserting(Component.empty()) }
     }
 }
+
+// Outside the companion, whose DEFAULT is constructed before its later fields are set.
+private val OBJECTS: Boolean = try {
+    Class.forName("net.kyori.adventure.text.ObjectComponent", false, Component::class.java.classLoader)
+    true
+} catch (_: ClassNotFoundException) {
+    false
+}
+
+// Adventure before 4.25 has no object components and would print these tags as text.
+private val NO_OBJECTS = TagResolver.resolver(setOf("sprite", "head")) { _, _ -> Tag.selfClosingInserting(Component.empty()) }
 
 /**
  * A render's values as tags by name: what `TagResolver.resolver` over one `Placeholder` each resolves, without building

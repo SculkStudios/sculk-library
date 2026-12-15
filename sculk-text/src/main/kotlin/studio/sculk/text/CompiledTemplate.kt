@@ -37,12 +37,15 @@ internal class CompiledTemplate private constructor(
     // The tree compacted once with a stand-in for each value, for renders whose values are all plain text; null when unsafe.
     private val plain: PlainFill? = PlainFill.of(tree, markers, dynamics.size) { standIns -> substitute(tree, standIns).compact() }
 
-    /** [resolver]'s render of the template, or null when it must be parsed in full: its tags or values differ in kind. */
-    fun render(contexts: RenderContexts, resolver: TagResolver, tags: TagResolver): Component? {
+    /**
+     * [resolver]'s render of the template, with [others] beside it as in the parse, or null when it must be parsed in full:
+     * its tags or values differ in kind.
+     */
+    fun render(contexts: RenderContexts, resolver: TagResolver, others: TagResolver?): Component? {
         for (index in asked.indices) if (resolver.has(asked[index]) != claimed[index]) return null
         if (dynamics.isEmpty()) return tree
         val values = arrayOfNulls<Component>(dynamics.size)
-        val resolved = contexts.during(tags) { context ->
+        val resolved = contexts.during(resolver, others) { context ->
             for (index in dynamics.indices) {
                 val dynamic = dynamics[index]
                 // A resolver that fails or refuses is left to the full parse, which reports it exactly as MiniMessage does.
@@ -344,7 +347,14 @@ internal class PlainFill private constructor(private val tree: Component, privat
  * through it sees that render's tags, exactly as in a full parse. It holds no render's resolver. Thread-safe.
  */
 internal class RenderContexts(miniMessage: MiniMessage) {
-    private val current = ThreadLocal<TagResolver?>()
+    private val current = ThreadLocal<RenderTags?>()
+
+    // A render's resolver and the tags beside it, combined only once a nested parse asks, as few renders do. Confined to one render.
+    class RenderTags(private val resolver: TagResolver, private val others: TagResolver?) {
+        private var combined: TagResolver? = null
+
+        fun tags(): TagResolver = combined ?: (others?.let { TagResolver.resolver(resolver, it) } ?: resolver).also { combined = it }
+    }
 
     private val context: Context by lazy {
         var captured: Context? = null
@@ -356,9 +366,9 @@ internal class RenderContexts(miniMessage: MiniMessage) {
         checkNotNull(captured) { "MiniMessage resolved no tag in <$CAPTURE>" }
     }
 
-    /** Runs [action] with the shared context resolving [tags] on this thread; nested renders restore the outer ones. */
-    inline fun <T> during(tags: TagResolver, action: (Context) -> T): T {
-        val outer = enter(tags)
+    /** Runs [action] with the shared context resolving [resolver] and [others] on this thread; nested renders restore the outer ones. */
+    inline fun <T> during(resolver: TagResolver, others: TagResolver?, action: (Context) -> T): T {
+        val outer = enter(RenderTags(resolver, others))
         try {
             return action(context())
         } finally {
@@ -366,18 +376,19 @@ internal class RenderContexts(miniMessage: MiniMessage) {
         }
     }
 
-    fun enter(tags: TagResolver): TagResolver? = current.get().also { current.set(tags) }
+    fun enter(tags: RenderTags): RenderTags? = current.get().also { current.set(tags) }
 
-    fun exit(outer: TagResolver?) {
+    fun exit(outer: RenderTags?) {
         if (outer == null) current.remove() else current.set(outer)
     }
 
     fun context(): Context = context
 
     private inner class Current : TagResolver {
-        override fun resolve(name: String, arguments: ArgumentQueue, ctx: Context): Tag? = current.get()?.resolve(name, arguments, ctx)
+        override fun resolve(name: String, arguments: ArgumentQueue, ctx: Context): Tag? =
+            current.get()?.tags()?.resolve(name, arguments, ctx)
 
-        override fun has(name: String): Boolean = current.get()?.has(name) ?: false
+        override fun has(name: String): Boolean = current.get()?.tags()?.has(name) ?: false
     }
 
     private companion object {
