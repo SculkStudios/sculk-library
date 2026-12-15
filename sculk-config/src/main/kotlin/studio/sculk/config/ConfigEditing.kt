@@ -67,7 +67,7 @@ internal class ConfigEditing(
         val place = place(edit.path)
         if (place.node == null) missing(place.steps)
         val given = ConfigSchema.slot(edit.serializer.descriptor, emptyList(), module)
-        if (!place.slot.sameType(given)) {
+        if (!place.slot.sameType(given, module)) {
             fail(edit.path, "a value of ${place.slot.descriptor.serialName.removeSuffix("?")}", "one of ${given.descriptor.serialName}")
         }
         if (edit.value == null && !place.slot.nullable) fail(edit.path, "a value", "null")
@@ -83,7 +83,7 @@ internal class ConfigEditing(
         val source = place(edit.from)
         if (source.node == null) missing(source.steps)
         insert(edit.path) { place, slot, placing ->
-            if (!slot.sameType(source.slot)) fail(place.path, "a copy of an entry like those it holds", "a copy of ${edit.from}")
+            if (!slot.sameType(source.slot, module)) fail(place.path, "a copy of an entry like those it holds", "a copy of ${edit.from}")
             // Security boundary: each tree copies its own node, so the file's copy keeps its placeholders, never their values.
             TreeEdit.CopyAt(source.steps, placing)
         }

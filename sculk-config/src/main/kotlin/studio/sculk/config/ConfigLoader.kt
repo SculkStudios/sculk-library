@@ -144,7 +144,7 @@ internal object ConfigLoader {
         val steps = steps(at) ?: throw ConfigDecodingException(InvalidConfig(path.name, at, null, "a setting of this configuration", at))
         val slot = ConfigSchema.at(ConfigSchema.root(serializer.descriptor, options.module), steps, options.module)
         val wanted = ConfigSchema.slot(reader.descriptor, emptyList(), options.module)
-        if (slot == null || !slot.sameType(wanted)) {
+        if (slot == null || !slot.sameType(wanted, options.module)) {
             val found = slot?.descriptor?.serialName?.removeSuffix("?") ?: "nothing"
             throw ConfigDecodingException(InvalidConfig(path.name, at, null, "a value of ${wanted.descriptor.serialName}", found))
         }

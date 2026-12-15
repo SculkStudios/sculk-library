@@ -145,7 +145,7 @@ public class ConfigFile<T : Any> internal constructor(
     @SculkExperimental
     public fun holds(path: String, serializer: KSerializer<*>): Boolean {
         val slot = ConfigLoader.slot(this.serializer, options, path) ?: return false
-        return slot.sameType(ConfigSchema.slot(serializer.descriptor, emptyList(), options.module))
+        return slot.sameType(ConfigSchema.slot(serializer.descriptor, emptyList(), options.module), options.module)
     }
 
     /**
