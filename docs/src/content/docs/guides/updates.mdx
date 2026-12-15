@@ -51,6 +51,7 @@ override suspend fun start() {
   seconds.
 - An answer is cached for six hours; `greet` reads only the cache, so a join never waits for the network.
 - The console hears once per new version, and once per outage rather than once per failed attempt.
+  `updates.lastFailure` says why the last check failed, for a status command or a doctor check, until one succeeds.
 - Players with the permission see `Updates.DEFAULT_TEMPLATE`, or your own `template`; `<plugin>`, `<current>`,
   `<latest>` and `<url>` are inserted as plain text, never parsed.
 

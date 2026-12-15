@@ -33,6 +33,12 @@ public interface UpdateChecker {
     public val last: UpdateStatus?
 
     /**
+     * Why the last check failed, such as a timeout or an HTTP error; null before the first check and after any check
+     * that succeeded. For a doctor or a status command that says why no answer is fresh.
+     */
+    public val lastFailure: SculkFailure? get() = null
+
+    /**
      * The newest answer: the cached one while it is younger than the cache time, otherwise the source's. Suspends
      * without blocking a thread and gives up after the timeout.
      */
@@ -72,15 +78,25 @@ internal class HttpUpdateChecker(
     @Volatile
     private var cached: Pair<UpdateStatus, Long>? = null
 
+    @Volatile
+    override var lastFailure: SculkFailure? = null
+        private set
+
     override val last: UpdateStatus? get() = cached?.first
 
     override suspend fun check(): SculkResult<UpdateStatus> = mutex.withLock {
         cached?.let { (status, at) ->
             if (clock.monotonicNanos() - at < cacheFor.inWholeNanoseconds) return@withLock SculkResult.success(status)
         }
-        val result = withTimeoutOrNull(timeout) { fetch() }
-            ?: return@withLock SculkFailure.Timeout("Checking ${source.service} for updates", timeout)
-        if (result is SculkResult.Success) cached = result.value to clock.monotonicNanos()
+        val result = withTimeoutOrNull(timeout) { fetch() } ?: SculkFailure.Timeout("Checking ${source.service} for updates", timeout)
+        when (result) {
+            is SculkResult.Success -> {
+                cached = result.value to clock.monotonicNanos()
+                lastFailure = null
+            }
+
+            is SculkFailure -> lastFailure = result
+        }
         result
     }
 

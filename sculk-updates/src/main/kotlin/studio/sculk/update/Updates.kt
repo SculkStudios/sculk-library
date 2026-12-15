@@ -64,6 +64,9 @@ public class UpdateNotices internal constructor(
     /** The last answer, or null before the first check or when checks are off. */
     public val status: UpdateStatus? get() = checker?.last
 
+    /** Why the last check failed, or null when it succeeded, none ran yet or checks are off. */
+    public val lastFailure: SculkFailure? get() = checker?.lastFailure
+
     /**
      * Tells [audience] about an available update if [subject] holds the permission. Call it from the platform's
      * join event; it reads only the cached answer and never waits for the network.

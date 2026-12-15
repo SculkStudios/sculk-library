@@ -70,6 +70,16 @@ class UpdatesTest {
     }
 
     @Test
+    fun `the notices say why the last check failed`() {
+        checker.answer = UpdateCheckFailed("example.invalid", "HTTP 503")
+        val notices = Updates.open(runtime.scope, UpdateSettings(), checker, runtime.log, firstCheckAfter = Duration.ZERO)
+        runtime.executor.tickUntil { notices.lastFailure != null }
+        assertEquals("Could not check example.invalid for updates: HTTP 503.", notices.lastFailure?.message)
+        assertEquals(null, notices.status)
+        notices.close()
+    }
+
+    @Test
     fun `the JVM flag switches every plugin's checks off`() {
         System.setProperty(Updates.DISABLE_PROPERTY, "false")
         try {

@@ -24,6 +24,7 @@ public abstract interface class studio/sculk/update/UpdateChecker {
 	public abstract fun check (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getCurrent ()Ljava/lang/String;
 	public abstract fun getLast ()Lstudio/sculk/update/UpdateStatus;
+	public fun getLastFailure ()Lstudio/sculk/SculkFailure;
 }
 
 public final class studio/sculk/update/UpdateChecker$Companion {
@@ -31,9 +32,14 @@ public final class studio/sculk/update/UpdateChecker$Companion {
 	public static synthetic fun http-ck1zr5g$default (Lstudio/sculk/update/UpdateChecker$Companion;Lstudio/sculk/update/UpdateSource;Ljava/lang/String;JJLstudio/sculk/time/SculkClock;ILjava/lang/Object;)Lstudio/sculk/update/UpdateChecker;
 }
 
+public final class studio/sculk/update/UpdateChecker$DefaultImpls {
+	public static fun getLastFailure (Lstudio/sculk/update/UpdateChecker;)Lstudio/sculk/SculkFailure;
+}
+
 public final class studio/sculk/update/UpdateNotices : studio/sculk/SculkHandle {
 	public fun close ()V
 	public final fun getEnabled ()Z
+	public final fun getLastFailure ()Lstudio/sculk/SculkFailure;
 	public final fun getStatus ()Lstudio/sculk/update/UpdateStatus;
 	public final fun greet (Lnet/kyori/adventure/audience/Audience;Lstudio/sculk/permission/PermissionSubject;)V
 }
@@ -224,6 +230,7 @@ public final class studio/sculk/update/testing/FakeUpdateChecker : studio/sculk/
 	public final fun getChecks ()I
 	public fun getCurrent ()Ljava/lang/String;
 	public fun getLast ()Lstudio/sculk/update/UpdateStatus;
+	public fun getLastFailure ()Lstudio/sculk/SculkFailure;
 	public final fun publish (Ljava/lang/String;Ljava/lang/String;)V
 	public static synthetic fun publish$default (Lstudio/sculk/update/testing/FakeUpdateChecker;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)V
 	public final fun setAnswer (Lstudio/sculk/SculkResult;)V

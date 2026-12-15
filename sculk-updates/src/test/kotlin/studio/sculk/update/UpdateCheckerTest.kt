@@ -193,6 +193,21 @@ class UpdateCheckerTest {
     }
 
     @Test
+    fun `the last failure is kept until a check succeeds`() = runTest {
+        val checker = UpdateChecker.http(UpdateSource.PlainText("$api/v.txt"), "1.0.0", cacheFor = 1.milliseconds)
+        assertEquals(null, checker.lastFailure)
+        status = 503
+        val failure = checker.real().failureOrNull()
+        assertEquals(failure, checker.lastFailure)
+        assertTrue(checker.lastFailure is UpdateCheckFailed)
+        status = 200
+        body = "1.0.0"
+        checker.real().getOrThrow()
+        assertEquals(null, checker.lastFailure)
+        assertEquals(UpdateStatus.UpToDate("1.0.0"), checker.last)
+    }
+
+    @Test
     fun `a source that does not answer in time is a timeout, not a hung coroutine`() = runTest {
         stall = 2_000
         body = "1.0.0"
