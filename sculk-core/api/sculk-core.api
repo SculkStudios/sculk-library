@@ -146,6 +146,7 @@ public final class studio/sculk/SculkResultKt {
 	public static final fun onFailure (Lstudio/sculk/SculkResult;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
 	public static final fun onSuccess (Lstudio/sculk/SculkResult;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
 	public static final fun recover (Lstudio/sculk/SculkResult;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
+	public static final fun toFuture (Lstudio/sculk/SculkResult;)Ljava/util/concurrent/CompletableFuture;
 }
 
 public final class studio/sculk/Secret {
@@ -367,6 +368,92 @@ public final class studio/sculk/diagnostics/TaskSnapshot {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class studio/sculk/docs/DocsHistory {
+	public static final field Companion Lstudio/sculk/docs/DocsHistory$Companion;
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDeprecated ()Ljava/lang/String;
+	public final fun getRemoved ()Ljava/lang/String;
+	public final fun getSince ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/docs/DocsHistory$Companion {
+	public final fun getNONE ()Lstudio/sculk/docs/DocsHistory;
+}
+
+public final class studio/sculk/docs/DocsManifest {
+	public static final field Companion Lstudio/sculk/docs/DocsManifest$Companion;
+	public final fun getCommands ()Ljava/util/List;
+	public final fun getConfig ()Ljava/util/List;
+	public final fun getPermissions ()Ljava/util/List;
+	public final fun getPlaceholders ()Ljava/util/List;
+	public final fun json (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/docs/DocsManifest$Builder {
+	public final fun commands (Ljava/util/Collection;)V
+	public final fun config (Ljava/util/Collection;)V
+	public final fun permissions (Ljava/util/Collection;)V
+	public final fun placeholder (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/docs/DocsHistory;)V
+	public static synthetic fun placeholder$default (Lstudio/sculk/docs/DocsManifest$Builder;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/docs/DocsHistory;ILjava/lang/Object;)V
+}
+
+public final class studio/sculk/docs/DocsManifest$CommandForm {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lstudio/sculk/docs/DocsHistory;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lstudio/sculk/docs/DocsHistory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAliases ()Ljava/util/List;
+	public final fun getConsole ()Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getHistory ()Lstudio/sculk/docs/DocsHistory;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPermission ()Ljava/lang/String;
+	public final fun getUsage ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/docs/DocsManifest$Companion {
+	public final fun build (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/docs/DocsManifest;
+}
+
+public final class studio/sculk/docs/DocsManifest$ConfigKey {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Lstudio/sculk/docs/DocsHistory;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Lstudio/sculk/docs/DocsHistory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDefault ()Ljava/lang/Object;
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getFile ()Ljava/lang/String;
+	public final fun getHistory ()Lstudio/sculk/docs/DocsHistory;
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getType ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/docs/DocsManifest$PermissionNode {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Lstudio/sculk/docs/DocsHistory;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Lstudio/sculk/docs/DocsHistory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getChildren ()Ljava/util/List;
+	public final fun getDefault ()Ljava/lang/String;
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getHistory ()Lstudio/sculk/docs/DocsHistory;
+	public final fun getNode ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/docs/DocsManifest$Placeholder {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/docs/DocsHistory;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/docs/DocsHistory;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getExample ()Ljava/lang/String;
+	public final fun getHistory ()Lstudio/sculk/docs/DocsHistory;
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getType ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class studio/sculk/io/AtomicFiles {
 	public static final field INSTANCE Lstudio/sculk/io/AtomicFiles;
 	public final fun replace (Ljava/nio/file/Path;Ljava/lang/String;Z)Lstudio/sculk/SculkResult;
@@ -524,6 +611,11 @@ public abstract interface class studio/sculk/time/SculkClock {
 
 public final class studio/sculk/time/SculkClock$Companion {
 	public final fun getSYSTEM ()Lstudio/sculk/time/SculkClock;
+}
+
+public final class studio/sculk/time/SculkClockKt {
+	public static final fun asJavaClock (Lstudio/sculk/time/SculkClock;Ljava/time/ZoneId;)Ljava/time/Clock;
+	public static synthetic fun asJavaClock$default (Lstudio/sculk/time/SculkClock;Ljava/time/ZoneId;ILjava/lang/Object;)Ljava/time/Clock;
 }
 
 public final class studio/sculk/version/MinecraftVersion : java/lang/Comparable {

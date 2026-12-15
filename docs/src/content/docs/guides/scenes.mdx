@@ -340,6 +340,52 @@ must fix: a missing or repeated id, an unknown type, billboard, alignment, mater
 scale of the wrong length, a colour that is not hex, an action on anything but an interaction, or one no
 handler is bound to.
 
+## Scenes placed in game
+
+Some scenes stand where an operator puts them, such as a leaderboard hologram: `/holo create alltime` where they
+stand, `move` to put it somewhere else, `delete` to take it away, and the same holograms back after a restart.
+`scenes.placed` (`@SculkExperimental`) keeps those places in a configuration file and shows a scene at each:
+
+```kotlin
+val path = folder.resolve("holograms.yml")
+val file = SculkConfig.load(path, PlacedScenesFile.serializer()).getOrThrow()
+val holograms = scenes.placed(file, sculk.scope) { place -> boards[place.name] }
+holograms.showAll()
+holograms.refreshEvery(30 * 20)
+```
+
+The lambda gives the spec for a place, by its name, or null for a name the plugin does not show. Commands change
+the places:
+
+```kotlin
+holograms.create("alltime", player) // where the player stands, facing their way
+holograms.move("alltime", player)
+holograms.delete("alltime")
+holograms.delete(player) // the nearest one within five blocks
+```
+
+Each saves the file before it returns, and reads the player on the player's own thread, so call them from a
+command or another Sculk coroutine. `create` answers `PlaceChange.EXISTS` when the name is taken, and `move` and
+`delete` answer `MISSING` when it is not; a name the plugin does not show, a player who left or a file that will
+not save is a failure, and nothing changes.
+
+`showAll()` shows what the file holds; call it again after reloading the file. A place whose world is not loaded,
+whose name the plugin does not show or whose spec is refused is skipped, and the optional `onProblem` hears why,
+with the remedy in the failure's `hint`. `refreshEvery(ticks)` asks each spec again and redraws the text, for a
+leaderboard that changes without a placeholder signalling it; a scene whose chunk is not loaded is skipped and
+costs nothing, and each change runs on its scene's own region on Folia.
+
+A plugin with its own file keeps the list there instead, beside its other settings:
+
+```kotlin
+val holograms = scenes.placed(
+    settingsFile,
+    places = { it.placed },
+    withPlaces = { settings, placed -> settings.copy(placed = placed) },
+    scope = sculk.scope,
+) { place -> boards[place.name] }
+```
+
 ## Threads, chunks and cleanup
 
 Every call on `Scenes` and `Scene` works from any thread and returns at once. Each display is
@@ -369,7 +415,8 @@ val scene = scenes.spawned.single()
 assertEquals("Top: Alex", scene.textOf("top").toPlainText())
 ```
 
-It has no world, so it cannot say whether anything spawned: `isSpawned` throws.
+It has no world, so it cannot say whether anything spawned: `isSpawned` throws until the test says what a
+chunk would do with `scene.markSpawned(true)` or `markSpawned(false)`.
 
 - `FakeScenes(placeholders, perViewerForEveryone = true)` stands for a `Scenes` given a `ViewerTexts`,
   and `textOf(node, viewer)` renders per-viewer text for anyone.

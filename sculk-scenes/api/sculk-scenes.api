@@ -149,6 +149,75 @@ public final class studio/sculk/scene/ItemNodeBuilder : studio/sculk/scene/Displ
 	public final fun setItemTransform (Lorg/bukkit/entity/ItemDisplay$ItemDisplayTransform;)V
 }
 
+public final class studio/sculk/scene/PlaceChange : java/lang/Enum {
+	public static final field DONE Lstudio/sculk/scene/PlaceChange;
+	public static final field EXISTS Lstudio/sculk/scene/PlaceChange;
+	public static final field MISSING Lstudio/sculk/scene/PlaceChange;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/scene/PlaceChange;
+	public static fun values ()[Lstudio/sculk/scene/PlaceChange;
+}
+
+public abstract interface class studio/sculk/scene/PlacedScenes : studio/sculk/SculkHandle {
+	public static final field Companion Lstudio/sculk/scene/PlacedScenes$Companion;
+	public static final field DEFAULT_REACH D
+	public abstract fun create (Ljava/lang/String;Lorg/bukkit/entity/Player;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun delete (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun delete (Lorg/bukkit/entity/Player;DLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun delete$default (Lstudio/sculk/scene/PlacedScenes;Lorg/bukkit/entity/Player;DLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun getPlaces ()Ljava/util/List;
+	public abstract fun getShown ()Ljava/util/Map;
+	public abstract fun isOpen ()Z
+	public abstract fun move (Ljava/lang/String;Lorg/bukkit/entity/Player;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun refresh ()V
+	public abstract fun refreshEvery (I)Lstudio/sculk/SculkHandle;
+	public abstract fun showAll (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/scene/PlacedScenes$Companion {
+	public static final field DEFAULT_REACH D
+}
+
+public final class studio/sculk/scene/PlacedScenes$DefaultImpls {
+	public static synthetic fun delete$default (Lstudio/sculk/scene/PlacedScenes;Lorg/bukkit/entity/Player;DLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/scene/PlacedScenesFile {
+	public static final field Companion Lstudio/sculk/scene/PlacedScenesFile$Companion;
+	public fun <init> ()V
+	public fun <init> (Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun copy (Ljava/util/List;)Lstudio/sculk/scene/PlacedScenesFile;
+	public static synthetic fun copy$default (Lstudio/sculk/scene/PlacedScenesFile;Ljava/util/List;ILjava/lang/Object;)Lstudio/sculk/scene/PlacedScenesFile;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPlaced ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class studio/sculk/scene/PlacedScenesFile$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lstudio/sculk/scene/PlacedScenesFile$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lstudio/sculk/scene/PlacedScenesFile;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lstudio/sculk/scene/PlacedScenesFile;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class studio/sculk/scene/PlacedScenesFile$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class studio/sculk/scene/PlacedScenesKt {
+	public static final fun placed (Lstudio/sculk/scene/Scenes;Lstudio/sculk/config/ConfigFile;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/scene/PlacedScenes;
+	public static final fun placed (Lstudio/sculk/scene/Scenes;Lstudio/sculk/config/ConfigFile;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/scene/PlacedScenes;
+	public static synthetic fun placed$default (Lstudio/sculk/scene/Scenes;Lstudio/sculk/config/ConfigFile;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/scene/PlacedScenes;
+	public static synthetic fun placed$default (Lstudio/sculk/scene/Scenes;Lstudio/sculk/config/ConfigFile;Lstudio/sculk/execution/SculkScope;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/scene/PlacedScenes;
+}
+
 public final class studio/sculk/scene/Rotation {
 	public static final field Companion Lstudio/sculk/scene/Rotation$Companion;
 	public fun equals (Ljava/lang/Object;)Z
@@ -368,6 +437,47 @@ public final class studio/sculk/scene/SceneNodeConfig$Companion {
 	public final fun serializer ()Lkotlinx/serialization/KSerializer;
 }
 
+public final class studio/sculk/scene/ScenePlace {
+	public static final field Companion Lstudio/sculk/scene/ScenePlace$Companion;
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;DDDFF)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;DDDFFILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()D
+	public final fun component4 ()D
+	public final fun component5 ()D
+	public final fun component6 ()F
+	public final fun component7 ()F
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;DDDFF)Lstudio/sculk/scene/ScenePlace;
+	public static synthetic fun copy$default (Lstudio/sculk/scene/ScenePlace;Ljava/lang/String;Ljava/lang/String;DDDFFILjava/lang/Object;)Lstudio/sculk/scene/ScenePlace;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPitch ()F
+	public final fun getWorld ()Ljava/lang/String;
+	public final fun getX ()D
+	public final fun getY ()D
+	public final fun getYaw ()F
+	public final fun getZ ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class studio/sculk/scene/ScenePlace$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lstudio/sculk/scene/ScenePlace$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lstudio/sculk/scene/ScenePlace;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lstudio/sculk/scene/ScenePlace;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class studio/sculk/scene/ScenePlace$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
 public final class studio/sculk/scene/SceneSpec {
 	public static final field Companion Lstudio/sculk/scene/SceneSpec$Companion;
 	public static final field MAX_NODES I
@@ -581,6 +691,7 @@ public final class studio/sculk/scene/testing/FakeScene : studio/sculk/scene/Sce
 	public fun isOpen ()Z
 	public fun isShownTo (Lorg/bukkit/entity/Player;)Z
 	public fun isSpawned ()Z
+	public final fun markSpawned (Z)V
 	public fun move (Lstudio/sculk/scene/Anchor;)V
 	public fun onClick (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
 	public fun refresh ()V

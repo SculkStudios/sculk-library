@@ -61,6 +61,22 @@ public interface Profiles : SculkHandle {
             return CachedProfiles(scope, settings, index, MojangApi(settings, clock), clock)
         }
 
+        /**
+         * The UUID an offline-mode server gives the player named [name]: the name-based (version 3) UUID of
+         * `OfflinePlayer:<name>` in UTF-8, as the vanilla server computes it. Case counts, so `Steve` and
+         * `steve` are two players. Never asks Mojang.
+         */
+        public fun offlineId(name: String): UUID = UUID.nameUUIDFromBytes("$OFFLINE_PREFIX$name".toByteArray(Charsets.UTF_8))
+
+        /**
+         * Whether [id] is name-based (version 3), as every [offlineId] is, rather than the random (version 4)
+         * UUID of a premium account. It cannot tell whose name [id] came from.
+         */
+        public fun isOfflineId(id: UUID): Boolean = id.version() == NAME_BASED_VERSION
+
+        private const val OFFLINE_PREFIX = "OfflinePlayer:"
+        private const val NAME_BASED_VERSION = 3
+
         private val NAME = Regex("[A-Za-z0-9_]{1,16}")
 
         /** Whether [name] can be a Minecraft account's name. */

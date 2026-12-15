@@ -7,6 +7,7 @@ import net.kyori.adventure.text.ComponentLike
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.command.CommandContext
 import studio.sculk.command.Requirement
+import studio.sculk.permission.AnyOfPermission
 import studio.sculk.permission.ContextualPermission
 import studio.sculk.permission.Permission
 import studio.sculk.permission.PermissionCheck
@@ -75,7 +76,9 @@ internal object Feedback {
         return mark.invoke(test) as Predicate<CommandSourceStack>
     }
 
+    // Any one member open to everyone opens the whole check, so it is privileged only when every member is.
     private fun privileged(check: PermissionCheck): Boolean {
+        if (check is AnyOfPermission) return check.checks.all(::privileged)
         val permission = (check as? Permission) ?: (check as? ContextualPermission)?.permission
         return permission == null ||
             (permission.default != PermissionDefault.EVERYONE && permission.default != PermissionDefault.NON_OPERATORS)

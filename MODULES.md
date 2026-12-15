@@ -251,7 +251,7 @@ fireworks.
 | --- | --- | --- | --- |
 | `sculk-npcs` | Player-shaped NPCs on Paper's Mannequin entity (1.21.9+): skins, names, poses, equipment, clicks and click actions (ADR-0033, ADR-0047) | items, paper | done |
 | `sculk-npcs-packets` | Opt-in `PacketNpcs`: player NPCs drawn with packets where mannequins are missing, and per-viewer names (ADR-0047) | npcs, packets-api | done |
-| `sculk-scenes` | Scenes over display entities: text, item, block and click-box nodes, diffed updates, animation, clicks and per-viewer text (ADR-0032, ADR-0046) | items, placeholders, effects, paper | done |
+| `sculk-scenes` | Scenes over display entities: text, item, block and click-box nodes, diffed updates, animation, clicks and per-viewer text, and scenes placed in game and kept in a configuration file (ADR-0032, ADR-0046) | items, placeholders, effects, config, paper | done |
 | `sculk-effects` | Animation engine, particle shapes and emitters, sound cues, post effects and entity waypoints (ADR-0035) | paper, registry | done |
 | `sculk-scenes-packets` | Opt-in per-viewer scene text for everyone from one shared display (ADR-0046) | scenes, packets-api | done |
 | `sculk-effects-packets` | Opt-in waypoints at a place on chosen players' locator bars (1.21.6+) (ADR-0046) | effects, packets-api | done |

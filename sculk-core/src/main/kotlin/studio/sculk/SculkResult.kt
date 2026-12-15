@@ -1,6 +1,8 @@
 package studio.sculk
 
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
+import java.util.concurrent.CompletableFuture
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -123,3 +125,13 @@ public inline fun <T> SculkResult<T>.onFailure(action: (SculkFailure) -> Unit): 
 /** Thrown by [getOrThrow]; carries the failure so nothing about it is lost. */
 @SculkStable
 public class SculkFailureException(public val failure: SculkFailure) : RuntimeException(failure.describe(), failure.cause)
+
+/**
+ * A completed future: the value of a success, or completed exceptionally with a [SculkFailureException]
+ * carrying the failure. For a Java-facing API whose callers expect a [CompletableFuture] of the value.
+ */
+@SculkExperimental
+public fun <T> SculkResult<T>.toFuture(): CompletableFuture<T> = when (this) {
+    is SculkResult.Success -> CompletableFuture.completedFuture(value)
+    is SculkFailure -> CompletableFuture.failedFuture(SculkFailureException(this))
+}

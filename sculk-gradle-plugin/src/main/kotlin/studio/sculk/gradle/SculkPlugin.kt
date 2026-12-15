@@ -66,6 +66,7 @@ public abstract class SculkPlugin : Plugin<Project> {
         configureRunTasks(project, sculk)
         configureCodegen(project, sculk)
         configureOptIn(project, sculk)
+        registerDocsManifest(project, sculk)
     }
 
     private fun applyConventions(project: Project, sculk: SculkExtension) {

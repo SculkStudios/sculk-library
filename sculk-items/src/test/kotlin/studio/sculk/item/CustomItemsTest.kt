@@ -4,12 +4,15 @@ import net.kyori.adventure.key.Key
 import org.bukkit.Material
 import org.bukkit.inventory.ItemStack
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.SculkFailure
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.SculkScope
 import studio.sculk.failureOrNull
+import studio.sculk.item.testing.FakeCustomItemSource
 import studio.sculk.testkit.FakeExecutor
 
 /** What CustomItems refuses before it touches a server: amounts and ids that may come from configuration. */
@@ -78,5 +81,37 @@ class CustomItemsTest {
         items.create(Key.key("other:ruby"), 0)
         items.create(Key.key("other:ruby"), 5)
         assertEquals(listOf(5), provider.asked)
+    }
+
+    @Test
+    @OptIn(SculkExperimental::class)
+    fun `a probe reports ids that cannot be made and leaves those of a loading plugin untried`() {
+        val loading = FakeCustomItemSource("SlowItems").apply { define(Key.key("slowitems:ruby")) }
+        items.register(loading)
+        val probe = items.probe(listOf("shop:Bad Id", "shop:missing", "slowitems:ruby", "shop:missing"))
+        assertEquals(listOf("shop:Bad Id", "shop:missing"), probe.broken.keys.toList())
+        assertInstanceOf(SculkFailure.InvalidInput::class.java, probe.broken["shop:missing"])
+        assertEquals(setOf("slowitems:ruby"), probe.untried)
+        assertEquals(listOf("SlowItems"), probe.loading)
+        assertFalse(probe.isClean)
+    }
+
+    @Test
+    @OptIn(SculkExperimental::class)
+    fun `a probe turns a stack the server cannot build into a broken id rather than an exception`() {
+        val source = FakeCustomItemSource("Gems").apply {
+            define(Key.key("gems:opal"))
+            load()
+        }
+        items.register(source)
+        val probe = items.probe(listOf("gems:opal"))
+        assertInstanceOf(SculkFailure.OperationFailed::class.java, probe.broken["gems:opal"])
+        assertTrue(probe.untried.isEmpty())
+    }
+
+    @Test
+    @OptIn(SculkExperimental::class)
+    fun `a probe of nothing is clean`() {
+        assertTrue(items.probe(emptyList()).isClean)
     }
 }

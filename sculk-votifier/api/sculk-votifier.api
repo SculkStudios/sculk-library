@@ -1,3 +1,23 @@
+public final class studio/sculk/votifier/NuVotifierInstall {
+	public static final field CONFIG_FILE Ljava/lang/String;
+	public static final field Companion Lstudio/sculk/votifier/NuVotifierInstall$Companion;
+	public static final field KEY_DIRECTORY Ljava/lang/String;
+	public final fun getAcceptsV1 ()Z
+	public final fun getHost ()Ljava/lang/String;
+	public final fun getKeys ()Lstudio/sculk/votifier/VotifierKeys;
+	public final fun getPort ()Ljava/lang/Integer;
+	public final fun getProblems ()Ljava/util/List;
+	public final fun getTokens ()Ljava/util/Map;
+	public final fun hasSameKeys (Lstudio/sculk/votifier/VotifierKeys;)Z
+	public final fun toReceiverSettings (Lstudio/sculk/votifier/VoteReceiverSettings;)Lstudio/sculk/votifier/VoteReceiverSettings;
+	public static synthetic fun toReceiverSettings$default (Lstudio/sculk/votifier/NuVotifierInstall;Lstudio/sculk/votifier/VoteReceiverSettings;ILjava/lang/Object;)Lstudio/sculk/votifier/VoteReceiverSettings;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class studio/sculk/votifier/NuVotifierInstall$Companion {
+	public final fun read (Ljava/nio/file/Path;)Lstudio/sculk/SculkResult;
+}
+
 public final class studio/sculk/votifier/Vote {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/UUID;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;)V
 	public fun equals (Ljava/lang/Object;)Z
@@ -122,6 +142,7 @@ public final class studio/sculk/votifier/VoteRejection$Reason : java/lang/Enum {
 	public static final field TIMEOUT Lstudio/sculk/votifier/VoteRejection$Reason;
 	public static final field UNKNOWN_SERVICE Lstudio/sculk/votifier/VoteRejection$Reason;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getRemedy ()Ljava/lang/String;
 	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/votifier/VoteRejection$Reason;
 	public static fun values ()[Lstudio/sculk/votifier/VoteRejection$Reason;
 }
@@ -162,6 +183,7 @@ public final class studio/sculk/votifier/VotifierKeys {
 	public final fun getPublicKey ()Ljava/security/interfaces/RSAPublicKey;
 	public final fun getPublicKeyText ()Ljava/lang/String;
 	public fun hashCode ()I
+	public final fun matches (Ljava/lang/String;Ljava/lang/String;)Z
 	public final fun save (Ljava/nio/file/Path;)Lstudio/sculk/SculkResult;
 	public fun toString ()Ljava/lang/String;
 }

@@ -87,6 +87,7 @@ own version, so modules need no version.
 | `codegen()` | off | Compiles [annotated commands and listeners](/guides/codegen/); needs the KSP plugin |
 | `optInExperimental()` | off | Every Kotlin compilation opts in to `@SculkExperimental`, so no file needs `@OptIn` |
 | `minimize()` | off | `SHADE` only: leaves out shaded classes the plugin never reaches; see [minimise the jar](#minimise-the-jar) (experimental) |
+| `docsManifest(className)` | unset | `sculkDocsManifest` writes `build/sculk/docs-manifest.json` from that class's `manifest()`; see [docs manifest](/guides/docs-manifest/) (experimental) |
 
 `modules("paper", "config")` and `module("commands-paper")` take module names with or without `sculk-`.
 `pluginDependency(name) { required; load; joinClasspath; bootstrap }` declares another plugin; `load` is

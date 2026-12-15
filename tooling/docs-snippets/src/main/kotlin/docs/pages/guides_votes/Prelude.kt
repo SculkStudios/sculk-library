@@ -14,6 +14,7 @@ import studio.sculk.getOrThrow
 import studio.sculk.map
 import studio.sculk.paper.withEntity
 import studio.sculk.text.send
+import studio.sculk.votifier.NuVotifierInstall
 import studio.sculk.votifier.Vote
 import studio.sculk.votifier.VoteAck
 import studio.sculk.votifier.VoteReceiver

@@ -16,5 +16,7 @@ kotlin {
 
 dependencies {
     api(project(":sculk-coroutines"))
+    // Reads the format of an installed NuVotifier's config.yml; NuVotifier itself is never a dependency.
+    implementation(libs.snakeyaml.engine)
     testImplementation(project(":sculk-testkit"))
 }

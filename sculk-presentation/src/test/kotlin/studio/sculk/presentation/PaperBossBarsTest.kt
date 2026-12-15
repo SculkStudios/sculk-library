@@ -29,6 +29,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
+import kotlin.time.Duration.Companion.seconds
 
 /** What a shared bar sends each player on a server, and when, without one. */
 class PaperBossBarsTest {
@@ -107,6 +108,19 @@ class PaperBossBarsTest {
         assertEquals("<red>Alex left", PlainTextComponentSerializer.plainText().serialize(bar.name()))
         assertEquals(0.25f, bar.progress())
         assertEquals(BossBar.Color.RED, event.color)
+    }
+
+    @Test
+    fun `a bar shown for a duration closes once it passes, and expiring it again restarts the time`() {
+        val bar = bars.show("Votes", 2.seconds)
+        executor.tick(39)
+        assertTrue(bar.isOpen)
+        bar.expireAfter(2.seconds)
+        executor.tick(20)
+        assertTrue(bar.isOpen)
+        executor.tick(25)
+        assertFalse(bar.isOpen)
+        assertEquals(1, hidden("Steve").size)
     }
 
     @Test

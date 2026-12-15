@@ -58,6 +58,7 @@ fun describe(text: String): String =
 | `onSuccess { }`, `onFailure { }` | Side effects on one branch; return the result unchanged. |
 | `getOrThrow()` | The value, or throws `SculkFailureException` carrying the failure and its cause. |
 | `isSuccess`, `isFailure` | Which branch it is. |
+| `toFuture()` | A completed `CompletableFuture` of the value, or one failed with `SculkFailureException`, for a Java-facing API. Experimental. |
 
 ```kotlin
 import studio.sculk.SculkResult

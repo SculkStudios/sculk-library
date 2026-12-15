@@ -12,6 +12,7 @@ import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.execution.SculkScope
+import studio.sculk.flatMap
 import studio.sculk.getOrNull
 import studio.sculk.map
 import studio.sculk.paper.PaperRuntime
@@ -127,6 +128,34 @@ public class CustomItems internal constructor(private val pluginScope: SculkScop
             )
         if (amount !in 1..material.maxStackSize) return invalidAmount(ref.key, amount, material.maxStackSize)
         return SculkResult.success(ItemStack(material, amount))
+    }
+
+    /**
+     * Tries to make one of each item [ids] names, as [create] by [ItemRef] would, so ids read from
+     * configuration are checked once at startup or by a doctor rather than when a player is owed one.
+     * An id that does not parse, that nothing knows, or whose stack cannot be built is in
+     * [ItemProbe.broken]; one whose plugin has not loaded its items yet is in [ItemProbe.untried],
+     * never broken, since it may exist a moment later. Any thread, as [create].
+     */
+    @SculkExperimental
+    public fun probe(ids: Collection<String>): ItemProbe {
+        val broken = linkedMapOf<String, SculkFailure>()
+        val untried = linkedSetOf<String>()
+        val loading = linkedSetOf<String>()
+        for (id in ids.distinct()) {
+            val made = ItemRef.parse(id).flatMap { ref -> SculkResult.catching("make the item $id") { create(ref, 1) }.flatMap { it } }
+            when (made) {
+                is SculkResult.Success -> Unit
+
+                is ItemsNotLoaded -> {
+                    untried += id
+                    loading += made.plugin
+                }
+
+                is SculkFailure -> broken[id] = made
+            }
+        }
+        return ItemProbe(broken, untried, loading.toList())
     }
 
     /**

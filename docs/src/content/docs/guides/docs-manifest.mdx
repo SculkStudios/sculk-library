@@ -1,0 +1,131 @@
+---
+title: Docs manifest
+description: "Write a docs-manifest.json from the plugin's own config types, permissions and commands, so a docs site renders its reference tables from the code that defines them."
+module: sculk-core, sculk-config, sculk-permissions, sculk-commands, sculk-gradle-plugin
+since: '6.3'
+runs: any
+support:
+  paper: { level: full, note: 'built at build time on the test class path; no server runs' }
+  folia: { level: full, note: 'as on Paper' }
+  canvas: { level: full, note: 'as on Paper' }
+  velocity: { level: full, note: 'as on Paper' }
+compiled: true
+---
+
+import { Aside } from '~/components/mdx';
+
+A plugin's reference pages list the same things its code declares: every config key with its type and
+default, every permission, every command form and every placeholder. Written by hand, they drift. The
+docs manifest is that list as data, built from the declarations themselves and written to
+`build/sculk/docs-manifest.json` by the [Gradle plugin](/start/gradle-plugin/), so a docs site renders its
+tables from it and fails when a name it expects is gone.
+
+## Describe the plugin
+
+`DocsManifest.build { }` collects the parts, each from the declaration that already exists:
+
+```kotlin
+import studio.sculk.command.commands
+import studio.sculk.config.config
+import studio.sculk.permission.permissions
+
+object VotesDocs {
+    fun manifest(): DocsManifest = DocsManifest.build {
+        config("config.yml", VotesConfig.serializer(), VotesConfig())
+        permissions(VotePermissions)
+        commands(
+            listOf(votesCommand),
+            history = mapOf("/votes reload" to DocsHistory(since = "2.1.0")),
+        )
+        placeholder(
+            "%votes_site_votes_<site>%",
+            example = "12",
+            type = "int",
+            description = "Votes this player cast on <site>.",
+        )
+    }
+}
+```
+
+- **`config(file, serializer, defaults)`** walks the config type with the values `defaults` writes,
+  without a file on disk. Each setting is a key at its dotted path, `vote-party.required-votes`, with its
+  type (`string`, `int`, `decimal`, `boolean`, `choice`, `secret`), the typed default and its `@Comment`
+  as the description. A list or a map is one key of type `list` or `map` whose default is its default
+  entries; the settings inside its entries follow as `rewards[].weight` and `menus.*.title`, with no
+  default of their own. A secret never shows a default, nor does a list or section that holds one. Pass
+  the same options block as `ConfigFile.load` when the file needs your serializers module.
+- **`permissions(group)`** lists every permission the group declares, in order, with its default as
+  `plugin.yml` writes it (`true`, `false`, `op`, `not op`) and the children a holder is granted.
+- **`commands(specs)`** lists every form of each command, whoever may use it: the usage line, the
+  innermost permission on its path, whether the console may run it, and its description.
+- **`placeholder(...)`** adds a placeholder as server owners write it, with an example value.
+
+## History
+
+`since`, `deprecated` (what replaces it) and `removed` are optional on every entry and written only
+when set. On a config property they come from `@ConfigHistory`:
+
+```kotlin nocompile
+@Comment("Votes needed to start a party.")
+@ConfigHistory(since = "2.0.0", deprecated = "party.goal")
+val requiredVotes: Int = 50
+```
+
+Permissions take a `history` map by node and commands one by usage prefix, the longest prefix a form's
+usage starts with deciding, so `"/votes admin"` covers every admin form.
+
+## Write it from the build
+
+Name the class in the build script; `sculkDocsManifest` runs its `manifest()` and writes the JSON:
+
+```kotlin title="build.gradle.kts"
+sculk {
+    docsManifest("studio.votes.VotesDocs")
+}
+```
+
+```bash
+./gradlew sculkDocsManifest   # writes build/sculk/docs-manifest.json
+```
+
+The function runs on the **test** runtime class path, in a JVM of the project's toolchain. Building the
+config part means encoding the defaults, which only running code can do, so the manifest cannot be read
+from class files; keeping the function in `src/test/kotlin` keeps it out of the plugin jar and lets it use
+the published fakes. It may be a method of a Kotlin `object`, a static method, or a top-level function
+of a file whose facade class you name. The manifest records the plugin's id and version from
+`sculk { }`, and the short commit hash of `HEAD` as its `source` when the project is a git checkout;
+set the task's `source` to record something else. The task is skipped until `docsManifest` names a
+class, and is cached like any other build step.
+
+<Aside type="tip">
+Snapshot the JSON in a test, `assertEquals(expected, VotesDocs.manifest().json("votes", "dev", null))`,
+so a change to a key, a default or a permission shows up in review.
+</Aside>
+
+## The file
+
+Each entry is one line of the file, so a diff shows one changed key, permission or command per line.
+
+```json long-lines
+{
+  "plugin": "votes",
+  "version": "2.9.0",
+  "source": "7fb7235",
+  "config": [
+    { "file": "config.yml", "key": "vote-party.required-votes", "type": "int", "default": 50, "description": "Votes needed to start a party.", "since": "2.0.0" }
+  ],
+  "permissions": [
+    { "node": "votes.admin.reload", "default": "op", "description": "Reload the configuration", "children": [] }
+  ],
+  "commands": [
+    { "name": "votes", "aliases": ["v"], "usage": "/votes reload", "permission": "votes.admin.reload", "console": true, "description": "Reload the configuration.", "since": "2.1.0" }
+  ],
+  "placeholders": [
+    { "key": "%votes_site_votes_<site>%", "example": "12", "type": "int", "description": "Votes this player cast on <site>." }
+  ]
+}
+```
+
+Every part is present even when empty, in the order the builder added its entries. Documenting one key,
+node, usage or placeholder twice is a wiring bug and throws. `DocsManifest` and the builder extensions are
+experimental.

@@ -10,9 +10,11 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.command.CommandResult
 import studio.sculk.command.command
 import studio.sculk.permission.Permission
+import studio.sculk.permission.PermissionCheck
 import studio.sculk.permission.PermissionDefault
 import studio.sculk.permission.PermissionGroup
 import studio.sculk.permission.PermissionResolver
+import studio.sculk.permission.hasPermission
 
 private object VotePermissions : PermissionGroup("votes") {
     val points = permission("points", "See your points", PermissionDefault.EVERYONE)
@@ -130,5 +132,19 @@ class FakeCommandSourceTest {
         admin.deny("votes.points.others")
         commands.run(admin, "votes others").endsAs(CommandResult.UnknownCommand::class)
         commands.run(admin, "votes").succeeds()
+    }
+
+    @Test
+    fun `any admin child is held through a granted parent and lost when every child is denied`() {
+        val anyAdmin = PermissionCheck.anyOf(VotePermissions.reload, VotePermissions.reset)
+        val steve = player()
+        assertFalse(steve.hasPermission(anyAdmin))
+        steve.grant("votes.admin")
+        assertTrue(steve.hasPermission(anyAdmin), "the parent passes both children down")
+        steve.deny("votes.admin.reload")
+        assertTrue(steve.hasPermission(anyAdmin))
+        steve.deny("votes.admin.reset")
+        assertFalse(steve.hasPermission(anyAdmin))
+        assertTrue(FakeCommandSource.console().hasPermission(VotePermissions.anyChild()))
     }
 }
