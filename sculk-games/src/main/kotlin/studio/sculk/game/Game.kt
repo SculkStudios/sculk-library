@@ -296,9 +296,10 @@ public class Game<S : Any> internal constructor(
         changeListeners += action
     }
 
+    // Queued like every other handler, so a transition the action asks for waits until it returns.
     internal fun runIfCurrent(generation: Long?, action: () -> Unit) {
         locked {
-            if (!ending && (generation == null || generation == this.generation)) guarded(action)
+            later { if (!ending && (generation == null || generation == this.generation)) guarded(action) }
         }
     }
 

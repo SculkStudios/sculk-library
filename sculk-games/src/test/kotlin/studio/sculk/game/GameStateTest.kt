@@ -81,6 +81,34 @@ class GameStateTest {
     }
 
     @Test
+    fun `a transition asked for by after, every or a timer waits until that handler returns`() {
+        val triggers = mapOf<String, StateBuilder<Phase, Phase.Lobby>.(GameContext<Phase, Phase>.() -> Unit) -> Unit>(
+            "after" to { leave -> onEnter { after(1) { leave() } } },
+            "every" to { leave -> every(1) { leave() } },
+            "timer" to { leave -> timer(1) { leave() } },
+        )
+        triggers.forEach { (name, trigger) ->
+            val order = mutableListOf<String>()
+            val spec = plainGame {
+                state(Phase.Lobby) {
+                    trigger {
+                        order += "before"
+                        transition(Phase.Playing)
+                        order += "after, scope closed: ${scope.isClosed}, in ${game.state}"
+                    }
+                    onExit { order += "exit" }
+                }
+                state(Phase.Playing) { onEnter { order += "enter" } }
+            }
+            GameTester(spec).use { test ->
+                test.join("Alice")
+                test.advance(2)
+                assertEquals(listOf("before", "after, scope closed: false, in Lobby", "exit", "enter"), order, name)
+            }
+        }
+    }
+
+    @Test
     fun `a state that carries data is matched by its type and its handlers see the value`() {
         var announced: String? = null
         val spec = plainGame {
