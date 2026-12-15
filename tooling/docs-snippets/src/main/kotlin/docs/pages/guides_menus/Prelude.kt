@@ -1,6 +1,7 @@
 package docs.pages.guides_menus
 
 import docs.given.unreachable
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.Serializable
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.sound.Sound
@@ -10,11 +11,15 @@ import org.bukkit.entity.Player
 import org.junit.jupiter.api.Assertions.assertEquals
 import studio.sculk.config.ConfigFile
 import studio.sculk.getOrElse
+import studio.sculk.inventory.BrokenItems
 import studio.sculk.inventory.MenuConfig
 import studio.sculk.inventory.MenuInput
+import studio.sculk.inventory.MenuItemConfig
 import studio.sculk.inventory.MenuLayout
+import studio.sculk.inventory.MenuLeaveReason
 import studio.sculk.inventory.MenuSpec
 import studio.sculk.inventory.Menus
+import studio.sculk.inventory.SlotMenuConfig
 import studio.sculk.inventory.Workstation
 import studio.sculk.inventory.confirm
 import studio.sculk.inventory.menu
@@ -27,10 +32,15 @@ import studio.sculk.inventory.tabMenu
 import studio.sculk.inventory.testing.FakeMenu
 import studio.sculk.inventory.textPrompt
 import studio.sculk.inventory.tradeMenu
+import studio.sculk.item.CustomItems
 import studio.sculk.item.ItemSpec
 import studio.sculk.item.item
 import studio.sculk.placeholder.PlaceholderRegistry
+import studio.sculk.prompt.BedrockMode
+import studio.sculk.prompt.Prompts
+import studio.sculk.prompt.show
 import studio.sculk.task.getOrNull
+import studio.sculk.testkit.paper.FakePlayer
 
 // What the guide's prose says a plugin already holds.
 val menus: Menus get() = unreachable()
@@ -117,3 +127,37 @@ val shop: MenuSpec<Int> get() = unreachable()
 
 /** Reads a golden file of the test's resources. */
 fun golden(name: String): String = unreachable()
+
+data class Reel(val stopped: Boolean, val delay: Int, val icon: ItemSpec) {
+    fun step(): Reel = unreachable()
+
+    fun present(player: Player): Unit = unreachable()
+}
+
+val tickSound: Sound get() = unreachable()
+
+val rubyConfig: MenuItemConfig get() = unreachable()
+
+data class Spins(val left: Int) {
+    fun spent(): Spins = unreachable()
+}
+
+interface Wheel {
+    suspend fun spin(player: Player): String?
+}
+
+val wheel: Wheel get() = unreachable()
+val wheelIcon: ItemSpec get() = unreachable()
+
+@Serializable
+data class VoteSettings(val vote: SlotMenuConfig = SlotMenuConfig())
+
+val voteSettings: ConfigFile<VoteSettings> get() = unreachable()
+
+val prompts: Prompts get() = unreachable()
+
+/** The scope `runTest` gives a test. */
+val testScope: CoroutineScope get() = unreachable()
+
+/** The marker of the section before, as the plugin keeps it. */
+val broken: BrokenItems get() = unreachable()
