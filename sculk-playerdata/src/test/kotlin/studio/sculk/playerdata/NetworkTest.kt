@@ -283,6 +283,28 @@ class NetworkTest {
     }
 
     @Test
+    fun `saveAll names the players another server took over, beside those whose save failed`() = real {
+        val a = server("a", FailingStore(profiles("a"), alex)) { Profile() }
+        val b = server("b", profiles("b"), clock = clock(ahead = 1.hours)) { Profile() }
+        a.join(steve)
+        a.update(steve) { it.copy(coins = 2) }
+        b.join(steve)
+
+        val taken = assertInstanceOf(ProfilesNotSaved::class.java, a.saveAll())
+        assertEquals(listOf(steve), taken.players)
+        assertFalse(taken.kept)
+        assertFalse("stopping" in taken.describe(), taken.describe())
+        a.join(alex)
+        a.update(alex) { it.copy(coins = 3) }
+        val both = assertInstanceOf(ProfilesNotSaved::class.java, a.saveAll())
+
+        assertEquals(setOf(steve, alex), both.players.toSet())
+        assertFalse(both.kept)
+        assertTrue("$steve" in both.hint && "$alex" !in both.hint, both.hint)
+        assertEquals(1, failures.count { it is ProfilesNotSaved && steve in it.players }, "the log names a lost profile once")
+    }
+
+    @Test
     fun `a stalled handoff message never costs another player's lease`() = real {
         val network = FakeNetwork(background)
         val stalled = object : Network by network.node("a") {

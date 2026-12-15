@@ -437,7 +437,8 @@ With handoff on:
   player sees it.
 - **A stale server cannot overwrite.** Every save checks, in the same transaction as the write, that
   its server still holds the lease it took. One that does not fails with `ProfileOwnedElsewhere`,
-  writes nothing, and is reported to your log, so the newer copy is kept.
+  writes nothing, and is reported to your log, so the newer copy is kept. `saveAll()` then fails too,
+  with `ProfilesNotSaved` naming those players and `kept` false.
 - **A crashed server does not lock players out for long.** Leases are renewed every third of `lease`
   (30 s by default). A server that stops renewing loses its players after `lease`; a server that
   restarts with the same id frees what it held at once.

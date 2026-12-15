@@ -152,7 +152,7 @@ public class PlayerSessions<T : Any>(
         scope.launch(work) {
             while (true) {
                 delay(settings.autosaveEvery)
-                saveChanged(kept = true)?.let(onFailure::report)
+                saveChanged().notSaved(kept = true)?.let(onFailure::report)
             }
         }
         if (leases == null) {
@@ -445,7 +445,9 @@ public class PlayerSessions<T : Any>(
     override suspend fun saveAll(): SculkResult<Unit> {
         if (closed) return closedFailure()
         refusedInTransaction("save the '$name' profiles")?.let { return it }
-        return saveChanged(kept = true) ?: SculkResult.ok()
+        val unsaved = saveChanged()
+        val reason = unsaved.reason ?: unsaved.lostReason ?: return SculkResult.ok()
+        return ProfilesNotSaved(name, unsaved.failed + unsaved.lost, reason, kept = unsaved.lost.isEmpty(), lost = unsaved.lost)
     }
 
     // The copy in memory would count as saved while the caller's transaction can still roll the save back.
@@ -723,19 +725,27 @@ public class PlayerSessions<T : Any>(
         )
     }
 
-    /** Saves every changed profile in turn; the failure names each one that did not save. Lost profiles are reported apart. */
-    private suspend fun saveChanged(kept: Boolean): ProfilesNotSaved? {
+    /** The changed profiles a round of saves left unsaved: those whose save [failed], and those another server took over. */
+    private class Unsaved(val failed: List<UUID>, val reason: SculkFailure?, val lost: List<UUID>, val lostReason: SculkFailure?)
+
+    private fun Unsaved.notSaved(kept: Boolean): ProfilesNotSaved? = reason?.let { ProfilesNotSaved(name, failed, it, kept) }
+
+    /** Saves every changed profile in turn. Reports a profile as lost once, the first time a save finds it taken over. */
+    private suspend fun saveChanged(): Unsaved {
         val failed = mutableListOf<UUID>()
         var first: SculkFailure? = null
         val lost = mutableListOf<UUID>()
         var lostReason: SculkFailure? = null
+        val found = mutableListOf<UUID>()
         for (entry in entries.values.toList()) {
-            if (!entry.needsSave) continue
+            if (!entry.isDirty) continue
+            val known = entry.lost != null
             when (val result = save(entry)) {
                 is SculkResult.Success -> Unit
 
                 is ProfileOwnedElsewhere -> {
                     lost += entry.id
+                    if (!known) found += entry.id
                     if (lostReason == null) lostReason = result
                 }
 
@@ -745,8 +755,8 @@ public class PlayerSessions<T : Any>(
                 }
             }
         }
-        lostReason?.let { onFailure.report(ProfilesNotSaved(name, lost, it, kept = false)) }
-        return first?.let { ProfilesNotSaved(name, failed, it, kept) }
+        if (found.isNotEmpty()) lostReason?.let { onFailure.report(ProfilesNotSaved(name, found, it, kept = false)) }
+        return Unsaved(failed, first, lost, lostReason)
     }
 
     private fun unloadIdle() {
@@ -830,7 +840,7 @@ public class PlayerSessions<T : Any>(
         val leased = leases?.let { entries.values.filter { entry -> entry.generation != 0L }.map { it.id } }.orEmpty()
         if (entries.values.any { it.needsSave } || leased.isNotEmpty()) {
             val saving = CoroutineScope(Dispatchers.IO).async {
-                val failure = saveChanged(kept = false)
+                val failure = saveChanged().notSaved(kept = false)
                 leases?.releaseAll(leased)?.let { if (it is SculkFailure) onFailure.report(it) }
                 failure
             }
