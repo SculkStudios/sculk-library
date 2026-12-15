@@ -112,7 +112,13 @@ public class MetadataMojo extends AbstractSculkMojo {
         requireSupportedPackaging();
         String main = requireMainClass();
         SculkModules modules = modules();
-        List<String> libraries = loadedLibraries(modules).stream().map(artifact -> coordinates(artifact).toString()).toList();
+        List<String> libraries = loadedLibraries(modules).stream().map(artifact -> {
+            String classifier = artifact.getClassifier();
+            if (classifier == null || classifier.isEmpty()) {
+                return coordinates(artifact).toString();
+            }
+            return artifact.getGroupId() + ":" + artifact.getArtifactId() + ":jar:" + classifier + ":" + artifact.getBaseVersion();
+        }).toList();
         boolean velocity = flavour == PluginFlavour.VELOCITY;
         String loader = flavour == PluginFlavour.PAPER && !libraries.isEmpty() ? loaderClass(main) : null;
         List<studio.sculk.tooling.PluginDependency> dependencies = pluginDependencies == null

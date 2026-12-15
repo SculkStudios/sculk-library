@@ -26,7 +26,7 @@ public abstract class GenerateSculkLoader : DefaultTask() {
     @get:Input @get:Optional
     public abstract val loaderClass: Property<String>
 
-    /** `group:artifact:version` of every library the server loads. */
+    /** Maven Resolver of every library the server loads. */
     @get:Input public abstract val libraries: ListProperty<String>
 
     /** Repositories, id to URL, tried after the Central mirror. */

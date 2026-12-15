@@ -119,6 +119,9 @@ dependencies {
 }
 ```
 
+For a classified jar such as `sculkLibrary("com.example:variants:1:linux")`, both loaders request
+`com.example:variants:jar:linux:1`. If the file has no unambiguous Maven jar name, move it to `implementation` to shade it.
+
 `libraries:` in `plugin.yml` can only name artifacts on Maven Central, and the server never relocates them. A
 Paper plugin can add more repositories to its loader with
 `libraryRepository("codemc", "https://repo.codemc.io/repository/maven-releases/")`. Anything in `implementation`

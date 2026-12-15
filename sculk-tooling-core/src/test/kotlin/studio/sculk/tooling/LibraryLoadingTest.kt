@@ -50,6 +50,7 @@ class LibraryLoadingTest {
     @Test
     fun `only snapshot versions count as snapshots`() {
         assertTrue(LibraryLoading.isSnapshot("a:b:1.0-SNAPSHOT"))
+        assertTrue(LibraryLoading.isSnapshot("a:b:jar:linux:1.0-SNAPSHOT"))
         assertFalse(LibraryLoading.isSnapshot("a:b:1.0"))
         assertFalse(LibraryLoading.isSnapshot("a:b"))
     }

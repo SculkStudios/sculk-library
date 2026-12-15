@@ -11,7 +11,9 @@ import org.junit.jupiter.params.provider.MethodSource
 import org.w3c.dom.Element
 import java.io.File
 import java.util.concurrent.TimeUnit
+import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
@@ -237,6 +239,44 @@ class SculkMavenPluginFunctionalTest {
         assertFalse(entries.any { it.startsWith("kotlin/") }, "Kotlin is loaded, not shaded")
         assertFalse(entries.any { it.startsWith("net/luckperms/") })
         assertTrue(projectDir.resolve("target/sculk/doctor.json").readText().contains("\"errors\": 0"))
+    }
+
+    @Test
+    fun `Bukkit libraries select both classified jars and leave the main jar out`() {
+        val base = "repo/com/example/variants/1/variants-1"
+        write(
+            "$base.pom",
+            """
+            <project><modelVersion>4.0.0</modelVersion><groupId>com.example</groupId>
+            <artifactId>variants</artifactId><version>1</version></project>
+            """,
+        )
+        val variants =
+            mapOf("" to TempDir::class.java, "-linux-x86_64" to MethodSource::class.java, "-win" to ParameterizedTest::class.java)
+        variants.forEach { (suffix, type) ->
+            val entry = type.name.replace('.', '/') + ".class"
+            ZipOutputStream(projectDir.resolve("$base$suffix.jar").outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry(entry))
+                checkNotNull(type.getResourceAsStream("/$entry")).use { it.copyTo(zip) }
+            }
+        }
+        val dependencies = listOf("linux-x86_64", "win").joinToString("\n") {
+            dependency("variants", group = "com.example", version = "1")
+                .replace("</dependency>", "<classifier>$it</classifier></dependency>")
+        }
+        pom(dependencies, "<mainClass>com.example.Hud</mainClass>")
+        val pom = projectDir.resolve("pom.xml")
+        val repo = "<repository><id>variants</id><url>${projectDir.resolve("repo").toURI()}</url></repository>"
+        pom.writeText(pom.readText().replace("<repositories>", "<repositories>$repo"))
+        build(mavens().first().launcher, "generate-resources")
+        val text = projectDir.resolve("target/generated-resources/sculk/plugin.yml").readText()
+        val selected = Regex("com.example:variants:jar:([^:]+):1").findAll(text).map { it.groupValues[1] }.toList()
+        assertFalse(text.contains("com.example:variants:1"), text)
+        assertEquals(listOf("linux-x86_64", "win"), selected.sorted(), text)
+        selected.forEach { classifier ->
+            val expected = variants.getValue("-$classifier").name.replace('.', '/') + ".class"
+            ZipFile(projectDir.resolve("$base-$classifier.jar")).use { assertTrue(it.getEntry(expected) != null, expected) }
+        }
     }
 
     @Test

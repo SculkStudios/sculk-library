@@ -10,7 +10,9 @@ import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
 import java.io.File
+import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 
 /**
  * Builds small plugins the way an author would: the plugin and every Sculk module come from the repository
@@ -451,6 +453,47 @@ class SculkPluginFunctionalTest {
         val result = runner(gradleVersion, "generateSculkMetadata").buildAndFail()
         assertTrue(result.output.contains("sculk-paper runs on Paper, not on a Velocity proxy."), result.output)
         assertTrue(result.output.contains("There is no Sculk module named 'sculk-nope'."), result.output)
+    }
+
+    @ParameterizedTest
+    @MethodSource("gradleVersions")
+    fun `the Paper loader selects both classified jars and leaves the main jar out`(gradleVersion: String) {
+        val base = "repo/com/example/variants/1/variants-1"
+        write(
+            "$base.pom",
+            """
+            <project><modelVersion>4.0.0</modelVersion><groupId>com.example</groupId>
+            <artifactId>variants</artifactId><version>1</version></project>
+            """,
+        )
+        val variants =
+            mapOf("" to TempDir::class.java, "-linux-x86_64" to MethodSource::class.java, "-win" to ParameterizedTest::class.java)
+        variants.forEach { (suffix, type) ->
+            val entry = type.name.replace('.', '/') + ".class"
+            ZipOutputStream(projectDir.resolve("$base$suffix.jar").outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry(entry))
+                checkNotNull(type.getResourceAsStream("/$entry")).use { it.copyTo(zip) }
+            }
+        }
+        fixture(
+            header("PAPER") + """
+            repositories { maven { url = uri("repo") }; maven("$repository") }
+            dependencies {
+                sculkLibrary("com.example:variants:1:linux-x86_64")
+                sculkLibrary("com.example:variants:1:win")
+            }
+            sculk { mainClass = "com.example.Hud" }
+            """,
+        )
+        runner(gradleVersion, "generateSculkLoader").build()
+        val text = projectDir.resolve("build/generated/sculk/loader/com/example/SculkLibraryLoader.java").readText()
+        val selected = Regex("com.example:variants:jar:([^:]+):1").findAll(text).map { it.groupValues[1] }.toList()
+        assertFalse(text.contains("com.example:variants:1"), text)
+        assertEquals(listOf("linux-x86_64", "win"), selected.sorted(), text)
+        selected.forEach { classifier ->
+            val expected = variants.getValue("-$classifier").name.replace('.', '/') + ".class"
+            ZipFile(projectDir.resolve("$base-$classifier.jar")).use { assertTrue(it.getEntry(expected) != null, expected) }
+        }
     }
 
     @ParameterizedTest
