@@ -271,10 +271,22 @@ internal class CrossingTracker(private val index: RegionIndex, private val event
         before: RegionSet,
         after: RegionSet,
     ): List<RegionCrossing> {
-        val crossings = ArrayList<RegionCrossing>(0)
-        before.forEach { if (!after.contains(it.name)) crossings += RegionLeft(player, it, cause, to.world, to.x, to.y, to.z) }
-        after.forEach { if (!before.contains(it.name)) crossings += RegionEntered(player, it, cause, to.world, to.x, to.y, to.z) }
+        if (before.hasSameNames(after)) return emptyList()
+        val crossings = ArrayList<RegionCrossing>()
+        val staying = after.nameCheck()
+        val known = before.nameCheck()
+        before.forEach { if (!staying(it.name)) crossings += RegionLeft(player, it, cause, to.world, to.x, to.y, to.z) }
+        after.forEach { if (!known(it.name)) crossings += RegionEntered(player, it, cause, to.world, to.x, to.y, to.z) }
         return crossings
+    }
+
+    private fun RegionSet.hasSameNames(other: RegionSet): Boolean = size == other.size && indices.all { this[it].name == other[it].name }
+
+    // Building a hash set pays off only past a few regions, and most players stand in fewer.
+    private fun RegionSet.nameCheck(): (String) -> Boolean {
+        if (size <= SCANNED_REGIONS) return { name -> name in this }
+        val names = mapTo(HashSet()) { it.name }
+        return { name -> name in names }
     }
 
     private fun decide(proposal: Proposal): Boolean = proposal.crossings.all { crossing ->
@@ -298,5 +310,9 @@ internal class CrossingTracker(private val index: RegionIndex, private val event
             }
         }
         move.crossings.forEach(events::observe)
+    }
+
+    private companion object {
+        const val SCANNED_REGIONS = 8
     }
 }

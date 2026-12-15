@@ -144,6 +144,21 @@ class MoveListenerTest {
         assertTrue(asked.isEmpty())
     }
 
+    @Test
+    fun `crossings among many regions fire in the sets' order, for those that changed only`() {
+        val shared = (0 until 50).map { Region("shared-%02d".format(it), Cuboid.between(OVERWORLD, 200, 0, 0, 240, 100, 9)) }
+        val left = (0 until 20).map { Region("west-%02d".format(it), Cuboid.between(OVERWORLD, 200, 0, 0, 219, 100, 9)) }
+        val right = (0 until 20).map { Region("east-%02d".format(it), Cuboid.between(OVERWORLD, 220, 0, 0, 240, 100, 9)) }
+        index.putAll(shared + left + right)
+        teleport(50.0, 205.0)
+        happened.clear()
+        move(219.5, 220.5)
+        assertEquals(left.map { "out ${it.name}" } + right.map { "in ${it.name}" }, happened)
+        happened.clear()
+        move(220.5, 221.5)
+        assertTrue(happened.isEmpty())
+    }
+
     private fun world(name: String): World = Proxy.newProxyInstance(World::class.java.classLoader, arrayOf(World::class.java)) {
             self,
             method,
