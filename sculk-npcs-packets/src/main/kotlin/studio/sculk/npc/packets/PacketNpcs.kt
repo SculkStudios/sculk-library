@@ -177,12 +177,20 @@ public class PacketNpcs(
     private inner class Host : NpcHost {
         override fun world(viewer: UUID): WorldKey? = Bukkit.getPlayer(viewer)?.world?.let { WorldKey(it.key.asString()) }
 
-        override fun renderName(viewer: UUID, npc: UUID, then: (Component?) -> Unit) {
-            val player = Bukkit.getPlayer(viewer) ?: return
-            val drawn = npcs[npc] ?: return
+        override fun renderName(viewer: UUID, npc: UUID, never: () -> Unit, then: (Component?) -> Unit) {
+            val player = Bukkit.getPlayer(viewer)
+            val drawn = npcs[npc]
+            if (player == null || drawn == null) never() else onPlayer(player, never) { then(drawn.nameFor(player)) }
+        }
+
+        override fun onViewer(viewer: UUID, work: () -> Unit) {
+            Bukkit.getPlayer(viewer)?.let { onPlayer(it, {}, work) }
+        }
+
+        private fun onPlayer(player: Player, never: () -> Unit, work: () -> Unit) {
             val context = ExecutionContext.Entity(player.ref)
             if (executor.owns(context)) {
-                then(drawn.nameFor(player))
+                work()
                 return
             }
             try {
@@ -190,11 +198,14 @@ public class PacketNpcs(
                     context,
                     0,
                     object : SculkExecutor.Work {
-                        override fun run() = then(drawn.nameFor(player))
+                        override fun run() = work()
+
+                        override fun retired() = never()
                     },
                 )
             } catch (_: IllegalStateException) {
-                // Shutting down: the name would never be shown.
+                // Shutting down: nothing more is shown.
+                never()
             }
         }
 

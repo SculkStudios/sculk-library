@@ -39,8 +39,14 @@ internal interface NpcHost {
     /** The world [viewer] is in, or null when offline. Any thread. */
     fun world(viewer: UUID): WorldKey?
 
-    /** Renders [npc]'s name for [viewer] on the viewer's own thread and hands it to [then] there; nothing when they left. */
-    fun renderName(viewer: UUID, npc: UUID, then: (Component?) -> Unit)
+    /**
+     * Renders [npc]'s name for [viewer] on the viewer's own thread and hands it to [then] there. When that will
+     * never happen, as once they left, [never] runs instead, on any thread.
+     */
+    fun renderName(viewer: UUID, npc: UUID, never: () -> Unit = {}, then: (Component?) -> Unit)
+
+    /** Runs [work] on [viewer]'s own thread: at once when the caller owns them, never when they left. */
+    fun onViewer(viewer: UUID, work: () -> Unit)
 
     /** [viewer] clicked [npc]; called on the viewer's own thread. */
     fun click(viewer: UUID, npc: UUID, button: NpcClick.Button)
@@ -317,13 +323,21 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
 
         /** Shows [skin] from now: a client reads a skin only when the entry is added, so each viewer gets the NPC again. */
         fun reskin(skin: ProfileTextures) {
-            synchronized(lock) {
+            val watching = synchronized(lock) {
                 if (ended) return
                 textures = skin
-                shown.toMap().forEach { (viewer, named) ->
-                    hide(viewer)
-                    show(viewer, named.name)
-                }
+                shown.keys.toList()
+            }
+            watching.forEach { viewer -> host.onViewer(viewer) { redraw(viewer) } }
+        }
+
+        // On the viewer's thread, so they stay in the world they are in. From another one the entity's id may be a real
+        // entity's, which must not get this NPC's equipment; the NPC is drawn again when they are back near it.
+        private fun redraw(viewer: UUID) {
+            synchronized(lock) {
+                val named = shown[viewer] ?: return
+                hide(viewer)
+                if (host.world(viewer) == body.world) show(viewer, named.name)
             }
         }
 
@@ -353,20 +367,26 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
     /** The per-viewer names of one mannequin, read by the metadata guard on network threads. */
     inner class MannequinNames(private val id: UUID, private val entityId: Int, val world: WorldKey, private val shared: Component?) {
         private val names = ConcurrentHashMap<UUID, Named>()
-        private val pending: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
+
+        // Viewers whose name renders, each with a token of that render: one asked for before they left answers nobody after.
+        private val pending = ConcurrentHashMap<UUID, Any>()
 
         @Volatile private var ended = false
 
         /** The name the guard writes for [viewer]: theirs once rendered, until then the shared one while theirs renders. */
         internal fun nameFor(viewer: UUID): Component {
             names[viewer]?.let { return it.name ?: Component.empty() }
-            if (pending.add(viewer)) host.renderName(viewer, id) { name -> named(viewer, name) }
+            val render = Any()
+            if (pending.putIfAbsent(viewer, render) == null) {
+                host.renderName(viewer, id, never = { pending.remove(viewer, render) }) { name ->
+                    if (pending.remove(viewer, render)) named(viewer, name)
+                }
+            }
             // A guard called on the viewer's own thread, as ProtocolLib may on Paper, renders at once: this packet must carry it.
             return names[viewer]?.let { it.name ?: Component.empty() } ?: shared ?: Component.empty()
         }
 
         private fun named(viewer: UUID, name: Component?) {
-            pending.remove(viewer)
             if (ended) return
             // Gone to another world, where this id may be any entity; the name renders again when they are back.
             if (host.world(viewer) != world) {

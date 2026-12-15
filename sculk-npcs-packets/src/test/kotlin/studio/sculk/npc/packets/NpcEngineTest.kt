@@ -47,14 +47,21 @@ class NpcEngineTest {
     private val rendered = CopyOnWriteArrayList<UUID>()
     private val worlds = HashMap<UUID, WorldKey>()
     private val waiting = CopyOnWriteArrayList<() -> Unit>()
-    private var renderLater = false
+    private val offline = HashSet<UUID>()
+    private var afterWorldRead: () -> Unit = {}
+    private var workLater = false
     private val host = object : NpcHost {
-        override fun world(viewer: UUID): WorldKey = worlds[viewer] ?: world
+        override fun world(viewer: UUID): WorldKey = (worlds[viewer] ?: world).also { afterWorldRead() }
 
-        override fun renderName(viewer: UUID, npc: UUID, then: (Component?) -> Unit) {
+        override fun renderName(viewer: UUID, npc: UUID, never: () -> Unit, then: (Component?) -> Unit) {
+            if (viewer in offline) return never()
             rendered += viewer
             val name = Component.text("Hi ${if (viewer == steve.id) "Steve" else "Alex"}")
-            if (renderLater) waiting += { then(name) } else then(name)
+            onViewer(viewer) { then(name) }
+        }
+
+        override fun onViewer(viewer: UUID, work: () -> Unit) {
+            if (workLater) waiting += work else work()
         }
 
         override fun click(viewer: UUID, npc: UUID, button: NpcClick.Button) {
@@ -280,6 +287,25 @@ class NpcEngineTest {
     }
 
     @Test
+    fun `a new skin sends nothing of the NPC to a viewer who changed worlds, who gets it on coming back`() {
+        val npc = engine.draw(body(equipment = mapOf(EntityEquipment.Slot.MAIN_HAND to PacketItem("sword"))))
+        tickAt(steve.id, 1.0, 0.0)
+        received(steve.id)
+        workLater = true
+        npc.reskin(ProfileTextures("bmV3", null))
+        worlds[steve.id] = nether
+        packets.moveTo(steve.id, nether)
+        engine.recheck(steve.id)
+        waiting.single()()
+        val sent = received(steve.id)
+        assertEquals(emptyList<ClientboundPacket>(), sent.filter { it is EntityEquipment || it is SpawnEntity || it is DestroyEntities })
+        worlds[steve.id] = world
+        packets.moveTo(steve.id, world)
+        tickAt(steve.id, 1.0, 0.0)
+        assertEquals(ProfileTextures("bmV3", null), received(steve.id).filterIsInstance<PlayerInfoAdd>().single().textures)
+    }
+
+    @Test
     fun `a respawn takes everything away so the next tick draws it fresh, and closing cleans every client`() {
         val npc = engine.draw(body())
         tickAt(steve.id, 1.0, 0.0)
@@ -324,8 +350,35 @@ class NpcEngineTest {
     }
 
     @Test
+    fun `a viewer who left just as their name was asked for is named when they come back`() {
+        engine.nameMannequin(UUID.randomUUID(), 42, world, Component.text("Shared"))
+        val fromServer = EntityMetadata(42, EntityValues.of { set(EntityField.CUSTOM_NAME, Component.text("Shared")) })
+        // They leave once the packet's mannequin is found, and nobody is there to render for.
+        afterWorldRead = {
+            afterWorldRead = {}
+            offline += steve.id
+            engine.left(steve.id)
+        }
+        packets.serverSends(steve.id, fromServer)
+        offline.clear()
+        val named = packets.serverSends(steve.id, fromServer) as EntityMetadata
+        assertEquals(Component.text("Hi Steve"), named.values.value(EntityField.CUSTOM_NAME))
+    }
+
+    @Test
+    fun `a name asked for before a viewer left is not theirs after they rejoin`() {
+        workLater = true
+        engine.nameMannequin(UUID.randomUUID(), 42, world, Component.text("Shared"))
+        packets.serverSends(steve.id, EntityMetadata(42, EntityValues.of { set(EntityField.CUSTOM_NAME, Component.text("Shared")) }))
+        engine.left(steve.id)
+        received(steve.id)
+        waiting.single()()
+        assertTrue(received(steve.id).isEmpty())
+    }
+
+    @Test
     fun `a mannequin's name rendered after its viewer changed worlds is not sent to them`() {
-        renderLater = true
+        workLater = true
         engine.nameMannequin(UUID.randomUUID(), 42, world, Component.text("Shared"))
         packets.serverSends(steve.id, EntityMetadata(42, EntityValues.of { set(EntityField.CUSTOM_NAME, Component.text("Shared")) }))
         received(steve.id)
