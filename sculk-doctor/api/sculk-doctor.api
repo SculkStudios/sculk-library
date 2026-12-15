@@ -1,6 +1,8 @@
 public final class studio/sculk/doctor/Doctor {
+	public static final field CHECK_FAILED Ljava/lang/String;
 	public static final field Companion Lstudio/sculk/doctor/Doctor$Companion;
 	public static final field DEFAULT_COMMAND Ljava/lang/String;
+	public static final field FACTS_FAILED Ljava/lang/String;
 	public static final field JSON_FILE Ljava/lang/String;
 	public static final field PERMISSION Ljava/lang/String;
 	public fun <init> (Lstudio/sculk/runtime/SculkRuntime;Lstudio/sculk/doctor/FactSource;Ljava/nio/file/Path;Lstudio/sculk/doctor/DoctorOptions;Lstudio/sculk/doctor/TestedAnchors;Ljava/util/List;Lstudio/sculk/text/Text;)V

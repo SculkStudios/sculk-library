@@ -53,7 +53,7 @@ public class DoctorReport(
         if (findings.isEmpty()) append("  every check passed\n")
     }
 
-    /** A JSON object with the context, the counts, every check that ran and every finding. */
+    /** A JSON object with the context, the counts, every check that ran and every finding with its subject and kind. */
     public fun toJson(): String = buildString {
         append("{\n")
         append("  \"plugin\": ${json(plugin)},\n")
@@ -72,7 +72,8 @@ public class DoctorReport(
                 findings.joinToString(",\n", "\n", "\n  ") { finding ->
                     "    {\"id\": ${json(finding.checkId)}, \"name\": ${json(nameOf(finding.checkId))}, " +
                         "\"severity\": ${json(finding.severity.name)}, \"message\": ${json(finding.message)}, " +
-                        "\"fix\": ${json(finding.fix)}, \"docs\": ${json(docsOf(finding.checkId))}}"
+                        "\"fix\": ${json(finding.fix)}, \"docs\": ${json(docsOf(finding.checkId))}, " +
+                        "\"subject\": ${json(finding.subject)}, \"kind\": ${json(finding.kind)}}"
                 },
             )
         }

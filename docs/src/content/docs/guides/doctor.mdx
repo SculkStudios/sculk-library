@@ -64,6 +64,35 @@ credential in a finding, such as a Discord webhook URL, a user and password in a
 `token=` or `password=` value, is written as `<redacted>`. The file is replaced in one step, so a reader
 never sees half a report.
 
+### Reading findings in code
+
+A finding's `message` and `fix` are English for people, and their wording may change. A plugin that sorts,
+folds or hides findings in its own view reads two experimental fields instead, also written to
+`doctor.json`: `subject`, what the finding is about, and `kind`, what was found. Both are null where a check
+has nothing to say.
+
+| Check | `subject` | `kind` |
+| --- | --- | --- |
+| SD101 | | `java-too-old` |
+| SD102 | the plugin, for the last two | `version-unreadable`, `below-floor`, `newer-than-tested`, `untested-version`, `older-build`, `proxy-other-major`, `proxy-older`, `api-version-too-new`, `outside-supported-range` |
+| SD103, SD105 | the plugin | |
+| SD104 | `Sculk` or `Kotlin` | |
+| SD106 | | `no-backend-module`, `no-backend-plugin` |
+| SD107 | the integration module, such as `sculk-vault` | `module-missing`, `integration-absent`, `integration-disabled`, `integration-older`, `integration-newer-major` |
+| SD108 | the jar's file name | |
+| SD109 | | `logged`, `logged-more` |
+| SD110 | the command, such as `/shop reset` | `unguarded`, `unconfirmed`, `dead-end` |
+| any | | `check-failed` (`Doctor.CHECK_FAILED`), `facts-failed` (`Doctor.FACTS_FAILED`) |
+
+```kotlin
+@OptIn(SculkExperimental::class)
+fun notInstalled(report: DoctorReport): List<String> = report.findings
+    .filter { it.checkId == "SD107" && it.kind == "integration-absent" }
+    .mapNotNull { it.subject }
+```
+
+Your own checks can set both too: `Finding(id, severity, message, fix, subject = ..., kind = ...)`.
+
 ### Before the plugin is ready
 
 Paper takes commands only until `start()` first suspends. A plugin that checks a licence or opens a

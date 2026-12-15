@@ -149,8 +149,18 @@ class RuntimeChecksTest {
         val optional = only(facts, "SD107").single()
         assertEquals(Severity.WARNING, optional.severity)
         assertTrue("LuckPerms is not installed" in optional.message, optional.message)
+        assertEquals("sculk-luckperms", optional.subject)
+        assertEquals("integration-absent", optional.kind)
         val required = facts.copy(options = DoctorOptions(requiredIntegrations = setOf("sculk-luckperms")))
         assertEquals(Severity.ERROR, only(required, "SD107").single().severity)
+    }
+
+    @Test
+    fun `a finding made with four arguments has no subject and no kind`() {
+        val finding = Finding("SD101", Severity.ERROR, "message", "fix")
+        assertEquals(null, finding.subject)
+        assertEquals(null, finding.kind)
+        assertEquals(Finding("SD101", Severity.ERROR, "message", "fix", subject = null, kind = null), finding)
     }
 
     @Test

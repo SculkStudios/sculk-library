@@ -100,7 +100,9 @@ public class Doctor(
             } catch (failure: Exception) {
                 val ids = checks.joinToString { it.id }
                 runtime.log.warn("Doctor facts for $ids could not be read.", failure)
-                return checks.map { Finding(it.id, Severity.ERROR, "Its facts could not be read: $failure", fixFor(it.id)) }
+                return checks.map {
+                    Finding(it.id, Severity.ERROR, "Its facts could not be read: $failure", fixFor(it.id), kind = FACTS_FAILED)
+                }
             }
             return checks.flatMap { check -> runCheck(check, own) }
         }
@@ -112,7 +114,7 @@ public class Doctor(
         throw failure
     } catch (failure: RuntimeException) {
         runtime.log.warn("Doctor check ${check.id} failed.", failure)
-        listOf(Finding(check.id, Severity.ERROR, "The check itself failed: $failure", fixFor(check.id)))
+        listOf(Finding(check.id, Severity.ERROR, "The check itself failed: $failure", fixFor(check.id), kind = CHECK_FAILED))
     }
 
     private fun fixFor(id: String): String {
@@ -210,5 +212,11 @@ public class Doctor(
 
         /** The report file in the plugin's data folder. */
         public const val JSON_FILE: String = "doctor.json"
+
+        /** The [Finding.kind] of a check that threw instead of reporting. */
+        public const val CHECK_FAILED: String = "check-failed"
+
+        /** The [Finding.kind] of a plugin check whose facts could not be read. */
+        public const val FACTS_FAILED: String = "facts-failed"
     }
 }

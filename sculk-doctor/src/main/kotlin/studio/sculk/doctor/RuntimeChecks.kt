@@ -67,6 +67,7 @@ public object RuntimeChecks {
                 Severity.ERROR,
                 "The server runs Java ${server.javaVersion}, but $why.",
                 "Start the server with Java $needed or newer.",
+                kind = "java-too-old",
             ),
         )
     }
@@ -92,6 +93,7 @@ public object RuntimeChecks {
                     Severity.WARNING,
                     "Velocity $running is a different major version from the $tested.version Sculk was tested on.",
                     "Run Velocity ${tested.version} (build ${tested.build}) or a newer $testedMajor.x release.",
+                    kind = "proxy-other-major",
                 ),
             )
 
@@ -101,6 +103,7 @@ public object RuntimeChecks {
                     Severity.WARNING,
                     "Velocity $running is older than the ${tested.version} Sculk was tested on.",
                     "Update Velocity to ${tested.version} (build ${tested.build}) or newer.",
+                    kind = "proxy-older",
                 ),
             )
 
@@ -116,6 +119,7 @@ public object RuntimeChecks {
                 Severity.WARNING,
                 "The server's Minecraft version could not be read from ${server.brand}.",
                 "Run a Paper, Folia or Canvas build that reports its version through ServerBuildInfo.",
+                kind = "version-unreadable",
             ),
         )
         val tested = when (server.kind) {
@@ -135,6 +139,7 @@ public object RuntimeChecks {
                         Severity.ERROR,
                         "$label $minecraft is older than ${TestedAnchors.FLOOR}, the oldest version Sculk supports.",
                         "Update the server to $label ${TestedAnchors.FLOOR} or newer; Sculk has no fallback below it.",
+                        kind = "below-floor",
                     ),
                 )
 
@@ -144,6 +149,7 @@ public object RuntimeChecks {
                         Severity.WARNING,
                         "$label $minecraft is newer than any version Sculk ${anchors.sculkVersion} was tested on ($testedList).",
                         "Update Sculk to a release tested on $minecraft, or run $label $newest until one exists.",
+                        kind = "newer-than-tested",
                     ),
                 )
 
@@ -157,6 +163,7 @@ public object RuntimeChecks {
                                 Severity.INFO,
                                 "$label $minecraft is in Sculk's supported range but is not one of its tested anchors ($testedList).",
                                 "Prefer a tested anchor; on another version Sculk relies on capability probes alone.",
+                                kind = "untested-version",
                             ),
                         )
                     } else if (build != null && build < anchor.build) {
@@ -166,6 +173,7 @@ public object RuntimeChecks {
                                 Severity.INFO,
                                 "$label $minecraft build $build is older than build ${anchor.build}, the one Sculk was tested on.",
                                 "Update to build ${anchor.build} or newer; backports land mid-line (COMPATIBILITY.md).",
+                                kind = "older-build",
                             ),
                         )
                     }
@@ -178,6 +186,8 @@ public object RuntimeChecks {
                         Severity.ERROR,
                         "${facts.plugin.name} declares api-version $declared, newer than the server's $minecraft.",
                         "Update the server to $declared or newer, or lower the plugin's api-version.",
+                        subject = facts.plugin.name,
+                        kind = "api-version-too-new",
                     ),
                 )
             }
@@ -188,6 +198,8 @@ public object RuntimeChecks {
                         Severity.ERROR,
                         "${facts.plugin.name} supports Minecraft ${range.start} to ${range.endInclusive}; the server runs $minecraft.",
                         "Run the server on a version from ${range.start} to ${range.endInclusive}.",
+                        subject = facts.plugin.name,
+                        kind = "outside-supported-range",
                     ),
                 )
             }
@@ -209,6 +221,7 @@ public object RuntimeChecks {
                 Severity.ERROR,
                 "${facts.server.brand} is regionized, but ${facts.plugin.name} does not set folia-supported.",
                 "Set folia-supported: true in the plugin's metadata once its world access follows THREADING.md, or run it on Paper.",
+                subject = facts.plugin.name,
             ),
         )
     }
@@ -237,6 +250,7 @@ public object RuntimeChecks {
             Severity.WARNING,
             "Plugins on this server expose unrelocated $library at different versions: $listing.",
             "Relocate $library when shading (packaging SHADE does), or align the plugins on one version.",
+            subject = library,
         )
     }
 
@@ -258,6 +272,7 @@ public object RuntimeChecks {
                 Severity.ERROR,
                 "${facts.plugin.name} carries Sculk modules from ${versions.size} releases ($listing).",
                 "Import sculk-bom (or apply the Sculk Gradle plugin) so every module resolves to $core.",
+                subject = facts.plugin.name,
             ),
         )
     }
@@ -287,7 +302,7 @@ public object RuntimeChecks {
             }})." to
                 "Install ${primary.plugins.first()} $tested or newer, and list it under softdepend."
         }
-        listOf(Finding("SD106", severity, message, fix))
+        listOf(Finding("SD106", severity, message, fix, kind = if (shaded.isEmpty()) "no-backend-module" else "no-backend-plugin"))
     }
 
     /** SD107: every integration module the plugin carries finds its plugin, at a tested version. */
@@ -305,6 +320,8 @@ public object RuntimeChecks {
                         Severity.ERROR,
                         "${facts.plugin.name} requires $module, but the module is not on its class path.",
                         "Shade $module into the plugin; integrations cannot be loaded by the server's library loader.",
+                        subject = module,
+                        kind = "module-missing",
                     ),
                 )
             }
@@ -320,6 +337,8 @@ public object RuntimeChecks {
                             severity,
                             "${integration.module} is present, but $names is not installed.",
                             "Install $names, or leave ${integration.module} out if the plugin does not need it.",
+                            subject = integration.module,
+                            kind = "integration-absent",
                         ),
                     )
 
@@ -329,6 +348,8 @@ public object RuntimeChecks {
                             severity,
                             "${plugin.name} ${plugin.version} is installed but not enabled, so ${integration.module} cannot use it.",
                             "Read the startup log for why ${plugin.name} did not enable.",
+                            subject = integration.module,
+                            kind = "integration-disabled",
                         ),
                     )
 
@@ -341,6 +362,8 @@ public object RuntimeChecks {
                                     Severity.WARNING,
                                     "${plugin.name} ${plugin.version} is older than $tested; ${integration.module} was tested with $range.",
                                     "Update ${plugin.name} to $tested or newer.",
+                                    subject = integration.module,
+                                    kind = "integration-older",
                                 ),
                             )
 
@@ -352,6 +375,8 @@ public object RuntimeChecks {
                                         "with ($range); its API may have changed.",
                                     "If ${integration.module} reports IncompatibleIntegration, install ${plugin.name} $tested " +
                                         "or update the plugin that uses it.",
+                                    subject = integration.module,
+                                    kind = "integration-newer-major",
                                 ),
                             )
                         }
@@ -375,6 +400,7 @@ public object RuntimeChecks {
                 Severity.WARNING,
                 "$who is in the plugins folder but did not load.$libraries",
                 "Read the startup log for ${jar.name ?: jar.file}: a library download, a missing dependency or bad metadata stops a plugin loading.",
+                subject = jar.file,
             )
         }
     }
@@ -405,13 +431,20 @@ public object RuntimeChecks {
                 Severity.WARNING,
                 "The server logged: ${Redaction.redact(line)}",
                 "Move off the API the warning names, or set an api-version the server accepts.",
+                kind = "logged",
             )
         }
         val rest = lines.size - shown.size
         if (rest <= 0) {
             shown
         } else {
-            shown + Finding("SD109", Severity.WARNING, "The server logged $rest more such lines.", "Read logs/latest.log for every line.")
+            shown + Finding(
+                "SD109",
+                Severity.WARNING,
+                "The server logged $rest more such lines.",
+                "Read logs/latest.log for every line.",
+                kind = "logged-more",
+            )
         }
     }
 }

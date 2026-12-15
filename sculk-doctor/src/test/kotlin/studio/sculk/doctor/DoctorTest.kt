@@ -86,6 +86,26 @@ class DoctorTest {
     }
 
     @Test
+    fun `the JSON dump carries each finding's subject and kind, so a view never reads the wording`() {
+        val doctor = doctor()
+        val report = runtime.executor.run { doctor.run() }
+        val json = Files.readString(doctor.writeJson(report).getOrThrow())
+        assertTrue("\"subject\": \"sculk-luckperms\", \"kind\": \"integration-absent\"" in json, json)
+    }
+
+    @Test
+    fun `a check that throws is a finding of the check-failed kind`() {
+        val broken = object : DoctorCheck<RuntimeFacts> {
+            override val id = "SD199"
+            override val name = "broken"
+            override val summary = "Always throws."
+            override fun run(facts: RuntimeFacts): List<Finding> = throw IllegalStateException("boom")
+        }
+        val doctor = Doctor(runtime, FakeFactSource(missingLuckPerms), folder, checks = listOf(broken))
+        assertEquals(Doctor.CHECK_FAILED, runtime.executor.run { doctor.run() }.findings.single().kind)
+    }
+
+    @Test
     fun `the JSON dump masks webhook URLs, passwords in URLs and tokens the findings quote`() {
         val leaky = object : DoctorCheck<RuntimeFacts> {
             override val id = "SD198"

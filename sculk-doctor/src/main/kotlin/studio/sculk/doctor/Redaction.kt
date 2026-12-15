@@ -21,5 +21,6 @@ internal object Redaction {
         }
     }
 
-    fun redact(finding: Finding): Finding = finding.copy(message = redact(finding.message), fix = redact(finding.fix))
+    fun redact(finding: Finding): Finding =
+        finding.copy(message = redact(finding.message), fix = redact(finding.fix), subject = finding.subject?.let { redact(it) })
 }
