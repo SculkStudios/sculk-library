@@ -11,7 +11,10 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
+import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
+import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.SculkExecutor
 import studio.sculk.execution.SculkScope
 import studio.sculk.execution.WorldKey
 import studio.sculk.getOrThrow
@@ -213,6 +216,23 @@ class FakeWorldsTest {
             assertTrue(worlds.ticket(arena, ChunkArea(Int.MIN_VALUE, 0, Int.MAX_VALUE, 0)) is SculkFailure.InvalidInput)
         }
         assertEquals(1024, worlds.heldChunks(arena).size)
+    }
+
+    @Test
+    fun `a batch one of whose regions the server refuses fails instead of reporting success`() {
+        val refusing = object : SculkExecutor by executor {
+            override fun schedule(context: ExecutionContext, delayTicks: Int, work: SculkExecutor.Work): SculkHandle {
+                check((context as? ExecutionContext.Region)?.chunkX != 16) { "The region's world is not loaded." }
+                return executor.schedule(context, delayTicks, work)
+            }
+        }
+        val scope = SculkScope.root("refusing", refusing) { failures += it }
+        val worlds = FakeWorlds(scope, 4).add(overworld).add(arena, minY = 0, maxY = 128)
+        val batch = worlds.edit(arena, BlockEdits.fill(BlockBox(0, 0, 0, 16 * 17 - 1, 0, 15), stone)).getOrThrow()
+        val result = executor.run { batch.await() }
+        assertTrue(result is SculkFailure.OperationFailed, "gave $result")
+        assertTrue(worlds.heldChunks(arena).isEmpty())
+        scope.close()
     }
 
     @Test

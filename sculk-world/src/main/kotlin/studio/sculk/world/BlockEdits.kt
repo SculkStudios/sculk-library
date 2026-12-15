@@ -129,8 +129,9 @@ public interface BlockBatch : SculkHandle {
     /**
      * Suspends until the batch ends and returns its final progress: [SculkResult.Success] when
      * every write was made, [BatchCancelled] when it was closed or its scope closed first, and
-     * [SculkFailure.OperationFailed] when a chunk could not be loaded or a write threw, which stops
-     * every part. Cancelling the caller does not cancel the batch.
+     * [SculkFailure.OperationFailed] when a chunk could not be loaded, a write threw, or the server
+     * stopped running a part, as when the world is unloaded; any of these stops every part.
+     * Cancelling the caller does not cancel the batch.
      */
     public suspend fun await(): SculkResult<BatchProgress>
 }

@@ -2,12 +2,14 @@ package studio.sculk.world
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.bukkit.block.data.BlockData
 import studio.sculk.ResourceScope
@@ -79,7 +81,7 @@ internal class BatchRun private constructor(
     private fun start(scope: SculkScope, owner: ResourceScope) {
         val started = scope.launch {
             val result: SculkResult<BatchProgress> = SculkResult.catching("edit blocks in ${access.world}") {
-                runParts(scope)
+                runParts(scope.execution)
                 state.value
             }
             outcome.complete(result)
@@ -93,9 +95,14 @@ internal class BatchRun private constructor(
         }
     }
 
-    private suspend fun runParts(scope: SculkScope) = coroutineScope {
-        val execution = scope.execution
-        parts.forEach { chunks -> launch { runPart(execution, chunks) } }
+    // Awaited rather than only joined: a part whose region refused it is cancelled, which a scope counts as done.
+    private suspend fun runParts(execution: SculkExecution) = coroutineScope {
+        try {
+            parts.map { chunks -> async { runPart(execution, chunks) } }.awaitAll()
+        } catch (lost: CancellationException) {
+            ensureActive()
+            throw IllegalStateException("The server stopped running part of the batch, as when its world is unloaded.", lost)
+        }
     }
 
     private suspend fun runPart(execution: SculkExecution, chunks: List<ChunkPosition>) {
