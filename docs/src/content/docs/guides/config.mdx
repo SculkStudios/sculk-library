@@ -327,6 +327,32 @@ fun usesSsl(): Boolean {
 }
 ```
 
+`SculkConfig.write(path, values, header)` is the other half, for a file there is no type for yet, such
+as one an importer assembles from several old files before the first typed load. It takes the same
+kinds of value, any `Number` and `Collection` included, writes them in Sculk's layout with the
+`header` lines as comments on top, and replaces the file in one step. Text that YAML would read as
+something else is quoted, so `''`, `'no'` and `'123'` read back as text. Text is literal by default:
+`${NAME}` is written `$${NAME}` and never read from the environment. Pass `fileText = true` to write
+text as file text, as `read` returns it, so a placeholder stays one; `ownerOnly = true` creates a new
+file readable by its owner alone. A failure to write is an `OperationFailed`, and a value of another
+kind throws, writing nothing.
+
+```kotlin
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.getOrThrow
+
+@OptIn(SculkExperimental::class)
+fun importSites(staging: java.nio.file.Path) {
+    val legacy = SculkConfig.read(path).getOrThrow()
+    val sites = (legacy["sites"] as? List<*>).orEmpty().associate { site ->
+        val (name, url) = (site as String).split(';', limit = 2)
+        name to mapOf("url" to url)
+    }
+    SculkConfig.write(staging.resolve("sites.yml"), mapOf("sites" to sites), header = listOf("Imported from 2.x."))
+        .getOrThrow()
+}
+```
+
 
 ### Backups and layout
 

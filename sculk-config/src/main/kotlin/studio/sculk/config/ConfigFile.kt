@@ -433,6 +433,33 @@ public object SculkConfig {
     @SculkExperimental
     public fun read(path: Path): SculkResult<Map<String, Any?>> = ConfigLoader.values(path)
 
+    /**
+     * Writes [values] to [path] as YAML, the counterpart of [read], for a file there is no type for yet, such as one an
+     * importer assembles from an older plugin's: sections as `Map`s with text keys, in their order, lists as any
+     * `Collection`, and each value as `String`, any `Number`, `Boolean` or null, laid out as Sculk writes its files,
+     * with [header] as comment lines at the top. Text that YAML would read as something else, such as empty text,
+     * `null`, `no` or `123`, is quoted, so it reads back as the same text.
+     *
+     * Text is literal: `${'$'}{NAME}` is written `$${'$'}{NAME}`, so it is never read from the environment. With [fileText] it is
+     * written as file text instead, as [read] returns it and a migration's `transform` takes it, so a placeholder stays
+     * one and `write(to, read(from).getOrThrow(), fileText = true)` copies a file's values.
+     *
+     * The write replaces the file in one step where the file system allows, so a crash leaves the old file or the new
+     * one. A new file is created readable by its owner alone with [ownerOnly], where POSIX permissions exist; an existing
+     * file keeps its permissions. Fails with [studio.sculk.SculkFailure.OperationFailed] when the file cannot be written,
+     * and with [InvalidConfig] for a key the YAML writer cannot write back, such as one over 128 characters. A value of
+     * any other kind is a programming error and throws [IllegalArgumentException], writing nothing. Blocks on file I/O:
+     * never call it on a tick thread.
+     */
+    @SculkExperimental
+    public fun write(
+        path: Path,
+        values: Map<String, Any?>,
+        header: List<String> = emptyList(),
+        fileText: Boolean = false,
+        ownerOnly: Boolean = false,
+    ): SculkResult<Unit> = ConfigLoader.writeValues(path, values, header, fileText, ownerOnly)
+
     /** [plan] for a reified type. */
     @SculkExperimental
     public inline fun <reified T : Any> plan(path: Path, noinline options: ConfigOptions<T>.() -> Unit = {}): SculkResult<ConfigPlan> =

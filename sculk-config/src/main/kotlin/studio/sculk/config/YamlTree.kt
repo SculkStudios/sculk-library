@@ -280,7 +280,7 @@ internal object YamlTree {
             throw ConfigDecodingException(untransformable(path, tuple.valueNode, migration))
         }
         if (after == before) return false
-        val merged = merge(tuple.valueNode, Sections.write(after) { it }) { it }
+        val merged = merge(tuple.valueNode, Sections.write(after, text = { it })) { it }
         parent.value[index] = NodeTuple(tuple.keyNode, merged)
         return true
     }

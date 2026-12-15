@@ -233,6 +233,24 @@ internal object ConfigLoader {
         (values as Map<*, *>).entries.associateTo(LinkedHashMap()) { (key, value) -> key as String to value }
     }
 
+    /**
+     * Writes [values] to [path] as [SculkConfig.write] describes. A value of a kind a section cannot hold throws
+     * [IllegalArgumentException] before anything is written.
+     */
+    fun writeValues(path: Path, values: Map<String, Any?>, header: List<String>, fileText: Boolean, ownerOnly: Boolean): SculkResult<Unit> {
+        val written: (String) -> String = if (fileText) { text -> text } else Placeholders::escape
+        val tree = Sections.write(values, written, written) as MappingNode
+        if (header.isNotEmpty()) {
+            val first = tree.value.firstOrNull()?.keyNode ?: tree
+            first.blockComments = YamlEncoding.comments(header) + YamlEncoding.blankLine() + first.blockComments.orEmpty()
+        }
+        return guarded(path, "write") {
+            val text = YamlTree.print(tree)
+            if (!YamlTree.readable(text)) throw ConfigDecodingException(unwritable(path))
+            write(path, text, ownerOnly)
+        }
+    }
+
     /** What [read] would do to [path], worked out on its text without writing anything. */
     @OptIn(SculkExperimental::class)
     fun <T : Any> plan(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>): SculkResult<ConfigPlan> = guarded(path, "plan") {
