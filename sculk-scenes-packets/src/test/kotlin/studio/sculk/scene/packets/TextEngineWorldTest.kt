@@ -26,7 +26,19 @@ class TextEngineWorldTest {
     private val queued = ArrayDeque<() -> Unit>()
     private var world = overworld
     private var inline = true
-    private val engine = TextEngine(packets, { world }, { _, work -> if (inline) work() else queued += work }) { throw it }
+    private var online = true
+    private var afterWorldRead: () -> Unit = {}
+    private val engine = TextEngine(
+        packets,
+        { world.also { afterWorldRead() } },
+        { _, never, work ->
+            when {
+                !online -> never()
+                inline -> work()
+                else -> queued += work
+            }
+        },
+    ) { throw it }
 
     init {
         packets.join(steve, WorldKey("minecraft:overworld"))
@@ -61,6 +73,53 @@ class TextEngineWorldTest {
         queued.removeFirst()()
         assertTrue(packets.received(steve.id).isEmpty())
         assertTrue(text.viewers.isEmpty())
+    }
+
+    @Test
+    fun `a new text waits for its viewer's thread, which sends only the newest and only in the display's world`() {
+        val text = engine.attach(overworld, display) { Component.text("Hello") }
+        packets.serverSends(steve.id, pairing)
+        packets.clearReceived(steve.id)
+        inline = false
+        text.send(steve.id, Component.text("One"))
+        text.send(steve.id, Component.text("Two"))
+        assertTrue(packets.received(steve.id).isEmpty())
+        queued.removeFirst()()
+        assertTrue(queued.isEmpty())
+        assertEquals(listOf(Component.text("Two")), packets.received(steve.id).map(::textIn))
+
+        packets.clearReceived(steve.id)
+        text.send(steve.id, Component.text("Three"))
+        world = nether
+        queued.removeFirst()()
+        assertTrue(packets.received(steve.id).isEmpty())
+    }
+
+    @Test
+    fun `a new text is not sent to a client that lost the display and got it again meanwhile`() {
+        val text = engine.attach(overworld, display) { Component.text("Hello") }
+        packets.serverSends(steve.id, pairing)
+        inline = false
+        text.send(steve.id, Component.text("Old news"))
+        engine.left(steve.id)
+        inline = true
+        packets.serverSends(steve.id, pairing)
+        packets.clearReceived(steve.id)
+        queued.removeFirst()()
+        assertTrue(packets.received(steve.id).isEmpty())
+    }
+
+    @Test
+    fun `a viewer who left just as their text was asked for gets it when they come back`() {
+        engine.attach(overworld, display) { Component.text("Hello") }
+        afterWorldRead = {
+            afterWorldRead = {}
+            online = false
+            engine.left(steve.id)
+        }
+        packets.serverSends(steve.id, pairing)
+        online = true
+        assertEquals(Component.text("Hello"), textIn(packets.serverSends(steve.id, pairing)))
     }
 
     @Test

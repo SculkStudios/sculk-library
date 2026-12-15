@@ -15,15 +15,20 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
-/** Runs work for one viewer on that viewer's own thread: at once when the caller owns them, later otherwise, never when they left. */
-internal typealias ViewerRunner = (viewer: UUID, work: () -> Unit) -> Unit
+/**
+ * Runs work for one viewer on that viewer's own thread: at once when the caller owns them, later otherwise. When
+ * they left, `never` runs instead, on any thread.
+ */
+internal typealias ViewerRunner = (viewer: UUID, never: () -> Unit, work: () -> Unit) -> Unit
 
 /**
  * Rewrites the text of attached displays in every metadata packet the server sends, per viewer.
  * Every handler runs on a connection's network thread: the state is concurrent maps and never the world.
- * Texts render on the viewer's own thread through [onViewer], never on a network thread. [worldOf] is the
- * world a viewer is in, null once they left; with none, as in a test, an id two worlds share draws neither.
+ * Texts render on the viewer's own thread through [onViewer], never on a network thread, and are sent from it: only
+ * there is the world a viewer is in, which [worldOf] tells, still theirs when the packet leaves. It is null once
+ * they left; with none, as in a test, an id two worlds share draws neither.
  */
 internal class TextEngine(
     private val packets: Packets,
@@ -83,6 +88,9 @@ internal class TextEngine(
 
         // The thread inside textFor while it asks for a render: a render run inline there rides on that packet.
         @Volatile var asker: Thread? = null
+
+        // The newest text to send, until the viewer's thread sent it; however many replaced another, one turn waits there.
+        val next = AtomicReference<Component?>()
     }
 
     private inner class Entry(val world: UUID, val entityId: Int, private val render: (UUID) -> Component) : ViewerText {
@@ -101,7 +109,7 @@ internal class TextEngine(
             if (shown.rendering.compareAndSet(false, true)) {
                 shown.asker = Thread.currentThread()
                 try {
-                    onViewer(viewer) { rendered(viewer, shown) }
+                    onViewer(viewer, { sent.remove(viewer, shown) }) { rendered(viewer, shown) }
                 } finally {
                     shown.asker = null
                 }
@@ -139,7 +147,13 @@ internal class TextEngine(
         override fun send(viewer: UUID, text: Component) {
             if (closed) return
             val shown = sent[viewer] ?: return
-            if (departed(viewer, shown)) return
+            if (shown.next.getAndSet(text) == null) onViewer(viewer, { sent.remove(viewer, shown) }) { sendNext(viewer, shown) }
+        }
+
+        private fun sendNext(viewer: UUID, shown: Shown) {
+            val text = shown.next.getAndSet(null) ?: return
+            // Their client may have lost the display meanwhile, and what it has under this id since is not it.
+            if (closed || sent[viewer] !== shown || departed(viewer, shown)) return
             val changed = synchronized(shown) {
                 (shown.text != text).also { shown.text = text }
             }
