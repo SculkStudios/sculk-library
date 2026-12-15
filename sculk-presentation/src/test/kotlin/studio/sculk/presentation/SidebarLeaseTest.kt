@@ -116,6 +116,30 @@ class SidebarLeaseTest {
     }
 
     @Test
+    fun `a foreign board that wins before assignment leaves the sidebar due for retry`() {
+        val sink = sink()
+        var visible = true
+        val layout = hud { sidebar("Title", showWhen = { visible }) }
+        val engine = HudEngine(layout, player, { Rendered(Component.empty(), emptySet()) }, sink)
+        engine.wake(0)
+        executor.tick()
+        current = foreign
+        executor.tick()
+        assertSame(foreign, current)
+        current = main
+        engine.wake(20)
+        visible = false
+        engine.wake(21)
+        executor.tick(2)
+        assertSame(main, current)
+        assertEquals(0, assignments.size)
+        visible = true
+        engine.wake(40)
+        executor.tick(2)
+        assertSame(assignments.single(), current)
+    }
+
+    @Test
     fun `only the main and currently leased boards receive name changes after displacement`() {
         val sink = sink()
         repeat(3) {

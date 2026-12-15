@@ -10,7 +10,7 @@ import studio.sculk.annotation.SculkStable
 
 /**
  * When a surface renders again. Every surface also renders when it first shows and when its
- * condition shows it again, and nothing is sent when a render comes out the same as what was sent.
+ * condition shows it again. Equal output skips a send unless the surface yielded and needs to retry.
  */
 @SculkStable
 public sealed class Update {

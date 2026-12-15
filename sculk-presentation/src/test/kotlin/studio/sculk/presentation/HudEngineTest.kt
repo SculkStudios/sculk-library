@@ -32,6 +32,7 @@ class HudEngineTest {
     private class Recorder : HudSink {
         val sent = mutableListOf<String>()
         var yieldSidebar = false
+        var sidebarCalls = 0
         private val plain = PlainTextComponentSerializer.plainText()
 
         override fun actionBar(text: Component) {
@@ -61,6 +62,7 @@ class HudEngineTest {
         }
 
         override fun sidebar(shown: Shown.Sidebar?): Boolean {
+            sidebarCalls++
             if (yieldSidebar && shown != null) return false
             sent += "side:${shown?.lines?.joinToString("|") { plain.serialize(it) } ?: "hidden"}"
             return true
@@ -349,6 +351,26 @@ class HudEngineTest {
         sink.yieldSidebar = false
         assertNull(hud.wake(20))
         assertEquals(listOf("side:Coins 10"), sink.sent)
+    }
+
+    @Test
+    fun `a yielded sidebar retries even when its value returns to the last accepted draw`() {
+        val hud = engine { sidebar("Title", "Coins <coins>") }
+        hud.wake(0)
+        sink.yieldSidebar = true
+        values["coins"] = "11"
+        hud.mark("coins")
+        assertEquals(21L, hud.wake(1))
+        values["coins"] = "10"
+        hud.mark("coins")
+        assertEquals(22L, hud.wake(2))
+        assertEquals(3, sink.sidebarCalls)
+        sink.yieldSidebar = false
+        assertNull(hud.wake(22))
+        assertEquals(listOf("side:Coins 10", "side:Coins 10"), sink.sent)
+        hud.mark("coins")
+        assertNull(hud.wake(23))
+        assertEquals(4, sink.sidebarCalls)
     }
 
     @Test

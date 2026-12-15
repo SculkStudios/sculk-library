@@ -80,6 +80,7 @@ internal class HudEngine(
         var sent: Shown? = null
         var tags: Set<String> = emptySet()
         var dirty = true
+        var yielded = false
         var nextDue = 0L
         var lastSend = Long.MIN_VALUE / 2
         var shownBefore: Boolean? = null
@@ -213,7 +214,7 @@ internal class HudEngine(
         val viewerTags = HashSet<String>()
         try {
             val perViewer = sink.perViewer && (shown is Shown.Nametag || shown is Shown.BelowName)
-            if (shown == state.sent && !force && !perViewer) return
+            if (!state.yielded && shown == state.sent && !force && !perViewer) return
             when (shown) {
                 is Shown.ActionBar -> sink.actionBar(shown.text)
 
@@ -240,6 +241,7 @@ internal class HudEngine(
                     if (!sink.belowName(shown, each)) return yielded(state)
                 }
             }
+            state.yielded = false
             state.sent = shown
             state.lastSend = now
         } finally {
@@ -306,7 +308,10 @@ internal class HudEngine(
     }
 
     private fun hide(state: State) {
-        if (state.sent == null) return
+        // A queued native sidebar may still be waiting for assignment when hidden.
+        if (state.sent == null && !(state.yielded && state.surface is Surface.Sidebar)) return
+        state.yielded = false
+        state.dirty = false
         when (val surface = state.surface) {
             is Surface.ActionBar -> sink.actionBar(Component.empty())
             is Surface.Bar -> sink.bar(surface.id, null)
@@ -319,6 +324,7 @@ internal class HudEngine(
     }
 
     private fun yielded(state: State) {
+        state.yielded = true
         state.dirty = true
     }
 

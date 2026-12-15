@@ -90,7 +90,8 @@ internal class PaperSink(
             val objective = request.objective
             if (objective == null) create(request) else fill(request, objective)
         }
-        return true
+        // A queued assignment can still lose to a foreign board before the player's next tick.
+        return request.board === player.scoreboard
     }
 
     // A scoreboard team is the same for every viewer, so the native path never draws per viewer.

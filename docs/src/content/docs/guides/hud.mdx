@@ -278,7 +278,8 @@ slot.
 
 A player sees one scoreboard. The sidebar takes the player's board only from the server's main
 board; if another plugin has given the player its own board, Sculk's sidebar waits and shows once
-that board is gone, and when the HUD closes the player gets back the board they had.
+that board is gone. It retries even if the text returns to its previous value. Closing the HUD cancels
+pending assignments and restores the main board only if the player still sees Sculk's board.
 
 The sidebar needs Bukkit scoreboards, which Paper and Canvas have and Folia does not:
 `huds.sidebarAvailable` says which, and showing a layout with a sidebar, nametag or below-name
