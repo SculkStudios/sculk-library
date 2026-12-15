@@ -6,6 +6,7 @@ import studio.sculk.data.Database
 import studio.sculk.data.DriverSupport
 import studio.sculk.flatMap
 import studio.sculk.leaderboard.SqlLeaderboardStore.Engine
+import studio.sculk.map
 import java.math.BigDecimal
 import java.math.BigInteger
 import java.sql.Connection
@@ -74,11 +75,15 @@ internal class QuerySql(private val engine: Engine, private val columns: QueryCo
         private val latest = ties == TieOrder.LATEST_FIRST
         val byTime: Boolean = ties != TieOrder.KEY
 
-        /** How many ranked rows rank above a member: binds score, score, then time, time when [byTime], then member. */
+        /**
+         * How many ranked rows rank above a member: binds score, score, then time, time when [byTime], then
+         * member twice, as one whose score changed since it was read never ranks above itself.
+         */
         val position: String = run {
             val keyAbove = "$member $above $memberParameter"
             val tied = if (byTime) "($time ${if (latest) ">" else "<"} ? OR ($time = ? AND $keyAbove))" else keyAbove
-            "SELECT COUNT(*) FROM $table WHERE $ranked AND ($score $above ? OR ($score = ? AND $tied))"
+            "SELECT COUNT(*) FROM $table WHERE $ranked AND ($score $above ? OR ($score = ? AND $tied)) " +
+                "AND $member <> $memberParameter"
         }
 
         /**
@@ -124,7 +129,8 @@ internal class QueryLeaderboardStore private constructor(
     private val database: Database,
     private val columns: QueryColumns,
     private val sql: QuerySql,
-) : LeaderboardStore {
+) : LeaderboardStore,
+    ScoreLookup {
     /** The values a statement binds first for period [id], then the score threshold, or why this store has no such period. */
     private fun periodValues(id: String): SculkResult<List<Any>> = when {
         columns.period != null -> SculkResult.success(listOfNotNull(id, columns.scoreAbove))
@@ -196,18 +202,26 @@ internal class QueryLeaderboardStore private constructor(
         }
 
     override suspend fun position(board: String, period: String, member: String, order: ScoreOrder, ties: TieOrder): SculkResult<Long?> =
-        ordering(order, ties).flatMap { ordering ->
-            periodValues(period).flatMap { values ->
-                database.connection { connection ->
-                    val row = connection.row(values, member) ?: return@connection null
-                    val times = if (ordering.byTime) listOf(row.time, row.time) else emptyList()
-                    connection.prepareStatement(ordering.position).use { statement ->
-                        statement.bind(values + listOf(row.score, row.score) + times + member)
-                        statement.executeQuery().use { rows -> if (rows.next()) rows.getLong(1) else 0L }
-                    }
+        ranked(board, period, member, order, ties).map { it?.position }
+
+    override suspend fun ranked(
+        board: String,
+        period: String,
+        member: String,
+        order: ScoreOrder,
+        ties: TieOrder,
+    ): SculkResult<RankedScore?> = ordering(order, ties).flatMap { ordering ->
+        periodValues(period).flatMap { values ->
+            database.connection { connection ->
+                val row = connection.row(values, member) ?: return@connection null
+                val times = if (ordering.byTime) listOf(row.time, row.time) else emptyList()
+                connection.prepareStatement(ordering.position).use { statement ->
+                    statement.bind(values + listOf(row.score, row.score) + times + member + member)
+                    statement.executeQuery().use { rows -> RankedScore(if (rows.next()) rows.getLong(1) else 0L, row.score) }
                 }
             }
         }
+    }
 
     override suspend fun range(
         board: String,

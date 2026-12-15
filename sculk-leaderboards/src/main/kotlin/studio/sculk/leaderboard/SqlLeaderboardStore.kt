@@ -20,7 +20,8 @@ internal class SqlLeaderboardStore private constructor(
     private val database: Database,
     private val table: String,
     private val engine: Engine,
-) : LeaderboardStore {
+) : LeaderboardStore,
+    ScoreLookup {
     /** The SQL the four engines disagree about. */
     internal enum class Engine(val upsert: String, val existing: String, val incoming: String, val rowValues: Boolean) {
         SQLITE("ON CONFLICT (board, period, member) DO UPDATE SET", "%s.%s", "excluded.%s", rowValues = true),
@@ -55,9 +56,12 @@ internal class SqlLeaderboardStore private constructor(
         val lowest = insert("CASE WHEN $given < $held THEN $given ELSE $held END")
         val score = "SELECT score, tie FROM $table WHERE board = ? AND period = ? AND member = ?"
 
-        /** Binds board and period, then score, tie and member; on MySQL and MariaDB score and tie twice each. */
-        val aboveDescending = "SELECT COUNT(*) $inPeriod AND ${above(">")}"
-        val aboveAscending = "SELECT COUNT(*) $inPeriod AND ${above("<")}"
+        /**
+         * Binds board and period, then score, tie and member; on MySQL and MariaDB score and tie twice each;
+         * then member again: one whose score changed since it was read never ranks above itself.
+         */
+        val aboveDescending = "SELECT COUNT(*) $inPeriod AND ${above(">")} AND member <> ?"
+        val aboveAscending = "SELECT COUNT(*) $inPeriod AND ${above("<")} AND member <> ?"
         val descending = "SELECT member, score, tie $inPeriod ORDER BY score DESC, tie DESC, member DESC LIMIT ? OFFSET ?"
         val ascending = "SELECT member, score, tie $inPeriod ORDER BY score ASC, tie ASC, member ASC LIMIT ? OFFSET ?"
     }
@@ -118,18 +122,26 @@ internal class SqlLeaderboardStore private constructor(
         database.connection { connection -> connection.read(board, period, member)?.first }
 
     override suspend fun position(board: String, period: String, member: String, order: ScoreOrder, ties: TieOrder): SculkResult<Long?> =
-        database.connection { connection ->
-            val (score, tie) = connection.read(board, period, member) ?: return@connection null
-            val above = if (order == ScoreOrder.HIGHEST_FIRST) sql.aboveDescending else sql.aboveAscending
-            connection.prepareStatement(above).use { statement ->
-                if (engine.rowValues) {
-                    statement.bind(board, period, score, tie, member)
-                } else {
-                    statement.bind(board, period, score, score, tie, tie, member)
-                }
-                statement.executeQuery().use { rows -> if (rows.next()) rows.getLong(1) else 0L }
+        ranked(board, period, member, order, ties).map { it?.position }
+
+    override suspend fun ranked(
+        board: String,
+        period: String,
+        member: String,
+        order: ScoreOrder,
+        ties: TieOrder,
+    ): SculkResult<RankedScore?> = database.connection { connection ->
+        val (score, tie) = connection.read(board, period, member) ?: return@connection null
+        val above = if (order == ScoreOrder.HIGHEST_FIRST) sql.aboveDescending else sql.aboveAscending
+        connection.prepareStatement(above).use { statement ->
+            if (engine.rowValues) {
+                statement.bind(board, period, score, tie, member, member)
+            } else {
+                statement.bind(board, period, score, score, tie, tie, member, member)
             }
+            statement.executeQuery().use { rows -> RankedScore(if (rows.next()) rows.getLong(1) else 0L, score) }
         }
+    }
 
     override suspend fun range(
         board: String,
