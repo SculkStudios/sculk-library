@@ -135,7 +135,11 @@ of the two it means, and Bukkit habits such as `config.getString(...)` stop comp
   Set `onUnknownKey` to handle it yourself, or to `{ _, _ -> }` to stay silent. With `strict = true`
   the first unknown key fails the load or reload instead, as an `InvalidConfig` naming the same key,
   line and guess, and nothing is written.
-- **Secrets.** A value typed `ConfigSecret` (a `Secret`) is never echoed in an error message.
+- **Secrets.** A value typed `ConfigSecret` (a `Secret`) is never echoed in an error message, and a
+  file whose type holds one anywhere, in a section, a list, a map or a sealed subtype, is created readable
+  and writable by its owner alone (`rw-------`) where the file system has POSIX permissions. Set
+  `ownerOnly = true` for a file that holds credentials as plain `String`s. Either way only a new file is
+  affected: an existing file keeps whatever permissions the operator gave it.
 
 The options are set in the trailing block of `load`:
 

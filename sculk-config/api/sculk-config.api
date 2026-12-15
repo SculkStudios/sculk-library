@@ -199,6 +199,7 @@ public final class studio/sculk/config/ConfigOptions {
 	public final fun getEnvironment ()Lkotlin/jvm/functions/Function1;
 	public final fun getHeader ()Ljava/util/List;
 	public final fun getOnUnknownKey ()Lkotlin/jvm/functions/Function2;
+	public final fun getOwnerOnly ()Z
 	public final fun getSerializers ()Lkotlinx/serialization/modules/SerializersModule;
 	public final fun getStrict ()Z
 	public final fun getVersion ()I
@@ -208,6 +209,7 @@ public final class studio/sculk/config/ConfigOptions {
 	public final fun setEnvironment (Lkotlin/jvm/functions/Function1;)V
 	public final fun setHeader (Ljava/util/List;)V
 	public final fun setOnUnknownKey (Lkotlin/jvm/functions/Function2;)V
+	public final fun setOwnerOnly (Z)V
 	public final fun setSerializers (Lkotlinx/serialization/modules/SerializersModule;)V
 	public final fun setStrict (Z)V
 	public final fun setVersion (I)V

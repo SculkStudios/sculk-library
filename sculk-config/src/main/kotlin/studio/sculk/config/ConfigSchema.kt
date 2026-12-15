@@ -2,14 +2,18 @@
 
 package studio.sculk.config
 
+import kotlinx.serialization.descriptors.PolymorphicKind
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.descriptors.SerialKind
 import kotlinx.serialization.descriptors.StructureKind
 import kotlinx.serialization.descriptors.getContextualDescriptor
+import kotlinx.serialization.descriptors.getPolymorphicDescriptors
 import kotlinx.serialization.modules.SerializersModule
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.config.ConfigCollection.Shape
+import java.util.Collections
+import java.util.IdentityHashMap
 
 /**
  * What the type declares at one place of a configuration: the [declared] descriptor, which says whether it may be
@@ -101,6 +105,23 @@ internal object ConfigSchema {
     /** Each element of a section, by key, in declaration order. */
     fun elements(slot: Slot, module: SerializersModule): List<Pair<String, Slot>> = with(slot.descriptor) {
         (0 until elementsCount).map { kebab(getElementName(it)) to slot(getElementDescriptor(it), getElementAnnotations(it), module) }
+    }
+
+    /**
+     * Whether [descriptor] holds a [ConfigSecret] anywhere: in a section, a list, a map, a subtype the module
+     * registers or a contextual serializer.
+     */
+    fun holdsSecret(descriptor: SerialDescriptor, module: SerializersModule): Boolean {
+        // By identity: List<String> and List<ConfigSecret> share a serial name, and a recursive type reuses its descriptor.
+        val seen = Collections.newSetFromMap(IdentityHashMap<SerialDescriptor, Boolean>())
+        fun walk(declared: SerialDescriptor): Boolean {
+            val read = if (declared.kind == SerialKind.CONTEXTUAL) module.getContextualDescriptor(declared) ?: declared else declared
+            if (read.serialName.removeSuffix("?") == NodeDecoder.SECRET) return true
+            if (!seen.add(read)) return false
+            val subtypes = if (read.kind == PolymorphicKind.OPEN) module.getPolymorphicDescriptors(read) else emptyList()
+            return (0 until read.elementsCount).any { walk(read.getElementDescriptor(it)) } || subtypes.any(::walk)
+        }
+        return walk(descriptor)
     }
 
     /** Whether the section's element [key] has no default, so a new entry must be given one. */

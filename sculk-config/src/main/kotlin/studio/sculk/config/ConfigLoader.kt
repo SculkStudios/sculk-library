@@ -64,7 +64,7 @@ internal object ConfigLoader {
                 val saved = decode(tree, serializer, options, DecodeContext(path.name, options.environment, options.module))
                 val text = YamlTree.print(tree)
                 if (!YamlTree.readable(text)) throw ConfigDecodingException(unwritable(path))
-                write(path, text)
+                write(path, text, ownerOnly(serializer, options))
                 Loaded(saved, text)
             }
         }
@@ -170,7 +170,7 @@ internal object ConfigLoader {
             version.blockComments = YamlEncoding.comments(options.header) + YamlEncoding.blankLine() + version.blockComments.orEmpty()
         }
         val text = YamlTree.print(tree)
-        write(path, text)
+        write(path, text, ownerOnly(serializer, options))
         return Loaded(defaults, text)
     }
 
@@ -336,10 +336,25 @@ internal object ConfigLoader {
         tree.value.add(if (first) 0 else tree.value.size, NodeTuple(key, node))
     }
 
-    /** Replaces [path] with [text] through [DurableFiles.replace], keeping the old file's permissions. */
-    fun write(path: Path, text: String, replace: (from: Path, to: Path) -> Unit = DurableFiles::moveAtomically) {
-        DurableFiles.replace(path, text.toByteArray(Charsets.UTF_8), move = replace)
+    /**
+     * Replaces [path] with [text] through [DurableFiles.replace], keeping the old file's permissions; a new
+     * file is created owner-only when [ownerOnly].
+     */
+    fun write(
+        path: Path,
+        text: String,
+        ownerOnly: Boolean = false,
+        replace: (from: Path, to: Path) -> Unit = DurableFiles::moveAtomically,
+    ) {
+        // Security boundary: a file that will hold secrets is never created readable by others, not even for a moment.
+        val permissions = DurableFiles.permissionsOf(path) ?: DurableFiles.OWNER_ONLY.takeIf { ownerOnly }
+        DurableFiles.replace(path, text.toByteArray(Charsets.UTF_8), permissions, replace)
     }
+
+    /** Whether a new file for [serializer] is created owner-only: when asked, or when the type holds a [ConfigSecret]. */
+    @OptIn(SculkExperimental::class)
+    private fun <T : Any> ownerOnly(serializer: KSerializer<T>, options: ConfigOptions<T>): Boolean =
+        options.ownerOnly || ConfigSchema.holdsSecret(serializer.descriptor, options.module)
 
     private const val VERSION_COMMENT = "Used by the plugin to upgrade this file. Do not change it."
 }
