@@ -321,6 +321,27 @@ SculkConfig.load<Settings>(path) {
 }
 ```
 
+A path can reach many values. `*` is every key of a section or map, `[*]` every item of a list,
+`[2]` one item, and `**` any depth; a key other than letters, digits, `-` and `_` is quoted, as in
+`sounds."block.note"`. Each value reached is changed on its own, and one that cannot be fails the
+load at its own path, such as `menus.main.icon`. `transformAll(key)` is `transform("**.key")`: every
+value of that key, at any depth. The experimental `set(path, value)` writes a number, a boolean, null,
+a list or a section as the file would; a `String` is written exactly as given, as before.
+
+```kotlin
+SculkConfig.load<Settings>(path) {
+    version = 3
+    migration(from = 2) {
+        // icon: diamond becomes icon: { material: diamond }
+        transformAll("icon") { material -> mapOf("material" to material) }
+        transform("menus.*.buttons[*].command") { command ->
+            (command as String).removePrefix("/")
+        }
+        set("menus.shop.size", 54)
+    }
+}
+```
+
 A dry run lists the transforms and moves too, and never a value:
 
 ```text long-lines
@@ -568,12 +589,19 @@ file reads and writes the types in `ConfigSerializers.DEFAULT` in the form an op
 | `Locale` | `en-US`; `en_US` is read too |
 | `Path` | `data/backups`, with `/` on every system |
 | Adventure `Key` | `minecraft:stone` |
+| `ZoneId` | `Europe/Amsterdam`, `UTC`, `+02:00` |
+| `LocalTime` | `09:30`, `21:00:15`; `9:30` is read too |
+| `DayOfWeek` | `monday`, in any case; `mon` is read too |
 
 A `kotlin.time.Duration` property needs nothing more. The others have no kotlinx serializer of their
 own, so mark the property `@Contextual`, or name the types once per file with
 `@file:UseContextualSerialization(UUID::class, Path::class)`. Your own types work the same way with a
 serializer you register; a value it rejects with `require` is reported at its key and line, with the
 `require` message as what was expected.
+
+A zone kept as text, to let an operator leave it empty, is checked in `validate` with the experimental
+`zone("schedule.zone", it.schedule.zone)`. `DayOfWeek` is an enum, so without `@Contextual` it is read
+by its full name only.
 
 ```kotlin
 @Serializable

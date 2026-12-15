@@ -316,8 +316,10 @@ public final synthetic class studio/sculk/config/MergeDefaults$Impl : studio/scu
 public final class studio/sculk/config/MigrationBuilder {
 	public final fun remove (Ljava/lang/String;)V
 	public final fun rename (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun set (Ljava/lang/String;Ljava/lang/Object;)V
 	public final fun set (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun transform (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+	public final fun transformAll (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
 }
 
 public abstract interface annotation class studio/sculk/config/NotBlank : java/lang/annotation/Annotation {
@@ -368,5 +370,6 @@ public final synthetic class studio/sculk/config/SecretValue$Impl : studio/sculk
 
 public final class studio/sculk/config/Violations {
 	public final fun ensure (ZLjava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function0;)V
+	public final fun zone (Ljava/lang/String;Ljava/lang/String;)V
 }
 

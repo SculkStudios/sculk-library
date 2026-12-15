@@ -267,21 +267,34 @@ internal object YamlTree {
         val (parent, key) = parentOf(root, path, create = false) ?: return false
         val index = parent.value.indexOfFirst { keyOf(it) == key }
         if (index < 0) return false
-        val tuple = parent.value[index]
+        return transform(PatternMatch(parent, index, path), migration, change)
+    }
+
+    /** As [transform] by path, for the value [match] reached: an entry of a section or an item of a list. */
+    fun transform(match: PatternMatch, migration: Int, change: (Any?) -> Any?): Boolean {
+        val holder = match.holder
+        val node = when (holder) {
+            is MappingNode -> holder.value[match.index].valueNode
+            is SequenceNode -> holder.value[match.index]
+            else -> return false
+        }
         val before = try {
-            Sections.read(tuple.valueNode) { it }
+            Sections.read(node) { it }
         } catch (_: IllegalArgumentException) {
-            throw ConfigDecodingException(untransformable(path, tuple.valueNode, migration))
+            throw ConfigDecodingException(untransformable(match.path, node, migration))
         }
         val after = try {
             change(before)
         } catch (_: RuntimeException) {
             // The exception's message may quote the value, which may be a secret; only the value's shape is reported.
-            throw ConfigDecodingException(untransformable(path, tuple.valueNode, migration))
+            throw ConfigDecodingException(untransformable(match.path, node, migration))
         }
         if (after == before) return false
-        val merged = merge(tuple.valueNode, Sections.write(after, text = { it })) { it }
-        parent.value[index] = NodeTuple(tuple.keyNode, merged)
+        val merged = merge(node, Sections.write(after, text = { it })) { it }
+        when (holder) {
+            is MappingNode -> holder.value[match.index] = NodeTuple(holder.value[match.index].keyNode, merged)
+            is SequenceNode -> holder.value[match.index] = merged
+        }
         return true
     }
 
