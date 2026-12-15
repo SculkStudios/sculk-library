@@ -97,7 +97,17 @@ class NpcActionsTest {
 
     @Test
     fun `a line that is not a step names itself`() {
-        for (bad in listOf("teleport: 0 0 0", "delay: forever", "item: unobtanium", "transfer: host", "sound: Not A Key", "message:")) {
+        val lines = listOf(
+            "teleport: 0 0 0",
+            "delay: forever",
+            "item: unobtanium",
+            "transfer: host",
+            "sound: Not A Key",
+            "message:",
+            "permission: rank.one rank.two",
+            "permission: | Missing",
+        )
+        for (bad in lines) {
             val failure = NpcActions.parse(isItem = { true }, lines = listOf("message: hi", bad)) as SculkFailure.InvalidInput
             assertEquals("NPC action 2", failure.location, bad)
         }
