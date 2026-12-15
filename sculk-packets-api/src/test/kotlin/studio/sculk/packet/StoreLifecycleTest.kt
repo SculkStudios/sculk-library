@@ -65,6 +65,25 @@ class StoreLifecycleTest {
     }
 
     @Test
+    fun `a store closed by its scope or by hand is owned by nobody afterwards`() {
+        // The first store registers the engine's one click guard, which stays.
+        packets.entities(runtime.scope).close()
+        val before = runtime.scope.resources.snapshot()
+        repeat(3) {
+            val session = runtime.scope.child("session")
+            packets.entities(session)
+            packets.blocks(session)
+            session.close()
+        }
+        val byHand = runtime.scope.child("by hand")
+        packets.entities(byHand).close()
+        packets.blocks(byHand).close()
+        assertEquals(0, byHand.resources.snapshot().resources)
+        byHand.close()
+        assertEquals(before.resources, runtime.scope.resources.snapshot().resources)
+    }
+
+    @Test
     fun `a spawn overtaken by its store closing leaves no entity behind`() {
         val entities = packets.entities(runtime.scope)
         backend.worlds[steve] = OVERWORLD

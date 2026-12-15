@@ -205,16 +205,18 @@ internal class PacketEngine(
 
     override fun entities(scope: SculkScope): VirtualEntities {
         ensureClickGuard()
-        val store = EntityStore(this, scope.name)
+        val store = EntityStore(this, scope)
         entityStores += store
         own(scope, store)
+        if (store.isClosed) forget(store, scope)
         return store
     }
 
     override fun blocks(scope: SculkScope): ClientBlocks {
-        val store = BlockStore(this, scope.name)
+        val store = BlockStore(this, scope)
         blockStores += store
         own(scope, store)
+        if (store.isClosed) forget(store, scope)
         return store
     }
 
@@ -224,12 +226,20 @@ internal class PacketEngine(
         this.scope.resources.own(store)
     }
 
-    internal fun forget(store: EntityStore) {
+    internal fun forget(store: EntityStore, owner: SculkScope) {
         entityStores -= store
+        disown(owner, store)
     }
 
-    internal fun forget(store: BlockStore) {
+    internal fun forget(store: BlockStore, owner: SculkScope) {
         blockStores -= store
+        disown(owner, store)
+    }
+
+    // Whichever owner closed it first, the other lets go as well: this scope outlives thousands of short ones.
+    private fun disown(owner: SculkScope, store: SculkHandle) {
+        owner.resources.release(store)
+        scope.resources.release(store)
     }
 
     internal fun claim(entity: VirtualEntityImpl) {

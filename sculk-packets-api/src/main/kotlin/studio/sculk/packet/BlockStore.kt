@@ -1,5 +1,6 @@
 package studio.sculk.packet
 
+import studio.sculk.execution.SculkScope
 import studio.sculk.execution.WorldKey
 import studio.sculk.packet.spi.LazyBlocks
 import studio.sculk.packet.spi.PacketKeys
@@ -10,13 +11,15 @@ import java.util.concurrent.ConcurrentHashMap
  * The [ClientBlocks] of one scope. Its guards on block updates are registered only while it holds
  * a block, so a server where nobody uses client blocks decodes no block packet for it.
  */
-internal class BlockStore(private val engine: PacketEngine, private val name: String) : ClientBlocks {
+internal class BlockStore(private val engine: PacketEngine, private val owner: SculkScope) : ClientBlocks {
     private val lock = Any()
     private val blocks = ConcurrentHashMap<UUID, ConcurrentHashMap<WorldKey, WorldBlocks>>()
     private var guards: List<PacketHandle> = emptyList()
 
     // Written under lock.
     @Volatile private var closed = false
+
+    internal val isClosed: Boolean get() = closed
 
     override fun set(viewer: UUID, world: WorldKey, position: BlockPosition, block: PacketBlock) {
         set(viewer, world, mapOf(position to block))
@@ -25,7 +28,7 @@ internal class BlockStore(private val engine: PacketEngine, private val name: St
     override fun set(viewer: UUID, world: WorldKey, blocks: Map<BlockPosition, PacketBlock>) {
         if (blocks.isEmpty()) return
         synchronized(lock) {
-            check(!closed) { "The client blocks of '$name' are closed." }
+            check(!closed) { "The client blocks of '${owner.name}' are closed." }
             if (guards.isEmpty()) guards = listOf(guardSingle(), guardMany())
             of(viewer, world).putAll(blocks)
         }
@@ -63,7 +66,7 @@ internal class BlockStore(private val engine: PacketEngine, private val name: St
             blocks.toMap().also { blocks.clear() }
         }
         held.forEach { (viewer, worlds) -> worlds.forEach { (world, at) -> engine.source.resendBlocks(viewer, world, at.positions()) } }
-        engine.forget(this)
+        engine.forget(this, owner)
     }
 
     private fun of(viewer: UUID, world: WorldKey) = blocks.computeIfAbsent(viewer) {

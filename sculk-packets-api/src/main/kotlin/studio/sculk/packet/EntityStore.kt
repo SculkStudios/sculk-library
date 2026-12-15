@@ -1,11 +1,12 @@
 package studio.sculk.packet
 
+import studio.sculk.execution.SculkScope
 import studio.sculk.execution.WorldKey
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /** The [VirtualEntities] of one scope. */
-internal class EntityStore(private val engine: PacketEngine, private val name: String) : VirtualEntities {
+internal class EntityStore(private val engine: PacketEngine, private val owner: SculkScope) : VirtualEntities {
     private val entities = ConcurrentHashMap<Pair<WorldKey, Int>, VirtualEntityImpl>()
 
     // By chunk, so a chunk send, which comes for every chunk every player loads, reads only its own entities.
@@ -16,6 +17,8 @@ internal class EntityStore(private val engine: PacketEngine, private val name: S
 
     // Written under lifecycle.
     private var closed = false
+
+    internal val isClosed: Boolean get() = synchronized(lifecycle) { closed }
 
     override val all: Collection<VirtualEntity> get() = entities.values.toList()
 
@@ -40,7 +43,7 @@ internal class EntityStore(private val engine: PacketEngine, private val name: S
         return entity
     }
 
-    private fun checkOpen() = check(!closed) { "The virtual entities of '$name' are closed; the entity would never be removed." }
+    private fun checkOpen() = check(!closed) { "The virtual entities of '${owner.name}' are closed; the entity would never be removed." }
 
     override fun byId(entityId: Int): VirtualEntity? = entities.values.firstOrNull { it.entityId == entityId }
 
@@ -89,7 +92,7 @@ internal class EntityStore(private val engine: PacketEngine, private val name: S
             entities.values.toList()
         }
         open.forEach(VirtualEntityImpl::close)
-        engine.forget(this)
+        engine.forget(this, owner)
     }
 
     companion object {
