@@ -659,8 +659,8 @@ outcome.onFailure { logger.warning("Transfer failed: ${it.describe()}") }
 - Every repository of the database called inside the block uses the transaction, from any context.
   The block itself runs where you called `transaction`.
 - It commits when the block returns. It rolls back when the block throws, when any operation inside
-  failed (even if the block carried on), when the coroutine is cancelled, or when the block ends in an
-  `Error`, which is rethrown.
+  failed or was refused, such as a key over 255 characters (even if the block carried on), when the
+  coroutine is cancelled, or when the block ends in an `Error`, which is rethrown.
 - Once the commit succeeded, the result is a success, even if the coroutine was cancelled meanwhile. A
   connection that could not be rolled back is closed, never reused.
 - `getOrThrow()` inside the block stops it, and the transaction returns that failure.

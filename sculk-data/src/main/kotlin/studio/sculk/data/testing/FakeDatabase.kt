@@ -122,23 +122,20 @@ public class FakeDatabase(
     ): SculkResult<Repository<T, K>> {
         val schema = EntitySchema.of(entity, id, table, options.columnNames).withIndexes(options.indexes)
         options.backfills(schema)
-        if (isClosed) return SculkFailure.Closed("Database $name")
+        if (isClosed) return refuse(SculkFailure.Closed("Database $name"))
         val stored = tables.computeIfAbsent(table.lowercase()) { FakeTable(entity.descriptor.serialName, schema) }
         checkModelled(stored, schema)
         if (options.schema == SchemaMode.STRICT) {
             val missing = stored.missing(schema.indexes)
             if (missing.isNotEmpty()) {
-                return DatabaseFailure.SchemaRefused(
-                    name,
-                    table,
-                    missing.map { "$table has no index ${it.name} over ${it.columns.map { column -> column.stored }}." },
-                )
+                val reasons = missing.map { "$table has no index ${it.name} over ${it.columns.map { column -> column.stored }}." }
+                return refuse(DatabaseFailure.SchemaRefused(name, table, reasons))
             }
         }
         try {
             stored.index(schema.indexes)
         } catch (duplicates: SQLException) {
-            return DatabaseFailure.ConstraintViolated(name, "migrate table $table", duplicates)
+            return refuse(DatabaseFailure.ConstraintViolated(name, "migrate table $table", duplicates))
         }
         return SculkResult.success(FakeRepository(this, schema, id, stored))
     }
@@ -315,9 +312,15 @@ public class FakeDatabase(
 
     internal suspend fun inTransaction(): Boolean = currentCoroutineContext()[key] != null
 
+    /** Returns [failure] of a refused call, and fails the open transaction with it when there is one. */
+    internal suspend fun <F : SculkFailure> refuse(failure: F): F {
+        currentCoroutineContext()[key]?.fail(failure)
+        return failure
+    }
+
     /** Runs [block] as one repository operation, refusing it from outside an open transaction. */
     internal suspend fun <R> access(operation: String, write: Boolean = false, block: () -> R): SculkResult<R> {
-        if (isClosed) return SculkFailure.Closed("Database $name")
+        if (isClosed) return refuse(SculkFailure.Closed("Database $name"))
         val inside = currentCoroutineContext()[key]
         injected(operation)?.let { failure -> return failure.also { inside?.fail(it) } }
         if (write && inside?.readOnly == true) {

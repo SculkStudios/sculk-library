@@ -183,7 +183,7 @@ public interface Database : SculkHandle {
      * context, uses the transaction's connection. [block] itself runs in the caller's context.
      *
      * Commits when [block] returns and no operation inside it failed. Rolls back, and returns the
-     * failure, when an operation inside it failed (even if [block] carried on), when [block] throws,
+     * failure, when an operation inside it failed or was refused (even if [block] carried on), when [block] throws,
      * or when the commit fails; a [studio.sculk.SculkFailureException] thrown by
      * [studio.sculk.getOrThrow] becomes its own failure. Rolls back and rethrows when the caller is
      * cancelled or [block] ends in an [Error]. A transaction started inside another on the same

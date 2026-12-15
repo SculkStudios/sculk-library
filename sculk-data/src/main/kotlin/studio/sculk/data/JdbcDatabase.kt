@@ -101,7 +101,7 @@ internal class JdbcDatabase private constructor(
         return withConnection("migrate table $table", write = true) { connection ->
             SchemaMigrator.migrate(connection, schema, statements, options, atomic, pool::evictConnection)
         }.flatMap { plan ->
-            if (plan.isRefused) return@flatMap DatabaseFailure.SchemaRefused(name, table, plan.refusals)
+            if (plan.isRefused) return@flatMap refuse(DatabaseFailure.SchemaRefused(name, table, plan.refusals))
             plan.drift.forEach { onFailure.report(DatabaseFailure.SchemaDrift(name, it)) }
             plan.possibleRenames.forEach { rename ->
                 onFailure.report(DatabaseFailure.SchemaDrift(name, rename, DatabaseFailure.SchemaDrift.Kind.POSSIBLE_RENAME))
@@ -150,9 +150,11 @@ internal class JdbcDatabase private constructor(
         }
         val combined = dialect.renameTables(steps)
         if (combined == null && !dialect.transactionalDdl && steps.size > 1) {
-            return SculkFailure.UnsupportedCapability(
-                "atomic table renames",
-                "${dialect.name} renames one table per statement and cannot roll a schema change back",
+            return refuse(
+                SculkFailure.UnsupportedCapability(
+                    "atomic table renames",
+                    "${dialect.name} renames one table per statement and cannot roll a schema change back",
+                ),
             )
         }
         val operation = "rename tables ${steps.joinToString { "${it.first} to ${it.second}" }}"
@@ -254,6 +256,12 @@ internal class JdbcDatabase private constructor(
 
     internal suspend fun inTransaction(): Boolean = currentCoroutineContext()[transactionKey] != null
 
+    /** Returns [failure] of a call refused before any statement ran, and fails the open transaction with it when there is one. */
+    internal suspend fun <F : SculkFailure> refuse(failure: F): F {
+        currentCoroutineContext()[transactionKey]?.fail(failure)
+        return failure
+    }
+
     /**
      * Runs [block] with a connection: the open transaction's when there is one, which a failure then
      * marks for rollback, or a pooled one in auto-commit otherwise. A [write] in auto-commit, once it
@@ -262,7 +270,7 @@ internal class JdbcDatabase private constructor(
      */
     internal suspend fun <R> withConnection(operation: String, write: Boolean = false, block: (Connection) -> R): SculkResult<R> {
         currentCoroutineContext()[transactionKey]?.let { transaction ->
-            if (isClosed) return SculkFailure.Closed("Database $name")
+            if (isClosed) return refuse(SculkFailure.Closed("Database $name"))
             return try {
                 transaction.lock.withLock { onDispatcher(operation) { block(transaction.connection) } }.onFailure(transaction::fail)
             } catch (error: Error) {
