@@ -10,7 +10,7 @@ import studio.sculk.text.Text
 /**
  * What a [ConfigAdmin] says in chat, as trusted templates rendered with its `Text`, so a plugin rewords or translates
  * every reply, usually from its own messages file. The values enter only as placeholders, never parsed as markup. An
- * empty template sends nothing.
+ * empty template sends nothing. The last five are titles of questions instead, where an empty one shows no title.
  *
  * ```yaml
  * config-editor:
@@ -63,6 +63,16 @@ public data class ConfigAdminMessages(
     val changedOnDisk: String = "<warning><file> changed; the editor shows it as it is now.",
     /** `<player>` saved the file, `<file>`, through another editor while this one was open on it. */
     val savedByOther: String = "<warning><player> saved <file>; the editor shows it as it is now.",
+    /** The title of a question for the value of `<setting>`, as are the four below. */
+    val askValue: String = "<primary>Set <setting>",
+    /** A new entry of the list `<setting>`. */
+    val askEntry: String = "<primary>Add to <setting>",
+    /** The key of a new entry of the map `<setting>`. */
+    val askKey: String = "<primary>Key of the new entry in <setting>",
+    /** Another key for the entry `<setting>` of a map. */
+    val askRename: String = "<primary>Rename <setting>",
+    /** The key of a copy of the entry `<setting>` of a map. */
+    val askCopy: String = "<primary>Copy <setting> as",
 ) {
     @SculkExperimental
     public companion object

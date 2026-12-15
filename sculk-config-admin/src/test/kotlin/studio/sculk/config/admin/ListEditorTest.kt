@@ -25,8 +25,10 @@ import studio.sculk.config.Range
 import studio.sculk.config.SculkConfig
 import studio.sculk.dialog.testing.FakeDialog
 import studio.sculk.getOrThrow
+import studio.sculk.inventory.MenuItemConfig
 import studio.sculk.item.item
 import java.nio.file.Path
+import kotlin.io.path.writeText
 
 @Serializable
 enum class PrizeKind { COMMAND, MESSAGE, ITEM }
@@ -360,6 +362,33 @@ class ListEditorTest {
         rewards.menu.click(BACK)
         assertEquals("diamonds weighs 11", rewards.lore("wheel[0]").first())
         assertEquals("1 unsaved", rewards.lore("wheel[0]")[1])
+    }
+
+    @Test
+    fun `a look hook also dresses a section that holds its type, and the operator's own look goes first`() = runTest {
+        val hooks =
+            EntryLooks { look(PrizeIcon.serializer()) { EntryLook(item(Material.DIAMOND), listOf("${it.amount} x ${it.material}")) } }
+        val path = directory.resolve("rewards.yml")
+        path.writeText("wheel:\n  - name: diamonds\n    icon: { material: diamond, amount: 3 }\n")
+        val rewards = editor(hooks)
+        rewards.open("wheel")
+        rewards.open("wheel[0]")
+        assertEquals(Material.DIAMOND, rewards.menu.items.getValue(rewards.slotOf("wheel[0].icon")).type)
+        assertTrue("3 x diamond" in rewards.lore("wheel[0].icon"), "${rewards.lore("wheel[0].icon")}")
+
+        val look = ConfigAdminMenuConfig(sections = mapOf("wheel[0].icon" to MenuItemConfig(material = "item_frame")))
+        val restyled = EditorHarness(rewards.config, backgroundScope, look, hooks = hooks)
+        restyled.open("wheel")
+        restyled.open("wheel[0]")
+        assertEquals(Material.ITEM_FRAME, restyled.menu.items.getValue(restyled.slotOf("wheel[0].icon")).type)
+    }
+
+    @Test
+    fun `an editor can start inside an entry, with every list above it on the way back`() = runTest {
+        val rewards = editor()
+        assertEquals(EditorState().into("wheel").into("wheel[1]"), rewards.editor.startAt("wheel[1]"))
+        assertNull(rewards.editor.startAt("wheel[9]"))
+        assertNull(rewards.editor.startAt("broadcast[0]"), "a line of text does not open")
     }
 
     @Test

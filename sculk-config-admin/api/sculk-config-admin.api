@@ -9,7 +9,9 @@ public final class studio/sculk/config/admin/ConfigAdmin {
 	public static synthetic fun open$default (Lstudio/sculk/config/admin/ConfigAdmin;Lorg/bukkit/entity/Player;Lstudio/sculk/config/ConfigFile;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 	public final fun openSessions (Lstudio/sculk/config/ConfigFile;)Ljava/util/List;
 	public final fun show (Lorg/bukkit/entity/Player;Lstudio/sculk/config/ConfigFile;Ljava/lang/String;)Lstudio/sculk/SculkResult;
+	public final fun show (Lorg/bukkit/entity/Player;Lstudio/sculk/config/ConfigFile;Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/SculkResult;
 	public static synthetic fun show$default (Lstudio/sculk/config/admin/ConfigAdmin;Lorg/bukkit/entity/Player;Lstudio/sculk/config/ConfigFile;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public static synthetic fun show$default (Lstudio/sculk/config/admin/ConfigAdmin;Lorg/bukkit/entity/Player;Lstudio/sculk/config/ConfigFile;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/config/admin/ConfigAdminEdit {
@@ -73,8 +75,8 @@ public final class studio/sculk/config/admin/ConfigAdminLines$Companion {
 public final class studio/sculk/config/admin/ConfigAdminMenuConfig {
 	public static final field Companion Lstudio/sculk/config/admin/ConfigAdminMenuConfig$Companion;
 	public fun <init> ()V
-	public fun <init> (ILstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/config/admin/ConfigAdminLines;)V
-	public synthetic fun <init> (ILstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/config/admin/ConfigAdminLines;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (ILstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/config/admin/ConfigAdminLines;Lstudio/sculk/config/admin/ConfigAdminWords;Ljava/util/Map;)V
+	public synthetic fun <init> (ILstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/config/admin/ConfigAdminLines;Lstudio/sculk/config/admin/ConfigAdminWords;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()I
 	public final fun component10 ()Lstudio/sculk/inventory/MenuItemConfig;
 	public final fun component11 ()Lstudio/sculk/inventory/MenuItemConfig;
@@ -90,6 +92,8 @@ public final class studio/sculk/config/admin/ConfigAdminMenuConfig {
 	public final fun component20 ()Lstudio/sculk/inventory/MenuItemConfig;
 	public final fun component21 ()Lstudio/sculk/inventory/MenuItemConfig;
 	public final fun component22 ()Lstudio/sculk/config/admin/ConfigAdminLines;
+	public final fun component23 ()Lstudio/sculk/config/admin/ConfigAdminWords;
+	public final fun component24 ()Ljava/util/Map;
 	public final fun component3 ()Lstudio/sculk/inventory/MenuItemConfig;
 	public final fun component4 ()Lstudio/sculk/inventory/MenuItemConfig;
 	public final fun component5 ()Lstudio/sculk/inventory/MenuItemConfig;
@@ -97,8 +101,8 @@ public final class studio/sculk/config/admin/ConfigAdminMenuConfig {
 	public final fun component7 ()Lstudio/sculk/inventory/MenuItemConfig;
 	public final fun component8 ()Lstudio/sculk/inventory/MenuItemConfig;
 	public final fun component9 ()Lstudio/sculk/inventory/MenuItemConfig;
-	public final fun copy (ILstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/config/admin/ConfigAdminLines;)Lstudio/sculk/config/admin/ConfigAdminMenuConfig;
-	public static synthetic fun copy$default (Lstudio/sculk/config/admin/ConfigAdminMenuConfig;ILstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/config/admin/ConfigAdminLines;ILjava/lang/Object;)Lstudio/sculk/config/admin/ConfigAdminMenuConfig;
+	public final fun copy (ILstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/config/admin/ConfigAdminLines;Lstudio/sculk/config/admin/ConfigAdminWords;Ljava/util/Map;)Lstudio/sculk/config/admin/ConfigAdminMenuConfig;
+	public static synthetic fun copy$default (Lstudio/sculk/config/admin/ConfigAdminMenuConfig;ILstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/inventory/MenuItemConfig;Lstudio/sculk/config/admin/ConfigAdminLines;Lstudio/sculk/config/admin/ConfigAdminWords;Ljava/util/Map;ILjava/lang/Object;)Lstudio/sculk/config/admin/ConfigAdminMenuConfig;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAdd ()Lstudio/sculk/inventory/MenuItemConfig;
 	public final fun getArrange ()Lstudio/sculk/inventory/MenuItemConfig;
@@ -118,10 +122,12 @@ public final class studio/sculk/config/admin/ConfigAdminMenuConfig {
 	public final fun getSave ()Lstudio/sculk/inventory/MenuItemConfig;
 	public final fun getSecret ()Lstudio/sculk/inventory/MenuItemConfig;
 	public final fun getSection ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun getSections ()Ljava/util/Map;
 	public final fun getText ()Lstudio/sculk/inventory/MenuItemConfig;
 	public final fun getToggleOff ()Lstudio/sculk/inventory/MenuItemConfig;
 	public final fun getToggleOn ()Lstudio/sculk/inventory/MenuItemConfig;
 	public final fun getUnset ()Lstudio/sculk/inventory/MenuItemConfig;
+	public final fun getWords ()Lstudio/sculk/config/admin/ConfigAdminWords;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -144,8 +150,8 @@ public final class studio/sculk/config/admin/ConfigAdminMenuConfig$Companion {
 public final class studio/sculk/config/admin/ConfigAdminMessages {
 	public static final field Companion Lstudio/sculk/config/admin/ConfigAdminMessages$Companion;
 	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component10 ()Ljava/lang/String;
 	public final fun component11 ()Ljava/lang/String;
@@ -160,6 +166,11 @@ public final class studio/sculk/config/admin/ConfigAdminMessages {
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component20 ()Ljava/lang/String;
 	public final fun component21 ()Ljava/lang/String;
+	public final fun component22 ()Ljava/lang/String;
+	public final fun component23 ()Ljava/lang/String;
+	public final fun component24 ()Ljava/lang/String;
+	public final fun component25 ()Ljava/lang/String;
+	public final fun component26 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4 ()Ljava/lang/String;
 	public final fun component5 ()Ljava/lang/String;
@@ -167,9 +178,14 @@ public final class studio/sculk/config/admin/ConfigAdminMessages {
 	public final fun component7 ()Ljava/lang/String;
 	public final fun component8 ()Ljava/lang/String;
 	public final fun component9 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/config/admin/ConfigAdminMessages;
-	public static synthetic fun copy$default (Lstudio/sculk/config/admin/ConfigAdminMessages;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/config/admin/ConfigAdminMessages;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/config/admin/ConfigAdminMessages;
+	public static synthetic fun copy$default (Lstudio/sculk/config/admin/ConfigAdminMessages;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/config/admin/ConfigAdminMessages;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAskCopy ()Ljava/lang/String;
+	public final fun getAskEntry ()Ljava/lang/String;
+	public final fun getAskKey ()Ljava/lang/String;
+	public final fun getAskRename ()Ljava/lang/String;
+	public final fun getAskValue ()Ljava/lang/String;
 	public final fun getAtLeast ()Ljava/lang/String;
 	public final fun getAtMost ()Ljava/lang/String;
 	public final fun getChangedOnDisk ()Ljava/lang/String;
@@ -225,6 +241,101 @@ public final class studio/sculk/config/admin/ConfigAdminSurface : java/lang/Enum
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/config/admin/ConfigAdminSurface;
 	public static fun values ()[Lstudio/sculk/config/admin/ConfigAdminSurface;
+}
+
+public final class studio/sculk/config/admin/ConfigAdminWords {
+	public static final field Companion Lstudio/sculk/config/admin/ConfigAdminWords$Companion;
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Ljava/lang/String;
+	public final fun component11 ()Ljava/lang/String;
+	public final fun component12 ()Ljava/lang/String;
+	public final fun component13 ()Ljava/lang/String;
+	public final fun component14 ()Ljava/lang/String;
+	public final fun component15 ()Ljava/lang/String;
+	public final fun component16 ()Ljava/lang/String;
+	public final fun component17 ()Ljava/lang/String;
+	public final fun component18 ()Ljava/lang/String;
+	public final fun component19 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component20 ()Ljava/lang/String;
+	public final fun component21 ()Ljava/lang/String;
+	public final fun component22 ()Ljava/lang/String;
+	public final fun component23 ()Ljava/lang/String;
+	public final fun component24 ()Ljava/lang/String;
+	public final fun component25 ()Ljava/lang/String;
+	public final fun component26 ()Ljava/lang/String;
+	public final fun component27 ()Ljava/lang/String;
+	public final fun component28 ()Ljava/lang/String;
+	public final fun component29 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component30 ()Ljava/lang/String;
+	public final fun component31 ()Ljava/lang/String;
+	public final fun component32 ()Ljava/lang/String;
+	public final fun component33 ()Ljava/lang/String;
+	public final fun component34 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun component9 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lstudio/sculk/config/admin/ConfigAdminWords;
+	public static synthetic fun copy$default (Lstudio/sculk/config/admin/ConfigAdminWords;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IILjava/lang/Object;)Lstudio/sculk/config/admin/ConfigAdminWords;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAddStep ()Ljava/lang/String;
+	public final fun getChoices ()Ljava/lang/String;
+	public final fun getChoose ()Ljava/lang/String;
+	public final fun getChosen ()Ljava/lang/String;
+	public final fun getClear ()Ljava/lang/String;
+	public final fun getClearAction ()Ljava/lang/String;
+	public final fun getDelete ()Ljava/lang/String;
+	public final fun getDeleteAction ()Ljava/lang/String;
+	public final fun getDropItem ()Ljava/lang/String;
+	public final fun getDuplicate ()Ljava/lang/String;
+	public final fun getFromEnvironment ()Ljava/lang/String;
+	public final fun getHandItem ()Ljava/lang/String;
+	public final fun getInFile ()Ljava/lang/String;
+	public final fun getLargeStep ()Ljava/lang/String;
+	public final fun getListChoices ()Ljava/lang/String;
+	public final fun getManyChoices ()Ljava/lang/String;
+	public final fun getMoveEarlier ()Ljava/lang/String;
+	public final fun getMoveLater ()Ljava/lang/String;
+	public final fun getNextChoice ()Ljava/lang/String;
+	public final fun getNotBlank ()Ljava/lang/String;
+	public final fun getOpen ()Ljava/lang/String;
+	public final fun getOpenEntry ()Ljava/lang/String;
+	public final fun getPreviousChoice ()Ljava/lang/String;
+	public final fun getRange ()Ljava/lang/String;
+	public final fun getRename ()Ljava/lang/String;
+	public final fun getSecret ()Ljava/lang/String;
+	public final fun getSecretChanged ()Ljava/lang/String;
+	public final fun getSet ()Ljava/lang/String;
+	public final fun getSwitch ()Ljava/lang/String;
+	public final fun getTakeStep ()Ljava/lang/String;
+	public final fun getTooLong ()Ljava/lang/String;
+	public final fun getType ()Ljava/lang/String;
+	public final fun getTypeNumber ()Ljava/lang/String;
+	public final fun getTypeSecret ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class studio/sculk/config/admin/ConfigAdminWords$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lstudio/sculk/config/admin/ConfigAdminWords$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lstudio/sculk/config/admin/ConfigAdminWords;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lstudio/sculk/config/admin/ConfigAdminWords;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class studio/sculk/config/admin/ConfigAdminWords$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
 }
 
 public final class studio/sculk/config/admin/EntryLook {

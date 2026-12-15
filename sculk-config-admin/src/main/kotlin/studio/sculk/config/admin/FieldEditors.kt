@@ -40,8 +40,8 @@ internal interface FieldEditor {
     /** The item [field] takes from [look] while it shows [shown]. */
     fun style(field: ConfigField, shown: String, look: EditorLook): Styled
 
-    /** What each click does, one line per action, verb first; [typing] says whether the operator can type a value. */
-    fun hints(field: ConfigField, typing: Boolean): List<String>
+    /** What each click does, one line per action, in [words]; [typing] says whether the operator can type a value. */
+    fun hints(field: ConfigField, typing: Boolean, words: ConfigAdminWords): List<String>
 
     /** Handles [click] on the setting; a click this editor does not use does nothing. */
     fun click(click: ClickType, edit: FieldEdit)
@@ -58,7 +58,7 @@ internal object FieldEditors {
     private object ToggleEditor : FieldEditor {
         override fun style(field: ConfigField, shown: String, look: EditorLook) = if (shown == "true") look.toggleOn else look.toggleOff
 
-        override fun hints(field: ConfigField, typing: Boolean) = listOf("Click to switch")
+        override fun hints(field: ConfigField, typing: Boolean, words: ConfigAdminWords) = listOf(words.switch)
 
         override fun click(click: ClickType, edit: FieldEdit) {
             if (click in STEPS) edit.stage((edit.shown != "true").toString())
@@ -68,8 +68,8 @@ internal object FieldEditors {
     private object ChoiceEditor : FieldEditor {
         override fun style(field: ConfigField, shown: String, look: EditorLook) = look.choice
 
-        override fun hints(field: ConfigField, typing: Boolean) =
-            listOf("Left-click for the next choice", "Right-click for the one before", "Shift-click to pick from a list")
+        override fun hints(field: ConfigField, typing: Boolean, words: ConfigAdminWords) =
+            listOf(words.nextChoice, words.previousChoice, words.listChoices)
 
         override fun click(click: ClickType, edit: FieldEdit) {
             if (click !in STEPS) return
@@ -81,15 +81,14 @@ internal object FieldEditors {
     private object NumberEditor : FieldEditor {
         override fun style(field: ConfigField, shown: String, look: EditorLook) = look.number
 
-        override fun hints(field: ConfigField, typing: Boolean): List<String> {
+        override fun hints(field: ConfigField, typing: Boolean, words: ConfigAdminWords): List<String> {
             val small = step(field, large = false)
-            val steps =
-                listOf(
-                    "Left-click to add $small",
-                    "Right-click to take $small away",
-                    "Shift-click for steps of ${step(field, large = true)}",
-                )
-            return if (typing) steps + "Press Q to type a value" else steps
+            val steps = listOf(
+                words.addStep.filled("step" to small),
+                words.takeStep.filled("step" to small),
+                words.largeStep.filled("step" to step(field, large = true)),
+            )
+            return if (typing) steps + words.typeNumber else steps
         }
 
         override fun click(click: ClickType, edit: FieldEdit) {
@@ -116,11 +115,11 @@ internal object FieldEditors {
     private object TextEditor : FieldEditor {
         override fun style(field: ConfigField, shown: String, look: EditorLook) = if (field.secret) look.secret else look.text
 
-        override fun hints(field: ConfigField, typing: Boolean) = listOf(
+        override fun hints(field: ConfigField, typing: Boolean, words: ConfigAdminWords) = listOf(
             when {
-                !typing -> "Edit it in the file"
-                field.secret -> "Click to type a new value; leave it empty to keep it"
-                else -> "Click to type a new value"
+                !typing -> words.inFile
+                field.secret -> words.typeSecret
+                else -> words.type
             },
         )
 
@@ -179,17 +178,17 @@ private fun step(field: ConfigField, large: Boolean): String = stepOf(field, lar
 internal fun plain(value: Double?): String = value?.let { BigDecimal.valueOf(it).stripTrailingZeros().toPlainString() }.orEmpty()
 
 /** The setting's bounds as one line of lore, or empty when it has none worth saying. */
-internal fun bounds(field: ConfigField): String = when (field.kind) {
+internal fun bounds(field: ConfigField, words: ConfigAdminWords): String = when (field.kind) {
     ConfigField.Kind.WHOLE, ConfigField.Kind.DECIMAL ->
-        field.range?.let { "From ${plain(it.start)} to ${plain(it.endInclusive)}." }.orEmpty()
+        field.range?.let { words.range.filled("from" to plain(it.start), "to" to plain(it.endInclusive)) }.orEmpty()
 
-    ConfigField.Kind.CHOICE -> if (field.choices.size <= SHOWN_CHOICES) {
-        "One of ${field.choices.joinToString()}."
-    } else {
-        "One of ${field.choices.take(SHOWN_CHOICES).joinToString()} and ${field.choices.size - SHOWN_CHOICES} more."
+    ConfigField.Kind.CHOICE -> {
+        val more = field.choices.size - SHOWN_CHOICES
+        val shown = "choices" to field.choices.take(SHOWN_CHOICES).joinToString()
+        if (more <= 0) words.choices.filled(shown) else words.manyChoices.filled(shown, "more" to "$more")
     }
 
-    ConfigField.Kind.TEXT -> if (field.notBlank) "Must not be empty." else ""
+    ConfigField.Kind.TEXT -> if (field.notBlank) words.notBlank else ""
 
     ConfigField.Kind.TOGGLE -> ""
 }
@@ -199,6 +198,16 @@ internal fun about(comment: List<String>): String {
     val text = comment.joinToString(" ").trim()
     val end = Regex("[.!?](\\s|$)").find(text)?.range?.first ?: return text
     return text.substring(0, end + 1)
+}
+
+/** [text] broken at spaces into lines of at most [width] characters; a longer word keeps a line of its own. */
+internal fun wrapped(text: String, width: Int): List<String> {
+    val lines = mutableListOf<String>()
+    text.split(' ').filter { it.isNotEmpty() }.forEach { word ->
+        val last = lines.lastOrNull()
+        if (last != null && last.length + 1 + word.length <= width) lines[lines.lastIndex] = "$last $word" else lines += word
+    }
+    return lines
 }
 
 private const val SHOWN_CHOICES = 6

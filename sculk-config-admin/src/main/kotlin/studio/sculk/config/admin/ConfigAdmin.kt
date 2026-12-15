@@ -157,7 +157,9 @@ public class ConfigAdmin private constructor(
         player: Player,
         file: ConfigFile<*>,
         title: String = MiniMessage.miniMessage().escapeTags(file.path.fileName.toString()),
-    ): SculkResult<Unit> {
+    ): SculkResult<Unit> = showAt(player, file, title, "")
+
+    private fun showAt(player: Player, file: ConfigFile<*>, title: String, section: String): SculkResult<Unit> {
         if (!allowed(player)) return SculkFailure.InvalidInput("config editor", "a player with ${permission?.node}", player.name)
         if (editableFields(file).isEmpty()) {
             return SculkFailure.InvalidInput(file.path.toString(), "a configuration with editable settings", "none")
@@ -165,10 +167,12 @@ public class ConfigAdmin private constructor(
         for (surface in surfaces) {
             when (surface) {
                 ConfigAdminSurface.DIALOG -> if (dialogs.isAvailable) {
-                    return dialogs.show(player, DialogEditor(file, editable, saves).spec(title))
+                    val inside = { field: ConfigField -> editable(field) && EditorPaths.within(field.path, section) }
+                    if (file.fields().none(inside)) return notShown(section)
+                    return dialogs.show(player, DialogEditor(file, inside, saves).spec(title))
                 }
 
-                ConfigAdminSurface.MENU -> return showMenu(player, file, title)
+                ConfigAdminSurface.MENU -> return showMenu(player, file, title, section)
             }
         }
         return SculkFailure.UnsupportedCapability(
@@ -177,6 +181,20 @@ public class ConfigAdmin private constructor(
             "add ConfigAdminSurface.MENU after DIALOG",
         )
     }
+
+    /**
+     * [show], opened on the [section], list or map at that path, such as `wheel` or `wheel.rewards`: the chest menu starts
+     * there and its Back button leads up to the rest of the file, and the dialog holds only the settings inside. Where
+     * the editor starts is no limit on what may be edited; the `editable` filter is. Fails as [show] does, and for a
+     * path that is not a section, list or map the editor shows.
+     */
+    @SculkExperimental
+    public fun show(
+        player: Player,
+        file: ConfigFile<*>,
+        title: String = MiniMessage.miniMessage().escapeTags(file.path.fileName.toString()),
+        section: String,
+    ): SculkResult<Unit> = showAt(player, file, title, section)
 
     /**
      * The chest editors open on [file] now, one per player, from any thread; a dialog is not tracked, as it holds
@@ -193,16 +211,20 @@ public class ConfigAdmin private constructor(
         title: String = MiniMessage.miniMessage().escapeTags(file.path.fileName.toString()),
     ): SculkResult<Unit> = show(player, file, title)
 
-    private fun showMenu(player: Player, file: ConfigFile<*>, title: String): SculkResult<Unit> {
+    private fun notShown(section: String): SculkFailure =
+        SculkFailure.InvalidInput("config editor section", "a section, list or map the editor shows", section)
+
+    private fun showMenu(player: Player, file: ConfigFile<*>, title: String, section: String): SculkResult<Unit> {
         val resolved = when (val made = look.resolve(MenuItemConfig::toSpec)) {
             is SculkResult.Success -> made.value
             is SculkFailure -> return made
         }
         val editor = ChestEditor(file, title, resolved, text, editable, saves, host, entries, messages)
+        val start = editor.startAt(section) ?: return notShown(section)
         val session = ConfigAdminSession(player, file, editor)
         sessions.opened(session)
         try {
-            session.shown(menus.show(player, editor.spec, EditorState())::refresh)
+            session.shown(menus.show(player, editor.spec, start)::refresh)
         } catch (failure: Exception) {
             sessions.ended(editor)
             throw failure

@@ -75,6 +75,7 @@ internal class ChestEditor(
     private val contentSlots = (0 until (rows - 1) * COLUMNS).toList()
     private val base = (rows - 1) * COLUMNS
     private val lines = look.lines
+    private val words = look.words
 
     // The one delete or clear waiting for its second Q press; any other click drops it. Only the player's thread uses it.
     private var armed: Armed? = null
@@ -290,6 +291,25 @@ internal class ChestEditor(
         }
     }
 
+    /**
+     * Where the menu opens to show [section], with Back leading up through what encloses it, or null when that is not a
+     * section, list or map the editor shows. The whole file is the empty path.
+     */
+    fun startAt(section: String): EditorState? {
+        val view = view()
+        val pages = EditorPaths.enclosing(section).reversed().filter { it.isNotEmpty() }.map { path ->
+            val collection = view.collections[path]
+            val opens = when {
+                collection == null -> view.all.none { it.path == path } && view.reaches(path)
+                collection.shape == Shape.VALUE -> false
+                collection.shape == Shape.SECTION -> collection.present && view.shows(path)
+                else -> view.shows(path)
+            }
+            if (opens) EditorState.Stop(path, 0) else return null
+        }
+        return EditorState(EditorState().trail + pages)
+    }
+
     private fun view(): View {
         val value = file.value
         val version = draft.version
@@ -353,7 +373,7 @@ internal class ChestEditor(
     private fun icon(view: View, item: Item): ItemSpec = when (item) {
         is Item.Setting -> settingIcon(view, item.field)
         is Item.Section -> sectionIcon(view, item)
-        is Item.Holder -> holderIcon(view, item.collection, listOf("Click to open"))
+        is Item.Holder -> holderIcon(view, item.collection, listOf(words.open))
         is Item.Unset -> unsetIcon(item.collection)
     }
 
@@ -363,10 +383,10 @@ internal class ChestEditor(
         val editor = FieldEditors.of(field)
         val style = if (locked != null) look.locked else editor.style(field, field.current, look)
         val unsaved = view.unsaved(field)
-        val current = if (field.secret) (if (unsaved) "(changed)" else "(secret)") else clip(field.current)
-        val saved = if (field.secret) "(secret)" else clip(view.saved[field.path]?.current ?: "")
-        val bounds = bounds(field)
-        val shown = if (locked != null) listOf(locked) else hints ?: editor.hints(field, typing = typeable(field.current))
+        val current = if (field.secret) (if (unsaved) words.secretChanged else words.secret) else clip(field.current)
+        val saved = if (field.secret) words.secret else clip(view.saved[field.path]?.current ?: "")
+        val bounds = bounds(field, words)
+        val shown = if (locked != null) listOf(locked) else hints ?: editor.hints(field, typing = typeable(field.current), words)
         return styled(style, field.path, field.comment, shown, view.problemIn(field.path)) {
             value("current", current)
             value("saved", saved)
@@ -378,24 +398,27 @@ internal class ChestEditor(
     private fun sectionIcon(view: View, item: Item.Section): ItemSpec {
         val count = view.fields.keys.count { EditorPaths.within(it, item.path) }
         val hints = buildList {
-            add("Click to open")
+            add(words.open)
             addAll(itemHints(item.path))
-            if (item.optional != null) add("Press Q to clear")
+            if (item.optional != null) add(words.clear)
         }
-        return styled(look.section, item.path, item.optional?.comment.orEmpty(), hints, view.problemIn(item.path)) {
+        val hooked = view.lookOf(item.path)
+        val style = look.sections[item.path] ?: hooked?.icon?.let(::hookedStyle) ?: look.section
+        val comment = item.optional?.comment.orEmpty()
+        return styled(style, item.path, comment, hints, view.problemIn(item.path), hooked?.summary.orEmpty()) {
             value("count", count)
             listOf(lines.settings) + changes(item.path)
         }
     }
 
     private fun holderIcon(view: View, collection: ConfigCollection, hints: List<String>): ItemSpec =
-        styled(look.list, collection.path, collection.comment, hints, view.problemIn(collection.path)) {
+        styled(look.sections[collection.path] ?: look.list, collection.path, collection.comment, hints, view.problemIn(collection.path)) {
             value("count", collection.size)
             listOf(lines.entries) + changes(collection.path)
         }
 
     private fun unsetIcon(collection: ConfigCollection): ItemSpec =
-        styled(look.unset, collection.path, collection.comment, listOf("Click to set") + itemHints(collection.path), null) {
+        styled(look.unset, collection.path, collection.comment, listOf(words.set) + itemHints(collection.path), null) {
             listOf(lines.unset)
         }
 
@@ -408,29 +431,34 @@ internal class ChestEditor(
     private fun itemHints(path: String): List<String> = if (hooks.itemFor(file, path) == null) {
         emptyList()
     } else {
-        listOf("Drop an item here to fill it in", "Shift-click to fill it from your hand")
+        listOf(words.dropItem, words.handItem)
     }
 
     /**
      * [style] with the editor's name and three-part lore, or the operator's where they wrote one: the comment's first
-     * sentence, the lines [middle] returns after setting its placeholders, then a problem and the hints, or in their
+     * sentence, the lines [middle] returns after setting its placeholders, then a problem and the [actions], or in their
      * place the confirmation of a Q press waiting at [path].
      */
     private fun styled(
         style: Styled,
         path: String,
         comment: List<String>,
-        hints: List<String>,
+        actions: List<String>,
         problem: String?,
         summary: List<String> = emptyList(),
         middle: ItemSpecBuilder.() -> List<String>,
     ): ItemSpec {
         val waiting = armed?.takeIf { it.path == path && fresh(it) }
+        val hints = actions.filter { it.isNotEmpty() }
+        val about = about(comment)
+        // A client shows a lore line as long as it is, so a long comment would run off the screen.
+        val wrapped = if ("<about>" in lines.about) wrapped(about, ABOUT_WIDTH) else listOf(about)
         return style.spec.with {
             name = style.name ?: name ?: "<primary><setting>"
             value("setting", EditorPaths.label(path))
             value("path", path)
-            value("about", about(comment))
+            value("about", about)
+            wrapped.forEachIndexed { index, line -> value("about-$index", line) }
             value("comment", comment.joinToString(" "))
             comment.forEachIndexed { index, line -> value("comment-$index", line) }
             value("hint", hints.joinToString("; "))
@@ -441,7 +469,7 @@ internal class ChestEditor(
             val shown = middle()
             val confirm = listOfNotNull(lines.confirm.takeIf { waiting != null })
             val own = buildList {
-                if (comment.isNotEmpty()) add(lines.about)
+                if (comment.isNotEmpty()) wrapped.indices.forEach { add(lines.about.replace("<about>", "<about-$it>")) }
                 summary.indices.forEach { add(lines.summary.replace("<line>", "<summary-$it>")) }
                 addAll(shown)
                 if (problem != null) add(lines.problem)
@@ -459,9 +487,9 @@ internal class ChestEditor(
     private fun entryIcon(view: View, collection: ConfigCollection, index: Int, arrange: Boolean): ItemSpec {
         val path = collection.entries[index]
         val own = when {
-            arrange -> listOf("Left-click to move later", "Right-click to move earlier")
-            collection.shape == Shape.MAP -> listOf("Shift-click to duplicate", "Shift-right-click to rename", "Press Q to delete")
-            else -> listOf("Shift-click to duplicate", "Press Q to delete")
+            arrange -> listOf(words.moveLater, words.moveEarlier)
+            collection.shape == Shape.MAP -> listOf(words.duplicate, words.rename, words.delete)
+            else -> listOf(words.duplicate, words.delete)
         }
         fun hints(open: List<String>) = if (arrange) own else open + own
         return when (collection.entryShape) {
@@ -469,31 +497,33 @@ internal class ChestEditor(
                 settingIcon(view, field, hints(valueHints(field.kind)))
             } ?: look.entry.spec
 
-            Shape.LIST, Shape.MAP -> view.collections[path]?.let { holderIcon(view, it, hints(listOf("Left-click to open"))) }
+            Shape.LIST, Shape.MAP -> view.collections[path]?.let { holderIcon(view, it, hints(listOf(words.openEntry))) }
                 ?: look.entry.spec
 
-            else -> sectionEntryIcon(view, path, hints(listOf("Left-click to open")))
+            else -> sectionEntryIcon(view, path, hints(listOf(words.openEntry)))
         }
     }
 
     private fun valueHints(kind: ConfigField.Kind): List<String> = when (kind) {
-        ConfigField.Kind.TOGGLE -> listOf("Click to switch")
-        ConfigField.Kind.CHOICE -> listOf("Left-click for the next choice", "Right-click for the one before")
-        else -> listOf("Click to type a new value")
+        ConfigField.Kind.TOGGLE -> listOf(words.switch)
+        ConfigField.Kind.CHOICE -> listOf(words.nextChoice, words.previousChoice)
+        else -> listOf(words.type)
     }
 
     private fun sectionEntryIcon(view: View, path: String, hints: List<String>): ItemSpec {
         val hooked = view.lookOf(path)
         val summary = hooked?.summary ?: fallbackSummary(view, path)
-        val style = hooked?.icon?.let { Styled(it, it.name, emptyList()) } ?: look.entry
+        val style = hooked?.icon?.let(::hookedStyle) ?: look.entry
         return styled(style, path, emptyList(), hints, view.problemIn(path), summary) { changes(path) }
     }
+
+    private fun hookedStyle(icon: ItemSpec) = Styled(icon, icon.name, emptyList())
 
     /** The first settings the editor shows directly inside the entry at [path], as `key: value`. */
     private fun fallbackSummary(view: View, path: String): List<String> = view.fields.values.asSequence()
         .filter { it.path.startsWith("$path.") && EditorPaths.labels(it.path.removePrefix("$path.")).size == 1 }
         .take(SUMMARY)
-        .map { field -> "${EditorPaths.label(field.path)}: ${if (field.secret) "(secret)" else clip(field.current)}" }
+        .map { field -> "${EditorPaths.label(field.path)}: ${if (field.secret) words.secret else clip(field.current)}" }
         .toList()
 
     private fun MenuRender<EditorState>.chooser(view: View, here: EditorState.Stop) = run {
@@ -505,7 +535,7 @@ internal class ChestEditor(
                 value("choice", choice)
                 glint = choice == field?.current
                 lore(listOf(lines.hint.replace("<hint>", "<pick>")))
-                value("pick", if (choice == field?.current) "Chosen now" else "Click to choose")
+                value("pick", if (choice == field?.current) words.chosen else words.choose)
             }
         }) { choice ->
             handle(this) {
@@ -550,7 +580,7 @@ internal class ChestEditor(
     private fun section(click: MenuClick<EditorState>, item: Item.Section, waiting: Armed?) {
         val drop = click.click == ClickType.DROP || click.click == ClickType.CONTROL_DROP
         when {
-            drop && item.optional != null -> confirm(click, waiting, item.path, "clear") { listOf(ConfigEdit.Clear(item.path)) }
+            drop && item.optional != null -> confirm(click, waiting, item.path, words.clearAction) { listOf(ConfigEdit.Clear(item.path)) }
             fill(click, item.path, emptyList()) -> Unit
             click.click in FieldEditors.STEPS -> click.update { it.into(item.path) }
         }
@@ -612,7 +642,7 @@ internal class ChestEditor(
         val type = click.click
         when {
             type == ClickType.DROP || type == ClickType.CONTROL_DROP ->
-                confirm(click, waiting, path, "delete") { listOf(ConfigEdit.Remove(path)) }
+                confirm(click, waiting, path, words.deleteAction) { listOf(ConfigEdit.Remove(path)) }
 
             click.state.arrange && (type == ClickType.LEFT || type == ClickType.RIGHT) -> move(
                 click,
@@ -626,7 +656,7 @@ internal class ChestEditor(
             type == ClickType.SHIFT_RIGHT && now.shape == Shape.MAP -> askKey(
                 click,
                 now,
-                "Rename <setting>",
+                messages.askRename,
                 now.keys[index],
                 now.keys[index],
             ) { key ->
@@ -667,7 +697,7 @@ internal class ChestEditor(
             if (stageStructure(click.player, listOf(ConfigEdit.Copy(from, collection.pathOf(index + 1))))) click.refresh()
             return
         }
-        askKey(click, collection, "Copy <setting> as", collection.keys[index], "") { key ->
+        askKey(click, collection, messages.askCopy, collection.keys[index], "") { key ->
             val copy = collection.pathOf(key)
             listOf(ConfigEdit.Copy(from, copy), ConfigEdit.Move(copy, index + 1)) to click.state
         }
@@ -675,7 +705,7 @@ internal class ChestEditor(
 
     private fun add(click: MenuClick<EditorState>, collection: ConfigCollection) {
         if (collection.shape == Shape.MAP) {
-            askKey(click, collection, "Key of the new entry in <setting>", EditorPaths.label(collection.path), "") { key ->
+            askKey(click, collection, messages.askKey, EditorPaths.label(collection.path), "") { key ->
                 val path = collection.pathOf(key)
                 val opens = collection.entryShape != Shape.VALUE
                 listOf(ConfigEdit.Insert(path)) + prefill(click.player, collection, path) to
@@ -713,7 +743,7 @@ internal class ChestEditor(
 
     /** Asks for a new entry of a list of values and adds it once it passes the configuration's checks. */
     private fun askValue(click: MenuClick<EditorState>, collection: ConfigCollection, path: String) {
-        prompt(click, path, "Add to <setting>", EditorPaths.label(collection.path), "", allowEmpty = true) { typed, seen ->
+        prompt(click, path, messages.askEntry, EditorPaths.label(collection.path), "", allowEmpty = true) { typed, seen ->
             val insert = ConfigEdit.Insert(path, typed)
             if (stage(click.player, draft.changes() + insert, listOf(insert), strict = true, seen)) click.state else null
         }
@@ -782,7 +812,7 @@ internal class ChestEditor(
 
         override fun type(initial: String, allowEmpty: Boolean) {
             if (!typeable(initial)) return text.tell(click.player, messages.tooLong, "setting" to field.path)
-            prompt(click, field.path, "Set <setting>", field.path, initial, allowEmpty) { typed, seen ->
+            prompt(click, field.path, messages.askValue, field.path, initial, allowEmpty) { typed, seen ->
                 // Read again at the answer: a reload may have changed the value while the question was open.
                 val now = view().fields[field.path] ?: field
                 if (setValue(click.player, now, typed, seen)) click.state else null
@@ -946,7 +976,7 @@ internal class ChestEditor(
     }
 
     private fun question(title: String, setting: String, initial: String, limit: Int, allowEmpty: Boolean): TextQuestion =
-        textQuestion("<primary>$title") {
+        textQuestion(title) {
             values = mapOf("setting" to setting)
             this.initial = initial
             maxLength = limit
@@ -976,9 +1006,9 @@ internal class ChestEditor(
     /** Why [field] is edited only in the file, as a line of lore, or null when the menu edits it. */
     private fun lockedReason(field: ConfigField): String? = when {
         // Editing it here would replace the environment placeholder with a literal value.
-        field.fromEnvironment -> "Set from the environment; edit it in the file."
+        field.fromEnvironment -> words.fromEnvironment
 
-        field.kind == ConfigField.Kind.TEXT && !typeable(field.current) -> "Too long to edit here; edit it in the file."
+        field.kind == ConfigField.Kind.TEXT && !typeable(field.current) -> words.tooLong
 
         else -> null
     }
@@ -1015,6 +1045,7 @@ internal class ChestEditor(
         const val SUMMARY = 3
         const val CRUMBS = 3
         const val PROBLEM = 60
+        const val ABOUT_WIDTH = 48
         const val CONFIRM_MILLIS = 3_000L
         const val TICKS_PER_SECOND = 20
         const val CROSSES = "it would move a setting this editor keeps out; edit it in the file."

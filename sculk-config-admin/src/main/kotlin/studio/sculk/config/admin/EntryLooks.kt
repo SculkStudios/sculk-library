@@ -11,7 +11,7 @@ import studio.sculk.getOrNull
 import studio.sculk.item.ItemSpec
 
 /**
- * How the chest editor shows one entry of a list or map: [icon], whose material, model and name it keeps, or the
+ * How the chest editor shows one entry of a list or map, or one section: [icon], whose material, model and name it keeps, or the
  * editor's own when null, and up to four lines of [summary], plain text shown as written and never parsed as markup,
  * so values from the entry go in as they are. Throws [IllegalArgumentException] for more than four lines.
  */
@@ -32,8 +32,8 @@ public class EntryLook(public val icon: ItemSpec? = null, summary: List<String> 
 }
 
 /**
- * The plugin's hooks into a [ConfigAdmin]'s chest menu for the entries of its lists and maps, keyed by the serializer of
- * what an entry holds: a [look] that gives an entry its icon and summary, and a [fromItem] that builds an entry, or a
+ * The plugin's hooks into a [ConfigAdmin]'s chest menu for the entries of its lists and maps and for its sections, keyed
+ * by the serializer of what one holds: a [look] that gives it its icon and summary, and a [fromItem] that builds an entry, or a
  * section such as an item setting, from an item the operator holds.
  *
  * ```kotlin
@@ -63,7 +63,10 @@ public class EntryLooks(build: Builder.() -> Unit = {}) {
         internal val looks = mutableListOf<Look<*>>()
         internal val items = mutableListOf<FromItem<*>>()
 
-        /** Shows each entry that holds what [serializer] reads as [look] says, given the entry with the unsaved changes. */
+        /**
+         * Shows each entry and section that holds what [serializer] reads as [look] says, given what it holds with the
+         * unsaved changes. A look in [ConfigAdminMenuConfig.sections] for the same path goes first.
+         */
         public fun <E> look(serializer: KSerializer<E>, look: (E) -> EntryLook) {
             looks.removeAll { it.serializer.descriptor.serialName == serializer.descriptor.serialName }
             looks += Look(serializer, look)

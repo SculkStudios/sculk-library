@@ -29,8 +29,12 @@ import studio.sculk.item.ItemSpec
  *   toggle-on: { material: lime_candle }
  *   save: { material: emerald_block, name: "<success>Save <count> change(s)" }
  *   filler: { material: black_stained_glass_pane, hide-tooltip: true }
+ *   sections:
+ *     wheel: { material: clock, name: "<gold>The wheel" }
  *   lines:
  *     hint: "<gray>» <hint>"
+ *   words:
+ *     open: "Klicken zum Öffnen"
  * ```
  */
 @SculkExperimental
@@ -96,6 +100,13 @@ public data class ConfigAdminMenuConfig(
     ),
     /** The lines a setting's or an entry's lore is made of, when its item has no lore of its own. */
     val lines: ConfigAdminLines = ConfigAdminLines(),
+    /** The phrases those lines show, such as what each click does, to reword or translate. */
+    val words: ConfigAdminWords = ConfigAdminWords(),
+    /**
+     * An item for one section, list or map, by its path, such as `wheel` or `wheel.rewards`, in place of [section] or
+     * [list] and of an icon the plugin's [EntryLooks] gives it. A path the file does not have is ignored.
+     */
+    val sections: Map<String, MenuItemConfig> = emptyMap(),
 ) {
     @SculkExperimental
     public companion object
@@ -109,7 +120,7 @@ public data class ConfigAdminMenuConfig(
 @SculkExperimental
 @Serializable
 public data class ConfigAdminLines(
-    /** The first sentence of the comment, `<about>`. */
+    /** The first sentence of the comment, `<about>`; a long one is wrapped, each line shown through this template. */
     val about: String = "<muted><about>",
     /** The value, `<current>`, while it is the one in the file. */
     val current: String = "<muted>Current: <value><current>",
@@ -165,6 +176,8 @@ internal class EditorLook(
     val arranging: ItemSpec,
     val filler: ItemSpec?,
     val lines: ConfigAdminLines,
+    val words: ConfigAdminWords,
+    val sections: Map<String, Styled>,
 )
 
 /**
@@ -179,7 +192,7 @@ internal fun ConfigAdminMenuConfig.resolve(make: (MenuItemConfig) -> SculkResult
         "secret" to secret, "locked" to locked, "section" to section, "back" to back, "previous" to previous,
         "next" to next, "save" to save, "discard" to discard, "list" to list, "entry" to entry, "unset" to unset,
         "add" to add, "arrange" to arrange, "arranging" to arranging,
-    ) + listOfNotNull(filler?.let { "filler" to it })
+    ) + listOfNotNull(filler?.let { "filler" to it }) + sections.map { (path, item) -> "sections $path" to item }
     for ((key, item) in items) {
         when (val spec = make(item)) {
             is SculkResult.Success -> made[key] = spec.value
@@ -216,6 +229,8 @@ internal fun ConfigAdminMenuConfig.resolve(make: (MenuItemConfig) -> SculkResult
             made.getValue("arranging"),
             made["filler"],
             lines,
+            words,
+            sections.mapValues { (path, item) -> styled("sections $path", item) },
         ),
     )
 }
