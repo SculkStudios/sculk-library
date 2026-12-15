@@ -98,7 +98,9 @@ of the two it means, and Bukkit habits such as `config.getString(...)` stop comp
   listeners in the scope's home context unless you pass another.
 - **Saves without overwriting the operator.** `save(value)` and `update(changes)` run every check a
   load runs, keep comments, order and unknown keys, and write atomically. If the file changed on
-  disk since it was last read, they fail with `ConfigConflict` and write nothing. Text is quoted
+  disk since it was last read, they fail with `ConfigConflict` and write nothing. Loads and reloads also
+  check for changes during validation, including a file created while defaults are being generated.
+  An external editor can still write between the final comparison and the filesystem rename. Text is quoted
   wherever YAML would read it as something else, so empty text, `null`, `no` or `123` written from
   code reads back as that text, and a list written again keeps each item's comments by position;
   the [edits](#editing-lists-and-maps) that insert, move or remove entries keep them with their entries.

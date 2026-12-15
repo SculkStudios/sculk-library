@@ -16,6 +16,9 @@ import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
 import studio.sculk.testkit.FakeExecutor
 import java.nio.file.Path
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.io.path.exists
 import kotlin.io.path.readText
@@ -41,6 +44,39 @@ class ConfigSetTest {
     private fun load(): ConfigSet<Files> = ConfigSet.load {
         Files(main = file(main), menus = file(menus) { version = 1 })
     }.getOrThrow()
+
+    @Test
+    fun `an edit or creation while another file validates refuses the whole reload`() {
+        for (missing in listOf(false, true)) {
+            val entered = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            var pause = false
+            val set = ConfigSet.load {
+                Files(file(main), file(menus) {
+                    validate {
+                        if (pause) {
+                            entered.countDown()
+                            assertTrue(release.await(10, TimeUnit.SECONDS))
+                        }
+                    }
+                })
+            }.getOrThrow()
+            val installed = set.files.main.value
+            if (missing) java.nio.file.Files.delete(main) else main.writeText("max-players: 5\n")
+            pause = true
+            val reload = CompletableFuture.supplyAsync { set.reload() }
+            val edit = "# operator\r\nmax-players: 7\r\n"
+            try {
+                assertTrue(entered.await(5, TimeUnit.SECONDS))
+                main.writeText(edit)
+            } finally {
+                release.countDown()
+            }
+            assertInstanceOf(ConfigConflict::class.java, reload.get(5, TimeUnit.SECONDS))
+            assertEquals(edit, main.readText())
+            assertSame(installed, set.files.main.value)
+        }
+    }
 
     @Test
     fun `loading generates every file and hands back the plugin's own holder of them`() {

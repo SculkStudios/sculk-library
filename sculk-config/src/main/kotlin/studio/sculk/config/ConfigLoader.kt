@@ -14,11 +14,9 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.flatMap
 import studio.sculk.io.DurableFiles
 import java.io.IOException
-import java.nio.file.Files
+import studio.sculk.map
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
-import kotlin.io.path.exists
 import kotlin.io.path.name
 import kotlin.io.path.readText
 
@@ -26,25 +24,18 @@ import kotlin.io.path.readText
 internal object ConfigLoader {
     class Loaded<T>(val value: T, val text: String)
 
-    /**
-     * A file read, upgraded and checked, not yet written: [loaded] is what it holds once [write], when there is one,
-     * has written a generated file or the upgrade of an existing one.
-     */
-    class Staged<T>(val loaded: Loaded<T>, val write: (() -> Unit)?)
+    class Staged<T>(val loaded: Loaded<T>, val destination: ConfigCommit) {
+        fun commit(): SculkResult<Loaded<T>> = ConfigCommit.commit(listOf(destination)).map { loaded }
+    }
 
     fun <T : Any> read(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>): SculkResult<Loaded<T>> =
-        stage(path, serializer, options).flatMap { commit(path, it) }
-
-    /** Writes what [staged] holds back, if anything, and returns what the file then holds. */
-    fun <T> commit(path: Path, staged: Staged<T>): SculkResult<Loaded<T>> = guarded(path, "read") {
-        staged.write?.invoke()
-        staged.loaded
-    }
+        stage(path, serializer, options).flatMap { it.commit() }
 
     /** What [read] would load, with its writes held back for [Staged.commit]. */
     fun <T : Any> stage(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>): SculkResult<Staged<T>> = guarded(path, "read") {
         val context = DecodeContext(path.name, options.environment, options.module)
-        val staged = if (path.exists()) upgrade(path, serializer, options, context) else generate(path, serializer, options, context)
+        val staged = path.readIfPresent()?.let { upgrade(path, it, serializer, options, context) }
+            ?: generate(path, serializer, options, context)
         context.unknownKeys.forEach(options::unknownKey)
         staged
     }
@@ -62,14 +53,7 @@ internal object ConfigLoader {
         lastWritten: String,
         prepare: (MappingNode) -> Unit = {},
     ): SculkResult<Loaded<T>> {
-        val onDisk = guarded(path, "save") {
-            try {
-                path.readText()
-            } catch (_: NoSuchFileException) {
-                null
-            }
-        }
-        return onDisk.flatMap { original ->
+        return guarded(path, "save") { path.readIfPresent() }.flatMap { original ->
             if (original != null && original != lastWritten) return@flatMap ConfigConflict(path.name)
             guarded(path, "save") {
                 val tree = original?.let(YamlTree::parse)?.also(prepare) ?: YamlTree.emptyMapping()
@@ -80,9 +64,8 @@ internal object ConfigLoader {
                 val saved = decode(tree, serializer, options, DecodeContext(path.name, options.environment, options.module))
                 val text = YamlTree.print(tree)
                 if (!YamlTree.readable(text)) throw ConfigDecodingException(unwritable(path))
-                write(path, text, ownerOnly(serializer, options))
-                Loaded(saved, text)
-            }
+                Staged(Loaded(saved, text), ConfigCommit(path, original, text, ownerOnly(serializer, options)))
+            }.flatMap { it.commit() }
         }
     }
 
@@ -220,21 +203,20 @@ internal object ConfigLoader {
             version.blockComments = YamlEncoding.comments(options.header) + YamlEncoding.blankLine() + version.blockComments.orEmpty()
         }
         val text = YamlTree.print(tree)
-        val ownerOnly = ownerOnly(serializer, options)
-        return Staged(Loaded(defaults, text)) { write(path, text, ownerOnly) }
+        return Staged(Loaded(defaults, text), ConfigCommit(path, null, text, ownerOnly(serializer, options)))
     }
 
-    private fun <T : Any> upgrade(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>, context: DecodeContext): Staged<T> {
-        val upgraded = upgraded(path, path.readText(), serializer, options, context)
-        if (!upgraded.rewrites) return Staged(Loaded(upgraded.value, upgraded.original), null)
-        return Staged(Loaded(upgraded.value, upgraded.text)) {
-            if (upgraded.backsUp(options.version)) {
-                // Security boundary: the file may hold secrets, so its copy is no more readable than it is.
-                val backup = path.resolveSibling("${path.name}.v${upgraded.fileVersion}.bak")
-                Files.copy(path, backup, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES)
-            }
-            write(path, upgraded.text)
-        }
+    private fun <T : Any> upgrade(
+        path: Path,
+        original: String,
+        serializer: KSerializer<T>,
+        options: ConfigOptions<T>,
+        context: DecodeContext,
+    ): Staged<T> {
+        val upgraded = upgraded(path, original, serializer, options, context)
+        val text = if (upgraded.rewrites) upgraded.text else original
+        val backup = if (upgraded.backsUp(options.version)) path.resolveSibling("${path.name}.v${upgraded.fileVersion}.bak") else null
+        return Staged(Loaded(upgraded.value, text), ConfigCommit(path, original, text, backup = backup))
     }
 
     /** The plain values of [path], as [Sections] reads them with text as written; nothing is written. */
@@ -298,7 +280,6 @@ internal object ConfigLoader {
     @OptIn(SculkExperimental::class)
     private class Upgraded<T>(
         val value: T,
-        val original: String,
         val text: String,
         val fileVersion: Int,
         val changes: List<ConfigChange>,
@@ -354,7 +335,7 @@ internal object ConfigLoader {
         val rewrites = text != original && YamlTree.readable(text)
         // The writer re-emits the whole tree: a file it would not print as it stands was laid out by someone else.
         val reformats = rewrites && YamlTree.print(YamlTree.parse(original)) != original
-        return Upgraded(value, original, text, fileVersion, changes, rewrites, versionAssumed = versionNode == null, reformats)
+        return Upgraded(value, text, fileVersion, changes, rewrites, versionAssumed = versionNode == null, reformats)
     }
 
     /** Adds the shipped entries of every [MergeDefaults] map that [tree] lacks; the defaults are decoded only when one has some. */

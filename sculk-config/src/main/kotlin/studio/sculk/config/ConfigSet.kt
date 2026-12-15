@@ -152,10 +152,10 @@ public class ConfigSet<F : Any> private constructor(
                 is SculkFailure -> return@holdingAll refuse(file, staged)
             }
         }
-        for (each in pending) {
-            val written = each.write()
-            if (written is SculkFailure) return@holdingAll refuse(each.file, written)
+        val result = ConfigCommit.commit(pending.map { it.destination }) { path, failure ->
+            refuse(all.first { it.path == path }, failure)
         }
+        if (result is SculkFailure) return@holdingAll result
         pending.forEach { it.apply() }
         failed = null
         SculkResult.success(pending)

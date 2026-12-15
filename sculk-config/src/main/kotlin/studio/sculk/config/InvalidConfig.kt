@@ -27,7 +27,7 @@ public class InvalidConfig(
 }
 
 /**
- * A save or update refused because [file] changed on disk since it was last read or written, so
+ * A load, reload, save or update refused because [file] changed on disk since it was last read or written, so
  * writing would overwrite an operator's edit. Nothing was written and the value did not change.
  */
 @SculkStable

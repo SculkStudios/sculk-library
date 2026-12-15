@@ -38,6 +38,19 @@ class ConfigSaveTest {
     ): ConfigFile<Settings> = SculkConfig.load<Settings>(file, options).getOrThrow()
 
     @Test
+    fun `a load and a save both refuse a change made during validation`() {
+        val edit = "# operator\nmax-players: 8\n"
+        file.writeText("legacy: true\n")
+        assertTrue(SculkConfig.load<Settings>(file) { onUnknownKey = { _, _ -> file.writeText(edit) } } is ConfigConflict)
+        assertEquals(edit, file.readText())
+
+        val config = load { validate { if (it.maxPlayers == 30) file.writeText(edit) } }
+        assertTrue(config.save(config.value.copy(maxPlayers = 30)) is ConfigConflict)
+        assertEquals(edit, file.readText())
+        assertEquals(8, config.value.maxPlayers)
+    }
+
+    @Test
     fun `a save that breaks an annotation check is refused and changes nothing`() {
         val config = load()
         val before = file.readText()

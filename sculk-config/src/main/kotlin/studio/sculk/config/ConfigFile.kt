@@ -85,8 +85,8 @@ public class ConfigFile<T : Any> internal constructor(
      * allows: a crash leaves the old file or the new one.
      *
      * Fails with [ConfigConflict], writing nothing, when the file changed on disk since it was last
-     * read or written, so an operator's edit is never overwritten. Blocks on file I/O: never call it
-     * on a tick thread.
+     * read or written, including during validation. An external write can still race the final check
+     * and rename. Blocks on file I/O: never call it on a tick thread.
      */
     public fun save(value: T): SculkResult<Unit> {
         val saved = synchronized(lock) { write(value) }
@@ -374,16 +374,10 @@ public class ConfigFile<T : Any> internal constructor(
 
     /**
      * A reload of this file read and checked, held back until [ConfigSet] knows every file of the set reloads: then
-     * [write] completes the file and [apply] makes it [value]. Call both while [holding] the file.
+     * [apply] makes it [value] after all destinations have committed while [holding] every file.
      */
     internal inner class Pending(private val staged: ConfigLoader.Staged<T>) {
-        val file: ConfigFile<T> get() = this@ConfigFile
-
-        /**
-         * Writes a generated file, or the upgrade of an edited one, when the reload rewrites it. Until [apply], the file
-         * differs from what this one last wrote, so a save is refused as a conflict rather than undo the operator's edit.
-         */
-        fun write(): SculkResult<Unit> = ConfigLoader.commit(path, staged).map {}
+        val destination: ConfigCommit get() = staged.destination
 
         fun apply() {
             install(staged.loaded)
