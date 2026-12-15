@@ -243,6 +243,12 @@ class InvalidDeclarationTest {
     )
 
     @Test
+    fun `two flags of one handler cannot share a short name`() = assertRefused(
+        "-q is declared twice",
+        command("@Executes fun run(@Flag(short = \"q\") quiet: Boolean, @Flag(short = \"q\") quick: Int?) = Unit"),
+    )
+
+    @Test
     fun `flags before arguments another function reads are refused`() = assertRefused(
         "flags come after every argument of /test",
         command("@Executes fun a(@Flag quiet: Boolean) = Unit\n@Executes fun b(c: PlayerContext, name: String) = Unit"),

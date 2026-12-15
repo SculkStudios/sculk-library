@@ -22,6 +22,7 @@ internal class ArgumentModel(
     val flag: Boolean,
     /** The extension function the call needs imported, for platform arguments. */
     val import: String?,
+    val short: Char? = null,
 ) {
     /** What must match for two functions to share this argument as one node of the tree; one may describe it for both. */
     val signature: String get() = "$name|$declaration|$optional|$flag"
@@ -273,6 +274,7 @@ private fun readFlag(
             null,
             flag = true,
             import = null,
+            short = short.singleOrNull(),
         )
     }
     if (!type.isMarkedNullable) {
@@ -317,5 +319,6 @@ private fun readFlag(
         description = null,
         flag = true,
         import = null,
+        short = short.singleOrNull(),
     )
 }

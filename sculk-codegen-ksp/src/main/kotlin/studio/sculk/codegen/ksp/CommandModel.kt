@@ -165,6 +165,11 @@ private fun readHandler(function: KSFunctionDeclaration, root: LiteralModel) {
     arguments.groupBy(ArgumentModel::name).filterValues { it.size > 1 }.keys.firstOrNull()?.let { name ->
         fail(function, "$where: two parameters are both named <$name>; rename one, since help and errors name each argument.")
     }
+    val shorts = mutableSetOf<Char>()
+    arguments.forEach { argument ->
+        val short = argument.short
+        if (short != null && !shorts.add(short)) fail(argument.parameter, "$where: -$short is declared twice.")
+    }
     val positional = arguments.filterNot(ArgumentModel::flag)
     positional.dropLast(1).firstOrNull(ArgumentModel::greedy)?.let {
         fail(it.parameter, "$where: nothing can follow the greedy argument <${it.name}>.")
