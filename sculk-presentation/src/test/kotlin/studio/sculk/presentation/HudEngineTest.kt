@@ -156,6 +156,30 @@ class HudEngineTest {
     }
 
     @Test
+    fun `lines returning from a hidden section or beyond the line limit show the current value immediately`() {
+        var visible = true
+        val sections = mutableListOf(SidebarSection("coins", listOf("<coins>"), showWhen = { visible }))
+        val engine = HudEngine(hud { sidebar("Title", "Own") }, player, ::render, sink) { sections }
+        engine.wake(0)
+        assertEquals("side:Own|10", sink.sent.last())
+        visible = false
+        engine.wake(20)
+        values["coins"] = "20"
+        assertEquals(false, engine.mark("coins"))
+        visible = true
+        engine.wake(40)
+        assertEquals("side:Own|20", sink.sent.last())
+
+        sections += SidebarSection("event", List(15) { "Event $it" }, priority = 1)
+        engine.wake(41)
+        values["coins"] = "30"
+        assertEquals(false, engine.mark("coins"))
+        sections.removeLast()
+        engine.wake(42)
+        assertEquals("side:Own|30", sink.sent.last())
+    }
+
+    @Test
     fun `the first wake draws everything and a quiet HUD sends nothing more`() {
         val hud = engine {
             tabList("Online <online>", "footer")

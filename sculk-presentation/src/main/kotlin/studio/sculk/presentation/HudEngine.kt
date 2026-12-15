@@ -281,6 +281,7 @@ internal class HudEngine(
         val showing = all.filter { it.showWhen?.invoke(player) ?: true }
         if (showing != state.sections) {
             state.sections = showing
+            state.rendered.clear()
             state.dirty = true
         }
         return all.any { it.showWhen != null }
