@@ -66,7 +66,7 @@ public abstract class GenerateSculkMetadata : DefaultTask() {
     /** The Sculk modules the `sculk { }` block asks for, checked against the flavour. */
     @get:Input public abstract val modules: SetProperty<String>
 
-    /** Maven Resolver of every library the server loads. */
+    /** Maven Resolver coordinates of every library the server loads. */
     @get:Input public abstract val libraries: ListProperty<String>
 
     /** The `sculkLibrary` dependencies that are not Maven artifacts, such as projects and files, which no loader can fetch. */
