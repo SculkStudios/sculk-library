@@ -41,6 +41,7 @@ import java.nio.file.Path
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
@@ -275,6 +276,39 @@ class NetworkTest {
         a.quit(onA)
 
         assertEquals(5, withTimeout(3.seconds) { b.load(steve) }.getOrThrow().coins)
+        login.close()
+        assertTrue(failures.isEmpty(), failures.toString())
+    }
+
+    @Test
+    fun `a player who joins at the moment their profile arrives is let in and reported ready once`() = real {
+        val a = server("a", profiles("a")) { Profile() }
+        val onA = a.join(steve)
+        a.update(steve) { it.copy(coins = 8) }
+        val system = clock()
+        val arrive = AtomicReference<() -> Unit>()
+        // Attaching reads the time once it found the profile missing, and then claims the wait for it.
+        val clock = object : SculkClock by system {
+            override fun monotonicNanos(): Long {
+                if (Thread.currentThread().name == "join") arrive.getAndSet(null)?.invoke()
+                return system.monotonicNanos()
+            }
+        }
+        val b = server("b", profiles("b"), clock = clock) { Profile() }
+        val ready = CopyOnWriteArrayList<Long>()
+        b.onReady(handlers()) { _, profile -> ready += profile.coins }
+        val login = b.claimLogin(steve).getOrThrow()
+        arrive.set {
+            a.quit(onA)
+            while (b.find(steve) == null) Thread.sleep(5)
+        }
+
+        val joined = CompletableDeferred<Boolean>()
+        Thread({ joined.complete(b.attach(Any(), steve) { failures += it }) }, "join").start()
+
+        assertTrue(withTimeout(10.seconds) { joined.await() }, "the join was refused although the profile had arrived")
+        delay(200.milliseconds)
+        assertEquals(listOf(8L), ready)
         login.close()
         assertTrue(failures.isEmpty(), failures.toString())
     }

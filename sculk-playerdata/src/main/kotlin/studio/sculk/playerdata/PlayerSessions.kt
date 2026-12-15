@@ -283,8 +283,11 @@ public class PlayerSessions<T : Any>(
      * attached, so the binding disconnects them.
      */
     public fun attach(player: Any, playerId: UUID, refused: (SculkFailure) -> Unit = {}): Boolean {
-        val loaded = hold(playerId)
-        val claim = loaded ?: holdArriving(playerId) ?: return false
+        var loaded = hold(playerId)
+        val arriving = if (loaded == null) holdArriving(playerId) else null
+        // Neither loaded nor on its way: it may have arrived between the two looks.
+        if (loaded == null && arriving == null) loaded = hold(playerId)
+        val claim = loaded ?: arriving ?: return false
         val session = Session(playerId, claim)
         synchronized(lock) { playing.put(player, session) }?.claim?.close()
         if (loaded != null) {
