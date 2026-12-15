@@ -256,4 +256,26 @@ class ParticipantTest {
             }
         }
     }
+
+    @Test
+    fun `another game admits a member only after the platform heard of their release`() {
+        val attempts = mutableListOf<GameRefused.Reason?>()
+        GameTester(plainGame()).use { test ->
+            lateinit var next: Game<Phase>
+            val platform = object : GameHost by test.host {
+                override fun released(game: Game<*>, participant: GameParticipant, reason: LeaveReason) {
+                    attempts += next.join(participant.member).refusal()
+                }
+            }
+            val games = Games(test.scope, platform)
+            next = games.start(plainGame())
+            val alice = test.member("Alice")
+            val left = games.start(plainGame()).also { it.join(alice) }
+            left.leave(alice.id)
+            val ended = games.start(plainGame()).also { it.join(alice) }
+            ended.end()
+            assertEquals(listOf(GameRefused.Reason.ALREADY_JOINED, GameRefused.Reason.ALREADY_JOINED), attempts.toList())
+            assertNull(next.join(alice).refusal())
+        }
+    }
 }

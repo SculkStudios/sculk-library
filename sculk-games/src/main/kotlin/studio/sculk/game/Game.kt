@@ -401,9 +401,9 @@ public class Game<S : Any> internal constructor(
     private fun remove(participant: GameParticipant, reason: LeaveReason) {
         if (byId.remove(participant.id, participant)) {
             roster = roster - participant
-            games.release(participant.id, this)
             participant.grace?.cancel()
             guarded { host.released(this, participant, reason) }
+            games.release(participant.id, this)
             later {
                 val context = gameContext()
                 spec.hooks.leave.forEach { hook -> guarded { hook(context, participant, reason) } }
@@ -478,9 +478,9 @@ public class Game<S : Any> internal constructor(
         ended = true
         roster.forEach { participant ->
             byId.remove(participant.id)
-            games.release(participant.id, this)
             participant.grace?.cancel()
             guarded { host.released(this, participant, LeaveReason.GAME_ENDED) }
+            games.release(participant.id, this)
             guarded { participant.scope.close() }
         }
         roster = emptyList()

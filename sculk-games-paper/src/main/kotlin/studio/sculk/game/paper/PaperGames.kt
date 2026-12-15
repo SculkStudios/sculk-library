@@ -49,7 +49,8 @@ public data class CountdownDisplay(
  * How games treat players on Paper. Joining saves [saved] of the player and, unless [reset] is empty,
  * gives them a clean start in those parts; leaving, being kicked or the game ending puts everything
  * saved back. The location is also written to the player's data, so a player whose game ended while
- * they were away, or whose server stopped mid-game, is sent back on their next join.
+ * they were away, or whose server stopped mid-game, is sent back on their next join, or on a later one
+ * while that world is not loaded.
  */
 @SculkExperimental
 public data class PaperGameSettings(
@@ -101,7 +102,9 @@ public class PaperGames internal constructor(runtime: PaperRuntime, public val s
     init {
         val events = runtime.events
         // Before PlayerScopes closes the player's session, so game handlers still see the participant.
-        events.listen<PlayerQuitEvent>(EventPriority.LOW, includeCancelled = true) { event -> games.disconnected(event.player.uniqueId) }
+        events.listen<PlayerQuitEvent>(EventPriority.LOW, includeCancelled = true) { event ->
+            host.quit(event.player) { games.disconnected(event.player.uniqueId) }
+        }
         events.listen<PlayerJoinEvent>(EventPriority.NORMAL) { event ->
             if (games.reconnected(PlayerMember(event.player)) == null) host.sendBack(event.player)
         }
