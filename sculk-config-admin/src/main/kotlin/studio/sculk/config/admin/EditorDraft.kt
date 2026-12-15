@@ -7,6 +7,7 @@ import org.bukkit.inventory.ItemStack
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.config.ConfigCollection
 import studio.sculk.config.ConfigEdit
 import studio.sculk.config.ConfigFile
 import studio.sculk.inventory.MenuClick
@@ -37,8 +38,8 @@ internal data class EditorState(val trail: List<Stop> = listOf(Stop("", 0)), val
 
 /**
  * The changes one open editor holds and has not saved, as the [ConfigEdit]s a save applies in order, with an
- * [ConfigEdit.Unchanged] guard first for each list or map they reach into, taken when the first edit inside it was
- * staged: a save then refuses, rather than edits the wrong entry, when the file changed underneath. The one place
+ * [ConfigEdit.Unchanged] guard first for each list or map they reach into, taken at the click that started the first
+ * edit inside it: a save then refuses, rather than edits the wrong entry, when the file changed underneath. The one place
  * edits gather before the one save, so a section, a list and an entry change the same draft. Thread-safe: clicks stage
  * on the player's thread and a save completes off it.
  */
@@ -91,6 +92,20 @@ internal class Draft {
     }
 }
 
+/**
+ * An [ConfigEdit.Unchanged] for each outermost list or map of [held] that one of [paths] reaches into, by its path,
+ * holding what it held when [held] was read: its fingerprint covers every entry inside, so one guard per list is enough.
+ */
+internal fun guardsOf(held: List<ConfigCollection>, paths: Iterable<String>): Map<String, ConfigEdit> {
+    val lists = held.filter { it.shape == ConfigCollection.Shape.LIST || it.shape == ConfigCollection.Shape.MAP }
+    val guards = LinkedHashMap<String, ConfigEdit>()
+    for (path in paths) {
+        val outer = lists.filter { EditorPaths.within(path, it.path) }.minByOrNull { it.path.length } ?: continue
+        guards.getOrPut(outer.path) { outer.unchanged() }
+    }
+    return guards
+}
+
 /** What the chest editor needs from the server: overridden by unit tests, which have none. */
 internal interface EditorHost {
     /** The longest text [ask] takes. */
@@ -137,9 +152,9 @@ internal class Saves(
     private val owner: String,
     private val messages: ConfigAdminMessages = ConfigAdminMessages(),
 ) {
-    /** Saves [changes], each a path from [ConfigFile.fields] to its new value, as [save] with edits does. */
-    fun save(player: Player, file: ConfigFile<*>, changes: Map<String, String>, then: (Boolean) -> Unit = {}) =
-        save(player, file, changes.map { (path, value) -> ConfigEdit.Set(path, value) }, emptyList(), then)
+    /** Saves [changes], each a path from [ConfigFile.fields] to its new value, after [guards], as [save] with edits does. */
+    fun save(player: Player, file: ConfigFile<*>, changes: Map<String, String>, guards: List<ConfigEdit>, then: (Boolean) -> Unit = {}) =
+        save(player, file, changes.map { (path, value) -> ConfigEdit.Set(path, value) }, guards, then)
 
     /**
      * Saves [edits] after [guards] to [file] for [player], called on the player's thread; [then] runs with whether they

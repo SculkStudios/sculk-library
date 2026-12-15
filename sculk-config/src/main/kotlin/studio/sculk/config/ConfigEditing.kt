@@ -31,15 +31,16 @@ internal class ConfigEditing(
     private val structural = mutableListOf<TreeEdit>()
 
     /**
-     * Applies every edit made so far that adds, removes, moves or renames an entry to [file], the file's tree, so the
-     * merge that follows finds each entry's comments where the entry now is. Values are left to the merge.
+     * Applies every edit made so far that adds, copies, removes or renames an entry, or moves one in a list, to [file],
+     * the file's tree, so the merge that follows finds each entry's comments, and a copy its placeholders, where the
+     * entry now is. Values are left to the merge.
      */
     fun replay(file: MappingNode) = structural.forEach { it.apply(file, resolve) }
 
     fun apply(edit: ConfigEdit) {
         when (edit) {
             is ConfigEdit.Set -> set(edit)
-            is ConfigEdit.Insert -> insert(edit.path) { place, slot -> entry(place, slot, edit.value) }
+            is ConfigEdit.Insert -> insert(edit)
             is ConfigEdit.Copy -> copy(edit)
             is ConfigEdit.Replace<*> -> replace(edit)
             is ConfigEdit.Remove -> remove(edit)
@@ -74,17 +75,25 @@ internal class ConfigEditing(
         run(TreeEdit.Replace(place.steps, YamlEncoding.encode(edit.serializer, edit.value, module)))
     }
 
+    private fun insert(edit: ConfigEdit.Insert) = insert(edit.path) { place, slot, placing ->
+        placing(built(place, slot, entry(place, slot, edit.value), placing))
+    }
+
     private fun copy(edit: ConfigEdit.Copy) {
         val source = place(edit.from)
-        val node = source.node ?: missing(source.steps)
-        insert(edit.path) { place, slot ->
+        if (source.node == null) missing(source.steps)
+        insert(edit.path) { place, slot, placing ->
             if (!slot.sameType(source.slot)) fail(place.path, "a copy of an entry like those it holds", "a copy of ${edit.from}")
-            YamlTree.copy(node)
+            // Security boundary: each tree copies its own node, so the file's copy keeps its placeholders, never their values.
+            TreeEdit.CopyAt(source.steps, placing)
         }
     }
 
-    /** Adds the entry [make] builds at [path]: an index of a list, a new key of a map, or a section that is null. */
-    private fun insert(path: String, make: (Place, Slot) -> Node) {
+    /**
+     * Adds an entry at [path], an index of a list, a new key of a map, or a section that is null, by the edit [make]
+     * returns, given the edit that places a node there.
+     */
+    private fun insert(path: String, make: (Place, Slot, placing: (Node) -> TreeEdit) -> TreeEdit) {
         val steps = steps(path)
         val last = steps.last()
         val holder = container(steps.dropLast(1), path)
@@ -95,14 +104,14 @@ internal class ConfigEditing(
                 val sequence = filled(holder) as SequenceNode
                 val index = (last as Step.Index).index
                 if (index > sequence.value.size) stale(place, "an index from 0 to ${sequence.value.size}", "index $index")
-                run(TreeEdit.InsertAt(holder.steps, index, built(place, slot, make) { TreeEdit.InsertAt(holder.steps, index, it) }))
+                run(make(place, slot) { TreeEdit.InsertAt(holder.steps, index, it) })
             }
 
             Shape.MAP -> {
                 filled(holder)
                 val key = (last as Step.Key).name
                 if (place.node != null) fail(path, "a key ${holder.path} does not have yet", "'$key', which it has")
-                run(TreeEdit.PutKey(holder.steps, key, built(place, slot, make) { TreeEdit.PutKey(holder.steps, key, it) }))
+                run(make(place, slot) { TreeEdit.PutKey(holder.steps, key, it) })
             }
 
             else -> {
@@ -112,14 +121,13 @@ internal class ConfigEditing(
                 if (place.node != null && !NodeDecoder.isNull(place.node)) {
                     fail(path, "a section that is not set", "one that is", "Set its settings instead.")
                 }
-                run(TreeEdit.Replace(steps, built(place, slot, make) { TreeEdit.Replace(steps, it) }))
+                run(make(place, slot) { TreeEdit.Replace(steps, it, structural = true) })
             }
         }
     }
 
-    /** What [make] builds, filled with its class's defaults when it is a section, placed as [placing] places it. */
-    private fun built(place: Place, slot: Slot, make: (Place, Slot) -> Node, placing: (Node) -> TreeEdit): Node {
-        val node = make(place, slot)
+    /** [node] filled with its class's defaults when it is a section, as it is once [placing] places it. */
+    private fun built(place: Place, slot: Slot, node: Node, placing: (Node) -> TreeEdit): Node {
         if (slot.shape != Shape.SECTION || node !is MappingNode) return node
         val scratch = YamlTree.copy(tree) as MappingNode
         placing(node).apply(scratch, resolve)
@@ -224,7 +232,7 @@ internal class ConfigEditing(
         } else {
             YamlEncoding.map(ArrayList())
         }
-        run(TreeEdit.Replace(holder.steps, empty))
+        run(TreeEdit.Replace(holder.steps, empty, structural = true))
         return checkNotNull(YamlTree.at(tree, holder.steps, resolve)) { "${holder.path} was just set." }
     }
 
@@ -329,9 +337,8 @@ internal sealed interface TreeEdit {
     /** Applies it to [root]; a tree that has nothing at its steps, as a file can, is left as it is. */
     fun apply(root: MappingNode, resolve: (String) -> String)
 
-    class Replace(private val at: List<Step>, private val node: Node) : TreeEdit {
-        override val structural: Boolean get() = false
-
+    /** Puts [node] at [at]; [structural] when it gives a list, map or section that is null something to add entries to. */
+    class Replace(private val at: List<Step>, private val node: Node, override val structural: Boolean = false) : TreeEdit {
         override fun apply(root: MappingNode, resolve: (String) -> String) {
             val holder = YamlTree.at(root, at.dropLast(1), resolve)
             val step = at.last()
@@ -378,9 +385,9 @@ internal sealed interface TreeEdit {
         }
     }
 
-    // A map's entries are matched by key when merged, so adding, removing and moving them need not reach the file first.
+    // In the file too, so a copy made under a new key, or under a key removed and added again, finds its holder there.
     class PutKey(private val map: List<Step>, private val key: String, private val node: Node) : TreeEdit {
-        override val structural: Boolean get() = false
+        override val structural: Boolean get() = true
 
         override fun apply(root: MappingNode, resolve: (String) -> String) {
             val mapping = YamlTree.at(root, map, resolve) as? MappingNode ?: return
@@ -389,7 +396,7 @@ internal sealed interface TreeEdit {
     }
 
     class RemoveKey(private val map: List<Step>, private val key: String) : TreeEdit {
-        override val structural: Boolean get() = false
+        override val structural: Boolean get() = true
 
         override fun apply(root: MappingNode, resolve: (String) -> String) {
             val mapping = YamlTree.at(root, map, resolve) as? MappingNode ?: return
@@ -397,6 +404,7 @@ internal sealed interface TreeEdit {
         }
     }
 
+    // A map's order comes from the encoded value when merged, so a move need not reach the file first.
     class MoveKey(private val map: List<Step>, private val key: String, private val to: Int) : TreeEdit {
         override val structural: Boolean get() = false
 
@@ -404,6 +412,16 @@ internal sealed interface TreeEdit {
             val mapping = YamlTree.at(root, map, resolve) as? MappingNode ?: return
             val from = mapping.value.indexOfFirst { YamlTree.keyOf(it)?.let(resolve) == key }
             if (from >= 0 && to < mapping.value.size) mapping.value.add(to, mapping.value.removeAt(from))
+        }
+    }
+
+    /** Places a copy of the node at [from] in the tree it is applied to with [placing]; a tree without one is left as it is. */
+    class CopyAt(private val from: List<Step>, private val placing: (Node) -> TreeEdit) : TreeEdit {
+        override val structural: Boolean get() = true
+
+        override fun apply(root: MappingNode, resolve: (String) -> String) {
+            val node = YamlTree.at(root, from, resolve) ?: return
+            placing(node).apply(root, resolve)
         }
     }
 

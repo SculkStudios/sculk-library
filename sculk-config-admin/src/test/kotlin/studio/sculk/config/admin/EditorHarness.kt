@@ -106,8 +106,18 @@ internal class EditorHarness<T : Any>(
         }
     } as Player
 
-    private val saves =
-        Saves(Text.DEFAULT, { mayEdit(it, PermissionCheck.node(NODE)) }, { saved += it }, { work, _ -> work() }, "Shop", chat)
+    // While set, a save waits in [held] until the test runs it, as a slow write would.
+    var holdSaves = false
+    val held: MutableList<() -> Unit> = CopyOnWriteArrayList()
+
+    val saves = Saves(
+        Text.DEFAULT,
+        { mayEdit(it, PermissionCheck.node(NODE)) },
+        { saved += it },
+        { work, _ -> if (holdSaves) held += work else work() },
+        "Shop",
+        chat,
+    )
 
     private val host = object : EditorHost {
         override val textCapacity: Int = TextQuestion.MAX_LENGTH

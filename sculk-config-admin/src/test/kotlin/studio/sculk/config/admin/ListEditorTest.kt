@@ -23,6 +23,7 @@ import studio.sculk.config.ConfigFile
 import studio.sculk.config.NotBlank
 import studio.sculk.config.Range
 import studio.sculk.config.SculkConfig
+import studio.sculk.dialog.testing.FakeDialog
 import studio.sculk.getOrThrow
 import studio.sculk.item.item
 import java.nio.file.Path
@@ -138,6 +139,62 @@ class ListEditorTest {
         assertTrue(said.endsWith("Open it again and redo the change."), said)
         assertEquals(listOf("gold", "diamonds", "emeralds", "coal"), names(rewards.config))
         assertTrue(rewards.saved.isEmpty())
+    }
+
+    @Test
+    fun `an answer typed after the list changed underneath the entry clicked is refused, and no entry changes`() = runTest {
+        val rewards = editor()
+        rewards.open("wheel")
+        rewards.open("wheel[2]")
+        rewards.press("wheel[2].name")
+        runCurrent()
+        // While the question is open someone else puts an entry first, so index 2 now names emeralds, not coal.
+        rewards.config.update(listOf(ConfigEdit.Insert("wheel[0]"), ConfigEdit.Set("wheel[0].name", "gold"))).getOrThrow()
+        assertNull(rewards.prompts.texts.single().answer("charcoal"))
+        runCurrent()
+        assertStale(rewards.messages.last(), "Not changed")
+        assertTrue(rewards.prompts.texts.isEmpty(), "the stale question is not asked again")
+        assertEquals(EditorState().into("wheel").into("wheel[2]"), rewards.reopened.last())
+
+        rewards.menu.click(SAVE)
+        assertEquals("Nothing changed.", rewards.messages.last())
+        assertEquals(listOf("gold", "diamonds", "emeralds", "coal"), names(rewards()))
+    }
+
+    @Test
+    fun `a second Q press after the list changed underneath the first is refused, and no entry is deleted`() = runTest {
+        val rewards = editor()
+        rewards.open("wheel")
+        rewards.press("wheel[1]", ClickType.DROP)
+        rewards.config.update(listOf(ConfigEdit.Insert("wheel[0]"), ConfigEdit.Set("wheel[0].name", "gold"))).getOrThrow()
+        rewards.press("wheel[1]", ClickType.DROP)
+        assertStale(rewards.messages.last(), "Not changed")
+
+        rewards.menu.click(SAVE)
+        assertEquals("Nothing changed.", rewards.messages.last())
+        assertEquals(listOf("gold", "diamonds", "emeralds", "coal"), names(rewards()))
+    }
+
+    @Test
+    fun `a dialog saved after the list changed underneath it is refused, and one shown after saves`() = runTest {
+        val rewards = editor()
+        fun form() = FakeDialog(DialogEditor(rewards.config, { true }, rewards.saves).spec("rewards.yml"), rewards.player)
+        fun FakeDialog.keyOf(path: String) = spec.inputs.single { it.label == path }.key
+        val stale = form()
+        rewards.config.update(listOf(ConfigEdit.Insert("wheel[0]"), ConfigEdit.Set("wheel[0].name", "gold"))).getOrThrow()
+        stale.press("Save", mapOf(stale.keyOf("wheel[2].name") to "charcoal"))
+        assertStale(rewards.messages.last(), "Not saved")
+        assertEquals(listOf("gold", "diamonds", "emeralds", "coal"), names(rewards()))
+
+        val fresh = form()
+        fresh.press("Save", mapOf(fresh.keyOf("wheel[3].name") to "charcoal"))
+        assertEquals("Saved 1 change(s).", rewards.messages.last())
+        assertEquals(listOf("gold", "diamonds", "emeralds", "charcoal"), names(rewards()))
+    }
+
+    private fun assertStale(said: String, lead: String) {
+        assertTrue(said.startsWith("$lead: rewards.yml: wheel: expected wheel as it was when it was read"), said)
+        assertTrue(said.endsWith("Open it again and redo the change."), said)
     }
 
     @Test

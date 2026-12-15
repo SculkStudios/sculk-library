@@ -11,10 +11,7 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.config.ConfigField
 import studio.sculk.config.ConfigFile
-import studio.sculk.dialog.DialogInput
-import studio.sculk.dialog.DialogResponse
 import studio.sculk.dialog.Dialogs
-import studio.sculk.dialog.dialog
 import studio.sculk.inventory.MenuClick
 import studio.sculk.inventory.MenuItemConfig
 import studio.sculk.inventory.MenuSpec
@@ -161,11 +158,15 @@ public class ConfigAdmin private constructor(
         title: String = MiniMessage.miniMessage().escapeTags(file.path.fileName.toString()),
     ): SculkResult<Unit> {
         if (!allowed(player)) return SculkFailure.InvalidInput("config editor", "a player with ${permission?.node}", player.name)
-        val fields = editableFields(file)
-        if (fields.isEmpty()) return SculkFailure.InvalidInput(file.path.toString(), "a configuration with editable settings", "none")
+        if (editableFields(file).isEmpty()) {
+            return SculkFailure.InvalidInput(file.path.toString(), "a configuration with editable settings", "none")
+        }
         for (surface in surfaces) {
             when (surface) {
-                ConfigAdminSurface.DIALOG -> if (dialogs.isAvailable) return dialogs.show(player, form(file, fields, title))
+                ConfigAdminSurface.DIALOG -> if (dialogs.isAvailable) {
+                    return dialogs.show(player, DialogEditor(file, editable, saves).spec(title))
+                }
+
                 ConfigAdminSurface.MENU -> return showMenu(player, file, title)
             }
         }
@@ -242,82 +243,9 @@ public class ConfigAdmin private constructor(
         }
     }
 
-    // A setting read from the environment is left to the file: editing it here would replace the placeholder.
-    private fun form(file: ConfigFile<*>, fields: List<ConfigField>, title: String) = dialog("<primary>$title") {
-        val fromEnvironment = fields.filter { it.fromEnvironment }.joinToString { it.path }
-        if (fromEnvironment.isNotEmpty()) body("<muted>Set from the environment, edit in the file: $fromEnvironment")
-        val tooLong = fields.filter { !it.fromEnvironment && !inDialog(it) }.joinToString { it.path }
-        if (tooLong.isNotEmpty()) body("<muted>Too long to edit here, edit in the file: $tooLong")
-        fields.forEachIndexed { index, field -> if (inDialog(field)) input(input(field, key(index))) }
-        button("Save") { answer -> saves.save(answer.player, file, changes(fields, answer)) }
-        button("Cancel")
-    }
-
-    private fun input(field: ConfigField, key: String): DialogInput {
-        val label = field.path + if (field.secret) " (leave empty to keep)" else ""
-        return when (field.kind) {
-            ConfigField.Kind.TOGGLE -> DialogInput.Toggle(key, label, field.current == "true")
-
-            ConfigField.Kind.CHOICE -> {
-                val initial = field.current.takeIf { it in field.choices }
-                DialogInput.Choice(key, label, field.choices.map { it to it }, initial)
-            }
-
-            ConfigField.Kind.WHOLE, ConfigField.Kind.DECIMAL -> {
-                val range = sliderRange(field)
-                if (range != null) {
-                    val whole = field.kind == ConfigField.Kind.WHOLE
-                    val bounds = range.start.toFloat()..range.endInclusive.toFloat()
-                    DialogInput.Number(
-                        key,
-                        label,
-                        bounds,
-                        step = if (whole) 1f else ((range.endInclusive - range.start) / DECIMAL_STEPS).toFloat(),
-                        initial = field.current.toFloatOrNull()?.coerceIn(bounds.start, bounds.endInclusive),
-                    )
-                } else {
-                    textInput(key, label, field.current)
-                }
-            }
-
-            ConfigField.Kind.TEXT -> textInput(key, label, if (field.secret) "" else field.current)
-        }
-    }
-
-    private fun textInput(key: String, label: String, initial: String): DialogInput =
-        DialogInput.Text(key, label, initial, maxLength = checkNotNull(textLimit(initial)) { "$key is too long for a dialog." })
-
-    /** Whether the dialog edits [field]; one it cannot hold is left to the file rather than refused. */
-    private fun inDialog(field: ConfigField): Boolean = !field.fromEnvironment && textLimit(field.current) != null
-
-    /** Only what differs from the file, so an untouched secret or slider never rewrites a value. */
-    private fun changes(fields: List<ConfigField>, answer: DialogResponse): Map<String, String> = buildMap {
-        fields.forEachIndexed { index, field ->
-            if (!inDialog(field)) return@forEachIndexed
-            val key = key(index)
-            val value = when (field.kind) {
-                ConfigField.Kind.TOGGLE -> answer.toggle(key)?.toString()
-                ConfigField.Kind.CHOICE -> answer.choice(key)
-                ConfigField.Kind.WHOLE, ConfigField.Kind.DECIMAL -> numberAnswer(field, answer, key)
-                ConfigField.Kind.TEXT -> answer.text(key)?.takeUnless { field.secret && it.isEmpty() }
-            } ?: return@forEachIndexed
-            if (value != field.current || field.secret) put(field.path, value)
-        }
-    }
-
-    private fun numberAnswer(field: ConfigField, answer: DialogResponse, key: String): String? {
-        if (sliderRange(field) == null) return answer.text(key)
-        return answer.number(key)?.let { editedNumber(field.kind, field.current, it) }
-    }
-
-    /** The field's bounds when a slider can edit it exactly, otherwise null and it is edited as text. */
-    private fun sliderRange(field: ConfigField): ClosedFloatingPointRange<Double>? = field.range?.takeIf { slides(field.kind, it) }
-
     private fun allowed(player: Player): Boolean = mayEdit(player, permission)
 
     private fun editableFields(file: ConfigFile<*>): List<ConfigField> = file.fields().filter(editable)
-
-    private fun key(index: Int): String = "f$index"
 
     private companion object {
         val DIALOG_FIRST = listOf(ConfigAdminSurface.DIALOG, ConfigAdminSurface.MENU)
