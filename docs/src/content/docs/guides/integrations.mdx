@@ -435,6 +435,18 @@ value by default: a nickname of `<click:run_command:'/op Eve'>Eve` reaches them 
 Pass `ExportEscaping.NONE` only for a namespace whose values no player writes and whose readers never
 parse MiniMessage: with escaping on, a plugin that shows the raw string shows the backslashes too.
 
+When single values are MiniMessage on purpose, such as a title for chat plugins that parse it, name those
+placeholders and keep the rest escaped. No player may write any part of such a value:
+
+```kotlin
+papi.export(
+    placeholders,
+    "daisyvotes",
+    ignoreCase = false,
+    unescaped = setOf("title_mini"),
+).getOrThrow()
+```
+
 ### Keeping PlaceholderAPI names
 
 A plugin moving to Sculk keeps the names servers already put in their scoreboards, holograms and
@@ -478,6 +490,14 @@ does the Sculk form `%daisyvotes_top:monthly:1:name%`. Each `{hole}` matches one
 other than `_` and `:`, so a value with an underscore, `all_time` here, gets its own alias written
 out, listed before the general one. A registered name always wins; then the aliases are tried in
 order, and a name none answers is left for PlaceholderAPI to show as written.
+
+When the values come from a file and may hold underscores, write that hole as `{hole+}`. The rest of the
+name decides where it ends, so a name has at most one:
+
+```kotlin
+// %daisyvotes_goal_big_one_votes% asks for the goal big_one
+PlaceholderAlias("goal_{id+}_votes", "goal:{id}:votes")
+```
 
 Names match exactly by default. Pass `ignoreCase = true` to `export` for older scoreboards that
 use mixed case. This also applies to literal parts of aliases. Arguments and text captured by

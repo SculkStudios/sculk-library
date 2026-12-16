@@ -206,6 +206,24 @@ class PlaceholderApiTest {
     }
 
     @Test
+    fun `a hole that may hold an underscore ends where the rest of the name begins`() {
+        val id = PlaceholderArgument.text("id")
+        val field = PlaceholderArgument.text("field")
+        registry.global("votes:goal", arguments = listOf(id, field)) { "${get(id)}/${get(field)}" }
+        val aliases = listOf(PlaceholderAlias("goal_{id+}_{field}", "goal:{id}:{field}"))
+        papi.export(registry, "votes", aliases = aliases).getOrThrow()
+
+        assertEquals("big_one/votes", papi.request("votes", "goal_big_one_votes"))
+        assertEquals("first/votes", papi.request("votes", "goal_first_votes"))
+        assertEquals("a__b_/votes", papi.request("votes", "goal_a__b__votes"))
+        assertNull(papi.request("votes", "goal_votes"))
+        assertNull(papi.request("votes", "goal_a:b_votes"))
+        assertThrows<IllegalArgumentException> { PlaceholderAlias("{a+}_{b+}", "goal:{a}:{b}") }
+        assertThrows<IllegalArgumentException> { PlaceholderAlias("goal_{id+}", "goal:{id+}") }
+        assertThrows<IllegalArgumentException> { PlaceholderAlias("{a}_{a+}", "goal:{a}") }
+    }
+
+    @Test
     fun `an alias whose placeholder uses a hole its name lacks is refused`() {
         assertThrows<IllegalArgumentException> { PlaceholderAlias("top_{rank}", "top:{period}:{rank}") }
         assertThrows<IllegalArgumentException> { PlaceholderAlias("top_{rank}_{rank}", "top:{rank}") }
@@ -243,6 +261,24 @@ class PlaceholderApiTest {
         assertEquals("0", papi.request("votes", "points", null))
         assertEquals("0", papi.requestOffline("votes", "points", steve.uniqueId, "Steve"))
         assertEquals("12", papi.request("votes", "points", steve))
+    }
+
+    @Test
+    fun `a placeholder named as unescaped keeps its markup while the others and the fallbacks are escaped`() {
+        registry.global("votes:title_mini") { "<red>Vote" }
+        registry.audience("votes:name") { "<red>Eve" }
+        val both = setOf("title_mini", "name")
+        papi.export(registry, "votes", ignoreCase = true, unescaped = both, noAudience = { "<red>?" }, unknown = { "<red>" })
+            .getOrThrow()
+            .use {
+                assertEquals("<red>Vote", papi.request("votes", "title_mini"))
+                assertEquals("<red>Vote", papi.request("votes", "Title_Mini"))
+                assertEquals("<red>Eve", papi.request("votes", "name", steve))
+                assertEquals("\\<red>?", papi.request("votes", "name"))
+                assertEquals("\\<red>", papi.request("votes", "missing"))
+            }
+        papi.export(registry, "votes", ignoreCase = false, unescaped = setOf("title_mini")).getOrThrow()
+        assertEquals("\\<red>Eve", papi.request("votes", "name", steve))
     }
 
     @Test

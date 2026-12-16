@@ -53,7 +53,7 @@ public class FakePlaceholderApi : PlaceholderApiBridge {
         aliases: List<PlaceholderAlias>,
         unknown: (params: String) -> String?,
         noAudience: (key: PlaceholderKey) -> String?,
-    ): SculkResult<SculkHandle> = export(registry, namespace, false, escaping, aliases, unknown, noAudience)
+    ): SculkResult<SculkHandle> = export(registry, namespace, false, escaping, aliases, unknown, noAudience, emptySet())
 
     override fun export(
         registry: PlaceholderRegistry,
@@ -63,8 +63,9 @@ public class FakePlaceholderApi : PlaceholderApiBridge {
         aliases: List<PlaceholderAlias>,
         unknown: (params: String) -> String?,
         noAudience: (key: PlaceholderKey) -> String?,
+        unescaped: Set<String>,
     ): SculkResult<SculkHandle> {
-        val export = PlaceholderExport(registry, namespace, escaping, aliases, unknown, noAudience, ignoreCase) { _, failure ->
+        val export = PlaceholderExport(registry, namespace, escaping, aliases, unknown, noAudience, ignoreCase, unescaped) { _, failure ->
             throw failure
         }
         if (exports.putIfAbsent(namespace, export) != null) {

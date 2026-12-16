@@ -73,6 +73,7 @@ internal class PlaceholderExport(
     private val unknown: (String) -> String?,
     private val noAudience: (PlaceholderKey) -> String?,
     private val ignoreCase: Boolean,
+    private val unescaped: Set<String>,
     private val report: (SculkPlaceholder<*>, Throwable) -> Unit,
 ) {
     init {
@@ -149,8 +150,13 @@ internal class PlaceholderExport(
     // The value came from this placeholder, so it is of the type its format takes.
     @Suppress("UNCHECKED_CAST")
     private fun show(params: String, placeholder: SculkPlaceholder<*>, value: SculkResult<Any?>): String? = when (value) {
-        is SculkResult.Success -> escape(LEGACY.serialize((placeholder as SculkPlaceholder<Any>).render(value.value)))
+        is SculkResult.Success -> {
+            val line = LEGACY.serialize((placeholder as SculkPlaceholder<Any>).render(value.value))
+            if (placeholder.key.name in unescaped) line else escape(line)
+        }
+
         is SculkFailure.InvalidInput -> unknown(params)?.let(::escape)
+
         is SculkFailure -> null
     }
 

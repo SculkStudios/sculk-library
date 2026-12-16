@@ -26,7 +26,7 @@ internal class PlaceholderApiAdapter(private val runtime: PaperRuntime) : Placeh
         aliases: List<PlaceholderAlias>,
         unknown: (params: String) -> String?,
         noAudience: (key: PlaceholderKey) -> String?,
-    ): SculkResult<SculkHandle> = export(registry, namespace, false, escaping, aliases, unknown, noAudience)
+    ): SculkResult<SculkHandle> = export(registry, namespace, false, escaping, aliases, unknown, noAudience, emptySet())
 
     override fun export(
         registry: PlaceholderRegistry,
@@ -36,10 +36,12 @@ internal class PlaceholderApiAdapter(private val runtime: PaperRuntime) : Placeh
         aliases: List<PlaceholderAlias>,
         unknown: (params: String) -> String?,
         noAudience: (key: PlaceholderKey) -> String?,
+        unescaped: Set<String>,
     ): SculkResult<SculkHandle> {
-        val export = PlaceholderExport(registry, namespace, escaping, aliases, unknown, noAudience, ignoreCase) { placeholder, failure ->
-            runtime.plugin.logger.log(Level.WARNING, "Placeholder ${placeholder.key} failed for PlaceholderAPI.", failure)
-        }
+        val export =
+            PlaceholderExport(registry, namespace, escaping, aliases, unknown, noAudience, ignoreCase, unescaped) { placeholder, failure ->
+                runtime.plugin.logger.log(Level.WARNING, "Placeholder ${placeholder.key} failed for PlaceholderAPI.", failure)
+            }
         if (PlaceholderAPI.isRegistered(namespace)) {
             return SculkFailure.InvalidInput("PlaceholderAPI identifier", "one no other expansion holds", namespace)
         }

@@ -80,6 +80,11 @@ public interface PlaceholderApiBridge {
      * As [export], optionally matching registered names and the literal parts of aliases without case.
      * [ignoreCase] does not relax the lower-case requirement for [namespace].
      * Arguments, alias captures and the original parameters passed to [unknown] keep their case.
+     *
+     * [unescaped] names the placeholders, as registered without the namespace, whose values are handed over with
+     * nothing escaped whatever [escaping] says: one whose value is MiniMessage on purpose, such as a title for
+     * chat plugins that parse it. No player may write any part of such a value. What [unknown] and [noAudience]
+     * return is escaped all the same.
      */
     public fun export(
         registry: PlaceholderRegistry,
@@ -89,10 +94,11 @@ public interface PlaceholderApiBridge {
         aliases: List<PlaceholderAlias> = emptyList(),
         unknown: (params: String) -> String? = { null },
         noAudience: (key: PlaceholderKey) -> String? = { null },
-    ): SculkResult<SculkHandle> = if (ignoreCase) {
-        SculkFailure.UnsupportedCapability("Case-insensitive export", "this bridge supports exact names only")
-    } else {
-        export(registry, namespace, escaping, aliases, unknown, noAudience)
+        unescaped: Set<String> = emptySet(),
+    ): SculkResult<SculkHandle> = when {
+        ignoreCase -> SculkFailure.UnsupportedCapability("Case-insensitive export", "this bridge supports exact names only")
+        unescaped.isNotEmpty() -> SculkFailure.UnsupportedCapability("Unescaped placeholders", "this bridge escapes all values or none")
+        else -> export(registry, namespace, escaping, aliases, unknown, noAudience)
     }
 
     // Keeps the 6.2 signature, and its defaults, for plugins compiled against it.
