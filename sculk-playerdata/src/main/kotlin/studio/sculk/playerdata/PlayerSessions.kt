@@ -809,6 +809,9 @@ public class PlayerSessions<T : Any>(
 
     private fun Unsaved.notSaved(kept: Boolean): ProfilesNotSaved? = reason?.let { ProfilesNotSaved(name, failed, it, kept) }
 
+    // Not by toList, which reads the size first and then fails when the only entry leaves before it is read.
+    private fun inMemory(): List<Entry<T>> = ArrayList(entries.values)
+
     /** What saving [id] gave, and whether its profile was [known] to be lost before. */
     private class Outcome(val id: UUID, val known: Boolean, val result: SculkResult<Unit>)
 
@@ -817,7 +820,7 @@ public class PlayerSessions<T : Any>(
      * more. Reports a profile as lost once, the first time a save finds it taken over.
      */
     private suspend fun saveChanged(): Unsaved {
-        val round = entries.values.toList()
+        val round = inMemory()
         // By position rather than by who finished first, so the same failures are always named in the same order.
         val outcomes = arrayOfNulls<Outcome>(round.size)
         val next = AtomicInteger()
@@ -860,7 +863,7 @@ public class PlayerSessions<T : Any>(
     private fun unloadIdle() {
         val now = clock.monotonicNanos()
         val after = settings.unloadAfter.inWholeNanoseconds
-        for (entry in entries.values.toList()) {
+        for (entry in inMemory()) {
             unload(entry) { it.holders == 0 && now - it.idleSince >= after && !it.isDirty }
         }
     }
@@ -918,7 +921,7 @@ public class PlayerSessions<T : Any>(
     private suspend fun handOffIdle(leases: PlayerLeases) {
         while (true) {
             delay(leases.lease / RENEWALS_PER_LEASE)
-            for (entry in entries.values.toList()) {
+            for (entry in inMemory()) {
                 if (entry.holders != 0 || entry.state.get() == null) continue
                 // A quit save that failed is tried again here, quietly; the autosave reports failures.
                 if (entry.needsSave) save(entry)

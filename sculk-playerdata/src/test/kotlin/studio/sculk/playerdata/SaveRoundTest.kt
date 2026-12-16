@@ -41,6 +41,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -227,6 +228,21 @@ class SaveRoundTest {
         saves.close()
         closing.await()
         assertEquals(setOf(alex), store.all.keys)
+    }
+
+    @Test
+    fun `a round survives the only profile leaving memory as it begins`() = harness {
+        // A load that fails takes its entry out again, so the map goes from one entry to none over and over.
+        store.failLoads = SculkFailure.OperationFailed("load", IllegalStateException("no database"))
+        val profiles = FakePlayerData(scope, store, settings(), failures::add, Dispatchers.IO, clock) { Profile() }
+        val done = AtomicBoolean()
+        val leaving = test.async(Dispatchers.IO) { while (!done.get()) profiles.load(steve) }
+        try {
+            withContext(Dispatchers.Default) { repeat(300_000) { profiles.saveAll().getOrThrow() } }
+        } finally {
+            done.set(true)
+            leaving.await()
+        }
     }
 
     @Test
