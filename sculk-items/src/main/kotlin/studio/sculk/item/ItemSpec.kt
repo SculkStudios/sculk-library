@@ -571,7 +571,11 @@ public class ItemSpecBuilder internal constructor(
      * armour trim, a bundle's contents. The name and the lore show, as a menu button wants, also on a stack read with
      * [ItemSpec.from] that hid its tooltip or its lore; whatever else such a stack hides stays hidden.
      *
-     * On 1.21.4 a numbered map has its name written as [customName] too, the only way to hide its number.
+     * Minecraft gives no way to hide the text of a smithing template or a disc fragment from 1.21.5, or on 1.21.4 the
+     * effect of an ominous bottle and, in creative mode, those of a suspicious stew. To show one of these with no line
+     * but your own, use a material without such text, such as paper, and set [model] to the item's key. On 1.21.4 a
+     * numbered map has its name written as [customName] too, the only way to hide its number. The lines a player turns on
+     * with F3+H, and the warning an operator sees on a block that carries commands, always show.
      */
     @SculkExperimental
     public var hideVanillaLines: Boolean = false

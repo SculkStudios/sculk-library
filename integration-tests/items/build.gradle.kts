@@ -67,6 +67,7 @@ registerServerSuite(
         "vanilla-lines-hide-and-lore-stays",
         "vanilla-lines-hide-and-a-copied-stack-shows-its-text-again",
         "vanilla-lines-hide-on-a-copied-map",
+        "a-neutral-material-with-a-model-shows-only-its-text",
         "unbreakable-reads-the-same-everywhere",
         "raw-components",
         "registry-entries-are-checked",

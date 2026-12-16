@@ -463,6 +463,18 @@ internal class ComponentChecks(private val server: Server, private val verdict: 
             val id = copy.getData(DataComponentTypes.MAP_ID)?.id()
             (lines == listOf(plain.serialize(map.effectiveName()), "Spawn") && id == 7) to "tooltip $lines, map $id, was ${tooltip(map)}"
         }
+        verdict("a-neutral-material-with-a-model-shows-only-its-text") {
+            val shown = listOf("netherite_upgrade_smithing_template", "disc_fragment_5", "ominous_bottle").map { look ->
+                val icon = item(Material.PAPER) {
+                    name = "Kit"
+                    lore("Click to equip")
+                    model = Key.key("minecraft", look)
+                    hideVanillaLines = true
+                }.create()
+                icon.getData(DataComponentTypes.ITEM_MODEL) to tooltip(icon)
+            }
+            shown.all { (model, lines) -> model?.namespace() == "minecraft" && lines == listOf("Kit", "Click to equip") } to "icons $shown"
+        }
         verdict("unbreakable-reads-the-same-everywhere") {
             val stack = item(Material.IRON_SWORD) { unbreakable = true }.create()
             ItemComponents.of(stack).unbreakable to "unbreakable ${ItemComponents.of(stack).unbreakable}"

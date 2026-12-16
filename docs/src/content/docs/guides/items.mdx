@@ -79,7 +79,35 @@ Minecraft adds go. That covers attack damage, enchantments, potion effects, armo
 contents. In a config it is `hide-vanilla-lines: true`. On a copy of a stack that hid its tooltip or
 its lore, the flag shows them again; `hideTooltip = true` beside it still hides everything.
 
+A few items write text that Minecraft gives no way to hide:
+
+| Material | Text that stays | Versions |
+| --- | --- | --- |
+| Every `*_SMITHING_TEMPLATE` | What it applies to and its ingredients | 1.21.5 and later |
+| `DISC_FRAGMENT_5` | The name of the disc | 1.21.5 and later |
+| `OMINOUS_BOTTLE` | The Bad Omen effect | 1.21.4 |
+| `SUSPICIOUS_STEW` | Its effects, for players in creative mode | 1.21.4 |
+
+To show one of these in a menu, take a plain material and give it the item's model. It looks the
+same and has no text of its own:
+
+```kotlin
+import net.kyori.adventure.key.Key
+import org.bukkit.Material
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.item.item
+
+@OptIn(SculkExperimental::class)
+val upgrades = item(Material.PAPER) {
+    name = "<primary>Netherite upgrades"
+    model = Key.key("minecraft:netherite_upgrade_smithing_template")
+    hideVanillaLines = true
+}
+```
+
 On 1.21.4 a numbered map also gets its name as a custom name, the only way to hide its number there.
+Two things show on every version: what a player turns on with F3+H, and the warning an operator sees
+on a block that carries commands.
 
 On 1.21.4 Sculk sets each component's own
 `showInTooltip` flag; from 1.21.5 it writes one `tooltip_display` component. Hidden attribute
