@@ -260,7 +260,10 @@ public class ConfigFile<T : Any> internal constructor(
         return ConfigLoader.preview(path, serializer, options, loaded.value, loaded.text, edits)
     }
 
-    /** Runs [listener] with the new value after every successful reload or save. */
+    /**
+     * Runs [listener] with the new value after every successful reload or save. The file is released first, so when two
+     * threads save at once the older value may arrive last: a listener that keeps state reads [value] instead.
+     */
     public fun onChange(listener: (T) -> Unit): SculkHandle {
         listeners += listener
         return SculkHandle { listeners -= listener }
