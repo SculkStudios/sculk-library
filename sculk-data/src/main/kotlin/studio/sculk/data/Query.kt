@@ -126,7 +126,6 @@ public class Field<V>(public val property: String, private val serializer: KSeri
     override fun toString(): String = "Field($property)"
 
     private companion object {
-        const val MAX_IN = 1000
         val NUMERIC = setOf(ColumnType.INTEGER, ColumnType.BIGINT, ColumnType.REAL, ColumnType.DOUBLE)
     }
 }
@@ -164,6 +163,29 @@ public fun likeLiteral(text: String): String = buildString {
     }
 }
 
+/**
+ * Rows whose text property equals [value] whatever the case of the letters A to Z, so `Steve` finds
+ * `steve`; never a null property. Other letters follow the engine: SQLite, and
+ * PostgreSQL in the `C` locale, tell `É` from `é`, while MySQL and MariaDB do not.
+ *
+ * Compares `LOWER(property)`, which no index on the property itself serves, so every row is read. For
+ * names looked up often, keep a lower-case copy in an indexed property and use [Field.eq] on that.
+ */
+@SculkExperimental
+public infix fun Field<out String?>.eqIgnoreCase(value: String): Condition = Condition.SameText(property, listOf(value))
+
+/**
+ * Rows whose text property equals one of [values], compared as [eqIgnoreCase] does; none match an
+ * empty collection. Throws [IllegalArgumentException] for more than 1000 values, as [Field.isIn] does.
+ */
+@SculkExperimental
+public infix fun Field<out String?>.isInIgnoreCase(values: Collection<String>): Condition {
+    require(values.size <= MAX_IN) { "isInIgnoreCase takes at most $MAX_IN values, but got ${values.size}; split the query." }
+    return Condition.SameText(property, values.distinct())
+}
+
+private const val MAX_IN = 1000
+
 internal enum class Comparison(val sql: String) {
     EQ("="),
     NE("<>"),
@@ -190,6 +212,7 @@ public sealed class Condition {
         is Compare -> setOf(property)
         is In -> setOf(property)
         is Like -> setOf(property)
+        is SameText -> setOf(property)
         is IsNull -> setOf(property)
         is Both -> left.properties + right.properties
         is Either -> left.properties + right.properties
@@ -205,6 +228,11 @@ public sealed class Condition {
 
     internal class Like(val property: String, val pattern: String) : Condition() {
         override fun toString(): String = "$property LIKE ?"
+    }
+
+    /** Rows whose text equals one of [values] but for the case of its letters. */
+    internal class SameText(val property: String, val values: List<String>) : Condition() {
+        override fun toString(): String = "LOWER($property) IN (${values.size})"
     }
 
     internal class IsNull(val property: String, val type: ColumnType, val negated: Boolean) : Condition() {

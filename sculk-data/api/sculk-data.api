@@ -669,6 +669,8 @@ public final class studio/sculk/data/Query$Companion {
 
 public final class studio/sculk/data/QueryKt {
 	public static final fun caseWhen (Lstudio/sculk/data/Condition;Lstudio/sculk/data/Assignment;Lstudio/sculk/data/Assignment;)Lstudio/sculk/data/Assignment;
+	public static final fun eqIgnoreCase (Lstudio/sculk/data/Field;Ljava/lang/String;)Lstudio/sculk/data/Condition;
+	public static final fun isInIgnoreCase (Lstudio/sculk/data/Field;Ljava/util/Collection;)Lstudio/sculk/data/Condition;
 	public static final fun like (Lstudio/sculk/data/Field;Ljava/lang/String;)Lstudio/sculk/data/Condition;
 	public static final fun likeLiteral (Ljava/lang/String;)Ljava/lang/String;
 }

@@ -328,6 +328,7 @@ suspend fun queries() {
 | `lt`, `le`, `gt`, `ge` | below, at most, above, at least; never a null property |
 | `isIn` | one of up to 1000 values; an empty list matches nothing |
 | `like` | text pattern: `%` any run, `_` one character, `\` escapes. Case-sensitive on columns Sculk creates |
+| `eqIgnoreCase`, `isInIgnoreCase` | as `eq` and `isIn` on text, ignoring the case of A to Z. Reads every row: no index serves it |
 | `isNull()`, `isNotNull()` | null, not null |
 | `and`, `or` | both, either |
 

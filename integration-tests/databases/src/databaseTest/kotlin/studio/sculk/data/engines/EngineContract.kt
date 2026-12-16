@@ -43,8 +43,10 @@ import studio.sculk.data.aggregate
 import studio.sculk.data.caseWhen
 import studio.sculk.data.plan
 import studio.sculk.data.tableIndexes
+import studio.sculk.data.eqIgnoreCase
 import studio.sculk.data.field
 import studio.sculk.data.findBy
+import studio.sculk.data.isInIgnoreCase
 import studio.sculk.data.like
 import studio.sculk.data.likeLiteral
 import studio.sculk.data.repository
@@ -566,6 +568,9 @@ abstract class EngineContract {
             Query.where(owner like likeLiteral("100%")),
             Query.where(owner like "A\\_l"),
             Query.where(owner like "A_l"),
+            Query.where(owner eqIgnoreCase "aL").orderBy(byId),
+            Query.where(owner isInIgnoreCase listOf("AL", "zED", "nobody")).orderBy(byId),
+            Query.where(owner isInIgnoreCase emptyList()),
             Query.where(owner.isNull()),
             Query.where(owner eq "al"),
             Query.all().orderBy(owner.ascending(), byId),

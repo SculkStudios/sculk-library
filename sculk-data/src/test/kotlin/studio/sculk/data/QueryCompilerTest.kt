@@ -69,6 +69,20 @@ class QueryCompilerTest {
     }
 
     @Test
+    fun `text compared without case is lowered by the engine on both sides and stays a parameter`() {
+        val one = compiler.count(note eqIgnoreCase "Steve' OR 1=1")
+        val several = compiler.count(note isInIgnoreCase listOf("Steve", "Alex", "Steve"))
+
+        assertEquals("""SELECT COUNT(*) FROM "order" WHERE LOWER("note") IN (LOWER(?))""", one.text)
+        assertEquals(listOf("Steve' OR 1=1"), one.values())
+        assertEquals("""SELECT COUNT(*) FROM "order" WHERE LOWER("note") IN (LOWER(?), LOWER(?))""", several.text)
+        assertEquals(listOf("Steve", "Alex"), several.values())
+        assertEquals("""SELECT COUNT(*) FROM "order" WHERE 1 = 0""", compiler.count(note isInIgnoreCase emptyList()).text)
+        assertThrows<IllegalArgumentException> { note isInIgnoreCase List(1001) { "$it" } }
+        assertThrows<IllegalArgumentException> { compiler.count(field<String>("missing") eqIgnoreCase "x") }
+    }
+
+    @Test
     fun `order, limit and offset follow the dialect and bind their numbers`() {
         val sql = compiler.select(Query.all().orderBy(group.descending(), note.ascending()).limit(10).offset(20))
 

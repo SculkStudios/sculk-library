@@ -90,6 +90,7 @@ internal class FakeQuery(private val schema: EntitySchema<*>) {
         is Condition.Compare -> compare(row[index(condition.property)], condition)
         is Condition.In -> row[index(condition.property)].let { value -> value != null && condition.values.any { equal(value, it) } }
         is Condition.Like -> (row[index(condition.property)] as String?)?.let { like(condition.pattern).matches(it) } ?: false
+        is Condition.SameText -> condition.values.any { sameText(row[index(condition.property)] as String?, it) }
         is Condition.IsNull -> (row[index(condition.property)] == null) != condition.negated
         is Condition.Both -> matches(row, condition.left) && matches(row, condition.right)
         is Condition.Either -> matches(row, condition.left) || matches(row, condition.right)
@@ -137,6 +138,11 @@ internal class FakeQuery(private val schema: EntitySchema<*>) {
             }
             return a.size.compareTo(b.size)
         }
+
+        // The letters every engine folds; what one does with others is its own.
+        fun sameText(stored: String?, wanted: String): Boolean = stored != null && lower(stored) == lower(wanted)
+
+        fun lower(text: String): String = buildString(text.length) { text.forEach { append(if (it in 'A'..'Z') it + ('a' - 'A') else it) } }
 
         fun like(pattern: String): Regex = Regex(
             buildString {
