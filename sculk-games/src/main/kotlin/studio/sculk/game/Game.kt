@@ -13,7 +13,6 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.locks.ReentrantLock
-import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * One running game of a [GameSpec]: its state, its participants and teams, and the scope everything
@@ -24,7 +23,8 @@ import kotlin.coroutines.cancellation.CancellationException
  * time: a transition, join or end asked for inside a handler happens after it returns, in the order
  * asked. Handlers must therefore be short and never block; on Folia they run on the thread that
  * changed the game, so world work for a player goes to that player's thread. Reads such as [state]
- * and [participants] are lock-free snapshots.
+ * and [participants] are lock-free snapshots. A handler that throws, a cancellation included, is reported
+ * to the scope's failure handler and the game goes on.
  *
  * A handler never waits for another game. What it asks of one happens at once when that game is free;
  * while another thread is changing it, the change is made as soon as the handler's own game is free
@@ -269,6 +269,18 @@ public class Game<S : Any> internal constructor(
         }
     }
 
+    /** Ends a game whose start threw [failure], releasing whoever joined before it did. */
+    internal fun abandon(failure: Throwable) {
+        try {
+            change {
+                steps.clear()
+                finish()
+            }
+        } catch (further: Throwable) {
+            if (further !== failure) failure.addSuppressed(further)
+        }
+    }
+
     internal fun disconnect(id: UUID) {
         change {
             val participant = byId[id] ?: return@change
@@ -404,12 +416,11 @@ public class Game<S : Any> internal constructor(
         }
     }
 
-    // A handler that throws is reported to the scope's failure handler and never wedges the game.
+    // A handler that throws is reported to the scope's failure handler and never wedges the game. Handlers do not
+    // suspend, so a cancellation one throws, as from reading a cancelled future, is not the caller's: it is reported too.
     private inline fun guarded(action: () -> Unit) {
         try {
             action()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
         } catch (failure: Exception) {
             val context = scope.coroutineContext
             context[CoroutineExceptionHandler]?.handleException(context, failure) ?: throw failure
@@ -547,9 +558,16 @@ public class Game<S : Any> internal constructor(
     private fun finish() {
         if (ended) return
         ending = true
-        leaveState()
-        val context = gameContext()
-        spec.onEnd.forEach { hook -> guarded { hook(context) } }
+        try {
+            leaveState()
+            val context = gameContext()
+            spec.onEnd.forEach { hook -> guarded { hook(context) } }
+        } finally {
+            releaseEveryone()
+        }
+    }
+
+    private fun releaseEveryone() {
         ended = true
         roster.forEach { participant ->
             byId.remove(participant.id)

@@ -207,7 +207,8 @@ public class GamePool<S : Any> internal constructor(
         if (closed) return null
         return try {
             service.start(spec, venue, scope)
-        } catch (failure: Exception) {
+        } catch (failure: Throwable) {
+            // An error too, as a handler that fails to link: the game has ended again, and only its venue is left to give back.
             if (!scope.isClosed) scope.failures.report(SculkFailure.OperationFailed("start a game of ${spec.id}", failure))
             null
         }

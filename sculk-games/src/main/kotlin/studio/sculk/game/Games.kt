@@ -26,7 +26,8 @@ public class Games(public val scope: SculkScope, public val host: GameHost) {
 
     /**
      * Starts a game of [spec], played at [venue] if given, owned by [scope]: it enters its initial
-     * state at once, on this thread. Throws [IllegalStateException] for a closed [scope].
+     * state at once, on this thread. Throws [IllegalStateException] for a closed [scope]. When starting
+     * throws, the game has ended and released whoever its handlers let join.
      */
     public fun <S : Any> start(spec: GameSpec<S>, venue: GameVenue? = null, scope: SculkScope = this.scope): Game<S> {
         check(!scope.isClosed) { "Cannot start ${spec.id} in closed scope '${scope.name}'." }
@@ -34,7 +35,12 @@ public class Games(public val scope: SculkScope, public val host: GameHost) {
         val game = Game(spec, "${spec.id}-$number", venue, host, scope, this)
         live += game
         game.whenEnded { live.remove(game) }
-        game.start()
+        try {
+            game.start()
+        } catch (failure: Throwable) {
+            game.abandon(failure)
+            throw failure
+        }
         return game
     }
 
