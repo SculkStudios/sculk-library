@@ -745,10 +745,8 @@ public class MenuSession<S : Any> internal constructor(
     private fun recording(resolver: TagResolver, used: MutableSet<String>) =
         RecordingResolver(resolver, used) { tag -> if (tag !in showing) showing = showing + tag }
 
-    private fun renderTitle(title: MenuTitle, resolver: TagResolver, used: MutableSet<String>): Component = menu.text.render(
-        title.template,
-        TagResolver.resolver(menu.text.placeholders(title.values), recording(resolver, used)),
-    )
+    private fun renderTitle(title: MenuTitle, resolver: TagResolver, used: MutableSet<String>): Component =
+        menu.text.renderOwn(title.template, title.values, recording(resolver, used))
 
     // Player thread only: a title that placeholders changed swapped the window less than TITLE_REST ago, and whether one
     // may have changed since. A value that loads anew each time it is read would otherwise swap it without end.

@@ -233,6 +233,37 @@ class MenuLifecycleTest {
     }
 
     @Test
+    fun `a title's and an item's own values win over the menu's placeholders, in a chest and in a form`() {
+        val stall = menu<String>(MenuLayout.chest(1)) {
+            title("<site> of <owner>") { mapOf("site" to it) }
+            formBody("At <site>, <owner>") { mapOf("site" to it) }
+            placeholders { text.placeholders(mapOf("site" to "Shared", "owner" to "Alex")) }
+            render {
+                val offer = item(Material.PAPER) {
+                    name = "<item> by <owner>"
+                    value("item", "Map")
+                }
+                slot(0, offer.with { value("owner", "Sam") }) { close() }
+                slot(1, offer) { close() }
+            }
+        }
+        val plain = PlainTextComponentSerializer.plainText()
+        menus.show(steve.player, stall, "Local")
+        server.tick()
+        assertEquals("Local of Alex", server.inventories.last().title?.let(plain::serialize))
+        val asked = mutableListOf<MenuForm>()
+        menus.showAsForm(steve.player, stall, "Local") { form ->
+            asked += form
+            null
+        }
+        server.tick()
+        val form = asked.single()
+        assertEquals("Local of Alex", plain.serialize(form.title))
+        assertEquals("At Local, Alex", form.body?.let(plain::serialize))
+        assertEquals(listOf("Map by Sam", "Map by Alex"), form.buttons.map(plain::serialize))
+    }
+
+    @Test
     fun `a menu shown as forms runs the chosen button's handler and shows the state or menu it led to`() {
         val asked = mutableListOf<MenuForm>()
         val answers = ArrayDeque(listOf(0, 0, 1))

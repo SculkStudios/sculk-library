@@ -437,17 +437,20 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
     }.joinToString(" ").ifEmpty { null }
 
     /**
-     * A new stack built from this spec, with [name] and [lore] rendered by [text] and [resolver].
-     * Any thread; the stack is new and unshared. Throws [IllegalArgumentException] for a spec
-     * [check] would reject, including one that sets a component this server does not have: leaving
-     * that component out would hand players a different item than the spec describes (a shield that
-     * does not block, a sword with the default reach), so a caller that cannot rule this out calls
-     * [check] first.
+     * A new stack built from this spec, with [name] and [lore] rendered by [text] and [resolver]; one of the
+     * spec's own [values] wins over a tag of the same name in [resolver]. Any thread; the stack is new and
+     * unshared. Throws [IllegalArgumentException] for a spec [check] would reject, including one that sets a
+     * component this server does not have: leaving that component out would hand players a different item than
+     * the spec describes (a shield that does not block, a sword with the default reach), so a caller that
+     * cannot rule this out calls [check] first.
      */
     public fun create(text: Text = Text.DEFAULT, resolver: TagResolver = TagResolver.empty()): ItemStack =
-        ItemCompiler.create(this, text, if (values.isEmpty()) resolver else TagResolver.resolver(valueResolver, resolver))
+        ItemCompiler.create(this, text, withOwnValues(resolver))
 
-    // The spec's own values come first: they name what this one item shows.
+    // The last resolver that has a tag answers it, so the spec's own values win: they name what this one item shows.
+    internal fun withOwnValues(outside: TagResolver): TagResolver =
+        if (values.isEmpty()) outside else TagResolver.resolver(outside, valueResolver)
+
     internal val valueResolver: TagResolver by lazy {
         TagResolver.resolver(
             values.map { (key, value) ->

@@ -77,9 +77,9 @@ private suspend fun <S : Any> Visit<S>.runAsForm(
 private fun <S : Any> MenuSpec<S>.form(player: Player, state: S, buttons: List<MenuButton>): MenuForm {
     val resolver = placeholders?.invoke(player) ?: TagResolver.empty()
     val heading = title(state)
-    val body = formBody?.invoke(state)?.let { text.render(it.template, TagResolver.resolver(text.placeholders(it.values), resolver)) }
+    val body = formBody?.invoke(state)?.let { text.renderOwn(it.template, it.values, resolver) }
     return MenuForm(
-        title = text.render(heading.template, TagResolver.resolver(text.placeholders(heading.values), resolver)),
+        title = text.renderOwn(heading.template, heading.values, resolver),
         body = body,
         buttons = buttons.map { label(it.item, resolver) },
         icons = buttons.map { it.item },
@@ -91,7 +91,7 @@ private fun MenuSpec<*>.label(item: ItemSpec, resolver: TagResolver): Component 
     val name = item.name ?: item.type.name.lowercase(Locale.ROOT).replace('_', ' ')
     val first = item.lore.firstOrNull { it.isNotBlank() }
     val template = if (first == null) name else "$name<reset>\n$first"
-    return text.render(template, TagResolver.resolver(text.placeholders(item.values), resolver))
+    return text.renderOwn(template, item.values, resolver)
 }
 
 /** What a handler can ask of a form step: the state it leaves, whether it closed or moved, and the work to wait for. */

@@ -183,6 +183,18 @@ class ItemSpecTest {
     }
 
     @Test
+    fun `a spec's own value wins over an outside placeholder of the same name, which still fills the other tags`() {
+        val offer = item(Material.PAPER) {
+            name = "<site> <owner>"
+            value("site", "<red>Local")
+        }
+        val outside = Text.DEFAULT.placeholders(mapOf("site" to "Shared", "owner" to "Alex"))
+        assertEquals(Component.text("<red>Local Alex"), Text.DEFAULT.render("<site> <owner>", offer.withOwnValues(outside)).compact())
+        val bare = item(Material.PAPER) { name = "<site> <owner>" }
+        assertEquals(Component.text("Shared Alex"), Text.DEFAULT.render("<site> <owner>", bare.withOwnValues(outside)).compact())
+    }
+
+    @Test
     fun `a value given as text after a component replaces it`() {
         val spec = item(Material.STONE) {
             value("item", Component.text("Blade", NamedTextColor.RED))

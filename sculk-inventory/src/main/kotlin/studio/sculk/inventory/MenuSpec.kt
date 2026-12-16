@@ -4,6 +4,7 @@ package studio.sculk.inventory
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import org.bukkit.entity.Player
 import org.bukkit.event.inventory.ClickType
@@ -637,7 +638,10 @@ public class MenuBuilder<S : Any> internal constructor(private val layout: MenuL
         render = draw
     }
 
-    /** Placeholders for this player's titles and items, from `sculk-placeholders` or any resolver. */
+    /**
+     * Placeholders for this player's titles and items, from `sculk-placeholders` or any resolver. A title's or an
+     * item's own value wins over one of the same name.
+     */
     public fun placeholders(resolver: (Player) -> TagResolver) {
         placeholders = resolver
     }
@@ -883,3 +887,8 @@ internal fun diff(before: Map<Int, ItemSpec>, after: Map<Int, ItemSpec>): Map<In
 
 /** A menu title: a template and the values it shows, equal when both are, so a change can be seen. */
 internal data class MenuTitle(val template: String, val values: Map<String, Any?> = emptyMap())
+
+/** Renders [template] with [values], which win over [outside]: the last resolver that has a tag answers it. */
+@OptIn(SculkExperimental::class)
+internal fun Text.renderOwn(template: String, values: Map<String, Any?>, outside: TagResolver): Component =
+    render(template, TagResolver.resolver(outside, placeholders(values)))

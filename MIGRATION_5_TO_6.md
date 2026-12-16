@@ -61,7 +61,7 @@ Format: 5 symbol → 6 symbol, with the behaviour that changed under each table.
 | --- | --- |
 | `SculkMessages(theme, …)` | `Text(theme, miniMessage, cacheSize)`, or the shared `Text.DEFAULT`; `Text.withTheme(theme)` for a copy with another theme. |
 | `SculkMessages.render(template, "k" to v)` | `Text.render(template, "k" to v)`, or `template.mm("k" to v)` with the default theme. Values may be any type; a `ComponentLike` is inserted as built. |
-| `SculkMessages.render(template, extra: TagResolver, …)` | `Text.render(template, resolver)`; combine values with `TagResolver.resolver(text.placeholders(values), resolver)`. Per-viewer values come from a `PlaceholderRegistry` (`sculk-placeholders`). |
+| `SculkMessages.render(template, extra: TagResolver, …)` | `Text.render(template, resolver)`; combine values with `TagResolver.resolver(resolver, text.placeholders(values))`. Per-viewer values come from a `PlaceholderRegistry` (`sculk-placeholders`). |
 | `SculkMessages.render(lines, …)`, `send(audience, lines, …)` | Removed; map each line through `Text.render` or `send`. |
 | `SculkMessages.send(audience, template, …)` | `audience.send(template, "k" to v)` (`MessagesKt.send`). |
 | `SculkMessages.actionBar(audience, …)` | Removed; `audience.sendActionBar(text.render(…))`, or a HUD action-bar line (`HudBuilder.actionBar`, `sculk-presentation`). |

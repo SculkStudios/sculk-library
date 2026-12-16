@@ -26,6 +26,7 @@ registerServerSuite(
         "a-name-shows-over-the-items-own",
         "values-are-plain-text",
         "a-component-value-keeps-its-colour",
+        "an-items-own-value-wins-over-a-resolver",
         "unbreakable",
         "hidden-parts",
         "persistent-data-survives-bytes",

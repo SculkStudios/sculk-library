@@ -232,6 +232,14 @@ class TextTest {
         return own + children().flatMap { it.effectiveStyles(style).toList() }
     }
 
+    @OptIn(SculkExperimental::class)
+    @Test
+    fun `values given last win over an outside resolver's tag of the same name, which still answers that tag with arguments`() {
+        val outside = TagResolver.resolver(setOf("site", "owner")) { _, _ -> Tag.selfClosingInserting(Component.text("Shared")) }
+        val combined = TagResolver.resolver(outside, text.placeholders(mapOf("site" to "<red>Local")))
+        assertEquals("<red>Local Shared Shared", plain.serialize(text.render("<site> <site:east> <owner>", combined)))
+    }
+
     @Test
     fun `unknown tags in a template are left for MiniMessage`() {
         assertEquals("a b", plain.serialize(text.render("a <bold>b</bold>")))

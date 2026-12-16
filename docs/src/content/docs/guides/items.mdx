@@ -52,7 +52,8 @@ copy.
 
 - `name` and `lore` are trusted MiniMessage templates rendered with your [theme](/guides/text/).
   Pass a resolver to `create(text, resolver)` to fill [placeholders](/guides/placeholders/) for a
-  viewer. Lore lines are not italic unless the template says so.
+  viewer; a `value` of the item's own wins over a placeholder of the same name. Lore lines are not
+  italic unless the template says so.
 - A lore line that sets no colour is gray. Minecraft's own default is dark purple, which is hard to
   read on a tooltip.
 - `name` sets the item's own name (`item_name`), which an anvil rename overrides and which is

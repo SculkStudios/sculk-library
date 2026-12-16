@@ -80,7 +80,8 @@ menus.show(player, counter, Counter())
   `border` (the edge of a chest menu) and `fill` draw only into slots the render has not placed; `at(row, column)` names a slot.
 - Layouts: `MenuLayout.chest(1..6)`, `MenuLayout.HOPPER` and `MenuLayout.DISPENSER`.
 - `placeholders { player -> resolver }` fills [placeholders](/guides/placeholders/) in titles and
-  icons per player; `session.refresh()` rebuilds icons whose placeholder values changed.
+  icons per player; `session.refresh()` rebuilds icons whose placeholder values changed. A title's or
+  an item's own value wins over a placeholder of the same name.
 - A `Menus` builds each icon that shows no placeholder once and shares the item among all its menus,
   so a slot that flips between a few icons costs a lookup. An icon that shows a placeholder is built
   at every draw, so it never shows an old value.
