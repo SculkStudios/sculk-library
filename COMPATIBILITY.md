@@ -146,6 +146,7 @@ Seed table from the jar scans (native since; states on older anchors). Only vers
 | Entity attributes by registry key | per attribute: the `AttributeKey.EVERY_VERSION` set on every anchor; waypoint ranges and camera distance from the 1.21.11 anchor; air drag, friction, bounciness and name distances from 26.2 | `sculk-entity` returns UnsupportedCapability for an attribute the server's registry lacks |
 | Pig, cow and chicken variants | 1.21.5 (first pinned: 1.21.11) | `sculk-entity`'s `setVariant` returns UnsupportedCapability on 1.21.4; cat, wolf and frog variants, poses, leashes, damage sources and transient attribute modifiers work on every anchor |
 | Passengers through a teleport | every anchor, but Folia ignores `RETAIN_PASSENGERS` | Emulated: `sculk-entity` takes the riders off, teleports the vehicle and each rider, and remounts them on the owning thread at the destination, across regions and worlds; on Folia a vehicle that changes region gets a new entity id |
+| `PlayerRespawnEvent`, `PlayerChangedWorldEvent` | every Paper anchor; Folia and Canvas fire neither (read in Folia 1.21.4, 26.1.2 and 26.3 and Canvas 26.3) | Sculk's own modules read both from the player leaving one world and entering the next, on every platform with Folia's regions: regions, boss bars, HUD rules, chat, permissions, waypoints, packet NPCs and per-viewer texts. A plugin's own listener for either event still hears nothing there |
 | Display shadow and glow colour, typed sculk particles, game events and block entities | every anchor | — ; `sculk-scenes` shadow and glow, `sculk-effects` trail, vibration, shriek and sculk charge data, `sculk-world` game events, vibrations and sign, container, head and spawner edits in batches |
 | `GameRules` registry | 1.21.11 | Legacy `GameRule` names |
 | Display entities, async teleport, chunk tickets, Folia schedulers, resource-pack stacking | 1.21, so every anchor | — |
@@ -339,7 +340,7 @@ tested without a server. A limit that refuses a call is reported as a failure, n
 | `sculk-votifier-velocity` | Velocity | A vote's `uniqueId` is the connected player of that name; a proxy keeps no record of anyone else |
 | `sculk-playerdata-paper`, `-velocity` | all | Uses the same login preloads as `sculk-connection`; not yet run on a server |
 | `sculk-profiles-paper` | Velocity | No server player cache: `Profiles.open` asks Mojang directly |
-| `sculk-regions` | Folia, Canvas | Crossings are decided on the player's own thread; reading a shape's blocks across regions needs each region's own thread. Unit-tested on the fake runtime |
+| `sculk-regions` | Folia, Canvas | Crossings are decided on the player's own thread; reading a shape's blocks across regions needs each region's own thread. `teleportAsync` fires no `PlayerTeleportEvent` there, so a teleport cannot be refused: into another world it is reported as `WORLD_CHANGE` one tick after arriving, within a world at the player's next step into another block |
 | `sculk-presentation` | Folia, Canvas | The sidebar, below-name and nametag teams report `Unavailable` without `sculk-presentation-packets` and a packet backend (ADR-0023). Boss bars, action bars and titles work everywhere |
 | `sculk-leaderboards-valkey`, `sculk-valkey` | all | Need a reachable Valkey server; the Valkey suite runs the commands and locks against a real one |
 
