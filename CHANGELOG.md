@@ -83,6 +83,9 @@ Nothing stable changed shape. A few calls now refuse what used to go wrong silen
   who were online before the data opened. A profile changed during its quit save is saved and handed over at once. One
   profile whose store or counter throws no longer stops the others' saves or keeps their leases, and the autosave no
   longer ends when the last profile leaves memory as it starts.
+- **Closing player data.** Closing on the thread that just asked for a save no longer keeps the last save from running,
+  a round of saves still under way can no longer overwrite what the next owner saved, whoever waits for a load that
+  closing stopped gets `Closed` instead of waiting for ever, and its lease is released at once.
 - **Payouts and leaderboards.** Only a deposit the provider refused is refunded, an economy that throws gives a failed
   result, and a leaderboard never ranks a player below their own new score. A cancelled purchase is refunded in
   `Async`, and a refund that fails is logged with the amount owed, also when the buyer is cancelled while it runs.
@@ -106,7 +109,8 @@ Nothing stable changed shape. A few calls now refuse what used to go wrong silen
   values, replacing HUD rules removes the old rules' layouts, and per-viewer names keep their animations.
 - **Names, sidebars and scene texts that reach everyone.** Text whose packet could not be sent is sent again, a player
   who reconnects never sees text made for their last connection, and one player whose text fails to render no longer
-  keeps it from the others. Names and below-name lines give way to the server's own also while someone joins.
+  keeps it from the others. Names and below-name lines give way to the server's own also while someone joins, and a
+  slow scene text never replaces a newer one.
 - **Menus that change size.** A menu whose size changed for a moment keeps its buttons, and its items are up to date.
 - **Chat.** A message that could not be checked for a mute is blocked, the link filter reads addresses as a browser
   does, and a slow load from an earlier login no longer overwrites a new one.
