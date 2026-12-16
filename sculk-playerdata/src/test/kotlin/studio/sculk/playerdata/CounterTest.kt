@@ -1,5 +1,6 @@
 package studio.sculk.playerdata
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -126,6 +127,22 @@ class CounterTest {
         profiles.close()
         assertEquals(11, inner.saved(steve)?.coins)
         assertEquals(1, inner.saves)
+    }
+
+    @Test
+    fun `a store whose counters cannot be read after a save ends no round of saves`() = harness {
+        val inner = FakePlayerStore(listOf(coins))
+        val store = object : PlayerStore<Profile> by inner, CountingStore<Profile> by inner {
+            override val counters: List<PlayerCounter<Profile>>
+                get() = if (inner.saves == 0) inner.counters else throw CancellationException("the store is gone")
+        }
+        val profiles = FakePlayerData(scope, store, PlayerDataSettings("test", savesAtOnce = 1), failures::add, work, clock) { Profile() }
+        for (player in listOf(steve, alex)) {
+            profiles.join(player).getOrThrow()
+            profiles.update(player) { it.copy(coins = it.coins + 1) }
+        }
+        profiles.saveAll().getOrThrow()
+        assertEquals(listOf(1L, 1L), listOf(inner.saved(steve)?.coins, inner.saved(alex)?.coins))
     }
 
     /** A counter that fails on a profile with [BROKEN] in its stats while [fails]; with [marking], every profile it changes is one. */

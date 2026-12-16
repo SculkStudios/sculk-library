@@ -142,6 +142,9 @@ public class PlayerSessions<T : Any>(
     @Suppress("UNCHECKED_CAST")
     private val counting: CountingStore<T>? = (store as? CountingStore<T>)?.takeIf { it.counters.isNotEmpty() }
 
+    // Read once, here: a save that is already stored must not depend on the store's code again.
+    private val counters: List<PlayerCounter<T>> = counting?.counters.orEmpty().toList()
+
     private val savesAtOnce: Int = savesAtOnce(settings, store)
 
     // Loads waiting for another server to let go of a profile, woken by its network message or a join here.
@@ -482,7 +485,7 @@ public class PlayerSessions<T : Any>(
 
     override suspend fun increment(playerId: UUID, counter: PlayerCounter<T>, by: Long): SculkResult<Unit> {
         val counting = counting
-        require(counting != null && counting.counters.any { it === counter }) {
+        require(counting != null && counters.any { it === counter }) {
             "$counter is not a counter of the '$name' store; give it to PlayerStore.rows with the database."
         }
         if (closed) return closedFailure()
@@ -742,7 +745,6 @@ public class PlayerSessions<T : Any>(
     private fun takeIn(entry: Entry<T>, saved: T, stored: T) {
         // What was saved is the base until the copy has the rest too: the next save then writes only newer changes.
         entry.base = saved
-        val counters = counting?.counters ?: return
         matchStore(entry, { stored }) {
             val added = counters.map { it to it.get(stored) - it.get(saved) }.filter { it.second != 0L }
             adjust(entry) { value -> added.fold(value) { changed, (counter, delta) -> counter.add(changed, delta) } }
