@@ -2,6 +2,7 @@ package studio.sculk.itest.items
 
 import io.papermc.paper.datacomponent.DataComponentType
 import io.papermc.paper.datacomponent.DataComponentTypes
+import io.papermc.paper.datacomponent.item.MapId
 import io.papermc.paper.datacomponent.item.consumable.ConsumeEffect.ApplyStatusEffects
 import io.papermc.paper.inventory.tooltip.TooltipContext
 import io.papermc.paper.registry.tag.Tag
@@ -451,6 +452,16 @@ internal class ComponentChecks(private val server: Server, private val verdict: 
             val split = ItemComponents.of(ItemSpec.from(loreless).getOrThrow().with { hideVanillaLines = true }.create()).splitLines
             val shown = copies.all { (lines, silent, kept) -> lines == listOf("Kit", "Click to equip") && silent.isEmpty() && kept }
             (shown && split == (if (splits) false else null)) to "tooltips $copies, split lines $split"
+        }
+        verdict("vanilla-lines-hide-on-a-copied-map") {
+            val map = item(Material.FILLED_MAP) {
+                component(DataComponentTypes.MAP_ID, MapId.mapId(7))
+                lore("Spawn")
+            }.create()
+            val copy = ItemSpec.from(map).getOrThrow().with { hideVanillaLines = true }.create()
+            val lines = tooltip(copy)
+            val id = copy.getData(DataComponentTypes.MAP_ID)?.id()
+            (lines == listOf(plain.serialize(map.effectiveName()), "Spawn") && id == 7) to "tooltip $lines, map $id, was ${tooltip(map)}"
         }
         verdict("unbreakable-reads-the-same-everywhere") {
             val stack = item(Material.IRON_SWORD) { unbreakable = true }.create()

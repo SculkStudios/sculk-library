@@ -259,7 +259,7 @@ internal object ItemCompiler {
     }
 
     // Lore and custom names are italic unless told otherwise; a template that sets italic itself keeps it.
-    private fun plainStyle(line: Component): Component = line.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE)
+    internal fun plainStyle(line: Component): Component = line.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE)
 
     // The client draws lore without a colour in dark purple, unreadable on its tooltip.
     internal fun loreStyle(line: Component): Component = plainStyle(line).colorIfAbsent(NamedTextColor.GRAY)

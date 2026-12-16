@@ -570,6 +570,8 @@ public class ItemSpecBuilder internal constructor(
      * Hides the lines Minecraft adds below the name and around the lore: attributes, enchantments, potion effects,
      * armour trim, a bundle's contents. The name and the lore show, as a menu button wants, also on a stack read with
      * [ItemSpec.from] that hid its tooltip or its lore; whatever else such a stack hides stays hidden.
+     *
+     * On 1.21.4 a numbered map has its name written as [customName] too, the only way to hide its number.
      */
     @SculkExperimental
     public var hideVanillaLines: Boolean = false
