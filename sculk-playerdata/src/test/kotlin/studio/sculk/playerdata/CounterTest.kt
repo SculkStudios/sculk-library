@@ -145,6 +145,19 @@ class CounterTest {
         assertEquals(listOf(1L, 1L), listOf(inner.saved(steve)?.coins, inner.saved(alex)?.coins))
     }
 
+    @Test
+    fun `a store whose counters can be read only once opens and counts`() = harness {
+        val inner = FakePlayerStore(listOf(coins))
+        var reads = 0
+        val store = object : PlayerStore<Profile> by inner, CountingStore<Profile> by inner {
+            override val counters: List<PlayerCounter<Profile>>
+                get() = if (reads++ == 0) inner.counters else error("the store is gone")
+        }
+        val profiles = FakePlayerData(scope, store, Harness.SETTINGS, failures::add, work, clock) { Profile() }
+        profiles.increment(steve, coins, 5).getOrThrow()
+        assertEquals(5, inner.saved(steve)?.coins)
+    }
+
     /** A counter that fails on a profile with [BROKEN] in its stats while [fails]; with [marking], every profile it changes is one. */
     private class Fragile(marking: Boolean) {
         @Volatile var fails = true

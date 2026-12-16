@@ -139,11 +139,12 @@ public class PlayerSessions<T : Any>(
     private var adopting = 0
 
     // A store counts the profiles it stores, so one given as a PlayerStore<T> is a CountingStore<T>.
+    // Its counters are read once, here: a save that is already stored must not depend on the store's code again.
     @Suppress("UNCHECKED_CAST")
-    private val counting: CountingStore<T>? = (store as? CountingStore<T>)?.takeIf { it.counters.isNotEmpty() }
+    private val counters: List<PlayerCounter<T>> = (store as? CountingStore<T>)?.counters.orEmpty().toList()
 
-    // Read once, here: a save that is already stored must not depend on the store's code again.
-    private val counters: List<PlayerCounter<T>> = counting?.counters.orEmpty().toList()
+    @Suppress("UNCHECKED_CAST")
+    private val counting: CountingStore<T>? = (store as? CountingStore<T>)?.takeIf { counters.isNotEmpty() }
 
     private val savesAtOnce: Int = savesAtOnce(settings, store)
 
