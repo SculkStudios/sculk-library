@@ -78,8 +78,9 @@ game version when available, Java version and OS family. An embedded source can 
 and download codes. Deactivation sends only the protocol version, key, product, installation ID and request number.
 
 Startup suspends for up to 15 seconds of network work plus local file access and scheduling. When requests
-fail immediately, a saved licence can cover a restart after 2.5 seconds. Without one, the client tries
-again at 6.5 and 12.5 seconds so a temporary name lookup failure has time to clear. Never block a
+fail immediately, the client retries after about three seconds. A usable saved licence can then cover
+the restart. Without one, a final round near ten seconds gives a temporary name lookup failure time
+to clear. The client varies the pauses and respects each service's requested wait. Never block a
 server or region thread waiting for it. On failure return from startup. `open` already logs the guidance.
 Ask the owner to share just the line marked `Support`. It includes the code, product and version, short key
 reference, source, shortened installation ID, request ID when available, UTC time, any earlier download
@@ -100,7 +101,9 @@ a reply or a usable lease. A confirmed refusal for the current key still applies
 
 The data folder holds `license.install`, `license.lease` and `license.state`. Keep them together when
 restoring this server. They contain the installation reference, receipt and local renewal information.
-The empty `.license.lock` file coordinates local writes. Leave it in place while the server is running.
+Use a separate folder for each server. The first start needs to save the installation ID. If the
+client cannot save a verified licence, the plugin still starts and the next renewal tries again.
+Check access to the named file before relying on an offline restart.
 The client never writes the customer key. Keep any key file or configuration you supply private.
 
 ## Show the owner what happened

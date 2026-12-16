@@ -28,8 +28,16 @@ new local clock record. Offline starts can only raise it.
 The three data files keep `format=1` permanently. Later versions may only add fields. Readers ignore
 unknown names and preserve their values when rewriting a record. A new verified lease can replace an
 unreadable receipt. Never replace an unreadable installation ID or discard unread revocations and refusals.
-A short file lock on `.license.lock` coordinates identity creation, receipt replacement and removal.
-Recheck the installation before acting on a delayed refusal. Never hold this lock during network work.
+
+Publish the first installation ID from a private temporary file without replacing an existing ID.
+A concurrent starter reads the winner's ID. Storage need not support file locks. Each write uses a
+unique temporary file in the destination folder. Retry brief sharing conflicts for less than half a
+second. A first start needs somewhere to save the installation ID. Once a lease verifies, a failed
+save only warrants a warning. The next renewal tries again.
+
+Check ownership immediately before moving or deleting a file. A removal for the ID in `license.install`
+retires that ID even if a partial restore left another installation's receipt beside it. Keep the
+unrelated receipt. Ignore a late removal when the installation file names a different ID.
 
 A verified download refusal allows one switch to a different configured key within the same deadline.
 A removal ends renewal. At startup only, if the download key gets a removal and a verified receipt belongs
@@ -45,10 +53,19 @@ Optional help links use a local code fragment and add no network requests. Valid
 notice and refusal message. Display up to three notices and shorten each message to 200 UTF-16 units
 without ending on a high surrogate. Keep all decision fields and the 16 KiB envelope limit strict.
 
-After two failed rounds a usable saved lease can cover startup immediately. Otherwise allow two more
-rounds within the same 15 seconds, leaving a chance to retry after a cached name failure clears.
+Allow up to three rounds within 15 seconds, with nominal start times of 0, 3 and 10 seconds. Vary
+each pause by up to 20% to spread retries after an outage. A usable saved lease skips the third
+round. Leave time for a reply after a cached name failure clears. Apply each endpoint's `Retry-After`
+from the time of its response. Skip that endpoint if its wait would exhaust the budget.
 
 ## Consequences
+
+An ownership check and a file move or deletion are separate operations. If two servers change the
+same folder between them, the last writer can leave a stale receipt or remove a newer file. An
+offline restart can then fail. On the next connected start the client uses the current installation
+ID, recovers a missing ID from a verified receipt when possible, or requests a new place if both
+are lost. That last case can consume another place. A successful answer restores matching files.
+Give each server its own data folder.
 
 Plugins can share support references and outage behaviour across platforms. The client depends on platform
 interfaces and the configuration reader. It adds no server SDK. Tests can sign replies using ephemeral keys
