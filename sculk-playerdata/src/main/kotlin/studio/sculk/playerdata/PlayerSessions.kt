@@ -5,6 +5,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -622,7 +623,7 @@ public class PlayerSessions<T : Any>(
                 }
             }
         } catch (cancelled: CancellationException) {
-            fail(entry, closedFailure())
+            fail(entry, closedFailure(), closing = true)
             throw cancelled
         } catch (failure: Exception) {
             SculkFailure.OperationFailed("load the '$name' profile of ${entry.id}", failure)
@@ -658,7 +659,8 @@ public class PlayerSessions<T : Any>(
             while (true) {
                 // Registered before the attempt, so a release or a join that lands during it is not missed.
                 val signal = released.computeIfAbsent(entry.id) { CompletableDeferred() }
-                val take = when (val result = leases.take(entry.id)) {
+                // To its end also when closing cancels this: a lease taken without its generation would stay until it expires.
+                val take = when (val result = withContext(NonCancellable) { leases.take(entry.id) }) {
                     is SculkResult.Success -> result.value
                     is SculkFailure -> return result
                 }
@@ -703,8 +705,9 @@ public class PlayerSessions<T : Any>(
         released.remove(playerId)?.complete(Unit)
     }
 
-    private fun fail(entry: Entry<T>, failure: SculkFailure) {
-        entries.remove(entry.id, entry)
+    /** Ends the load of [entry] with [failure]. While [closing], one with a lease stays in memory, where [flush] finds the lease. */
+    private fun fail(entry: Entry<T>, failure: SculkFailure, closing: Boolean = closed) {
+        if (!closing || entry.generation == 0L) entries.remove(entry.id, entry)
         entry.ready.complete(failure)
     }
 
@@ -987,11 +990,16 @@ public class PlayerSessions<T : Any>(
             playing.clear()
             readyHandlers.clear()
         }
-        val leased = leases?.let { entries.values.filter { entry -> entry.generation != 0L }.map { it.id } }.orEmpty()
-        if (entries.values.any { it.needsSave } || leased.isNotEmpty()) {
+        val arriving = if (leases == null) emptyList() else entries.values.filter { !it.ready.isCompleted }
+        if (arriving.isNotEmpty() || entries.values.any { it.needsSave || it.generation != 0L }) {
             val saving = CoroutineScope(Dispatchers.IO).async {
                 val failure = saveChanged(last = true).notSaved(kept = false)
-                leases?.releaseAll(leased)?.let { if (it is SculkFailure) onFailure.report(it) }
+                if (leases != null) {
+                    // A load that closing cancelled may have been taking its lease.
+                    arriving.forEach { it.ready.await() }
+                    val released = leases.releaseAll(entries.values.filter { it.generation != 0L }.map { it.id })
+                    if (released is SculkFailure) onFailure.report(released)
+                }
                 failure
             }
             val failure = try {

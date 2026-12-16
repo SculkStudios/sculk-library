@@ -1,21 +1,30 @@
 package studio.sculk.playerdata
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.KSerializer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
+import studio.sculk.data.Database
+import studio.sculk.data.Repository
+import studio.sculk.data.repository
+import studio.sculk.data.testing.FakeDatabase
 import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
+import studio.sculk.map
 import studio.sculk.playerdata.testing.FakePlayerData
 import studio.sculk.playerdata.testing.FakePlayerStore
 import studio.sculk.testkit.FakeExecutor
@@ -175,5 +184,80 @@ class ClosingTest {
         val failure = withContext(Dispatchers.IO) { withTimeout(5.seconds) { profiles.load(steve) } }
         assertInstanceOf(NoClassDefFoundError::class.java, assertInstanceOf(SculkFailure.OperationFailed::class.java, failure).cause)
         scope.close()
+    }
+
+    /** Sessions in network mode over [store] and [leases], whose background work runs on [work]. */
+    private fun network(store: PlayerStore<Profile>, leases: PlayerLeases, work: CoroutineContext): PlayerSessions<Profile> {
+        val settings = PlayerDataSettings("profiles", handoff = HANDOFF)
+        val scope = SculkScope.root("a", FakeExecutor()) { throw it }
+        return PlayerSessions(scope, settings, store, { Profile() }, { error(it.describe()) }, work, leases = leases)
+    }
+
+    private suspend fun Database.owner(leases: PlayerLeases): String? =
+        repository<LeaseRow, String>(PlayerLeases.TABLE).getOrThrow().findById(leases.key(steve)).getOrThrow()?.owner
+
+    @Test
+    fun `closing while a profile is read lets go of the lease taken for it`() = runTest {
+        val database = FakeDatabase()
+        val inner = PlayerStore.sql<Profile>(database, "profiles").getOrThrow()
+        val reading = CompletableDeferred<Unit>()
+        val store = object : PlayerStore<Profile> by inner, SqlBacked by (inner as SqlBacked) {
+            override suspend fun load(playerId: UUID): SculkResult<Profile?> {
+                reading.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        val leases = PlayerLeases.open(store, HANDOFF, port = 25565).getOrThrow()
+        // Unconfined, so the load ends inside the cancellation, before closing looks for leases.
+        val sessions = network(store, leases, Dispatchers.Unconfined)
+        val loading = async(Dispatchers.Unconfined) { sessions.load(steve) }
+        reading.await()
+        assertEquals("a", database.owner(leases))
+        sessions.close()
+        assertInstanceOf(SculkFailure.Closed::class.java, loading.await())
+        assertNull(database.owner(leases))
+    }
+
+    @Test
+    fun `closing while a lease is being taken lets go of it`() = runTest {
+        val taken = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Unit>()
+        val fake = FakeDatabase()
+        val database = object : Database by fake {
+            override suspend fun <T : Any, K : Any> repository(
+                entity: KSerializer<T>,
+                id: KSerializer<K>,
+                table: String,
+            ): SculkResult<Repository<T, K>> = fake.repository(entity, id, table).map { rows ->
+                if (table == PlayerLeases.TABLE) Answering(rows, taken, answer) else rows
+            }
+        }
+        val store = PlayerStore.sql<Profile>(database, "profiles").getOrThrow()
+        val leases = PlayerLeases.open(store, HANDOFF, port = 25565).getOrThrow()
+        val sessions = network(store, leases, Dispatchers.IO)
+        val loading = async(Dispatchers.IO) { sessions.load(steve) }
+        taken.await()
+        val closing = async(Dispatchers.IO) { sessions.close() }
+        until { sessions.isClosed }
+        answer.complete(Unit)
+        closing.await()
+        assertInstanceOf(SculkFailure.Closed::class.java, loading.await())
+        assertNull(fake.owner(leases))
+    }
+
+    /** [rows] whose inserts are stored at once, reported by [taken], and answered only after [answer]. */
+    private class Answering<T : Any, K : Any>(
+        private val rows: Repository<T, K>,
+        private val taken: CompletableDeferred<Unit>,
+        private val answer: CompletableDeferred<Unit>,
+    ) : Repository<T, K> by rows {
+        override suspend fun insert(entity: T): SculkResult<Unit> = rows.insert(entity).also {
+            taken.complete(Unit)
+            answer.await()
+        }
+    }
+
+    private companion object {
+        val HANDOFF = PlayerHandoff("a", lease = 60.seconds)
     }
 }
