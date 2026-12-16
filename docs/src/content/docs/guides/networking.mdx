@@ -166,6 +166,18 @@ the end even after the asker stopped waiting. So give a request that changes som
 `idempotencyKey` that names that one change, and retry with the same key:
 
 ```kotlin
+@Serializable
+data class Transfer(val id: String, val player: String, val amount: Long)
+
+@Serializable
+data class Receipt(val balance: Long)
+
+val PAY = RequestType(
+    "myplugin:pay",
+    Transfer.serializer(),
+    Receipt.serializer(),
+)
+
 suspend fun pay(network: Network, transfer: Transfer): SculkResult<Receipt> {
     repeat(3) {
         val answer = network.request(
