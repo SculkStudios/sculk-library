@@ -6,11 +6,15 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import studio.sculk.SculkResult
 import studio.sculk.execution.WorldKey
+import studio.sculk.packet.ClientboundPacket
 import studio.sculk.packet.DestroyEntities
 import studio.sculk.packet.EntityField
 import studio.sculk.packet.EntityMetadata
 import studio.sculk.packet.EntityValues
+import studio.sculk.packet.Packets
 import studio.sculk.testkit.FakeEntity
 import studio.sculk.testkit.FakePackets
 import studio.sculk.testkit.FakeRuntime
@@ -112,6 +116,120 @@ class PacketSceneTextsTest {
         assertEquals(Component.text("Hello Steve"), textIn(packets.serverSends(steve.id, pairing)), "later packets carry it")
     }
 
+    /** Many displays every viewer has, whose viewers' threads run only what the test takes from [turns]. */
+    private inner class Crowd(displays: Int, viewers: Int, sending: Packets = packets) {
+        val turns = ArrayDeque<() -> Unit>()
+        private var inline = true
+        val texts = PacketSceneTexts(sending, scope) { _, work -> if (inline) work() else turns += work }
+        val viewers = List(viewers) { FakeEntity("Player $it") }
+        val displays = List(displays) { texts.attach(UUID(0, 1), FIRST_ID + it) { Component.text("first") } }
+
+        init {
+            this.viewers.forEach { viewer ->
+                packets.join(viewer, world)
+                pair(viewer)
+            }
+            inline = false
+        }
+
+        fun pair(viewer: FakeEntity) {
+            displays.indices.forEach { packets.serverSends(viewer.id, pairing.copy(entityId = FIRST_ID + it)) }
+            packets.clearReceived(viewer.id)
+        }
+
+        fun change(text: String) = displays.forEach { display -> viewers.forEach { display.send(it.id, Component.text(text)) } }
+
+        fun run() = repeat(turns.size) { turns.removeFirst()() }
+
+        fun received(viewer: FakeEntity): List<Pair<Int, Component?>> =
+            packets.received(viewer.id).map { (it as EntityMetadata).entityId to textIn(it) }.also { packets.clearReceived(viewer.id) }
+
+        fun all(text: String) = displays.indices.map { FIRST_ID + it to Component.text(text) }
+    }
+
+    @Test
+    fun `a change of every display is one turn per viewer and brings each display's newest text`() {
+        val crowd = Crowd(displays = 200, viewers = 30)
+        crowd.change("second")
+        crowd.change("third")
+        assertEquals(30, crowd.turns.size, "one turn each, not one for each of 6000 texts")
+        crowd.viewers.forEach { assertTrue(packets.received(it.id).isEmpty(), "nothing is sent from the thread that changed it") }
+        crowd.run()
+        crowd.viewers.forEach { assertEquals(crowd.all("third"), crowd.received(it)) }
+        assertTrue(crowd.turns.isEmpty())
+
+        crowd.change("fourth")
+        crowd.change("third")
+        crowd.run()
+        crowd.viewers.forEach { assertTrue(crowd.received(it).isEmpty(), "back to what the client has before its turn came") }
+    }
+
+    @Test
+    fun `a text that changes during its viewer's turn gets a turn of its own`() {
+        val crowd = Crowd(displays = 3, viewers = 1)
+        val viewer = crowd.viewers.single()
+        crowd.displays[0].send(viewer.id, Component.text("second"))
+        val turn = crowd.turns.removeFirst()
+        // The turn is being handed over: what is asked for before it runs rides along.
+        crowd.displays[1].send(viewer.id, Component.text("second"))
+        assertTrue(crowd.turns.isEmpty())
+        turn()
+        crowd.displays[0].send(viewer.id, Component.text("third"))
+        assertEquals(1, crowd.turns.size)
+        crowd.run()
+        val expected = listOf(FIRST_ID to "second", FIRST_ID + 1 to "second", FIRST_ID to "third")
+        assertEquals(expected.map { (id, text) -> id to Component.text(text) }, crowd.received(viewer))
+    }
+
+    @Test
+    fun `a viewer who left before their turn and came back is not held up by it or sent what it carried`() {
+        val crowd = Crowd(displays = 3, viewers = 1)
+        val viewer = crowd.viewers.single()
+        crowd.change("second")
+        val stale = crowd.turns.removeFirst()
+        crowd.texts.left(viewer.id)
+        // Their new client pairs with the displays; the texts render in turns of their own.
+        crowd.pair(viewer)
+        crowd.run()
+        crowd.received(viewer)
+        crowd.change("third")
+        assertEquals(1, crowd.turns.size)
+        stale()
+        assertTrue(crowd.received(viewer).isEmpty(), "the old turn belongs to the old client")
+        crowd.run()
+        assertEquals(crowd.all("third"), crowd.received(viewer))
+    }
+
+    @Test
+    fun `a closed display sends nothing in a turn that was waiting, and the others do`() {
+        val crowd = Crowd(displays = 3, viewers = 1)
+        crowd.change("second")
+        crowd.displays[1].close()
+        crowd.run()
+        assertEquals(listOf(FIRST_ID, FIRST_ID + 2), crowd.received(crowd.viewers.single()).map { it.first })
+    }
+
+    @Test
+    fun `a text that cannot be sent keeps none of the viewer's other texts from being sent, then or later`() {
+        var broken = true
+        val failing = object : Packets by packets {
+            override fun send(viewer: UUID, packet: ClientboundPacket, silently: Boolean): SculkResult<Unit> {
+                check(!broken || (packet as EntityMetadata).entityId != FIRST_ID) { "no room" }
+                return packets.send(viewer, packet, silently)
+            }
+        }
+        val crowd = Crowd(displays = 3, viewers = 1, sending = failing)
+        val viewer = crowd.viewers.single()
+        crowd.change("second")
+        assertThrows<IllegalStateException> { crowd.run() }
+        assertEquals(crowd.all("second").drop(1), crowd.received(viewer))
+
+        broken = false
+        crowd.change("third")
+        crowd.run()
+        assertEquals(crowd.all("third"), crowd.received(viewer))
+    }
+
     @Test
     fun `a text that fails to render leaves the shared text and never fails the packet`() {
         var works = false
@@ -127,5 +245,9 @@ class PacketSceneTextsTest {
         attach()
         val other = EntityMetadata(7, EntityValues.of { set(EntityField.SILENT, true) })
         assertEquals(other, packets.serverSends(steve.id, other))
+    }
+
+    private companion object {
+        const val FIRST_ID = 100
     }
 }
