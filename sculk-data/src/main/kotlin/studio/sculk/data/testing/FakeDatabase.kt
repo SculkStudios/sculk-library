@@ -60,7 +60,7 @@ import kotlin.time.TimeMark
  * [SculkFailure.Closed]. A unique index declared over rows that already repeat fails the repository.
  * Transactions commit or roll back as [Database.transaction] describes, one at a time.
  *
- * Queries match, sort and page as on the engines: text by code point, nulls first ascending, `ne`
+ * Queries match, sort and page as on tables Sculk creates, with text by code point, nulls first ascending and `ne`
  * matching null columns; rows that tie on every sort key keep insertion order, where an engine's is
  * arbitrary. Generated keys count up from the largest key used and are never reused.
  *

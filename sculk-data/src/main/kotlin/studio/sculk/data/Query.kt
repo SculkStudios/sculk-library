@@ -42,7 +42,7 @@ public class Field<V>(public val property: String, private val serializer: KSeri
         return Condition.Compare(property, type, Comparison.NE, encoded)
     }
 
-    /** Rows where the property is below [value]. Text and enum names compare by code point, `false` before `true`. */
+    /** Rows where the property is below [value]. Text and enum names use the repository's text order. Booleans sort `false` first. */
     public infix fun lt(value: V): Condition = ordered(Comparison.LT, value)
 
     /** Rows where the property is at most [value]. */
@@ -77,7 +77,12 @@ public class Field<V>(public val property: String, private val serializer: KSeri
     /** Sorts by the property, largest first and nulls after every value. */
     public fun descending(): Order = Order(property, type, descending = true)
 
-    /** How many different non-null values of this property each group has, or zero when it has none. */
+    /**
+     * How many different non-null values of this property each group has, or zero when it has none.
+     * Like other [Repository] equality comparisons, this uses the text column's collation. On an
+     * existing case-insensitive column, `Steve` and `steve` count as one. For exact matches, migrate
+     * the column to `utf8mb4_0900_bin` on MySQL or `utf8mb4_nopad_bin` on MariaDB.
+     */
     public fun countDistinct(): Aggregate<Long> = Aggregate(AggregateFunction.COUNT_DISTINCT, this, ColumnType.BIGINT)
 
     /**
@@ -139,7 +144,8 @@ public inline fun <reified V> field(property: String): Field<V> = Field(property
 public inline fun <T, reified V> field(property: KProperty1<T, V>): Field<V> = Field(property.name, serializer())
 
 /**
- * Rows whose text property matches [pattern] exactly in case: `%` matches any run of characters, `_`
+ * Rows whose text property matches [pattern]. Matching is case-sensitive on columns Sculk creates.
+ * An existing MySQL or MariaDB column uses its own collation. `%` matches any run of characters, `_`
  * one character, and `\` makes the next character literal. Pass text from players through
  * [likeLiteral] first. Throws [IllegalArgumentException] for a pattern that ends in a lone `\`.
  */

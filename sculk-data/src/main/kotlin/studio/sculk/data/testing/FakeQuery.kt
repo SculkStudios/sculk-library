@@ -13,7 +13,7 @@ import studio.sculk.data.QueryRules
 import studio.sculk.data.Row
 
 /**
- * Evaluates queries over rows in storage form as the engines do: text compares by code point, a
+ * Evaluates queries over rows in storage form as on tables Sculk creates. Text compares by code point, a
  * comparison with a null column never matches, `ne` matches null columns, nulls sort first ascending
  * and last descending, and rows that tie keep insertion order (an engine's order there is arbitrary).
  */
