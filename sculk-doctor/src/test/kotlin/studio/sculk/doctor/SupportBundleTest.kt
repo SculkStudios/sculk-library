@@ -130,10 +130,51 @@ class SupportBundleTest {
         val zip = runtime.executor.run { doctor().supportBundle(listOf(log)) }.getOrThrow()
 
         val text = read(zip).getValue("files/latest.log")
-        assertEquals(Doctor.MAX_FILE_BYTES, text.length)
+        assertTrue(text.length in Doctor.MAX_FILE_BYTES - 16..Doctor.MAX_FILE_BYTES, "${text.length}")
+        assertTrue(text.startsWith("filler line #15\n"), "a line that was cut open is left out")
         assertTrue(text.endsWith("LAST LINE\n"))
         assertFalse("FIRST LINE" in text)
         assertTrue("files/latest.log holds the last ${Doctor.MAX_FILE_BYTES} of its" in read(zip).getValue("bundle.txt"))
+    }
+
+    @Test
+    fun `a secret that the size limit cuts open leaves nothing behind`() {
+        val key = List(20) { "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7${'a' + it}+/=" }
+        val end = key.joinToString("\n", postfix = "\n-----END PRIVATE KEY-----\nLAST LINE\n")
+        val log = folder.resolve("latest.log")
+        val filler = "filler line #15\n".repeat((Doctor.MAX_FILE_BYTES - end.length) / 16)
+        Files.writeString(log, "-----BEGIN PRIVATE KEY-----\n$end$filler")
+
+        val zip = runtime.executor.run { doctor().supportBundle(listOf(log)) }.getOrThrow()
+
+        val text = read(zip).getValue("files/latest.log")
+        assertTrue(text.startsWith("LAST LINE\nfiller"), text.take(200))
+    }
+
+    @Test
+    fun `a file in UTF-16, as older PowerShell writes it, is read and masked`() {
+        val file = folder.resolve("notes.txt")
+        Files.write(file, "\uFEFFpassword=hunter2 é\n".toByteArray(Charsets.UTF_16LE))
+
+        val zip = runtime.executor.run { doctor().supportBundle(listOf(file)) }.getOrThrow()
+
+        assertEquals("password=<redacted> é\n", read(zip).getValue("files/notes.txt"))
+    }
+
+    @Test
+    fun `the whole value of a secret in a properties file is masked, and a backup of a YAML file is read as YAML`() {
+        val zip = runtime.executor.run {
+            doctor().supportBundle(
+                extras = mapOf(
+                    "server.properties" to "motd=A password server\nrcon.password=hunter two\n",
+                    "config.yml.v1.bak" to "tokens:\n  a: hunter\nport: 1\n",
+                ),
+            )
+        }.getOrThrow()
+
+        val entries = read(zip)
+        assertEquals("motd=A password server\nrcon.password=<redacted>\n", entries["server.properties"])
+        assertEquals("tokens: <redacted>\nport: 1\n", entries["config.yml.v1.bak"])
     }
 
     @Test

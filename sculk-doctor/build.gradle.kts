@@ -22,6 +22,8 @@ kotlin {
 dependencies {
     api(project(":sculk-platform-api"))
     api(project(":sculk-commands"))
+    // The Redactor finds secrets where a YAML reader finds them.
+    implementation(libs.snakeyaml.engine)
     // The server or proxy provides Adventure; the report is rendered with it.
     compileOnly(libs.adventure.api)
     compileOnly(libs.adventure.minimessage)

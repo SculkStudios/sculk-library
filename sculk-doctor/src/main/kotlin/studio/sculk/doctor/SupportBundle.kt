@@ -46,7 +46,7 @@ internal class SupportBundle(private val report: DoctorReport, private val dataF
                 return
             }
             val size = Files.size(file)
-            val text = String(tail(file, size), Charsets.UTF_8)
+            val text = decode(tail(file, size), cut = size > Doctor.MAX_FILE_BYTES)
             entries[name] = redact.file(file.fileName.toString(), text)
             if (size > Doctor.MAX_FILE_BYTES) notes += "$name holds the last ${Doctor.MAX_FILE_BYTES} of its $size bytes"
         } catch (_: NoSuchFileException) {
@@ -54,6 +54,23 @@ internal class SupportBundle(private val report: DoctorReport, private val dataF
         } catch (failure: IOException) {
             notes += "not included: $file (${failure.javaClass.simpleName}: ${redact.text(failure.message.orEmpty())})"
         }
+    }
+
+    /**
+     * The text of a file, whose beginning is missing when it was [cut]. The rest of a line, and of a private key, is
+     * dropped with it: nothing would show that it belongs to a secret.
+     */
+    private fun decode(bytes: ByteArray, cut: Boolean): String {
+        val text = when {
+            bytes.size < 2 -> String(bytes, Charsets.UTF_8)
+            bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() -> String(bytes, Charsets.UTF_16)
+            bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() -> String(bytes, Charsets.UTF_16)
+            else -> String(bytes, Charsets.UTF_8)
+        }
+        if (!cut) return text
+        val lines = text.substring(text.indexOf('\n') + 1)
+        val marker = KEY_MARKER.find(lines) ?: return lines
+        return if (marker.groupValues[1] == "END") lines.substring(marker.range.last + 1).trimStart() else lines
     }
 
     private fun tail(file: Path, size: Long): ByteArray {
@@ -113,6 +130,7 @@ internal class SupportBundle(private val report: DoctorReport, private val dataF
 
     companion object {
         const val FOLDER = "support"
+        private val KEY_MARKER = Regex("-----(BEGIN|END) [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----")
         private val STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
     }
 }

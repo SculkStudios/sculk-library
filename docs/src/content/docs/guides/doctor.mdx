@@ -101,16 +101,22 @@ the files you name under `files/`, any extra text you pass, and `bundle.txt`, wh
 why a file you named is not. The owner sends that one file instead of five pasted logs.
 
 Everything in it is masked first by a `Redactor`. `Redactor.default` masks what `doctor.json` masks, and in a
-`.yml` or `.yaml` file it also masks every value whose key names a secret, such as `password`, `token`,
-`webhook` or `api-key`, leaving out a whole section or multi-line value under such a key, however it is quoted
-or indented. A private key in PEM form is masked whole in every file, whatever its key is called. Comments and key
-order stay as written, so support sees the file the owner edits. Tell it about secrets it cannot guess: the
-secret fields of a Sculk [configuration](/guides/config/) by path, and values the plugin holds.
+`.yml` or `.yaml` file, or a backup of one, it also masks every value whose key names a secret, such as
+`password`, `token`, `webhook` or `api-key`, leaving out a whole section or multi-line value under such a key,
+however it is quoted or indented. A private key in PEM form is masked whole in every file, whatever its key is
+called. Comments outside a secret and the key order stay as written, so support sees the file the owner edits. A
+file that is not valid YAML is masked line by line, and then settings around a secret can be left out too. Tell it
+about secrets it cannot guess: the secret fields of a Sculk [configuration](/guides/config/) by path, and values
+the plugin holds.
 
 `withSecrets` masks whole values of at least six characters, longest first, before patterns can split
 them. This includes URL and form encodings. The defaults also mask passwords in connection URLs
 with an empty user, and HTTP and HTTPS Discord webhooks on subdomains. YAML keys are recognised
 inside nested lists. Review the bundle before sharing it, especially for unusual file formats.
+
+Secret paths are those of the settings as loaded. If owners add entries to a map of secrets, such as one
+database per server, pass `"config.yml" to shopConfig.redactedText()` in `extras` instead of the file: it masks
+every secret the configuration holds, by position.
 
 ```kotlin
 @OptIn(SculkExperimental::class)
