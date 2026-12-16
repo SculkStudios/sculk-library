@@ -167,7 +167,7 @@ public class ConfigAdmin private constructor(
             when (surface) {
                 ConfigAdminSurface.DIALOG -> if (dialogs.isAvailable) {
                     if (file.fields().none(editable)) return nothingShown(file)
-                    val inside = { field: ConfigField -> editable(field) && EditorPaths.within(field.path, section) }
+                    val inside = { field: ConfigField -> editable(field) && EditorPaths.inside(field.path, section) }
                     if (file.fields().none(inside)) return notShown(section)
                     return dialogs.show(player, DialogEditor(file, inside, saves).spec(title))
                 }

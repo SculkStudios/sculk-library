@@ -12,6 +12,9 @@ internal object EditorPaths {
     fun within(path: String, outer: String): Boolean =
         outer.isEmpty() || path == outer || path.startsWith("$outer.") || path.startsWith("$outer[")
 
+    /** Whether [path] lies inside the section, list or map at [outer], which is not [path] itself; any path is inside the file. */
+    fun inside(path: String, outer: String): Boolean = path != outer && within(path, outer)
+
     /** [path] and every path it lies inside, the innermost first, without the empty one that is the whole file. */
     fun enclosing(path: String): List<String> {
         val ends = mutableListOf(path.length)
