@@ -683,22 +683,7 @@ public class PlayerSessions<T : Any>(
         entry.lost?.let { return it }
         val snapshot = entry.state.get()
         if (snapshot == null || snapshot.version <= entry.savedVersion) return SculkResult.ok()
-        // No timeout here: a save given up on could still land after a newer one and undo it.
-        val result = try {
-            // In a job of its own, so a store that cancels the job it runs in ends this save and not the round it is part of.
-            coroutineScope { write(entry, snapshot.value) }
-        } catch (cancelled: CancellationException) {
-            currentCoroutineContext().ensureActive()
-            // Not this save's caller but the store gave up, such as by a timeout of its own: that save failed.
-            SculkFailure.OperationFailed("save the '$name' profile of ${entry.id}", cancelled)
-        } catch (fatal: VirtualMachineError) {
-            throw fatal
-        } catch (failure: Throwable) {
-            // An Error too, such as a class missing from a jar replaced while the server ran: thrown on, it would
-            // stop the other players' saves and keep the leases.
-            SculkFailure.OperationFailed("save the '$name' profile of ${entry.id}", failure)
-        }
-        when (result) {
+        when (val result = answer(entry, snapshot.value)) {
             is SculkResult.Success -> {
                 entry.savedVersion = snapshot.version
                 result.value?.let { stored -> takeIn(entry, snapshot.value, stored) }
@@ -712,6 +697,30 @@ public class PlayerSessions<T : Any>(
 
             is SculkFailure -> result
         }
+    }
+
+    /**
+     * Has the store write [value] and returns its answer, or why it gave none. An answer counts whatever was cancelled
+     * by then: a counter written and not recorded as written would be added again by the next save.
+     */
+    private suspend fun answer(entry: Entry<T>, value: T): SculkResult<T?> {
+        var answer: SculkResult<T?>? = null
+        // No timeout here: a save given up on could still land after a newer one and undo it.
+        val failure = try {
+            // In a job of its own, so a store that cancels the job it runs in ends this save and not the round it is part of.
+            coroutineScope { answer = write(entry, value) }
+            null
+        } catch (fatal: VirtualMachineError) {
+            throw fatal
+        } catch (failure: Throwable) {
+            // An Error too, such as a class missing from a jar replaced while the server ran: thrown on, it would
+            // stop the other players' saves and keep the leases.
+            failure
+        }
+        answer?.let { return it }
+        // Cancelled by this save's caller, or by the store, such as with a timeout of its own: then that save failed.
+        if (failure is CancellationException) currentCoroutineContext().ensureActive()
+        return SculkFailure.OperationFailed("save the '$name' profile of ${entry.id}", checkNotNull(failure))
     }
 
     /** Stores [value]: with counters as changes from the entry's base, and in network mode only while its lease holds. */

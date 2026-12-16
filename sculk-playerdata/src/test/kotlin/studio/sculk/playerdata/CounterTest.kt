@@ -2,7 +2,9 @@ package studio.sculk.playerdata
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -97,6 +99,33 @@ class CounterTest {
         incrementing.await().getOrThrow()
         assertEquals(16, inner.saved(steve)?.coins)
         assertTrue(failures.isEmpty(), failures.toString())
+    }
+
+    @Test
+    fun `a counter saved while the save's caller is cancelled is not added again by the next save`() = harness {
+        val inner = FakePlayerStore(listOf(coins))
+        inner.put(steve, Profile(coins = 10))
+        val gate = CompletableDeferred<Unit>()
+        val store = object : PlayerStore<Profile> by inner, CountingStore<Profile> by inner {
+            // As a database does: once it commits, no cancelled caller keeps the answer from coming back.
+            override suspend fun saveCounted(playerId: UUID, profile: Profile, base: Profile): SculkResult<Profile> =
+                withContext(NonCancellable) { inner.saveCounted(playerId, profile, base).also { gate.await() } }
+        }
+        val profiles = FakePlayerData(scope, store, Harness.SETTINGS, failures::add, work, clock) { Profile() }
+        profiles.join(steve).getOrThrow()
+        profiles.update(steve) { it.copy(coins = it.coins + 1) }
+
+        val saving = test.async { profiles.save(steve) }
+        test.testScheduler.runCurrent()
+        assertEquals(11, inner.saved(steve)?.coins)
+        saving.cancel()
+        gate.complete(Unit)
+        test.testScheduler.runCurrent()
+        assertTrue(saving.isCancelled)
+
+        profiles.close()
+        assertEquals(11, inner.saved(steve)?.coins)
+        assertEquals(1, inner.saves)
     }
 
     /** A counter that fails on a profile with [BROKEN] in its stats while [fails]; with [marking], every profile it changes is one. */
