@@ -278,6 +278,48 @@ public final class studio/sculk/testkit/FakeInteraction {
 	public final fun getAnswers ()Ljava/util/List;
 }
 
+public final class studio/sculk/testkit/FakeLicenseProvider : studio/sculk/licensing/LicenseProvider {
+	public fun <init> ()V
+	public fun <init> (Lstudio/sculk/licensing/LicenseProvider;)V
+	public synthetic fun <init> (Lstudio/sculk/licensing/LicenseProvider;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getRequests ()Ljava/util/List;
+	public final fun sequence ([Lstudio/sculk/licensing/LicenseProvider;)Lstudio/sculk/testkit/FakeLicenseProvider;
+	public fun validate (Lstudio/sculk/licensing/LicenseRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class studio/sculk/testkit/FakeLicenseServer : studio/sculk/licensing/LicenseTransport {
+	public fun <init> ()V
+	public fun <init> (Lstudio/sculk/time/SculkClock;)V
+	public synthetic fun <init> (Lstudio/sculk/time/SculkClock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun accept (IILjava/util/List;)Lstudio/sculk/testkit/FakeLicenseServer;
+	public static synthetic fun accept$default (Lstudio/sculk/testkit/FakeLicenseServer;IILjava/util/List;ILjava/lang/Object;)Lstudio/sculk/testkit/FakeLicenseServer;
+	public final fun failWith-6Au4x4Y (ILkotlin/time/Duration;)Lstudio/sculk/testkit/FakeLicenseServer;
+	public static synthetic fun failWith-6Au4x4Y$default (Lstudio/sculk/testkit/FakeLicenseServer;ILkotlin/time/Duration;ILjava/lang/Object;)Lstudio/sculk/testkit/FakeLicenseServer;
+	public final fun getKid ()Ljava/lang/String;
+	public final fun hang ()Lstudio/sculk/testkit/FakeLicenseServer;
+	public fun post (Ljava/net/URI;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun product (Ljava/lang/String;Ljava/util/Set;Ljava/util/List;Ljava/time/Instant;)Lstudio/sculk/licensing/LicenseProduct;
+	public static synthetic fun product$default (Lstudio/sculk/testkit/FakeLicenseServer;Ljava/lang/String;Ljava/util/Set;Ljava/util/List;Ljava/time/Instant;ILjava/lang/Object;)Lstudio/sculk/licensing/LicenseProduct;
+	public final fun refuse (Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;)Lstudio/sculk/testkit/FakeLicenseServer;
+	public static synthetic fun refuse$default (Lstudio/sculk/testkit/FakeLicenseServer;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;ILjava/lang/Object;)Lstudio/sculk/testkit/FakeLicenseServer;
+	public final fun tamper (Lstudio/sculk/testkit/FakeLicenseServer$Tamper;)Lstudio/sculk/testkit/FakeLicenseServer;
+	public final fun unsignedRefusal (I)Lstudio/sculk/testkit/FakeLicenseServer;
+}
+
+public final class studio/sculk/testkit/FakeLicenseServer$Tamper : java/lang/Enum {
+	public static final field BadSignature Lstudio/sculk/testkit/FakeLicenseServer$Tamper;
+	public static final field EditedPayload Lstudio/sculk/testkit/FakeLicenseServer$Tamper;
+	public static final field RevokedKid Lstudio/sculk/testkit/FakeLicenseServer$Tamper;
+	public static final field UnknownRoot Lstudio/sculk/testkit/FakeLicenseServer$Tamper;
+	public static final field WrongInstall Lstudio/sculk/testkit/FakeLicenseServer$Tamper;
+	public static final field WrongKeyFp Lstudio/sculk/testkit/FakeLicenseServer$Tamper;
+	public static final field WrongNonce Lstudio/sculk/testkit/FakeLicenseServer$Tamper;
+	public static final field WrongProduct Lstudio/sculk/testkit/FakeLicenseServer$Tamper;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lstudio/sculk/testkit/FakeLicenseServer$Tamper;
+	public static fun values ()[Lstudio/sculk/testkit/FakeLicenseServer$Tamper;
+}
+
 public final class studio/sculk/testkit/FakeLoginGates : studio/sculk/connection/LoginGates {
 	public fun <init> (Lkotlinx/coroutines/CoroutineScope;Lstudio/sculk/testkit/RecordingLog;Lstudio/sculk/testkit/FakeConnections;)V
 	public synthetic fun <init> (Lkotlinx/coroutines/CoroutineScope;Lstudio/sculk/testkit/RecordingLog;Lstudio/sculk/testkit/FakeConnections;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
