@@ -43,7 +43,7 @@ class PaperViewersTest {
     }
     private val overworld = world("overworld")
     private val nether = world("the_nether")
-    private var hasChunk = true
+    private var x = 0.0
     private val sent = mutableListOf<Any?>()
     private val stone = fake(BlockData::class.java) { _, _ -> null }
     private val gold = fake(BlockData::class.java) { _, _ -> null }
@@ -59,7 +59,12 @@ class PaperViewersTest {
 
                 "getWorld" -> standsIn
 
-                "isChunkSent" -> hasChunk
+                "getLocation" -> Location(standsIn, x, 64.0, 0.0)
+
+                "getViewDistance" -> 8
+
+                // What Paper 1.21.4 answers for every chunk.
+                "isChunkSent" -> false
 
                 "sendBlockChange" -> {
                     check(executor.owns(ExecutionContext.Entity(player.ref))) { "this thread does not own the viewer" }
@@ -140,10 +145,12 @@ class PaperViewersTest {
     }
 
     @Test
-    fun `a chunk the client was not sent needs no blocks and is not waited for`() {
-        hasChunk = false
+    fun `a chunk of another region is not waited for once it is out of the viewer's sight`() {
         ownsChunks = false
         asViewer(::resend)
+        assertEquals(1, runtime.executor.pendingCount)
+        x = 16.0 * 9
+        runtime.executor.tick()
         assertEquals(0, runtime.executor.pendingCount)
         assertEquals(emptyList<Any?>(), sent)
     }

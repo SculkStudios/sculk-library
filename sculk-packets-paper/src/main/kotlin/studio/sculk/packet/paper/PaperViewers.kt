@@ -3,7 +3,6 @@ package studio.sculk.packet.paper
 import io.papermc.paper.event.packet.PlayerChunkLoadEvent
 import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
-import org.bukkit.Chunk
 import org.bukkit.GameMode
 import org.bukkit.NamespacedKey
 import org.bukkit.World
@@ -32,6 +31,7 @@ import java.lang.invoke.MethodHandle
 import java.lang.invoke.MethodHandles
 import java.lang.invoke.MethodType
 import java.util.UUID
+import kotlin.math.abs
 
 /** The Paper half of every packet backend: players, worlds, entity ids, real blocks, chunk sends and departures. */
 @SculkInternal
@@ -98,7 +98,7 @@ public class PaperViewers internal constructor(
     /**
      * Sends [viewer] the real blocks at [positions] while they are in [world]; on the viewer's own thread. A block
      * is read and sent in one turn of the thread that owns both, so a later change by the server reaches the client
-     * after it. A chunk the client has not been sent arrives whole when it is.
+     * after it. A client ignores a block of a chunk it does not have, which arrives whole when it is sent.
      */
     public fun resendBlocks(viewer: UUID, world: WorldKey, positions: Collection<BlockPosition>) {
         player(viewer)?.let { resendBlocks(it, world, positions) }
@@ -107,13 +107,17 @@ public class PaperViewers internal constructor(
     private fun resendBlocks(player: Player, world: WorldKey, positions: Collection<BlockPosition>) {
         val bukkit = player.world
         if (keyOf(bukkit) != world) return
-        // On Folia a chunk sent to a player joins their region within ticks: one still owned by another waits for that.
-        val elsewhere = positions.groupBy { it.chunkX to it.chunkZ }.filter { (chunk, here) ->
+        val here = player.location
+        val sight = player.viewDistance
+        // On Folia a chunk the player sees joins their region within ticks, and one still owned by another waits for
+        // that. Player.isChunkSent cannot tell which those are: on Paper 1.21.4 it is false for every chunk.
+        val elsewhere = positions.groupBy { it.chunkX to it.chunkZ }.filter { (chunk, blocks) ->
             val (x, z) = chunk
-            if (!player.isChunkSent(Chunk.getChunkKey(x, z))) return@filter false
-            if (!executor.owns(ExecutionContext.Region(world, x, z))) return@filter true
+            if (!executor.owns(ExecutionContext.Region(world, x, z))) {
+                return@filter abs((here.blockX shr 4) - x) <= sight && abs((here.blockZ shr 4) - z) <= sight
+            }
             if (bukkit.isChunkLoaded(x, z)) {
-                here.forEach { at -> bukkit.getBlockAt(at.x, at.y, at.z).let { player.sendBlockChange(it.location, it.blockData) } }
+                blocks.forEach { at -> bukkit.getBlockAt(at.x, at.y, at.z).let { player.sendBlockChange(it.location, it.blockData) } }
             }
             false
         }
