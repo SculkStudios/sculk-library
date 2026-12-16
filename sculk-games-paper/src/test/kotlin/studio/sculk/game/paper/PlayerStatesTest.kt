@@ -266,6 +266,40 @@ class PlayerStatesTest {
     }
 
     @Test
+    fun `an unfinished return survives another game, and is followed once its world is loaded`() {
+        storeReturn("home")
+        states.sendBack(player)
+        val game = games.start(spec())
+        game.join(member()).getOrThrow()
+        runWaiting()
+        assertTrue(state.teleports.isEmpty())
+        game.leave(state.id)
+        runWaiting()
+        assertUntouched()
+        assertEquals(lobby.name, state.teleports.single().world?.name)
+        assertEquals("minecraft:home", (state.data[key] as String).substringBefore('|'))
+
+        loadedWorlds["home"] = world("home")
+        states.sendBack(player)
+        runWaiting()
+        assertEquals("home", state.teleports.last().world?.name)
+        assertTrue(state.data.isEmpty())
+    }
+
+    @Test
+    fun `leaving a game follows an unfinished return whose world was loaded meanwhile`() {
+        storeReturn("home")
+        val game = games.start(spec())
+        game.join(member()).getOrThrow()
+        runWaiting()
+        loadedWorlds["home"] = world("home")
+        game.leave(state.id)
+        runWaiting()
+        assertEquals("home", state.teleports.single().world?.name)
+        assertTrue(state.data.isEmpty())
+    }
+
+    @Test
     fun `a player quitting while their game cannot be told is saved as they were, and returns to the game as they left it`() {
         val game = games.start(spec(RejoinPolicy.Within(100)))
         game.join(member()).getOrThrow()

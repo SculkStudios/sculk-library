@@ -48,7 +48,7 @@ internal class PlayerStates(
         val snapshot = PlayerSnapshot.capture(current, settings.saved)
         original = snapshot
         applied = participant
-        snapshot.savedLocation?.let { location -> writeReturn(current, location) }
+        snapshot.savedLocation?.let { location -> oweReturn(current, location) }
         PlayerSnapshot.reset(current, settings.reset)
         place(current, participant, arrival)
     }
@@ -86,10 +86,15 @@ internal class PlayerStates(
         away = null
         // A player removed as they quit cannot be teleported; the return in their data sends them back on joining.
         val leaving = reason == LeaveReason.DISCONNECTED || current.uniqueId in quitting
+        saved.restore(current, withLocation = false)
+        val found = saved.savedLocation
+        if (leaving || found == null) return@step
         val trip = returning
-        val restored = saved.restore(current, withLocation = !leaving)
-        // The return stays until the player arrived, so a teleport cut short by a stop still sends them back.
-        if (!leaving && saved.savedLocation != null) restored.thenAccept { arrived -> if (arrived) clearReturn(current, trip) }
+        val owed = storedReturn(current)?.let(locate)
+        // The return stays until the player arrived there, so a teleport cut short by a stop still sends them back, and
+        // so does one to where this game found them while an older return's world is not loaded.
+        current.teleportAsync(owed ?: found, PlayerTeleportEvent.TeleportCause.PLUGIN)
+            .thenAccept { arrived -> if (arrived && owed != null) clearReturn(current, trip) }
     }
 
     /** Drops what is kept for [participant], who left the game while offline: their own state was put back as they went. */
@@ -103,9 +108,8 @@ internal class PlayerStates(
      * next join tries again.
      */
     fun sendBack(player: Player) = step(player) { current ->
-        val stored = current.persistentDataContainer.get(returnKey, PersistentDataType.STRING)
-        if (applied != null || stored == null) return@step
-        val point = ReturnPoint.decode(stored)
+        if (applied != null) return@step
+        val point = storedReturn(current)
         if (point == null) {
             current.persistentDataContainer.remove(returnKey)
             return@step
@@ -175,11 +179,16 @@ internal class PlayerStates(
         original?.restore(player, withLocation = false)
     }
 
-    private fun Lane.writeReturn(player: Player, location: Location) {
+    // A return the player never arrived at stays theirs: [location] is then only where that left them, such as a lobby.
+    private fun Lane.oweReturn(player: Player, location: Location) {
+        returning = Any()
+        if (storedReturn(player) != null) return
         val point = ReturnPoint.of(location) ?: return
         player.persistentDataContainer.set(returnKey, PersistentDataType.STRING, point.encode())
-        returning = Any()
     }
+
+    private fun storedReturn(player: Player): ReturnPoint? =
+        player.persistentDataContainer.get(returnKey, PersistentDataType.STRING)?.let(ReturnPoint::decode)
 
     private fun clearReturn(player: Player, trip: Any?) = step(player) { current ->
         if (trip == null || returning !== trip) return@step

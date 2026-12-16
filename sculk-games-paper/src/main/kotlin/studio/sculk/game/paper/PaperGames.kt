@@ -50,7 +50,8 @@ public data class CountdownDisplay(
  * gives them a clean start in those parts; leaving, being kicked or the game ending puts everything
  * saved back. The location is also written to the player's data, so a player whose game ended while
  * they were away, or whose server stopped mid-game, is sent back on their next join, or on a later one
- * while that world is not loaded.
+ * while that world is not loaded. A player who joins another game before they got back is still owed the
+ * first place: leaving that game sends them there, or to where it found them until that world is loaded.
  */
 @SculkExperimental
 public data class PaperGameSettings(
