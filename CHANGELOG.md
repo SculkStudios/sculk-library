@@ -9,6 +9,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 The whole library was reviewed again for races, lost data and wrong-thread access, and what turned up is fixed here.
 Nothing stable changed shape. A few calls now refuse what used to go wrong silently; they are listed under Changed.
 
+### Added
+
+- **`PlayerDataSettings.savesAtOnce`** sets how many players an autosave, `saveAll` and closing save at the same time.
+
 ### Changed
 
 - **Config files refuse what they used to guess.** A key written twice in one section, and a version that is not a
@@ -16,6 +20,8 @@ Nothing stable changed shape. A few calls now refuse what used to go wrong silen
   written. A save or upgrade also fails when the file was edited since it was read, instead of overwriting the edit.
 - **Saving a profile inside a transaction.** `PlayerData.save`, `saveAll`, `edit` and `increment` fail inside an open
   transaction on the same database, where a rollback used to lose the change. Call them after it returns.
+- **Changing a profile while the plugin stops.** A change still being computed when player data closes is refused:
+  `update` throws and `edit` returns `Closed`. It used to be accepted and lost.
 - **A refused write fails its transaction.** A block that ignored a write Sculk refused used to commit the rest; it
   now rolls back. On MySQL and MariaDB, opening a repository inside a transaction fails with `SchemaRefused` when its
   table has to be created or changed, since those engines would commit everything written before it.
@@ -73,6 +79,10 @@ Nothing stable changed shape. A few calls now refuse what used to go wrong silen
   still online. Players are no longer disconnected when their profile arrives just as they join, a refused second
   login no longer leaves the first session without data, and `saveAll` names the profiles another server took over.
   That also holds when a full server turns the second login away.
+- **Last saves of player data.** What an observer of `PlayerQuitEvent` changes is saved with the quit, also for players
+  who were online before the data opened. A profile changed during its quit save is saved and handed over at once. One
+  profile whose store or counter throws no longer stops the others' saves or keeps their leases, and the autosave no
+  longer ends when the last profile leaves memory as it starts.
 - **Payouts and leaderboards.** Only a deposit the provider refused is refunded, an economy that throws gives a failed
   result, and a leaderboard never ranks a player below their own new score. A cancelled purchase is refunded in
   `Async`, and a refund that fails is logged with the amount owed, also when the buyer is cancelled while it runs.
@@ -94,6 +104,10 @@ Nothing stable changed shape. A few calls now refuse what used to go wrong silen
   offer, and a late step can no longer release the player's next login.
 - **Scoreboards and names.** A sidebar that gave way to another plugin's comes back, lines that reappear show current
   values, replacing HUD rules removes the old rules' layouts, and per-viewer names keep their animations.
+- **Names, sidebars and scene texts that reach everyone.** Text whose packet could not be sent is sent again, a player
+  who reconnects never sees text made for their last connection, and one player whose text fails to render no longer
+  keeps it from the others. Names and below-name lines give way to the server's own also while someone joins.
+- **Menus that change size.** A menu whose size changed for a moment keeps its buttons, and its items are up to date.
 - **Chat.** A message that could not be checked for a mute is blocked, the link filter reads addresses as a browser
   does, and a slow load from an earlier login no longer overwrites a new one.
 - **Items and recipes.** Names show on heads, potions and books, lore without a colour is gray instead of purple, item
@@ -194,6 +208,11 @@ Nothing stable changed shape. A few calls now refuse what used to go wrong silen
 
 ### Faster
 
+- **Player data saves side by side.** On a pooled SQL database up to four players are saved at once, so a stop with many
+  players online fits in `closeTimeout`.
+- **Fewer redraws.** A joining player gets only their own text of the names around them instead of redrawing everyone's
+  HUD, scene texts that change together share one task per viewer, and a placeholder that changes rebuilds only the menu
+  items that show it.
 - **Less work per tick.** Block batches over 1,024 chunks are split off the tick threads, standing in many regions
   costs one comparison per region instead of one per pair, merging packs no longer boxes every byte, and packets look
   up one viewer per click. Drawn NPCs that do not look at players cost nothing between two range checks. A drawn NPC
