@@ -128,7 +128,10 @@ public data class BatchProgress(public val applied: Long, public val total: Long
  */
 @SculkExperimental
 public interface BlockBatch : SculkHandle {
-    /** Progress, updated after each slice a part writes. Read it from any thread or collect it. */
+    /**
+     * Progress counts completed writes after each slice, including a partial slice when a part fails
+     * or is cancelled. Read it from any thread or collect it.
+     */
     public val progress: StateFlow<BatchProgress>
 
     /**

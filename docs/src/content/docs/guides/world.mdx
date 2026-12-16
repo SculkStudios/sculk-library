@@ -218,7 +218,8 @@ val result = batch.await()
   Split larger edits into smaller batches.
 
 <Aside type="caution" title="Not atomic">
-  A batch that is cancelled or fails leaves what it wrote. Run it again or undo it yourself. For
+  A batch that is cancelled or fails leaves what it wrote. `batch.progress.value.applied` includes
+  completed writes in the last partial tick. Run it again or undo it yourself. For
   schematics, undo and edits of millions of blocks, use WorldEdit or FastAsyncWorldEdit through
   `sculk-worldedit`.
 </Aside>

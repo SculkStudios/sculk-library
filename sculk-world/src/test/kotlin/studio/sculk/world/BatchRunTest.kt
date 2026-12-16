@@ -31,6 +31,61 @@ class BatchRunTest {
     }
 
     @Test
+    fun `a failed third write reports two applied blocks and releases the unfinished part's hold`() {
+        val access = FailingAccess(world, failAt = 3) { error("write failed") }
+        val batch = start(access)
+        val result = executor.run { batch.await() }
+        assertTrue(result is SculkFailure.OperationFailed, "gave $result")
+        assertEquals(BatchProgress(2, 4, 0, 1), batch.progress.value)
+        assertEquals(0, access.holds)
+    }
+
+    @Test
+    fun `cancelling during a write includes previous slices and the partial slice exactly once`() {
+        lateinit var batch: BlockBatch
+        val access = FailingAccess(world, failAt = 4) {
+            batch.close()
+            throw CancellationException("closed during a write")
+        }
+        batch = start(access, BatchOptions(blocksPerTick = 2))
+        val result = executor.run { batch.await() }
+        assertTrue(result is BatchCancelled, "gave $result")
+        assertEquals(BatchProgress(3, 4, 0, 1), (result as BatchCancelled).progress)
+        assertEquals(result.progress, batch.progress.value)
+        assertEquals(0, access.holds)
+    }
+
+    private fun start(access: FailingAccess, options: BatchOptions = BatchOptions()): BlockBatch {
+        val edits = BlockEdits.fill(BlockBox(0, 0, 0, 3, 0, 0), stone)
+        return BatchRun.start(scope, scope.resources, access, edits, options, null).getOrThrow()
+    }
+
+    private class FailingAccess(override val world: WorldKey, private val failAt: Int, private val fail: () -> Nothing) : ChunkAccess {
+        override val minY = 0
+        override val maxY = 128
+        var holds = 0
+        private var writes = 0
+
+        override fun requireLoaded() = Unit
+
+        override fun prefetch(chunk: ChunkPosition) = Unit
+
+        override suspend fun load(chunk: ChunkPosition) = Unit
+
+        override fun hold(chunk: ChunkPosition) {
+            holds++
+        }
+
+        override fun release(chunk: ChunkPosition) {
+            holds--
+        }
+
+        override fun place(x: Int, y: Int, z: Int, block: BlockData, physics: Boolean, entity: BlockEntityEdit?) {
+            if (++writes == failAt) fail()
+        }
+    }
+
+    @Test
     fun `a fill spanning more chunks than an int holds is refused before planning`() {
         val edits = BlockEdits.fill(BlockBox(0, 0, 0, 799_999, 0, 799_999), stone)
         assertTrue(worlds.edit(world, edits) is SculkFailure.InvalidInput)

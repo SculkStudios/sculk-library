@@ -136,7 +136,7 @@ internal class BatchRun private constructor(
 
     // Runs on the chunk's owner; delayTicks resumes through the same region dispatcher, so every
     // slice is written by whichever region owns the chunk at that tick.
-    private suspend fun writeChunk(chunk: ChunkPosition, operations: IntArray, budget: Budget) {
+    private suspend fun writeChunk(chunk: ChunkPosition, operations: IntArray, budget: Budget): Unit = try {
         val minX = chunk.x shl 4
         val minZ = chunk.z shl 4
         for (index in operations) {
@@ -158,6 +158,7 @@ internal class BatchRun private constructor(
                 }
             }
         }
+    } finally {
         flush(budget)
     }
 
