@@ -7,8 +7,11 @@ set -uo pipefail
 network='Could not (GET|HEAD|get resource|download|resolve host)|Could not find [^ ]+:[^ ]+:|'\
 'Received status code (408|429|5[0-9][0-9])|response code: (408|429|5[0-9][0-9])|status code: (404|408|429|5[0-9][0-9])|'\
 'FileNotFoundException: https?:|404 Not Found|Connection (reset|refused)|[Cc]onnect timed out|Read timed out|'\
-'Remote host terminated the handshake|UnknownHostException|SocketTimeoutException|SSLHandshakeException|Premature EOF'
-genuine="There were failing tests|Integration scenarios failed|Dependency verification failed|Execution failed for task '[^']*:verify"
+'Remote host terminated the handshake|UnknownHostException|SocketTimeoutException|SSLHandshakeException|Premature EOF|'\
+'could not resolve plugin artifact|Dependency verification failed'
+# A verification failure is among them because a signature that could not be downloaded is reported as one. The second run
+# verifies everything again, so an artifact that is really wrong fails both.
+genuine="There were failing tests|Integration scenarios failed|Execution failed for task '[^']*:verify"
 
 set -f
 # shellcheck disable=SC2206 # task paths and flags never contain spaces or glob characters
