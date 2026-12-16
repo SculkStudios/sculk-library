@@ -86,7 +86,12 @@ internal data class Diagnostics(
             report("notice", Severity.INFO, safe)
         }
         if (unsaved) {
-            report("unsaved", Severity.WARNING, "The last renewal could not be saved completely.", "Check permissions and free space.")
+            report(
+                "unsaved",
+                Severity.WARNING,
+                "The last renewal could not be saved completely.",
+                "Check file access in the plugin folder.",
+            )
         }
         if (refusal != null) {
             report("refused", Severity.ERROR, LicenseMessages.message(refusal.code, refusal.lk), "Check the server console for details.")

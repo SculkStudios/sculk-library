@@ -225,24 +225,27 @@ internal class ClientReviewTest {
             provider.validate(it)
         }
         start(via = via).getOrThrow()
-        assertEquals(listOf(0L, 2500L, 6500L, 12500L), times)
+        assertEquals(3, times.size)
+        assertEquals(0L, times.first())
+        assertTrue(times[1] in 2400L..3600L)
+        assertTrue(times.last() in 10001L..12000L)
     }
 
     @Test
     fun `only a usable receipt keeps immediate failures to two rounds`() = client(folder) {
         server.failWith(503)
         start().expect(LicenseCode.LK_05)
-        assertEquals(12500L, scheduler.currentTime)
+        assertTrue(scheduler.currentTime in 8000L..12000L)
         server.accept()
         open().close()
         server.failWith(503)
         val before = scheduler.currentTime
         open().close()
-        assertEquals(2500L, scheduler.currentTime - before)
+        assertTrue(scheduler.currentTime - before in 2400L..3600L)
         clock.advance(73.hours)
         val later = scheduler.currentTime
         start().expect(LicenseCode.LK_06)
-        assertEquals(12500L, scheduler.currentTime - later)
+        assertTrue(scheduler.currentTime - later in 8000L..12000L)
     }
 
     @Test

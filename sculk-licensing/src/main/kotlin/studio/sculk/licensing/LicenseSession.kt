@@ -69,7 +69,7 @@ internal class LicenseSession(
         line("[$code] The key in this download was refused. $next${product.help(code)}", warn = true)
     }
 
-    private fun announce(info: LeaseInfo) {
+    private suspend fun announce(info: LeaseInfo) {
         if (info.notices.isEmpty()) return
         notices = (notices + info.notices).distinct()
         store.newNotices(info.notices).forEach { line(it) }
@@ -91,7 +91,7 @@ internal class LicenseSession(
         return result
     }
 
-    private fun offline(check: ExchangeResult, runtime: SculkFailure?): SculkResult<Unit> {
+    private suspend fun offline(check: ExchangeResult, runtime: SculkFailure?): SculkResult<Unit> {
         val (selected, stored) = exchange.stored()
         diagnostics = Diagnostics(selected)
         val state = store.state
@@ -178,7 +178,7 @@ internal class LicenseSession(
         return result
     }
 
-    private fun record(verdict: Response.Verdict, bytes: ByteArray?, boot: Boolean, deactivate: Boolean): SculkResult<Unit> {
+    private suspend fun record(verdict: Response.Verdict, bytes: ByteArray?, boot: Boolean, deactivate: Boolean): SculkResult<Unit> {
         val answer = verdict.answer
         val selected = exchange.selected
         val skew = verdict.warnings.firstOrNull()?.let(LicenseCode::from)
@@ -187,7 +187,6 @@ internal class LicenseSession(
             is Payload.Lease -> {
                 val received = clock.now().epochSecond
                 val saved = store.accept(checkNotNull(bytes), received, answer)
-                if (!saved && boot && !store.hadLease && clock.now() < product.checksEnd) return unwritable()
                 val online = LeaseInfo(answer, received, selected)
                 if (boot || previous.key != selected) source(selected)
                 announce(online)
@@ -215,7 +214,14 @@ internal class LicenseSession(
                     if (previous.key != selected) explainSwitch("Tried the key from ${selected.origin.label}.")
                     line("${failure.message} This plugin keeps running until the server restarts.${product.help(lk)}", error = true)
                     if (refusal != null) {
-                        console.support(lk, selected, exchange.install, exchange.lastRequestId, exchange.downloadRefusal, exchange.cause)
+                        console.support(
+                            lk,
+                            selected,
+                            exchange.install,
+                            exchange.lastRequestId,
+                            exchange.downloadRefusal,
+                            exchange.supportCause,
+                        )
                     }
                 }
                 when {
@@ -272,9 +278,10 @@ internal class LicenseSession(
             readWarning = true
             line(store.readProblem, warn = true)
         }
-        if (store.writeFailed && !diskWarning) {
+        val problem = store.writeProblem
+        if (problem != null && !diskWarning) {
             diskWarning = true
-            line("Could not save licence data. Check free space and folder permissions before restarting.", warn = true)
+            line(problem, warn = true)
         }
     }
 

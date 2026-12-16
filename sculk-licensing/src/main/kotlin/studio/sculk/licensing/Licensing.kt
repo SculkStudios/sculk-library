@@ -62,7 +62,14 @@ public object Licensing {
                     ?: if (now >= product.checksEnd) {
                         newId()
                     } else {
-                        val problem = if (store.readFailed) LicenseBroken(store.readProblem, null) else unwritable()
+                        val problem = if (store.readFailed) {
+                            LicenseBroken(store.readProblem, null)
+                        } else {
+                            LicenseBroken(
+                                store.writeProblem ?: "Could not save license.install. Check access to the plugin folder.",
+                                null,
+                            )
+                        }
                         return@onWorker console.failed(problem, resolved.primary, cause = "storage")
                     }
                 val exchange = LicenseExchange(product, store, clock, install, resolved, version, platform, provider)
@@ -74,7 +81,7 @@ public object Licensing {
                         install,
                         exchange.lastRequestId,
                         download = exchange.downloadRefusal,
-                        cause = if (it is LicenseBroken) "local" else exchange.cause,
+                        cause = if (it is LicenseBroken) "local" else exchange.supportCause,
                     )
                 }
                 session.startRefresh()
@@ -87,9 +94,6 @@ public object Licensing {
         }
     }
 }
-
-internal fun unwritable(): LicenseBroken =
-    LicenseBroken("Cannot save the first licence. Check the plugin folder's permissions and free space.", null)
 
 internal suspend fun <T> SculkScope.onWorker(dispatcher: CoroutineDispatcher, action: suspend () -> T): T {
     val work = async(dispatcher) { action() }

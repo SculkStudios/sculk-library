@@ -42,11 +42,11 @@ internal class LicenseRecoveryTest {
     }
 
     @Test
-    fun `retry after on the only endpoint still leaves a second round after exactly 2500 ms`() = client(folder) {
+    fun `retry after longer than startup ends the only endpoint`() = client(folder) {
         provider.sequence(LicenseProvider { LicenseResponse(503, retryAfter = 30.seconds) })
-        open()
-        assertEquals(2500L, scheduler.currentTime)
-        assertEquals(2, provider.requests.size)
+        start().expect(LicenseCode.LK_05)
+        assertEquals(0L, scheduler.currentTime)
+        assertEquals(1, provider.requests.size)
     }
 
     @Test
@@ -58,7 +58,7 @@ internal class LicenseRecoveryTest {
         )
         start(product = product).getOrThrow()
         assertEquals(listOf("one.invalid", "two.invalid", "two.invalid"), provider.requests.map { it.endpoint.host })
-        assertEquals(2500L, scheduler.currentTime)
+        assertTrue(scheduler.currentTime in 2400L..3600L)
     }
 
     @Test
@@ -149,7 +149,7 @@ internal class LicenseRecoveryTest {
         open().close()
         clock.advance(74.hours)
         start(store = LeaseStore(folder) { _, _ -> throw IOException() }).getOrThrow()
-        assertTrue(log.any { "free space" in it })
+        assertTrue(log.any { "Could not save license.lease" in it })
     }
 
     @Test

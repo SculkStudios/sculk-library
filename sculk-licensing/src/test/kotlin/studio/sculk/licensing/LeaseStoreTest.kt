@@ -3,7 +3,6 @@ package studio.sculk.licensing
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertSame
-import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -28,6 +27,15 @@ internal class LeaseStoreTest {
 
     private class Interrupted : Error()
 
+    private suspend fun assertInterrupted(block: suspend () -> Unit) {
+        try {
+            block()
+            error("Write was not interrupted")
+        } catch (_: Interrupted) {
+            // Simulated process exit at the chosen write boundary.
+        }
+    }
+
     private fun fail(path: Path) = LeaseStore(folder) { target, bytes ->
         if (target == path) throw IOException()
         replaceFile(target, bytes)
@@ -51,7 +59,7 @@ internal class LeaseStoreTest {
             }
             store.begin(clock.now().toEpochMilli(), server.product())
             val received = clock.now().epochSecond
-            assertThrows(Interrupted::class.java) { store.accept(checkNotNull(result.bytes), received, answer) }
+            assertInterrupted { store.accept(checkNotNull(result.bytes), received, answer) }
             server.failWith(503)
             clock.advance(1.hours)
             if (step == 0) {
@@ -83,7 +91,7 @@ internal class LeaseStoreTest {
                 if (writes == step) throw Interrupted()
             }
             store.begin(clock.now().toEpochMilli(), server.product())
-            assertThrows(Interrupted::class.java) { store.refuse(answer, LicenseCode.LK_11, false, exchange.context()) }
+            assertInterrupted { store.refuse(answer, LicenseCode.LK_11, false, exchange.context()) }
             assertEquals(step < 2, lease.exists())
             server.failWith(503)
             if (step == 0) open().close() else start().expect(LicenseCode.LK_11)
@@ -101,7 +109,7 @@ internal class LeaseStoreTest {
         server.refuse("key_suspended", "LK-11")
         start().expect(LicenseCode.LK_11)
         server.accept()
-        assertTrue(start(store = fail(lease)) is LicenseBroken)
+        start(store = fail(lease)).getOrThrow().close()
         server.failWith(503)
         start().expect(LicenseCode.LK_11)
         server.accept()
@@ -191,7 +199,7 @@ internal class LeaseStoreTest {
                 replaceFile(path, bytes)
             }
             store.begin(clock.now().toEpochMilli(), server.product())
-            assertThrows(Interrupted::class.java) { store.refuse(answer, LicenseCode.LK_40, true, exchange.context()) }
+            assertInterrupted { store.refuse(answer, LicenseCode.LK_40, true, exchange.context()) }
             assertTrue(install.exists())
             open().close()
             assertTrue(provider.requests.last().installId != exchange.install)

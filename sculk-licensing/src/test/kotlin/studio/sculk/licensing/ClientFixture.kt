@@ -16,6 +16,7 @@ import studio.sculk.testkit.FakeLicenseServer
 import studio.sculk.testkit.FakeRuntime
 import studio.sculk.testkit.assertClean
 import studio.sculk.testkit.leakAudit
+import studio.sculk.time.SculkClock
 import java.nio.file.Path
 import kotlin.time.Duration
 
@@ -34,6 +35,11 @@ internal fun client(folder: Path, test: suspend ClientFixture.() -> Unit) = runT
 
 internal class ClientFixture(val folder: Path, val scheduler: TestCoroutineScheduler) {
     val clock = FakeClock()
+
+    // Request delays advance the deadline even when the server's wall clock is fixed.
+    private val timing = object : SculkClock by clock {
+        override fun monotonicNanos(): Long = scheduler.currentTime * 1_000_000
+    }
     val runtime = FakeRuntime(clock = clock).also { it.start() }
     private val audit = runtime.leakAudit()
     private val dispatcher = StandardTestDispatcher(scheduler)
@@ -54,7 +60,7 @@ internal class ClientFixture(val folder: Path, val scheduler: TestCoroutineSched
         runtimeCheck: () -> SculkResult<Unit> = Ed25519::checkRuntime,
     ): SculkResult<License> {
         val result = Licensing.start(
-            runtime.scope, product, keys, store, "1.2.3", runtime.logged, via, clock, runtime.platform, dispatcher, runtimeCheck,
+            runtime.scope, product, keys, store, "1.2.3", runtime.logged, via, timing, runtime.platform, dispatcher, runtimeCheck,
         )
         if (result is SculkResult.Success) handles.add(result.value)
         return result

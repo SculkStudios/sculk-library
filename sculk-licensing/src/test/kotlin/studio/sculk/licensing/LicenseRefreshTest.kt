@@ -109,7 +109,7 @@ internal class LicenseRefreshTest {
         }
         full = true
         advance(next(license))
-        assertTrue(log.any { "free space" in it })
+        assertTrue(log.any { "Could not save license.lease" in it })
         full = false
         advance(next(license))
         assertEquals(7, provider.requests.size)
