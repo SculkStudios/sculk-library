@@ -4,13 +4,65 @@ All notable changes to Sculk Studio are documented here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [6.4.0]
 
-The whole library was reviewed again for races, lost data and wrong-thread access, and what turned up is fixed here.
-Nothing stable changed shape. A few calls now refuse what used to go wrong silently; they are listed under Changed.
+Sculk 6.4 is about reliability. The whole library was reviewed for races, lost data and wrong-thread access, and the
+release fixes what turned up: in player data across stops and server switches, in payouts, and in games, menus and
+scenes, on Folia and Canvas too. It also adds what plugins asked for: items without Minecraft's own lines, a config
+editor in your language, holograms with their own values and votes behind a proxy. Nothing stable changed shape. A few
+calls now refuse what used to go wrong silently; they are listed under Changed.
+
+### Security
+
+- **Support bundles could hold most of a private key.** Since 6.3.0, `Doctor.supportBundle` masked only the first line
+  of a secret that spans several lines, unless it was written as a `|` or `>` block. Sculk saves such values in
+  quotes, so the rest of a key could be read in the zip. If you shared a bundle made with 6.3.0 from a plugin with a
+  multi-line secret in a file it includes, replace that secret.
+- **Support bundles and failure reports miss fewer credentials.** YAML is now masked where a YAML reader finds the
+  secret, so a comment, a wrapped map, an anchor or a key such as `play.example.org` no longer ends it early. Values
+  in JSON (`"password": "x"`), names such as `DB_PASSWORD` and `accessToken`, `.properties` files, backups such as
+  `config.yml.v1.bak`, settings commented out with `#` and files cut at the size limit are masked too. A file that is
+  not valid YAML can lose settings around a secret. `sculk-doctor` now depends on snakeyaml-engine (Apache-2.0), which
+  `sculk-config` already uses.
 
 ### Added
 
+- **Hide only Minecraft's lines.** `hideVanillaLines` keeps an item's name and lore and hides every line Minecraft
+  adds: attributes, enchantments, potion effects, trim, bundle contents. `hide-vanilla-lines` does the same in item
+  and menu configs. A few items, such as smithing templates, have text Minecraft cannot hide; the guide shows the way
+  around. See [Items](https://docs.sculk.studio/guides/items/#hiding-tooltip-parts).
+- **A config editor in your language.** `words` rewords every phrase in the editor's lore, such as what each click
+  does, and `ConfigAdminMessages` has the titles of its questions. `sections` gives a section, list or map its own
+  item, `EntryLooks` also dresses sections, and long comments wrap. See
+  [Config admin](https://docs.sculk.studio/guides/config-admin/#restyling-the-menu).
+- **Open the editor on one section.** `ConfigAdmin.show(player, file, section = "wheel.rewards")`. See
+  [Config admin](https://docs.sculk.studio/guides/config-admin/#opening-on-one-section).
+- **Values in scene text.** `text`, `lines` and `page` take `value("owner", name)`, so a hologram over one shop or
+  generator shows its own owner and level without a placeholder for each. Text is never parsed as markup, a component
+  keeps its colours, and a changed value sends only the text that shows it. See
+  [Holograms and displays](https://docs.sculk.studio/guides/scenes/#values-of-one-scene).
+- **Votes behind a proxy.** `VoteReceiverSettings.proxies` names the addresses or ranges of a proxy that sends the
+  PROXY protocol, version 1 or 2, such as HAProxy or nginx. Limits and rejections then use the address its header
+  names; a header from anyone else is never believed. See
+  [Votes](https://docs.sculk.studio/guides/votes/#behind-a-proxy).
+- **Text whatever its case, and distinct counts.** `name eqIgnoreCase "steve"` and `name isInIgnoreCase names` match
+  text ignoring the case of A to Z on all four databases, and `countDistinct` counts the distinct values of a field
+  per group.
+- **PlaceholderAPI exports.** `unescaped = setOf("title_mini")` hands over single values as MiniMessage and keeps the
+  rest escaped, a hole written `{id+}` in a `PlaceholderAlias` may hold `_`, and an export can accept its name and
+  aliases whatever their case.
+- **MiniPlaceholders exports follow the registry.** A placeholder registered later joins the export.
+  `PlaceholderRegistry.onRegister` tells any bridge about it.
+- **Findings for server owners.** A Doctor finding says whether it is for the server's owner or for the plugin's
+  author.
+- **Secret paths with a star.** `Redactor.withSecretPaths(listOf("sites.*.key"))` masks the key of every entry an
+  owner adds.
+- **Gates that answer in any text.** A command gate can be closed with an Adventure component.
+- **Greetings from a reloaded config.** The update notice reads its greeting when it is due, and one that could not be
+  sent is tried again on the next join.
+- **Checks inside versioned jars.** The release checks can cover `META-INF/versions`.
+- **Menus that end without closing, in tests.** `FakeMenu.leaveWithoutClose` covers the ends where a server never runs
+  `onClose`.
 - **`PlayerDataSettings.savesAtOnce`** sets how many players an autosave, `saveAll` and closing save at the same time.
 
 ### Changed
@@ -67,6 +119,19 @@ Nothing stable changed shape. A few calls now refuse what used to go wrong silen
   plugin uses one. With Maven, run `mvn sculk:relocations` again and paste the result.
 - **PacketEvents 2.15.1.** Sculk is tested with it; it fixes packets lost when ViaVersion is installed. 2.15.0 is
   still accepted.
+- **Recompile if you build or copy these yourself.** The constructors of the experimental `MenuItemConfig`,
+  `ConfigAdminMenuConfig`, `ConfigAdminMessages`, `TextNode` and `VoteReceiverSettings`, and `copy` on the data
+  classes among them, gained parameters. Named arguments need no source change. An exhaustive `when` over
+  `VoteRejection.Reason` needs the new `BAD_PROXY_HEADER`.
+- **The config editor protects what it leaves out.** A setting your `editable` filter keeps out, or one read from the
+  environment, keeps its value and its text in the file whatever an operator does, also when the file is reloaded in
+  between. Deleting an entry that holds one is refused, and no text names it or quotes its value: while a filter hides
+  something, messages of your `validate` rules are replaced by `words.problemElsewhere`.
+- **Files that hold only an empty list or map.** The config editor opens them in the chest menu instead of refusing
+  them.
+- **Paths of nested keys.** `InvalidConfig.path` quotes a key that contains a dot, as `ConfigField.path` does.
+- **`FakePlaceholderApi` refuses what the server refuses.** An export namespace holds only lower-case letters, digits
+  and `-`; another one now throws in tests too.
 
 ### Fixed
 
@@ -209,6 +274,12 @@ Nothing stable changed shape. A few calls now refuse what used to go wrong silen
   time. Every Sculk jar carries its MIT licence, and a plugin that shades bStats through the Gradle plugin carries
   bStats' notice.
 - **PlaceholderAPI.** An export whose arguments were refused asks `unknown` for its text.
+- **Values and placeholders of one name.** An item's own `value`, and the values given with a menu title, a form, an
+  action bar or a HUD title, win over a registered placeholder of the same name, as a message's do. Before, the
+  placeholder replaced them. A Bedrock form button keeps the colours of a component value.
+- **Clicks in the config editor.** A click acts on the entry that was drawn, or on nothing when the file changed
+  since. Discard waits for a save that is still being written, and a very long comment no longer keeps the editor from
+  opening.
 
 ### Faster
 
@@ -221,6 +292,7 @@ Nothing stable changed shape. A few calls now refuse what used to go wrong silen
   costs one comparison per region instead of one per pair, merging packs no longer boxes every byte, and packets look
   up one viewer per click. Drawn NPCs that do not look at players cost nothing between two range checks. A drawn NPC
   sends its head's turn again only when it changed, or after two seconds.
+- **Placed scenes.** `PlacedScenes.refresh` reads the file's places once instead of once per scene.
 
 ## [6.3.0]
 
