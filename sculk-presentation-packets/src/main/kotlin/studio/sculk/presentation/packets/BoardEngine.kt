@@ -4,6 +4,7 @@ package studio.sculk.presentation.packets
 
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.Style
+import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.packet.ClientboundPacket
 import studio.sculk.packet.DisplayObjective
@@ -17,6 +18,7 @@ import studio.sculk.packet.ScoreboardTeam
 import studio.sculk.presentation.NametagText
 import studio.sculk.presentation.PerViewer
 import studio.sculk.presentation.SidebarRow
+import studio.sculk.presentation.Surface
 import studio.sculk.presentation.ViewerBoard
 import java.util.UUID
 
@@ -50,8 +52,9 @@ internal interface BoardServer {
  * Every packet-drawn sidebar, nametag and below-name line of one `PacketBoards`. Names carry [id],
  * unique per instance, so they never meet another plugin's or another instance's. Each board
  * remembers what each viewer's client holds, so every viewer may see their own text and is sent only
- * what changed for them. Thread-safe: one lock orders every change and its packets, so each client
- * receives creates before updates. Nothing of a plugin runs under it: text for one viewer is rendered first.
+ * what changed for them; what could not be sent is not held, so the next draw sends it. Thread-safe:
+ * one lock orders every change and its packets, so each client receives creates before updates. Nothing
+ * of a plugin runs under it: text for one viewer is rendered first.
  */
 internal class BoardEngine(private val packets: Packets, private val server: BoardServer, id: String) {
     private val lock = Any()
@@ -64,14 +67,15 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
     // has a token of their session: after a reconnect the same id is a client that holds nothing, with new relations.
     private val synced = LinkedHashMap<UUID, Any>()
     private val boards = LinkedHashSet<Board>()
-    private var belowCreated = false
     private var closed = false
+
+    // Whose client has the below-name objective, and whether it also holds the slot there.
+    private val belowHeld = HashMap<UUID, Boolean>()
 
     fun joined(viewer: UUID) {
         val asking = ArrayList<(UUID) -> Unit>()
         synchronized(lock) {
             if (closed || synced.putIfAbsent(viewer, Any()) != null) return
-            if (belowCreated) belowObjective().forEach { send(viewer, it) }
             boards.forEach { board -> board.joined(viewer)?.let(asking::add) }
         }
         // Outside the lock: a HUD may render inline and draw through this engine again.
@@ -82,6 +86,7 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
     fun left(viewer: UUID) {
         synchronized(lock) {
             synced.remove(viewer)
+            belowHeld.remove(viewer)
             boards.forEach { it.left(viewer) }
         }
     }
@@ -97,24 +102,27 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
         }
     }
 
-    private fun send(viewer: UUID, packet: ClientboundPacket) {
-        // A viewer who has just left fails here; their client is gone with everything it was sent.
-        packets.send(viewer, packet)
-    }
+    /** Whether [packet] went to [viewer]; not when they have just left, and their client is gone with everything it was sent. */
+    private fun send(viewer: UUID, packet: ClientboundPacket): Boolean = packets.send(viewer, packet) is SculkResult.Success
 
-    private fun broadcast(packet: ClientboundPacket) {
-        synced.keys.forEach { send(it, packet) }
+    /** Gives [viewer]'s client what it still lacks of the below-name objective; false when that could not be sent. */
+    private fun holdBelow(viewer: UUID): Boolean {
+        if (viewer !in belowHeld) {
+            if (!send(viewer, ScoreboardObjective(belowName, ScoreboardObjective.Action.CREATE))) return false
+            belowHeld[viewer] = false
+        }
+        if (belowHeld[viewer] == false) {
+            if (!send(viewer, DisplayObjective(ScoreboardSlot.BELOW_NAME, belowName))) return false
+            belowHeld[viewer] = true
+        }
+        return true
     }
-
-    private fun belowObjective() = listOf(
-        ScoreboardObjective(belowName, ScoreboardObjective.Action.CREATE),
-        DisplayObjective(ScoreboardSlot.BELOW_NAME, belowName),
-    )
 
     // The client draws a below-name score as its number format followed by the objective's title, which is empty.
     private fun belowScore(entry: String, text: Component) = ScoreboardScore(entry, belowName, 0, format = ScoreFormat.Fixed(text))
 
-    private class Sidebar(val title: Component, val rows: List<SidebarRow>, val format: ScoreFormat)
+    /** What a client holds, or with [whole] false only part of it, and nobody knows which. */
+    private class Sidebar(val title: Component, val rows: List<SidebarRow>, val format: ScoreFormat, val whole: Boolean)
 
     private inner class Board(private val viewer: UUID, private val entry: String, private val appeared: (UUID) -> Unit) : ViewerBoard {
         private var sidebar: Sidebar? = null
@@ -145,15 +153,17 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
         }
 
         private fun sendNametag(to: UUID, name: String, text: NametagText) {
-            when (nametagSent.put(to, text)) {
-                null -> send(to, ScoreboardTeam(name, ScoreboardTeam.Action.CREATE, text.prefix, text.suffix, listOf(entry)))
-                text -> Unit
-                else -> send(to, ScoreboardTeam(name, ScoreboardTeam.Action.UPDATE, text.prefix, text.suffix))
+            val packet = when (nametagSent[to]) {
+                null -> ScoreboardTeam(name, ScoreboardTeam.Action.CREATE, text.prefix, text.suffix, listOf(entry))
+                text -> return
+                else -> ScoreboardTeam(name, ScoreboardTeam.Action.UPDATE, text.prefix, text.suffix)
             }
+            // Only once it was sent: a client that never got the create must not be sent an update.
+            if (send(to, packet)) nametagSent[to] = text
         }
 
         private fun sendBelow(to: UUID, text: Component) {
-            if (belowSent.put(to, text) != text) send(to, belowScore(entry, text))
+            if (belowSent[to] != text && holdBelow(to) && send(to, belowScore(entry, text))) belowSent[to] = text
         }
 
         /**
@@ -207,22 +217,28 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
             boards += this
             val shown = sidebar
             val format = numberStyle?.let(ScoreFormat::Styled) ?: ScoreFormat.Blank
-            if (shown == null) {
-                send(viewer, ScoreboardObjective(sidebarName, ScoreboardObjective.Action.CREATE, title, format))
-                send(viewer, DisplayObjective(ScoreboardSlot.SIDEBAR, sidebarName))
-            } else if (shown.title != title || shown.format != format) {
-                send(viewer, ScoreboardObjective(sidebarName, ScoreboardObjective.Action.UPDATE, title, format))
+            val create = ScoreboardObjective(sidebarName, ScoreboardObjective.Action.CREATE, title, format)
+            if (shown == null && !send(viewer, create)) return true
+            // Every part is sent again after a draw of which some did not arrive: each only sets what the client may have.
+            val all = shown?.whole == false
+            var whole = true
+            fun show(packet: ClientboundPacket) {
+                if (!send(viewer, packet)) whole = false
             }
+            if (shown != null && (all || shown.title != title || shown.format != format)) {
+                show(ScoreboardObjective(sidebarName, ScoreboardObjective.Action.UPDATE, title, format))
+            }
+            if (shown == null || all) show(DisplayObjective(ScoreboardSlot.SIDEBAR, sidebarName))
             val before = shown?.rows.orEmpty()
             rows.forEachIndexed { index, row ->
                 // Scores count down from the line count, so a change of count moves every line.
-                if (before.size != rows.size || before[index] != row) {
+                if (all || before.size != rows.size || before[index] != row) {
                     val number = row.number?.let(ScoreFormat::Fixed)
-                    send(viewer, ScoreboardScore(line(index), sidebarName, rows.size - index, row.text, number))
+                    show(ScoreboardScore(line(index), sidebarName, rows.size - index, row.text, number))
                 }
             }
-            for (index in rows.size until before.size) send(viewer, ResetScore(line(index), sidebarName))
-            sidebar = Sidebar(title, rows.toList(), format)
+            for (index in rows.size until if (all) Surface.Sidebar.MAX_LINES else before.size) show(ResetScore(line(index), sidebarName))
+            sidebar = Sidebar(title, rows.toList(), format, whole)
             return true
         }
 
@@ -237,10 +253,6 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
 
         override fun belowName(text: Component, perViewer: PerViewer<Component>?): Boolean =
             drawName(perViewer, holds = server::belowNameTaken, remove = ::removeBelow) { own ->
-                if (!belowCreated) {
-                    belowCreated = true
-                    belowObjective().forEach(::broadcast)
-                }
                 below = text
                 belowPerViewer = own.isNotEmpty()
                 for (each in synced.keys) sendBelow(each, own[each] ?: text)
@@ -314,8 +326,8 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
             belowSent.keys.forEach { send(it, ResetScore(entry, belowName)) }
             belowSent.clear()
             if (boards.none { it !== this && it.showsBelow }) {
-                belowCreated = false
-                broadcast(ScoreboardObjective(belowName, ScoreboardObjective.Action.REMOVE))
+                belowHeld.keys.forEach { send(it, ScoreboardObjective(belowName, ScoreboardObjective.Action.REMOVE)) }
+                belowHeld.clear()
             }
         }
     }

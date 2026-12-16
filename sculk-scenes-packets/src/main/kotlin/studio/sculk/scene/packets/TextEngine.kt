@@ -1,6 +1,7 @@
 package studio.sculk.scene.packets
 
 import net.kyori.adventure.text.Component
+import studio.sculk.SculkResult
 import studio.sculk.packet.EntityField
 import studio.sculk.packet.EntityMetadata
 import studio.sculk.packet.EntityValues
@@ -142,6 +143,9 @@ internal class TextEngine(
     /** What one viewer's client has of the entity of [entry]: null text while it renders, and the shared text shows. */
     private class Shown(val entry: Entry) {
         @Volatile var text: Component? = null
+
+        // Whether [text] still has to reach the client in a packet of its own; changes only under this object's lock.
+        var unsent = false
         val rendering = AtomicBoolean()
 
         // The thread inside textFor while it asks for a render: a render run inline there rides on that packet.
@@ -185,13 +189,21 @@ internal class TextEngine(
                 shown.rendering.set(false)
                 return
             }
+            val rides = shown.asker === Thread.currentThread()
             synchronized(shown) {
                 if (shown.text != null) return
                 shown.text = text
+                shown.unsent = !rides
             }
-            if (!isShown(viewer, shown) || shown.asker === Thread.currentThread()) return
-            if (departed(viewer, shown, worldOf?.invoke(viewer))) return
-            packets.send(viewer, EntityMetadata(entityId, EntityValues.of { set(EntityField.TEXT, text) }), silently = true)
+            if (rides || !isShown(viewer, shown) || departed(viewer, shown, worldOf?.invoke(viewer))) return
+            sendText(viewer, shown, text)
+        }
+
+        // Silently: this module's own guard would only write the same text again.
+        private fun sendText(viewer: UUID, shown: Shown, text: Component) {
+            val values = EntityValues.of { set(EntityField.TEXT, text) }
+            val sent = packets.send(viewer, EntityMetadata(entityId, values), silently = true)
+            if (sent is SculkResult.Success) synchronized(shown) { if (shown.text === text) shown.unsent = false }
         }
 
         // Changing worlds clears a client's entities without a destroy packet; what it has under this id there is not the display.
@@ -219,11 +231,13 @@ internal class TextEngine(
         /** Sends [text] to [viewer], who is in the world [now], on their thread. */
         fun deliver(viewer: UUID, shown: Shown, text: Component, now: UUID?) {
             if (!isShown(viewer, shown) || departed(viewer, shown, now)) return
-            val changed = synchronized(shown) {
-                (shown.text != text).also { shown.text = text }
+            synchronized(shown) {
+                // The same text again is sent only when it did not get through before.
+                if (shown.text == text && !shown.unsent) return
+                shown.text = text
+                shown.unsent = true
             }
-            // Silently: this module's own guard would only write the same text again.
-            if (changed) packets.send(viewer, EntityMetadata(entityId, EntityValues.of { set(EntityField.TEXT, text) }), silently = true)
+            sendText(viewer, shown, text)
         }
 
         override fun close() {

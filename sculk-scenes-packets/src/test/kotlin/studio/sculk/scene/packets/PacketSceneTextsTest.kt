@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.execution.WorldKey
 import studio.sculk.packet.ClientboundPacket
@@ -235,6 +236,37 @@ class PacketSceneTextsTest {
         crowd.change("third")
         crowd.run()
         assertEquals(crowd.all("third"), crowd.received(viewer))
+    }
+
+    @Test
+    fun `a text that could not be sent is sent when it is asked for again, and then not once more`() {
+        var failures = 0
+        val failing = object : Packets by packets {
+            override fun send(viewer: UUID, packet: ClientboundPacket, silently: Boolean): SculkResult<Unit> {
+                if (failures-- > 0) return SculkFailure.OperationFailed("send", IllegalStateException("no room"))
+                return packets.send(viewer, packet, silently)
+            }
+        }
+        val crowd = Crowd(displays = 1, viewers = 1, sending = failing)
+        val viewer = crowd.viewers.single()
+        fun ask(text: String): List<Pair<Int, Component?>> {
+            crowd.change(text)
+            crowd.run()
+            return crowd.received(viewer)
+        }
+        failures = 1
+        assertTrue(ask("second").isEmpty())
+        assertEquals(crowd.all("second"), ask("second"))
+        assertTrue(ask("second").isEmpty())
+
+        // The first text of a new session, which arrives in a packet of its own.
+        crowd.texts.left(viewer.id)
+        crowd.pair(viewer)
+        failures = 1
+        crowd.run()
+        assertTrue(crowd.received(viewer).isEmpty())
+        assertEquals(crowd.all("first"), ask("first"))
+        assertTrue(ask("first").isEmpty())
     }
 
     @Test
