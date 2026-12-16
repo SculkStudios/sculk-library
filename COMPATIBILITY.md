@@ -8,7 +8,7 @@ six anchors, Fill build lists), `docs/research/d-velocity.md`, `docs/research/f-
 
 | Tier | Target | Pinned artifact | Java | Adventure |
 | --- | --- | --- | --- | --- |
-| Preview | Paper 26.4 (alpha channel) | `26.4.build.67-alpha` (build 67, 2026-12-13; the first 26.4 release build was build 50, 2026-12-08; still on Fill's alpha channel; protocol 778, pack format 104.0). No stable build yet; see Paper 26.4 on the alpha channel below | 25 | 5.2.0 |
+| Preview | Paper 26.4 (alpha channel) | `26.4.build.71-alpha` (build 71; the first 26.4 release build was build 50, 2026-12-08; still on Fill's alpha channel; protocol 778, pack format 104.0). No stable build yet; see Paper 26.4 on the alpha channel below | 25 | 5.2.0 |
 | Current | Paper 26.3 | `26.3.build.277-stable` (first stable was b175, 2026-10-11; ≥ b159 for post-effect `update`) | 25 | 5.2.0 |
 | Compatible | Paper 26.2 | `26.2.build.135-stable` (≥ b109: removal reasons, de-experimentalised API) | 25 | 5.2.0 |
 | Compatible | Paper 26.1.2 | `26.1.2.build.74-stable` | 25 | 4.26.1 |
@@ -16,7 +16,7 @@ six anchors, Fill build lists), `docs/research/d-velocity.md`, `docs/research/f-
 | Floor | Paper 1.21.4 | `1.21.4-R0.1-20250925.065901-231` | 21 | 4.20.0 |
 | Platform | Folia | obtainable builds only: 26.3 (first stable build 8, 2026-11-15; the pull-request anchor), 26.2 (beta builds only), 26.1.2, 1.21.11, 1.21.8, 1.21.6, 1.21.5, 1.21.4. No 26.4 build exists yet. The canary reports a newer stable Folia version; making it the anchor is a deliberate change to `gradle/servers.json`. | as Paper | as Paper |
 | Platform | Canvas | 26.3 stable (first stable builds 976–978, 2026-10-11; build 1063 pinned; no 26.4 build yet), 26.2, 26.1.2, 1.21.11, 1.21.8; pinned download from the Canvas builds API (not on Fill); `io.canvasmc.canvas:canvas-api` from `maven.canvasmc.io` | 25 | as Paper |
-| Proxy | Velocity 4.4.0 | build 1 (Fill's stable channel, 2026-12-13), which proxies 26.4 clients as 4.3.2-SNAPSHOT did; plugins compile against `com.velocitypowered:velocity-api:4.3.1`, the floor, so they also load on Velocity 4.3 | 25 | 5.2.0 |
+| Proxy | Velocity 4.4.1 | build 1 (Fill's stable channel, 2026-12-15), which proxies 26.4 clients as 4.4.0 did; plugins compile against `com.velocitypowered:velocity-api:4.3.1`, the floor, so they also load on Velocity 4.3 | 25 | 5.2.0 |
 | Canary | newest stable Paper, Folia, Canvas and Velocity builds of the pinned versions | booted by the canary workflow with `-Psculk.servers=latest`; see Integration test matrix | — | — |
 | Packets | PacketEvents 2.15.0 or newer: compiled against 2.15.0 (the first with 26.4 support, released 2026-12-08), tested with 2.15.1 on every Paper anchor, Folia and Canvas; ProtocolLib best effort: 5.4.0 tested on 1.21.4, Jenkins build 778 (5.5.0-SNAPSHOT-adafe05, pinned by SHA-256) on 26.3; packet-drawn HUD boards (`sculk-presentation-packets`), per-viewer scene text (`sculk-scenes-packets`) and positional waypoints (`sculk-effects-packets`) checked in the same runs; packet NPCs (`sculk-npcs-packets`) over PacketEvents on Paper 1.21.4, 26.3 and 26.4, Folia and Canvas and over ProtocolLib 5.4.0 on 1.21.4 | `compileOnly` | as server | — |
 
@@ -65,7 +65,7 @@ Known issues on 26.4, none of them in Sculk:
 
 | Issue | Effect | Upstream |
 | --- | --- | --- |
-| No ViaVersion release since 26.4 shipped; the newest is 5.12.3 (2026-11-24) | `clientVersions()` may name the server protocol `Unknown` | [releases](https://github.com/ViaVersion/ViaVersion/releases) |
+| ViaVersion knows 26.4 from 5.13.0 (2026-12-11) | Before it, `clientVersions()` may name the server protocol `Unknown` | [releases](https://github.com/ViaVersion/ViaVersion/releases) |
 | CraftEngine 26.11 and Floodgate 2.2.5 failed in their own initialisers on 26.4-rc-2; not rerun on build 50 | Their Sculk integrations report `MissingIntegration`; the integrations suite leaves 26.4 out | upstream trackers not searched |
 | Folia and Canvas have no 26.4 build | Region-threaded 26.4 is untested | [Folia](https://github.com/PaperMC/Folia), [Canvas](https://github.com/CraftCanvasMC/Canvas) |
 | Paper parses an argument with Minecraft's `ParseContext` as its source, not the `CommandSourceStack` | Fixed in Sculk: `sculk-commands-paper` takes the sender from `ParseContext.legacyCommandSourceStack()`; another plugin's `CustomArgumentType.Converted` that casts the source breaks | no PaperMC/Paper issue found on 2026-12-08 |
@@ -368,11 +368,11 @@ section of `gradle/servers.json` (ViaVersion reuses the client's pin). Every one
 | Plugin | Version under test | Notes |
 | --- | --- | --- |
 | LuckPerms | 5.5.93 | Compiled against `net.luckperms:api` 5.5 |
-| VaultUnlocked | 2.20.1 | Compiled against `VaultUnlockedAPI` 2.20; it does not bridge legacy Vault providers to the VaultUnlocked service or back, so `sculk-vault` reads both |
+| VaultUnlocked | 2.21.0 | Compiled against `VaultUnlockedAPI` 2.20; it does not bridge legacy Vault providers to the VaultUnlocked service or back, so `sculk-vault` reads both |
 | PlaceholderAPI | 2.12.3 | Read through the string API: `PAPIComponents` in 2.12.3 inserts an expansion's `§` codes as literal text |
 | MiniPlaceholders | 3.2.0 on Java 25 servers, 3.1.0 on Java 21 | 3.2.0 is built for Java 25 only; Sculk compiles against the 3.1.0 API, which is the same |
 | Floodgate | 2.2.5 build 141 | Boots standalone, without Geyser; no Bedrock client joins, so Bedrock players are covered by unit tests |
-| ViaVersion | 5.12.2 | Compiled against `viaversion-api` 5.12.3 |
+| ViaVersion | 5.13.1 | Compiled against `viaversion-api` 5.12.3 |
 | spark | bundled with Paper | Folia's default configuration disables its bundled spark, so the spark check is skipped there |
 | CraftEngine | 26.11 (free Modrinth build) | Compiled against `craft-engine-core` and `craft-engine-bukkit` 26.11; checks items, blocks and furniture from its default pack |
 | WorldEdit | 7.4.6 on Paper 26.3 and Folia 26.3 | Built for Java 25, so not installable on the Java 21 server; on Folia an edit spanning regions is checked to be refused |
