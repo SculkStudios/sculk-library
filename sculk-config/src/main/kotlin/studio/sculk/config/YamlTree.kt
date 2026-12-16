@@ -127,6 +127,31 @@ internal object YamlTree {
         false
     }
 
+    /** Where [node] was in the tree an edit started from, as [setOrigin] noted it; null for a node an edit made. */
+    fun originOf(node: Node): String? = node.getProperty(ORIGIN) as? String
+
+    fun setOrigin(node: Node, path: String) {
+        node.setProperty(ORIGIN, path)
+    }
+
+    /**
+     * Notes on each node of [to] without an origin the one of the node at the same place of [from], where both are of one
+     * kind. With [respelled], [to] holds the same entries with keys that may be written another way, `1` for `01`, so
+     * those with no key in common are taken in order.
+     */
+    fun keepOrigins(from: Node, to: Node, respelled: Boolean = false) {
+        if (from.nodeType != to.nodeType) return
+        if (originOf(to) == null) originOf(from)?.let { setOrigin(to, it) }
+        if (from is SequenceNode && to is SequenceNode) from.value.zip(to.value).forEach { (old, new) -> keepOrigins(old, new, respelled) }
+        if (from is MappingNode && to is MappingNode) {
+            val old = from.value.associate { keyOf(it) to it.valueNode }
+            val (known, others) = to.value.partition { keyOf(it) in old }
+            known.forEach { tuple -> old[keyOf(tuple)]?.let { keepOrigins(it, tuple.valueNode, respelled) } }
+            val left = if (respelled) old - known.map(::keyOf).toSet() else emptyMap()
+            if (left.size == others.size) left.values.zip(others).forEach { (node, tuple) -> keepOrigins(node, tuple.valueNode, true) }
+        }
+    }
+
     fun emptyMapping(): MappingNode = MappingNode(Tag.MAP, mutableListOf(), FlowStyle.BLOCK)
 
     fun keyOf(tuple: NodeTuple): String? = (tuple.keyNode as? ScalarNode)?.value
@@ -233,7 +258,7 @@ internal object YamlTree {
         to.endComments = from.endComments
     }
 
-    /** A copy of [node] that shares nothing with it, comments included, so editing one never changes the other. */
+    /** A copy of [node] that shares nothing with it, comments and origins included, so editing one never changes the other. */
     fun copy(node: Node): Node = when (node) {
         is ScalarNode -> ScalarNode(node.tag, node.value, node.scalarStyle)
 
@@ -245,7 +270,10 @@ internal object YamlTree {
         }
 
         else -> node
-    }.also { copyComments(node, it) }
+    }.also { copy ->
+        copyComments(node, copy)
+        originOf(node)?.let { setOrigin(copy, it) }
+    }
 
     /** The value [step] reaches from [node]: a key of a mapping, matched as [resolve] reads it, or an index of a sequence. */
     fun child(node: Node?, step: Step, resolve: (String) -> String): Node? = when {
@@ -390,5 +418,6 @@ internal object YamlTree {
     }
 
     private const val LINE_WIDTH = 120
+    private const val ORIGIN = "sculk.origin"
     private val INDEX = Regex("""\[(\d+)]""")
 }
