@@ -317,11 +317,26 @@ class ListEditorTest {
         rewards.open("tiers")
         rewards.menu.click(ADD)
         assertEquals(EditorState().into("tiers").into("tiers[0]"), rewards.menu.state)
-        assertTrue(rewards.lore("tiers[0].name").any { it.startsWith("name: expected") || it.startsWith("expected") })
+        assertTrue(rewards.lore("tiers[0].name").any { it.startsWith("name: expected") }, rewards.lore("tiers[0].name").toString())
         rewards.menu.click(BACK)
         assertTrue(rewards.lore("tiers[0]").any { it.startsWith("name: expected") }, rewards.lore("tiers[0]").toString())
         rewards.menu.click(SAVE)
         assertTrue(rewards.messages.last().startsWith("Not saved: rewards.yml: tiers[0].name"), rewards.messages.last())
+    }
+
+    @Test
+    fun `what a save would refuse is said in the operator's words, with the setting and its values as plain text`() = runTest {
+        val words = ConfigAdminWords(problem = "<path> braucht <expected>, hat <found>")
+        val rewards = EditorHarness(rewards(), backgroundScope, ConfigAdminMenuConfig(words = words))
+        rewards.open("tiers")
+        rewards.menu.click(ADD)
+        val own = rewards.lore("tiers[0].name").single { " braucht " in it }
+        assertTrue(own.startsWith("name braucht text that is not blank, hat "), own)
+        rewards.menu.click(BACK)
+        assertEquals(own, rewards.lore("tiers[0]").single { " braucht " in it }, "the entry names the setting inside it")
+        rewards.menu.click(BACK)
+        val save = EditorHarness.render(rewards.menu.items.getValue(SAVE)).last()
+        assertTrue(save.startsWith("tiers[0].name braucht "), save)
     }
 
     @Test

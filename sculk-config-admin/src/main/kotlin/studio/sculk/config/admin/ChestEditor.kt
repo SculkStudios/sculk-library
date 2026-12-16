@@ -263,14 +263,16 @@ internal class ChestEditor(
             return if (to == index) null else "$list[$to]${path.substring(end + 1)}"
         }
 
-        /** What a save would refuse inside [path], relative to it, or null. */
+        /** What a save would refuse inside [path], naming the setting relative to it, or null. */
         fun problemIn(path: String): String? {
             val failure = problem ?: return null
             if (failure !is InvalidConfig) return if (path.isEmpty()) clip(failure.message, PROBLEM) else null
             if (!EditorPaths.within(failure.path, path)) return null
+            if (words.problem.isEmpty()) return null
             val inner = failure.path.removePrefix(path).removePrefix(".")
-            val where = if (inner.isEmpty() || failure.path.isEmpty()) "" else "$inner: "
-            return clip("${where}expected ${failure.expected}, found ${failure.received}.", PROBLEM)
+            val where = inner.ifEmpty { EditorPaths.label(path) }.ifEmpty { failure.file }
+            val said = words.problem.filled("path" to where, "expected" to failure.expected, "found" to failure.received)
+            return clip(said, PROBLEM)
         }
 
         fun lookOf(path: String): EntryLook? = looks.getOrPut(path) {

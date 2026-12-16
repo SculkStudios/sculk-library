@@ -88,6 +88,11 @@ public data class ConfigAdminWords(
     val manyChoices: String = "One of <choices> and <more> more.",
     /** Text that must not be empty. */
     val notBlank: String = "Must not be empty.",
+    /**
+     * What a save would refuse, in `lines.problem`: the setting, `<path>`, what belongs there, `<expected>`, and what it
+     * holds, `<found>`. The last two are the configuration's own words, as a failed load prints them.
+     */
+    val problem: String = "<path>: expected <expected>, found <found>.",
 ) {
     @SculkExperimental
     public companion object

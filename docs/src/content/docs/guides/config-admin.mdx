@@ -365,9 +365,11 @@ one and once it differs), `entries` (a list's count), `settings` (a section's co
 action) and `confirm` (in place of the hints after one Q press, `<action>` being `delete` or `clear`).
 An empty line is left out.
 
-`words` holds every phrase those lines show, as plain text, to reword or translate: what each click
-does, the bounds, `(secret)` and the rest. An empty hint is left out. `sections` gives one section,
-list or map its own item, by its path:
+`words` holds the phrases those lines show, as plain text, to reword or translate: what each click
+does, the bounds, `(secret)` and the rest. An empty hint is left out. `problem` is what a save would
+refuse, with `<path>`, `<expected>` and `<found>`; the text of `<expected>` and `<found>` comes from the
+configuration itself, as a failed load prints it, so a rule in your `validate` block speaks the language
+you wrote it in. `sections` gives one section, list or map its own item, by its path:
 
 ```yaml title="config.yml"
 editor:
@@ -378,6 +380,7 @@ editor:
     open: "Klicken zum Öffnen"
     add-step: "Linksklick: +<step>"
     range: "Von <from> bis <to>."
+    problem: "<path>: erwartet <expected>, gefunden <found>."
 ```
 
 A name or lore you leave out keeps the editor's own. They are trusted templates rendered with your
