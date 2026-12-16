@@ -266,7 +266,8 @@ public class Recipes internal constructor(
                 "an exact ingredient must differ from a plain ${forgeable?.type} in more than a player can change (name, " +
                     "enchantments, damage, dye): give $forgeable an id, or a component an anvil cannot set"
             }
-            RecipeChoice.ExactChoice(ingredient.specs.map { it.create() })
+            val stacks = ingredient.specs.map { it.create() }
+            EXACT_CHOICE?.let { it.invoke(stacks) as RecipeChoice } ?: RecipeChoice.ExactChoice(stacks)
         }
     }
 
@@ -284,6 +285,15 @@ public class Recipes internal constructor(
                     RecipeChoice::class.java,
                     RecipeChoice::class.java,
                 ),
+            )
+        }.getOrNull()
+
+        // Paper 26.2 added this factory and marked the constructor, all that 1.21.4 has, for removal.
+        val EXACT_CHOICE: MethodHandle? = runCatching {
+            MethodHandles.publicLookup().findStatic(
+                RecipeChoice::class.java,
+                "exactChoice",
+                MethodType.methodType(RecipeChoice.ExactChoice::class.java, List::class.java),
             )
         }.getOrNull()
 
