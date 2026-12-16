@@ -12,9 +12,9 @@ import kotlin.coroutines.CoroutineContext
  * keeps: inside `withContext(NonCancellable)` the job in the context no longer leads to the coroutine it is part of.
  */
 @OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class)
-internal class RunningCoroutine : CopyableThreadContextElement<RunningCoroutine.Frame?> {
+internal class RunningCoroutine(private val tree: CloseTree) : CopyableThreadContextElement<RunningCoroutine.Frame?> {
     /** One coroutine on a thread's stack; [below] is the one that was running when it was resumed there. */
-    class Frame(val coroutine: RunningCoroutine, val below: Frame?)
+    class Frame(val coroutine: RunningCoroutine, val current: Job?, val below: Frame?)
 
     // The launched coroutine itself, which is the first to run with this copy.
     @Volatile
@@ -25,27 +25,40 @@ internal class RunningCoroutine : CopyableThreadContextElement<RunningCoroutine.
     override fun updateThreadContext(context: CoroutineContext): Frame? {
         if (job == null) job = context[Job]
         val below = frames.get()
-        frames.set(Frame(this, below))
+        frames.set(Frame(this, context[Job], below))
         return below
     }
 
     override fun restoreThreadContext(context: CoroutineContext, oldState: Frame?) {
-        frames.set(oldState)
+        if (oldState == null) frames.remove() else frames.set(oldState)
     }
 
-    override fun copyForChild(): RunningCoroutine = RunningCoroutine()
+    override fun copyForChild(): RunningCoroutine = RunningCoroutine(tree)
 
-    override fun mergeForChild(overwritingElement: CoroutineContext.Element): CoroutineContext = RunningCoroutine()
+    override fun mergeForChild(overwritingElement: CoroutineContext.Element): CoroutineContext = RunningCoroutine(tree)
 
     companion object Key : CoroutineContext.Key<RunningCoroutine> {
         private val frames = ThreadLocal<Frame?>()
 
-        /** The jobs that cannot complete before the calling code returns: the coroutines on this thread's stack and every parent of theirs. */
-        fun heldByThisThread(): Set<Job> = buildSet {
+        fun belongsTo(tree: CloseTree): Boolean {
             var frame = frames.get()
             while (frame != null) {
-                var job = frame.coroutine.job
+                if (frame.coroutine.tree === tree) return true
+                frame = frame.below
+            }
+            return false
+        }
+
+        /** The jobs that cannot complete before the calling code returns: the coroutines on this thread's stack and every parent of theirs. */
+        fun heldByThisThread(): Set<Job> = buildSet {
+            fun include(start: Job?) {
+                var job = start
                 while (job != null && add(job)) job = job.parent
+            }
+            var frame = frames.get()
+            while (frame != null) {
+                include(frame.current)
+                include(frame.coroutine.job)
                 frame = frame.below
             }
         }

@@ -149,8 +149,15 @@ suspends under `withContext(NonCancellable)`, as every suspension in a cancelled
 Intake stops first: from the moment a scope begins to close, it and every scope below it report
 `isClosed`, refuse coroutines, children, handlers and close actions, and no event handler of theirs
 is called, so nothing changes what the last saves write. A root scope may be closed by one of its own
-coroutines, or by a close action below it. That close cannot wait for its caller, which is blocked in
-it, so it waits for everything else and runs any save the blocked thread was about to run itself.
+coroutines, or by a close action below it. That close waits for everything except its blocked caller.
+Each child drain learns which jobs the caller holds and continues its remaining saves on Async workers.
+Concurrent external root callers wait for the first close to finish resource cleanup within the shutdown
+bound. Interrupting a waiter preserves its interrupt status without cutting the drain short. Reentrant
+calls from the closing thread or from work the root is waiting for return immediately.
+
+If Async retires during shutdown, each save it cannot run is reported to the scope's failure handler.
+Cleanup still waits for work already running, up to the deadline. A timeout requests cancellation but
+cannot stop blocking code that ignores it. Such code may outlive the store it was using.
 
 `repeating` and `cron` also take functions for their period, schedule and zone (experimental). The
 task calls them in its own context at every check, at least once a second's worth of ticks, so

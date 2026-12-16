@@ -242,16 +242,31 @@ public class FakeExecutor(
      * actions: async and proxy work runs, and so do coroutines that resume, while a task scheduled on a game
      * thread stays pending with its delay unchanged. The work runs on the calling thread, or on one of its
      * own when called from inside a tick. Returns false once [timeout] of wall-clock time passes.
+     * A body blocking the thread driving the fake prevents that thread from checking the timeout until it returns.
      */
     @SculkExperimental
     override fun awaitBlocking(job: Job, timeout: Duration): Boolean {
         if (running.get() == null) return driveUntilDone(job, timeout)
+        val deadline = TimeSource.Monotonic.markNow() + timeout
         val driven = FutureTask { driveUntilDone(job, timeout) }
         thread(isDaemon = true, name = "sculk-fake-async", block = driven::run)
-        return try {
-            driven.get()
+        var interrupted = false
+        try {
+            while (!deadline.hasPassedNow()) {
+                try {
+                    return driven.get((-deadline.elapsedNow()).inWholeNanoseconds, TimeUnit.NANOSECONDS)
+                } catch (_: InterruptedException) {
+                    // Retrying the entire wait would start a second driver for the same ticks.
+                    interrupted = true
+                }
+            }
+            return job.isCompleted
+        } catch (_: TimeoutException) {
+            return job.isCompleted
         } catch (failed: ExecutionException) {
             throw failed.cause ?: failed
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt()
         }
     }
 

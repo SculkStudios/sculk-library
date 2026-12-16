@@ -47,7 +47,7 @@ public class SculkScope private constructor(
     public val resources: ResourceScope,
     override val coroutineContext: CoroutineContext,
     private val parent: SculkScope?,
-    private val draining: HashMap<SculkScope, ScopeDrain>,
+    internal val tree: CloseTree,
 ) : CoroutineScope,
     SculkHandle {
     public val name: String get() = resources.name
@@ -57,11 +57,11 @@ public class SculkScope private constructor(
     /** True once this scope or one above it has begun to close: nothing new starts in it from then on. */
     public val isClosed: Boolean get() = refusing || resources.isClosed
 
-    // [draining] holds the drains under way, by the scope whose close started each, and is the one lock of the whole
-    // tree: a close takes the actions below it and publishes the drain that runs them in one step, so every other close
-    // finds either the actions or their drain. Only bookkeeping runs under it. These four are guarded by it.
+    // Under the tree lock each scope belongs either to its own drain or to an ancestor's plan, never to both.
     private val drains = ArrayList<CloseAction>()
-    private var plan: DrainPlan? = null
+    internal var plan: DrainPlan? = null
+        private set
+    private var drain: ScopeDrain? = null
     private var closing = false
 
     // Set on the whole tree below a close as it begins, so that asking costs a read and no walk up to the root.
@@ -89,11 +89,16 @@ public class SculkScope private constructor(
     private val children = ConcurrentHashMap<ResourceScope, SculkScope>()
 
     /** A scope that closes with this one, or earlier on its own. */
-    public fun child(name: String): SculkScope = synchronized(draining) {
+    public fun child(name: String): SculkScope = synchronized(tree) {
         check(!isClosed) { "Scope '${this.name}' is closed; a child of it would never run." }
-        val child = attach(resources.child(name), coroutineContext + SupervisorJob(coroutineContext[Job]), this, draining)
+        val child = attach(resources.child(name), coroutineContext + SupervisorJob(coroutineContext[Job]), this, tree)
         children[child.resources] = child
-        child.resources.onClosing { children.remove(child.resources) }
+        child.resources.onClosing {
+            synchronized(tree) {
+                child.plan = null
+                if (child.drain == null) children.remove(child.resources)
+            }
+        }
         child
     }
 
@@ -149,8 +154,8 @@ public class SculkScope private constructor(
      * thread until the actions finish or time out. Closing a child scope returns at once: its
      * coroutines are cancelled and [isClosed] is true, and its resources close in Async once its
      * actions finish, so a tick thread never waits for them. The parent's close waits for that. When
-     * the platform takes no more Async work, the actions cannot run: that is reported and the
-     * resources close.
+     * the platform takes no more Async work, each refused action is reported. Work already running
+     * still has until its deadline. Cancellation cannot stop blocking code that ignores it.
      *
      * A coroutine of the scope, or a close action below it, may close the root scope. That close waits
      * for everything but the caller, which goes on, cancelled, once the resources have closed.
@@ -168,56 +173,52 @@ public class SculkScope private constructor(
             "A close action needs a timeout above zero and at most $MAX_CLOSE_TIMEOUT, not $timeout."
         }
         val registered = CloseAction(timeout, action)
-        synchronized(draining) {
+        synchronized(tree) {
             check(!isClosed) { "Scope '$name' is closed; the close action would never run." }
             drains += registered
         }
-        return SculkHandle { synchronized(draining) { drains.remove(registered) } }
+        return SculkHandle { synchronized(tree) { drains.remove(registered) } }
     }
 
     /**
      * Cancels this scope's coroutines, runs its [onClose] actions and closes its resources. Returns
-     * before the resources close only for a child scope with actions to run; see [onClose]. When a
-     * scope above is closing at the same time and already runs those actions, it also closes the
-     * resources after them.
+     * before the resources close for a child scope with actions to run. Concurrent external root
+     * callers wait for the first close, including resource cleanup, up to the shutdown bound.
+     * Reentrant calls from the closing thread or work the root is waiting for return immediately.
      */
     override fun close() {
-        if (parent == null) return resources.close()
-        synchronized(draining) {
+        if (parent == null) return tree.closeRoot(resources)
+        val own = synchronized(tree) {
             if (closing) return
             closing = true
+            val plannedAbove = refusing
             refuse()
-        }
-        cancelCoroutines()
-        val drain = synchronized(draining) {
-            // The close of a scope above runs these actions: closing the resources now would take them from under it.
             if (plan?.finished == false) return
-            claim(HeldUp.NOTHING) {
-                try {
-                    resources.close()
-                } catch (failure: Exception) {
-                    failures.report(SculkFailure.OperationFailed("close scope '$name'", failure))
-                }
-            }
+            if (plannedAbove) null else claim()
         }
-        if (drain == null) resources.close() else drain.start()
+        try {
+            cancelCoroutines()
+        } finally {
+            if (own == null) resources.close() else own.start()
+        }
     }
 
     override fun toString(): String = "SculkScope($name)"
 
-    // Runs as the resource scope begins to close: the root waits here; a scope whose actions a close already took, its
-    // own or one above it, has nothing left to run.
+    // A direct resource close blocks. A plan already taken by a scope above has finished by the time it reaches here.
     private fun drainBeforeResources() {
-        val drain = synchronized(draining) {
+        val own = synchronized(tree) {
+            if (refusing) return
             refuse()
-            claim(HeldUp.byThisThread()) {}
+            claim()
         }
-        if (drain == null) return cancelCoroutines()
+        if (parent == null) tree.announceCaller()
+        if (own == null) return cancelCoroutines()
         try {
             if (!resumesBehindCaller()) cancelCoroutines()
         } finally {
-            drain.start()
-            drain.awaitBlocking()
+            own.start()
+            own.awaitBlocking()
         }
     }
 
@@ -231,8 +232,9 @@ public class SculkScope private constructor(
         return !ran
     }
 
-    // Call holding [draining].
+    // Call holding [tree].
     private fun refuse() {
+        if (refusing) return
         refusing = true
         children.values.forEach { it.refuse() }
     }
@@ -247,33 +249,47 @@ public class SculkScope private constructor(
         }
     }
 
-    // Call holding [draining]. Takes every close action in and below this scope and publishes the drain that will run
-    // them and then [afterwards]; null when there is nothing to wait for or another close took them. The drain is only
-    // created here: the caller starts it once it let go of the lock, and a close above that waits for it starts it too.
-    private fun claim(held: HeldUp, afterwards: () -> Unit): ScopeDrain? {
+    // The tree lock covers both taking registrations and publishing their single owner.
+    private fun claim(): ScopeDrain? {
         if (plan != null) return null
-        val taken = takePlan()
-        return if (taken.isEmpty) null else ScopeDrain(this, taken, held, draining, afterwards)
+        val taken = takePlan() ?: return null
+        return ScopeDrain(taken, tree).also { drain = it }
     }
 
-    private fun takePlan(): DrainPlan {
-        val own = drains.asReversed().toList()
+    private fun takePlan(): DrainPlan? {
+        val below = mutableListOf<DrainPlan>()
+        val pending = mutableListOf<ScopeDrain>()
+        for (child in children.values) {
+            val running = child.drain
+            if (running != null) pending += running else child.takePlan()?.let(below::add)
+        }
+        if (drains.isEmpty() && below.isEmpty() && pending.isEmpty()) return null
+        val taken = DrainPlan(this, drains.asReversed().toList(), below, pending)
         drains.clear()
-        val below = children.values.map { it.takePlan() }.filterNot { it.isEmpty }
-        val taken = DrainPlan(this, own, below, pendingBelow(), draining)
-        if (plan == null && !taken.isEmpty) plan = taken
+        plan = taken
         return taken
     }
 
-    // Drains of scopes below this one that closed on their own and are still running.
-    private fun pendingBelow(): List<ScopeDrain> =
-        draining.mapNotNull { (scope, drain) -> drain.takeIf { scope !== this && scope.isWithin(this) } }
+    // Keep a draining child visible to ancestors through its last resource callback. A save closing the root
+    // leaves its resources to that root so the saves above it still run before resource cleanup.
+    internal fun finishDrain(leaveToRoot: Boolean) {
+        try {
+            if (parent != null && !leaveToRoot && !resources.isClosed) resources.close()
+        } catch (failure: Exception) {
+            failures.report(SculkFailure.OperationFailed("close scope '$name'", failure))
+        } finally {
+            synchronized(tree) {
+                drain = null
+                if (resources.isClosed) {
+                    plan = null
+                    parent?.children?.remove(resources)
+                }
+            }
+        }
+    }
 
-    private fun isWithin(ancestor: SculkScope): Boolean = generateSequence(this) { it.parent }.any { it === ancestor }
-
-    // Outside the scope's own job, which is cancelled by the time a drain starts.
     internal fun drainScope(): CoroutineScope = CoroutineScope(
-        SupervisorJob() + execution + RunningCoroutine() + (coroutineContext[CoroutineExceptionHandler] ?: EmptyCoroutineContext),
+        SupervisorJob() + execution + RunningCoroutine(tree) + (coroutineContext[CoroutineExceptionHandler] ?: EmptyCoroutineContext),
     )
 
     @SculkStable
@@ -296,17 +312,13 @@ public class SculkScope private constructor(
         public fun root(name: String, executor: SculkExecutor, onFailure: (Throwable) -> Unit): SculkScope {
             val execution = SculkExecution(executor)
             val handler = CoroutineExceptionHandler { _, error -> onFailure(error) }
-            val context = SupervisorJob() + execution + execution.home + handler + RunningCoroutine()
-            return attach(ResourceScope.root(name), context, null, HashMap())
+            val tree = CloseTree()
+            val context = SupervisorJob() + execution + execution.home + handler + RunningCoroutine(tree)
+            return attach(ResourceScope.root(name), context, null, tree)
         }
 
-        private fun attach(
-            resources: ResourceScope,
-            context: CoroutineContext,
-            parent: SculkScope?,
-            draining: HashMap<SculkScope, ScopeDrain>,
-        ): SculkScope {
-            val scope = SculkScope(resources, context, parent, draining)
+        private fun attach(resources: ResourceScope, context: CoroutineContext, parent: SculkScope?, tree: CloseTree): SculkScope {
+            val scope = SculkScope(resources, context, parent, tree)
             resources.onClosing(scope::drainBeforeResources)
             return scope
         }
