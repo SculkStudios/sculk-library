@@ -6,7 +6,9 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
+import org.bukkit.event.player.PlayerChangedWorldEvent
 import org.bukkit.event.player.PlayerQuitEvent
+import org.bukkit.event.player.PlayerRespawnEvent
 import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
@@ -113,6 +115,17 @@ public class PacketSceneTexts private constructor(
     private class Departures(private val engine: TextEngine) : Listener {
         @EventHandler(priority = EventPriority.MONITOR)
         fun onQuit(event: PlayerQuitEvent) {
+            engine.left(event.player.uniqueId)
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR)
+        fun onWorldChange(event: PlayerChangedWorldEvent) {
+            engine.leftWorld(event.player.uniqueId, event.from.uid)
+        }
+
+        // A respawn gives the client a new level, also in the world they died in; each display it gets there pairs again.
+        @EventHandler(priority = EventPriority.MONITOR)
+        fun onRespawn(event: PlayerRespawnEvent) {
             engine.left(event.player.uniqueId)
         }
     }

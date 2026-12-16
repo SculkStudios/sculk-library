@@ -67,6 +67,11 @@ internal class TextEngine(
         byId.values.forEach { entries -> entries.forEach { it.forget(viewer) } }
     }
 
+    /** [viewer] left [world], and their client dropped its displays without a packet that says so. */
+    fun leftWorld(viewer: UUID, world: UUID) {
+        byId.values.forEach { entries -> entries.forEach { if (it.world == world) it.forget(viewer) } }
+    }
+
     fun close() {
         handles.forEach { it.close() }
         byId.values.flatten().forEach { it.close() }
@@ -123,6 +128,8 @@ internal class TextEngine(
                 render(viewer)
             } catch (failure: RuntimeException) {
                 failed(failure)
+                // The shared text stays until the next packet of the display asks again.
+                shown.rendering.set(false)
                 return
             }
             synchronized(shown) {

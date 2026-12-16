@@ -114,9 +114,12 @@ class PacketSceneTextsTest {
 
     @Test
     fun `a text that fails to render leaves the shared text and never fails the packet`() {
-        texts.attach(UUID(0, 1), display) { error("placeholder down") }
+        var works = false
+        texts.attach(UUID(0, 1), display) { if (works) Component.text("Hello") else error("placeholder down") }
         assertEquals(pairing, packets.serverSends(steve.id, pairing))
         assertEquals(pairing, packets.serverSends(steve.id, pairing))
+        works = true
+        assertEquals(Component.text("Hello"), textIn(packets.serverSends(steve.id, pairing)), "the next packet asks again")
     }
 
     @Test

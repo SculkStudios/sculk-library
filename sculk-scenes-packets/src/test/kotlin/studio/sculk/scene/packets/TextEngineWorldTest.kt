@@ -135,4 +135,17 @@ class TextEngineWorldTest {
         world = overworld
         assertEquals(Component.text("Goodbye"), textIn(packets.serverSends(steve.id, pairing)))
     }
+
+    @Test
+    fun `a viewer who goes to another world and back is no viewer there and gets a text rendered anew`() {
+        var greeting = "Hello"
+        val text = engine.attach(overworld, display) { Component.text(greeting) }
+        packets.serverSends(steve.id, pairing)
+        engine.leftWorld(steve.id, nether)
+        assertEquals(setOf(steve.id), text.viewers, "they were not in that world")
+        engine.leftWorld(steve.id, overworld)
+        assertTrue(text.viewers.isEmpty())
+        greeting = "Welcome back"
+        assertEquals(Component.text("Welcome back"), textIn(packets.serverSends(steve.id, pairing)))
+    }
 }
