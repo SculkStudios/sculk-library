@@ -13,8 +13,8 @@ import studio.sculk.failure.FailureSettings
  * 1. **By key**, for YAML ([yaml]): a value whose key names a secret ([secretKeys], such as `password`, `token`
  *    or `webhook`) or sits at one of [withSecretPaths]' paths is masked, and a section, list or block scalar under
  *    such a key is left out whole, with the comments inside it, so a multi-line key leaves nothing behind, however it
- *    is quoted or indented. A `{ … }` or `[ … ]` is masked whole when a key inside it names a secret. Other comments
- *    and the key order stay as written.
+ *    is quoted or indented. A `{ … }` or `[ … ]` is masked whole when a key inside it names a secret. So is a setting or
+ *    a section under such a key that is switched off with `#`. Other comments and the key order stay as written.
  * 2. **By value**, for any text ([text]): what [patterns] match, by default [FailureSettings.DEFAULT_REDACTIONS]
  *    (private keys in PEM form, webhook URLs, a user and password in a URL, bearer tokens, `token=`-style pairs,
  *    which keep their key), and every secret the plugin holds that was passed to [withSecrets].
@@ -44,19 +44,13 @@ public class Redactor private constructor(
     public fun yaml(text: String): String = text(byKey(text))
 
     /**
-     * [yaml] for a file [name]d `.yml` or `.yaml`, also as a backup such as `config.yml.v1.bak`. In `.properties` and
-     * `.env` files the whole value of a key that names a secret is masked. [text] for any other.
+     * [yaml] for a file [name]d `.yml` or `.yaml`, also as a backup such as `config.yml.v1.bak` or `config.yml~`. In
+     * `.properties` and `.env` files, `.env.production` included, the whole value of a key that names a secret is masked,
+     * over as many lines as it has. [text] for any other.
      */
     public fun file(name: String, text: String): String = when {
         YAML_NAME.containsMatchIn(name) -> yaml(text)
-
-        PROPERTIES_NAME.containsMatchIn(name) -> text(
-            PROPERTY.replace(text) { match ->
-                val named = keys.matches(KeyPath(match.groupValues[2].trim(), null))
-                if (named) match.groupValues[1] + Secret.REDACTED else match.value
-            },
-        )
-
+        PROPERTIES_NAME.containsMatchIn(name) -> text(properties(withoutPrivateKeys(text)))
         else -> text(text)
     }
 
@@ -100,15 +94,70 @@ public class Redactor private constructor(
         val values = YamlValues(keys, credentials)
         val masked = values.mask(bare) ?: run {
             // A key in PEM form pasted without quotes or indentation is what keeps many a file from being read.
-            val rest = CredentialMask.PRIVATE_KEY.replace(bare, Secret.REDACTED)
+            val rest = withoutPrivateKeys(bare)
             values.mask(rest) ?: YamlLines(keys).mask(rest)
         }
-        return text.substring(0, text.length - bare.length) + SWITCHED_OFF.replace(masked) { match ->
-            val (start, key, value) = match.destructured
-            // `#password: a b` was a setting; `# password: what it is for` is a sentence.
-            val setting = start.endsWith('#') || WORD.matches(value)
-            if (setting && keys.matches(KeyPath(YamlLines.unquote(key), null))) "$start$key: ${Secret.REDACTED}" else match.value
+        return text.substring(0, text.length - bare.length) + switchedOff(withoutPrivateKeys(masked))
+    }
+
+    // Before any mask by key, which would take the first line of a key and leave the rest without its beginning.
+    private fun withoutPrivateKeys(text: String) = CredentialMask.PRIVATE_KEY.replace(text, Secret.REDACTED)
+
+    private fun properties(text: String): String = maskEach(text, PROPERTY) { match ->
+        if (!names(match.groupValues[2].trim())) return@maskEach null
+        val value = PROPERTY_VALUE.matchAt(text, match.range.last + 1) ?: return@maskEach null
+        match.value + Secret.REDACTED to value.range.last + 1
+    }
+
+    /** Masks the settings in comments, with the commented lines that belong to them. */
+    private fun switchedOff(text: String): String = maskEach(text, SWITCHED_OFF) { match ->
+        val (start, key, value) = match.destructured
+        if (!names(YamlLines.unquote(key))) return@maskEach null
+        val end = match.range.last + 1
+        val opens = value.isEmpty() || BLOCK.matches(value)
+        val stop = if (opens) commented(text, end, start.length) else end
+        // `#password: a b` was a setting; `# password: what it is for` is a sentence.
+        val setting = if (opens) stop > end else start.endsWith('#') || WORD.matches(value)
+        if (setting) "$start$key: ${Secret.REDACTED}" to stop else null
+    }
+
+    /** Where the commented lines after [end] stop that are indented deeper than [column], or are entries of a list at it. */
+    private fun commented(text: String, end: Int, column: Int): Int {
+        var stop = end
+        var line = COMMENTED.matchAt(text, end)
+        while (line != null) {
+            val (before, content) = line.destructured
+            val next = line.range.last + 1
+            // A `#` alone between two of them belongs to neither.
+            if (content.isNotEmpty()) {
+                if (before.length < column || (before.length == column && !content.startsWith("- "))) return stop
+                stop = next
+            }
+            line = COMMENTED.matchAt(text, next)
         }
+        return stop
+    }
+
+    private fun names(key: String) = keys.matches(KeyPath(key, null))
+
+    /**
+     * Replaces each match of [key] for which [secret] gives a text and where the secret ends. After any other the search goes
+     * on behind the key alone, so a value that looks open cannot cover the secret below it.
+     */
+    private inline fun maskEach(text: String, key: Regex, secret: (MatchResult) -> Pair<String, Int>?): String {
+        val out = StringBuilder()
+        var from = 0
+        var match = key.find(text)
+        while (match != null) {
+            val found = secret(match)
+            if (found != null) {
+                out.append(text, from, match.range.first).append(found.first)
+                from = found.second
+            }
+            val next = maxOf(from, match.range.last + 1)
+            match = if (next < text.length) key.find(text, next) else null
+        }
+        return if (from == 0) text else out.append(text, from, text.length).toString()
     }
 
     @SculkExperimental
@@ -138,16 +187,38 @@ public class Redactor private constructor(
             "pwd",
             "access-key",
             "signing-key",
+            "encryption-key",
+            "auth-key",
+            "master-key",
+            "passcode",
+            "dbpass",
+            "databasepass",
+            "sqlpass",
+            "redispass",
+            "mongopass",
+            "smtppass",
+            "pgpass",
+            "mailpass",
+            "userpass",
+            "rconpass",
+            "ftppass",
         )
 
         /** Masks [FailureSettings.DEFAULT_REDACTIONS] by value and [DEFAULT_SECRET_KEYS] by key. */
         public val default: Redactor = Redactor(FailureSettings.DEFAULT_REDACTIONS, DEFAULT_SECRET_KEYS, emptySet(), emptyList())
 
         private const val BYTE_ORDER_MARK = "\uFEFF"
-        private val YAML_NAME = Regex("""\.ya?ml(?:\.|$)""", RegexOption.IGNORE_CASE)
-        private val PROPERTIES_NAME = Regex("""(?:\.properties|\.env)$""", RegexOption.IGNORE_CASE)
-        private val PROPERTY = Regex("""(?m)^(\h*+([^\s#!=:][^\r\n=:]*+)[=:]\h*+)[^\r\n]++""")
-        private val SWITCHED_OFF = Regex("""(?m)^(\h*+#++(?:\h*+-\h++|\h++)?)([^\s:#-][^:#\r\n]*+):\h++([^\r\n]++)$""")
-        private val WORD = Regex(""""[^"]*+"\h*+|'[^']*+'\h*+|\S++\h*+""")
+        private val YAML_NAME = Regex("""\.ya?ml(?![a-z])""", RegexOption.IGNORE_CASE)
+        private val PROPERTIES_NAME = Regex("""(?:\.properties|\.env)(?![a-z])""", RegexOption.IGNORE_CASE)
+        private val PROPERTY = Regex("""(?m)^(\h*+(?:[#!]++\h*+)?([^\s#!=:][^\r\n=:]*+)[=:]\h*+)""")
+
+        /** A quoted text over any number of lines and what follows it, or lines that each end in a `\`. */
+        private val PROPERTY_VALUE = Regex(
+            """(?:"(?:\\[\s\S]|[^"\\])*+"|'[^']*+')[^\r\n]*+|(?:\\(?:\r\n|[\r\n])|[^\r\n])++""",
+        )
+        private val SWITCHED_OFF = Regex("""(?m)^(\h*+#++(?:\h*+-\h++|\h++)?)([^\s:#-][^:#\r\n]*+):(?:\h++([^\r\n]*+))?$""")
+        private val COMMENTED = Regex("""(?:\r\n|[\r\n])(\h*+#++\h*+)([^\r\n]*+)""")
+        private val BLOCK = Regex("""[|>][+\-\d]*+\h*+""")
+        private val WORD = Regex("""(?:"[^"]*+"|'[^']*+'|\S++)\h*+(?:(?<=\h)#.*+)?""")
     }
 }

@@ -61,29 +61,31 @@ internal class SupportBundle(private val report: DoctorReport, private val dataF
      * dropped with it: nothing would show that it belongs to a secret.
      */
     private fun decode(bytes: ByteArray, cut: Boolean): String {
-        val text = when {
-            bytes.size < 2 -> String(bytes, Charsets.UTF_8)
-            bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() -> String(bytes, Charsets.UTF_16)
-            bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() -> String(bytes, Charsets.UTF_16)
-            else -> String(bytes, Charsets.UTF_8)
-        }
+        val text = String(bytes, if (isUtf16(bytes)) Charsets.UTF_16 else Charsets.UTF_8)
         if (!cut) return text
         val lines = text.substring(text.indexOf('\n') + 1)
         val marker = KEY_MARKER.find(lines) ?: return lines
         return if (marker.groupValues[1] == "END") lines.substring(marker.range.last + 1).trimStart() else lines
     }
 
+    /** The end of a larger file, behind the byte order mark that says how to read it. */
     private fun tail(file: Path, size: Long): ByteArray {
         if (size <= Doctor.MAX_FILE_BYTES) return Files.readAllBytes(file)
         Files.newByteChannel(file, StandardOpenOption.READ).use { channel ->
+            val buffer = ByteBuffer.allocate(MARK_BYTES + Doctor.MAX_FILE_BYTES).limit(MARK_BYTES)
+            channel.read(buffer)
+            if (!isUtf16(buffer.array())) buffer.position(0)
             channel.position(size - Doctor.MAX_FILE_BYTES)
-            val buffer = ByteBuffer.allocate(Doctor.MAX_FILE_BYTES)
+            buffer.limit(buffer.position() + Doctor.MAX_FILE_BYTES)
             while (buffer.hasRemaining()) {
                 if (channel.read(buffer) < 0) break
             }
             return buffer.array().copyOf(buffer.position())
         }
     }
+
+    private fun isUtf16(bytes: ByteArray): Boolean = bytes.size >= MARK_BYTES &&
+        ((bytes[0] == LOW && bytes[1] == HIGH) || (bytes[0] == HIGH && bytes[1] == LOW))
 
     // Inside the data folder a file keeps its relative path, so two plugins' config.yml stay apart.
     private fun nameOf(file: Path): String {
@@ -130,6 +132,9 @@ internal class SupportBundle(private val report: DoctorReport, private val dataF
 
     companion object {
         const val FOLDER = "support"
+        private const val MARK_BYTES = 2
+        private const val LOW = 0xFF.toByte()
+        private const val HIGH = 0xFE.toByte()
         private val KEY_MARKER = Regex("-----(BEGIN|END) [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----")
         private val STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
     }

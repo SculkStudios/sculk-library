@@ -103,9 +103,10 @@ why a file you named is not. The owner sends that one file instead of five paste
 Everything in it is masked first by a `Redactor`. `Redactor.default` masks what `doctor.json` masks, and in a
 `.yml` or `.yaml` file, or a backup of one, it also masks every value whose key names a secret, such as
 `password`, `token`, `webhook` or `api-key`, leaving out a whole section or multi-line value under such a key,
-however it is quoted or indented. A private key in PEM form is masked whole in every file, whatever its key is
-called. Comments outside a secret and the key order stay as written, so support sees the file the owner edits. A
-file that is not valid YAML is masked line by line, and then settings around a secret can be left out too. Tell it
+however it is quoted or indented. Settings and sections under such a key that are switched off with `#` are masked
+too. Files such as `server.properties` and `.env` are masked by key as well. A private key in PEM form is masked
+whole in every file, whatever its key is called. Other comments and the key order stay as written, so support sees
+the file the owner edits. A file that is not valid YAML is masked line by line, and then settings around a secret can be left out too. Tell it
 about secrets it cannot guess: the secret fields of a Sculk [configuration](/guides/config/) by path, and values
 the plugin holds.
 

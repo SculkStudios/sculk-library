@@ -92,6 +92,58 @@ class RedactorYamlTest {
     }
 
     @Test
+    fun `a section or a private key switched off with a hash is masked with the lines below it`() {
+        assertEquals("# tokens: <redacted>\nport: KEEP", check("# tokens:\n#   topg: SEC1\n#\n#   pmc: SEC2\nport: KEEP"))
+        check("#webhooks:\n#  - https://example.com/SEC1\n#KEEP1: 1\nport: KEEP2")
+        check("# db:\n#   host: KEEP1\n#   credentials:\n#   - SEC1\n#   - SEC2\n#   port: KEEP2\nport: KEEP3")
+        check("#credentials: |\r\n#  SEC1\r\n#  SEC2\r\n#port: KEEP1\r\nport: KEEP2")
+        check("  # - credentials: SEC1 # old\nport: KEEP")
+        check("# tokens:\n# KEEP1 are the sites you vote on\nport: KEEP2")
+        check(
+            "#signing: \"-----BEGIN PRIVATE KEY-----\n#  MIIEvQIBADANBgkqSEC1\n#  MIIEvQIBADANBgkqSEC2\n#  -----END PRIVATE KEY-----\"\nport: KEEP",
+        )
+    }
+
+    @Test
+    fun `short names of a password count as whole words, so other names that hold them stay`() {
+        for (key in listOf("pass", "db_pass", "mysql-pass", "dbPass", "MYSQL_PASS", "mail.pass", "license", "auth", "auth-key", "jwt")) {
+            check("$key: SEC1\nport: KEEP")
+        }
+        check("compass: KEEP1\nbattle-pass: KEEP2\nauthor: KEEP3\nlicenses-page: KEEP4")
+    }
+
+    @Test
+    fun `an explicit key, a key behind an alias and the keys inside a key are read as the plugin reads them`() {
+        check("? password\n# note\n: SEC1\nport: KEEP")
+        check("? {credentials: SEC1}\n: a\nport: KEEP")
+        check("name: &k credentials\n*k : SEC1\nport: KEEP")
+        check("a: &x KEEP1\n---\nx: &x SEC1\npassword: *x\nport: KEEP2")
+        check("Database:\n  DSN: SEC1\nport: KEEP", "database.dsn")
+        check("signing: \"-----BEGIN PRIVATE KEY-----\n  MIIEvQIBADANBgkqSEC1\n  -----END PRIVATE KEY-----\"\nport: KEEP")
+    }
+
+    @Test
+    fun `a secret typed without the space after its colon is masked, in a file that can be read and in one that cannot`() {
+        for (key in listOf("credentials", "tokens", "passphrase")) {
+            check("db:\n  $key:SEC1\nport: KEEP")
+            check("db:\n  $key:SEC1\n  host: KEEP1\nport: KEEP2")
+            check("host: KEEP1 $key: SEC1\nport: KEEP2")
+            check("\"$key: SEC1\nport: KEEP")
+            check("db: a: x, $key: SEC1}\nport: KEEP")
+            check("a: b: c\n  $key:\n- SEC1\n- SEC2\nport: KEEP")
+            check("$key:\u00A0SEC1\nport: KEEP")
+        }
+        assertEquals("url: https://example.com/KEEP", check("url: https://example.com/KEEP"))
+    }
+
+    @Test
+    fun `a file cut off in an escape or with a section inside itself is hidden, not a failure`() {
+        check("credentials: SEC1\nport: KEEP\nmotd: \"\\x")
+        check("credentials: SEC1\nport: KEEP\nmotd: \"\\UFFFFFFFF\"")
+        assertTimeoutPreemptively(Duration.ofSeconds(10)) { check("a: &a\n  b: *a\n  c: SEC1", "a.b", "db.b") }
+    }
+
+    @Test
     fun `a file that cannot be read as YAML hides whatever may belong to a secret`() {
         for (broken in listOf("\tbad: [", "a: b: c", "port: \"KEEP\" x")) {
             check("$broken\nlicense-key: |\nSEC1\nSEC2\nhost: KEEP")
@@ -101,6 +153,10 @@ class RedactorYamlTest {
             check("$broken\ndb: {host: a,\n  license-key: SEC1}\nhost: KEEP")
             check("$broken\ntokens:\n# main\n  a: SEC1\nhost: KEEP")
             check("$broken\nhooks:\n  - url: SEC1\n    name: KEEP", "hooks[0].url")
+            check("$broken\ncredentials: |\n  a \"SEC1\n  SEC2\nhost: KEEP")
+            check("$broken\ncredentials: &c 'SEC1\nSEC2'\nhost: KEEP")
+            check("$broken\ncredentials:\n  - SEC1\n---\nhost: KEEP")
+            check("$broken\na: {b: 1, dsn: SEC1}\nhost: KEEP", "a.dsn")
         }
     }
 
@@ -154,6 +210,10 @@ class RedactorYamlTest {
             "x://a:" + fill("a🎉"),
             "$aliases\npassword: *a40\na: *a40",
             "a: b: c\n" + fill("password: \"x\n"),
+            fill("password: a\n"),
+            fill("player:\n  token: abc\n").lines().mapIndexed { n, line -> line.replace("player", "player$n") }.joinToString("\n"),
+            fill("# tokens:\n"),
+            fill("# a:\n#  b\n"),
         )
         for (file in files) {
             assertTimeoutPreemptively(Duration.ofSeconds(20), { Redactor.default.yaml(file) }, file.take(40))

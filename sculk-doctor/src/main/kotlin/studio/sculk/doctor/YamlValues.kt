@@ -33,6 +33,8 @@ internal class YamlValues(private val keys: SecretKeys, private val credentials:
             read(text)
         } catch (_: YamlEngineException) {
             return null
+        } catch (_: NumberFormatException) {
+            return null
         }
         return roots?.let { Masking(text).apply { it.forEach(::walk) }.result() }
     }
@@ -114,7 +116,7 @@ internal class YamlValues(private val keys: SecretKeys, private val credentials:
             while (pending.isNotEmpty()) {
                 val (node, path) = pending.removeLast()
                 // Aliases of aliases multiply without end; such a file is hidden whole.
-                if (++steps > MAX_STEPS) return cut(0, text.length, Secret.REDACTED)
+                if (++steps > MAX_STEPS || (path != null && path.depth > MAX_DEPTH)) return cut(0, text.length, Secret.REDACTED)
                 when (node.kind) {
                     Kind.SCALAR -> scalar(node, path)
 
@@ -143,6 +145,9 @@ internal class YamlValues(private val keys: SecretKeys, private val credentials:
             val json = value.trimStart().firstOrNull().let { it == '{' || it == '[' } && JSON_KEY.containsMatchIn(value)
             val raw = text.substring(node.start, node.end)
             when {
+                // `password:x` without a space is one value to the reader, and a typing error to its author.
+                PAIR.find(value)?.let { keys.matches(KeyPath(it.groupValues[1], null)) } == true -> hide(node)
+
                 json && lines.flowHolds(value, path) -> hide(node)
 
                 // Folding and escapes keep the value pass from finding what it knows in the text as written.
@@ -221,7 +226,11 @@ internal class YamlValues(private val keys: SecretKeys, private val credentials:
             return stop
         }
 
-        private fun lineStart(at: Int) = maxOf(text.lastIndexOf('\n', at - 1), text.lastIndexOf('\r', at - 1)) + 1
+        private fun lineStart(at: Int): Int {
+            var start = at
+            while (start > 0 && text[start - 1] != '\n' && text[start - 1] != '\r') start--
+            return start
+        }
 
         private fun lineEnd(at: Int): Int {
             var end = at
@@ -267,6 +276,7 @@ internal class YamlValues(private val keys: SecretKeys, private val credentials:
         const val MAX_STEPS = 10_000_000
         const val MAX_DEPTH = 500
         val JSON_KEY = Regex("""[{,]\s*+"(?:\\.|[^"\\])*+"\s*+:""")
+        val PAIR = Regex("""^([\w.-]++)["']?[:=](?=\S)""")
         val SWITCHED_OFF = Regex("""^\h*+#+\h*+(?:-\h|(?:"[^"]*+"|'[^']*+'|[^\s:#]++)\h*+:(?:\h|$))""")
 
         // The limit protects servers from input of strangers; a file here was already read and is at most Doctor.MAX_FILE_BYTES.

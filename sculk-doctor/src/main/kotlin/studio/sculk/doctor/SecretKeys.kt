@@ -3,6 +3,7 @@ package studio.sculk.doctor
 /** A YAML key and the keys above it, in lower case. A list adds no key of its own. */
 internal class KeyPath(name: String, private val parent: KeyPath?) {
     val name: String = name.lowercase()
+    val depth: Int = (parent?.depth ?: 0) + 1
 
     /** The keys from the top, joined by dots and unquoted, which is how [SecretKeys] compares paths. */
     fun joined(): String {
@@ -40,10 +41,12 @@ internal class SecretKeys(private val given: List<String>, private val paths: Se
 
     private fun named(name: String): Boolean {
         val plain = squash(name)
-        return plain == "pass" || words.any { it in plain || it in name }
+        return plain.substringAfterLast('.') in WHOLE || words.any { it in plain || it in name }
     }
 
     companion object {
+        // Inside a longer name they mean something else, as in `compass` or `author`.
+        private val WHOLE = setOf("pass", "license", "licence", "auth", "jwt")
         private val SEPARATORS = Regex("[-_\\s]+")
 
         // `license_key`, `license-key` and `licensekey` are one word.

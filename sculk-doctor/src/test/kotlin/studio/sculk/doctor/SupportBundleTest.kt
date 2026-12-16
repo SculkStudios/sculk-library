@@ -162,6 +162,20 @@ class SupportBundleTest {
     }
 
     @Test
+    fun `a UTF-16 file larger than the limit is still read as one`() {
+        for (charset in listOf(Charsets.UTF_16LE, Charsets.UTF_16BE)) {
+            val file = folder.resolve("large-$charset.txt")
+            val text = "\uFEFF" + "filler line #15\n".repeat(Doctor.MAX_FILE_BYTES / 32) + "password=hunter2 end\n"
+            Files.write(file, text.toByteArray(charset))
+
+            val zip = runtime.executor.run { doctor().supportBundle(listOf(file)) }.getOrThrow()
+
+            val read = read(zip).getValue("files/large-$charset.txt")
+            assertTrue(read.startsWith("filler line #15\n") && read.endsWith("password=<redacted> end\n"), read.takeLast(80))
+        }
+    }
+
+    @Test
     fun `the whole value of a secret in a properties file is masked, and a backup of a YAML file is read as YAML`() {
         val zip = runtime.executor.run {
             doctor().supportBundle(

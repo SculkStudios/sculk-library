@@ -20,10 +20,18 @@ internal class YamlLines(private val keys: SecretKeys) {
         var secretBlock = false
         // The last line of a quoted value or a bracket that holds a secret.
         var hiddenTo = NONE
+        // Where the dashes of the lists around the current line stand.
+        val dashes = ArrayList<Int>()
         lines.forEachIndexed { n, line ->
             val indent = line.indexOfFirst { !it.isWhitespace() }.let { if (it < 0) Int.MAX_VALUE else it }
             val comment = indent < line.length && line[indent] == '#'
             val match = if (comment) null else KEY_LINE.matchEntire(line)
+            val item = !comment && ITEM.containsMatchIn(line)
+            val knownItem = item && indent in dashes
+            if (secretAt == NONE && !comment && indent != Int.MAX_VALUE) {
+                while (dashes.isNotEmpty() && (dashes.last() > indent || (!item && dashes.last() == indent))) dashes.removeLast()
+                if (item && dashes.lastOrNull() != indent) dashes += indent
+            }
             val value = match?.groupValues?.get(3) ?: ITEM.find(line)?.let { line.substring(it.value.length) } ?: line
             val keyAt = match?.groupValues?.get(1)?.length ?: indent
             val path = match?.let { found ->
@@ -44,7 +52,7 @@ internal class YamlLines(private val keys: SecretKeys) {
             }
             if (secretAt != NONE || n <= hiddenTo) {
                 val inList = secretList && indent == secretAt && ITEM.containsMatchIn(line)
-                val ends = indent <= secretAt && !inList && (path != null || ITEM.containsMatchIn(line) || DOCUMENT.matches(line))
+                val ends = indent <= secretAt && !inList && (if (item) knownItem else path != null || DOCUMENT.matches(line))
                 if (n <= hiddenTo || !ends) {
                     if (!comment && !secretBlock && indent != Int.MAX_VALUE) hiddenTo = maxOf(hiddenTo, closing(lines, n, value))
                     return@forEachIndexed
@@ -69,6 +77,18 @@ internal class YamlLines(private val keys: SecretKeys) {
                     hiddenTo = end
                     return@forEachIndexed
                 }
+            }
+            // `token:x`, `host: a token: x` and `"token: x` are typing errors, so a secret name counts wherever it stands.
+            val named = INLINE.findAll(line).firstOrNull { keys.matches(KeyPath(it.groupValues[1], null)) }
+            if (named != null) {
+                val rest = line.substring(named.range.last + 1)
+                out += line.substring(0, named.range.first) + named.value.trimEnd() + " " + Secret.REDACTED
+                masked = true
+                secretAt = keyAt
+                secretList = opens(rest)
+                secretBlock = BLOCK.matches(bare(rest))
+                hiddenTo = maxOf(hiddenTo, closing(lines, n, rest))
+                return@forEachIndexed
             }
             out += line
             if (path != null && opens(value)) parents += keyAt to path
@@ -140,6 +160,7 @@ internal class YamlLines(private val keys: SecretKeys) {
         private val FLOW_KEY = Regex(
             """[{\[,]\s*+("(?:\\.|[^"\\])*+"|'(?:''|[^'])*+'|[^\s#'":{}\[\],](?:[^:{}\[\],]|:(?![\s,\]}]|$))*+)\s*+:""",
         )
+        private val INLINE = Regex("""(?<![\w.$-])([\w.$-]++)["']?\h*+[:=]["']?\h*+""")
         private val BLOCK = Regex("""^[|>][+\-\d]*\s*(?:#.*)?$""")
         private val ITEM = Regex("""^\h*+(?:-(?:\h++|$))++""")
         private val DOCUMENT = Regex("""^(?:---|\.\.\.)(?:\s.*)?$""")
