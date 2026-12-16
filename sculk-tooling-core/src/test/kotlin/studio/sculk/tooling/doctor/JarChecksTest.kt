@@ -5,8 +5,12 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import org.objectweb.asm.ClassWriter
 import org.objectweb.asm.Opcodes
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class JarChecksTest {
     private fun bytesOf(type: Class<*>): ByteArray =
@@ -29,6 +33,31 @@ class JarChecksTest {
         assertTrue(JarChecks.onlyPackages(listOf("shop"), includeVersioned = true).run(jar).isEmpty())
         assertEquals(1, JarChecks.maxClassVersion(61, includeVersioned = true).run(jar).size)
         assertEquals(1, JarChecks.forbiddenStrings(listOf("__USER__"), includeVersioned = true).run(jar).size)
+    }
+
+    @Test
+    fun `a kept name must retain both its base class and each original override`(@TempDir directory: File) {
+        val base = "shop/Hook.class"
+        val override = "META-INF/versions/25/$base"
+        val entries = listOf(base, override).associateWith { classFile("shop/Hook", "java/lang/Object") }
+        val original = File(directory, "original.jar")
+        ZipOutputStream(original.outputStream()).use { zip ->
+            for ((path, bytes) in entries) {
+                zip.putNextEntry(ZipEntry(path))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        for (name in listOf("shop.Hook", "shop.*")) {
+            val check = JarChecks.keptNames(listOf(name), includeVersioned = true)
+            assertTrue(check.run(PluginJar.of("complete.jar", entries), original).isEmpty())
+            for (missing in entries.keys) {
+                val finished = PluginJar.of("stripped.jar", entries - missing)
+                val finding = check.run(finished, original).single()
+                assertEquals("Missing kept class file $missing.", finding.message)
+            }
+            assertTrue(JarChecks.keptNames(listOf(name)).run(PluginJar.of("base.jar", entries - override), original).isEmpty())
+        }
     }
 
     @Test

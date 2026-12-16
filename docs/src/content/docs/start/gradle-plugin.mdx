@@ -399,8 +399,9 @@ sculk {
 Two switches in `sculk { doctor { } }` widen these checks. Both default to false.
 
 - `includeVersioned.set(true)` checks classes and package paths under `META-INF/versions/<java>/`
-  too. Each override is checked separately, even when a base class has the same name. This also
-  includes module descriptors in the string and class version checks. A library
+  too. For each name selected by `keptNames`, the finished jar must contain the base class and
+  every override present in the plain plugin jar at their original paths. The string and class
+  version checks also include module descriptors. A library
   can legitimately ship an override for a newer Java release than your server runs.
 - `includeResources.set(true)` also searches non-class entries as UTF-8 for both string checks.
   A licence notice can mention a forbidden URL, and a resource can satisfy a required string

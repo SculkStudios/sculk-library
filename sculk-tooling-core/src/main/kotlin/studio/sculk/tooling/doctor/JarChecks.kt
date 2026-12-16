@@ -35,7 +35,7 @@ public class PluginJarCheck(
 
     override fun run(facts: PluginJar): List<Finding> = run(facts, null)
 
-    /** Expands kept-name wildcards against the plugin's own [original] jar when supplied. */
+    /** Uses the plugin's [original] jar to expand kept-name wildcards and identify required class files. */
     public fun run(facts: PluginJar, original: File?): List<Finding> = try {
         val messages = if (check is JarChecks.KeptNames) check.check(facts, original) else check.check(facts)
         messages.map { Finding(id, severity, it, fix) }
@@ -124,7 +124,8 @@ public object JarChecks {
     /**
      * Each of [classes] is in the jar under its own binary name, and each Bukkit event among them that is not abstract
      * keeps its static `getHandlerList()`. A name ending in `.*` stands for every class in that package and below,
-     * of which there must be at least one.
+     * of which there must be at least one. With [includeVersioned], every selected class file in the original
+     * jar must survive at its own path, including the base class and each override.
      */
     @JvmOverloads
     public fun keptNames(classes: Collection<String>, includeVersioned: Boolean = false): PluginJarCheck = builtIn(
@@ -248,15 +249,26 @@ public object JarChecks {
         fun check(jar: PluginJar, original: File?): List<String> {
             val files = jar.classes(includeVersioned).groupBy { it.name }
             val originals by lazy {
-                original?.let { file -> PluginJar.read(file).classes(includeVersioned).map { it.name }.toSortedSet() } ?: files.keys
+                original?.let { file -> PluginJar.read(file).classes(includeVersioned).groupBy({ it.name }, { it.path }).toSortedMap() }
             }
             return names.flatMap { name ->
-                val classes = if (name.endsWith(".*")) originals.filter { it.startsWith(name.dropLast(1)) } else listOf(name)
+                val classes = if (name.endsWith(".*")) {
+                    (originals?.keys ?: files.keys).filter { it.startsWith(name.dropLast(1)) }
+                } else {
+                    listOf(name)
+                }
                 if (classes.isEmpty()) {
                     listOf("No class lies under ${name.removeSuffix(".*")} under its name.")
                 } else {
                     classes.flatMap { kept ->
-                        files[kept]?.mapNotNull { handlerListProblem(jar, it) } ?: listOf("$kept is not in the jar under its name.")
+                        val expected = if (includeVersioned) originals?.get(kept).orEmpty() else emptyList()
+                        val actual = files[kept].orEmpty()
+                        if (expected.isEmpty() && actual.isEmpty()) {
+                            listOf("$kept is not in the jar under its name.")
+                        } else {
+                            val missing = expected.filterNot { it in jar.entries }
+                            missing.map { "Missing kept class file $it." } + actual.mapNotNull { handlerListProblem(jar, it) }
+                        }
                     }
                 }
             }
