@@ -283,6 +283,44 @@ suspend fun startUp(balance: CommandSpec, settings: DatabaseSettings) {
 }
 ```
 
+## Giving items with `addItem`
+
+`addItem` puts in what fits and returns the rest. Code that ignores the answer destroys a bought or won
+item when the inventory is full.
+
+**Wrong:**
+
+```kotlin nocompile
+economy.toBalance().purchase(player, price) {
+    player.inventory.addItem(sword.create())
+}
+```
+
+**Right:** `Inventories.give` drops at the player's feet what does not fit, as `/give` does.
+
+```kotlin
+import org.bukkit.entity.Player
+import studio.sculk.item.Inventories
+import studio.sculk.item.ItemSpec
+import studio.sculk.paper.purchase
+import studio.sculk.vault.Economy
+import studio.sculk.vault.toBalance
+import java.math.BigDecimal
+
+suspend fun sell(
+    economy: Economy,
+    player: Player,
+    price: BigDecimal,
+    sword: ItemSpec,
+) {
+    economy.toBalance().purchase(player, price) {
+        Inventories.give(player, sword)
+    }
+}
+```
+
+To keep the rest for later instead, `Inventories.tryGive` drops nothing and returns how many it gave.
+
 ## Registering commands through plugin.yml
 
 The Sculk Gradle plugin generates the plugin's metadata file, with no `commands:` section, and Sculk

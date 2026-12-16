@@ -182,17 +182,53 @@ then enter the player's context to hand over what they bought. If that context r
 one you name. It withdraws the price from `ExecutionContext.Async`, runs the delivery on the player's
 own thread, and deposits the price back when the player is gone before it runs or the delivery throws:
 
-```kotlin
-val economy = economy(sculk).getOrThrow()
-sculk.scope.launch {
-    val bought = economy.toBalance().purchase(player, price) {
-        player.inventory.addItem(ItemStack(Material.DIAMOND_SWORD))
-    }
-    if (bought is UndeliveredPurchase<*> && !bought.refunded) {
-        sculk.log.error(bought.message, bought.cause)
+```kotlin title="src/main/kotlin/com/example/shop/SwordShop.kt" group=shop
+package com.example.shop
+
+import org.bukkit.Material
+import org.bukkit.entity.Player
+import studio.sculk.SculkFailure
+import studio.sculk.economy.UndeliveredPurchase
+import studio.sculk.item.Inventories
+import studio.sculk.item.item
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.purchase
+import studio.sculk.text.send
+import studio.sculk.vault.Economy
+import studio.sculk.vault.EconomyFailure
+import studio.sculk.vault.toBalance
+import java.math.BigDecimal
+
+class SwordShop(
+    private val sculk: PaperRuntime,
+    private val economy: Economy,
+) {
+    private val sword = item(Material.DIAMOND_SWORD)
+
+    /** Call it from a coroutine, such as a command's body. */
+    suspend fun sell(buyer: Player, price: BigDecimal) {
+        val bought = economy.toBalance().purchase(buyer, price) {
+            Inventories.give(buyer, sword)
+        }
+        when {
+            bought is EconomyFailure -> buyer.send(
+                "<danger>You cannot pay <price>: <reason>",
+                "price" to price,
+                "reason" to bought.reason,
+            )
+            bought is UndeliveredPurchase<*> && bought.refunded -> Unit
+            bought is SculkFailure ->
+                sculk.log.error(bought.message, bought.cause)
+        }
     }
 }
 ```
+
+**Hand items over with `Inventories.give`.** It drops at the player's feet what does not fit, as `/give`
+does. `player.inventory.addItem` does not: it returns what did not fit, and a delivery that ignores the
+answer takes the money and destroys the item when the inventory is full. To refuse the sale instead, hand
+over a single item with `Inventories.tryGive` and throw when it returns 0: nothing was given, and the
+price goes back.
 
 A refused withdrawal comes back as the provider's failure, and nothing is delivered. A delivery that
 did not happen comes back as an `UndeliveredPurchase`, whose `refund` says whether the money went back;
@@ -215,36 +251,91 @@ the money was taken is unknown, so nothing is refunded. Log it and check the bal
 The same flow works for anything players spend: a plugin's own coins, tokens or vote points. Implement
 `Balance` (`studio.sculk.economy`, in `sculk-coroutines`, so it never brings Vault) over your own table,
 with the amount type your ledger keeps, and call `purchase` on it: with a `Player`, as above, or with
-the account's UUID and the `EntityRef` whose thread delivers, from a service that holds no `Player`:
+the account's UUID and the `EntityRef` whose thread delivers, from a service that holds no `Player`. Both
+calls refuse zero and less: a withdrawal of -30 from a table that subtracts would add 30 points.
 
-```kotlin
+```kotlin title="src/main/kotlin/com/example/shop/VotePoints.kt" group=shop
+package com.example.shop
+
+import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
+import studio.sculk.economy.Balance
+import studio.sculk.economy.InsufficientFunds
+import java.util.UUID
+
+/** Your own storage, one row per player. */
+interface PointsTable {
+    /** Subtracts in one guarded update; false when the row holds fewer. */
+    suspend fun spend(player: UUID, amount: Long): Boolean
+
+    suspend fun add(player: UUID, amount: Long)
+
+    suspend fun points(player: UUID): Long
+}
+
 class VotePoints(private val table: PointsTable) : Balance<Long> {
     override suspend fun withdraw(
         account: UUID,
         amount: Long,
-    ): SculkResult<Long?> =
-        if (table.spend(account, amount)) {
-            SculkResult.success(null)
-        } else {
-            InsufficientFunds(account, amount, table.points(account))
-        }
+    ): SculkResult<Long?> {
+        if (amount <= 0) return notPositive(amount)
+        if (table.spend(account, amount)) return SculkResult.success(null)
+        return InsufficientFunds(account, amount, table.points(account))
+    }
 
     override suspend fun deposit(
         account: UUID,
         amount: Long,
     ): SculkResult<Long?> {
+        if (amount <= 0) return notPositive(amount)
         table.add(account, amount)
         return SculkResult.success(null)
     }
-}
 
-val points = VotePoints(pointsTable)
-sculk.scope.launch {
-    val bought = points.purchase(player.uniqueId, player.ref, price = 30L) {
-        player.inventory.addItem(ItemStack(Material.DIAMOND))
+    private fun notPositive(amount: Long) =
+        SculkFailure.InvalidInput("Amount", "a positive amount", "$amount")
+}
+```
+
+```kotlin title="src/main/kotlin/com/example/shop/DiamondShop.kt" group=shop
+package com.example.shop
+
+import org.bukkit.Material
+import org.bukkit.entity.Player
+import studio.sculk.SculkFailure
+import studio.sculk.economy.InsufficientFunds
+import studio.sculk.economy.UndeliveredPurchase
+import studio.sculk.economy.purchase
+import studio.sculk.item.Inventories
+import studio.sculk.item.item
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.ref
+import studio.sculk.text.send
+
+class DiamondShop(
+    private val sculk: PaperRuntime,
+    private val points: VotePoints,
+) {
+    private val diamond = item(Material.DIAMOND)
+
+    suspend fun sell(buyer: Player) {
+        val bought = points.purchase(buyer.uniqueId, buyer.ref, PRICE) {
+            Inventories.give(buyer, diamond)
+        }
+        when {
+            bought is InsufficientFunds<*> -> buyer.send(
+                "<danger>A diamond costs <price> points; you have <held>.",
+                "price" to PRICE,
+                "held" to bought.available,
+            )
+            bought is UndeliveredPurchase<*> && bought.refunded -> Unit
+            bought is SculkFailure ->
+                sculk.log.error(bought.message, bought.cause)
+        }
     }
-    if (bought is UndeliveredPurchase<*> && !bought.refunded) {
-        sculk.log.error(bought.message, bought.cause)
+
+    private companion object {
+        const val PRICE = 30L
     }
 }
 ```

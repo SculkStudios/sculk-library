@@ -37,18 +37,33 @@ Each `Vote` carries the list's service name, the username typed on the list, the
 the server knows that name, the address and timestamp the list sent, and when the vote arrived. A
 vote is reported once and not kept:
 
-```kotlin
-votes.observe { vote ->
-    val voter = vote.uniqueId?.let { Bukkit.getPlayer(it) } ?: return@observe
-    withEntity(voter) {
-        voter.inventory.addItem(ItemStack(Material.DIAMOND))
-        voter.send(
-            "<primary>Thanks for voting on <list>!",
-            "list" to vote.service,
-        )
+```kotlin title="src/main/kotlin/com/example/shop/VoteRewards.kt" group=shop
+package com.example.shop
+
+import org.bukkit.Bukkit
+import org.bukkit.Material
+import studio.sculk.item.Inventories
+import studio.sculk.item.item
+import studio.sculk.paper.withEntity
+import studio.sculk.text.send
+import studio.sculk.votifier.Votes
+
+fun rewardVoters(votes: Votes) {
+    val reward = item(Material.DIAMOND)
+    votes.observe { vote ->
+        val voter = vote.uniqueId?.let(Bukkit::getPlayer) ?: return@observe
+        withEntity(voter) {
+            Inventories.give(voter, reward)
+            voter.send(
+                "<primary>Thanks for voting on <list>!",
+                "list" to vote.service,
+            )
+        }
     }
 }
 ```
+
+`Inventories.give` drops at the voter's feet what does not fit; `inventory.addItem` would lose it.
 
 `listen` runs on the thread delivering the vote and must return quickly; `observe` starts after every
 listener, in `Global` on a server (`Async` under a NuVotifier fork that fires its event asynchronously)
