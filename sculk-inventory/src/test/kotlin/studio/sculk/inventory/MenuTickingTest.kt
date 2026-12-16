@@ -193,4 +193,91 @@ class MenuTickingTest {
         server.tick()
         assertEquals(listOf("<shop_coins> coins"), built, "only the menu showing the coins rebuilt")
     }
+
+    @Test
+    fun `a placeholder change rebuilds only the slots that show it, and refresh rebuilds them all`() {
+        val registry = PlaceholderRegistry(server.scope("placeholders"))
+        val balance = registry.global("shop:coins", refresh = Refresh.UntilInvalidated) { 5 }
+        registry.global("shop:gems", refresh = Refresh.UntilInvalidated) { 1 }
+        val shop = menu<Int>(MenuLayout.chest(6)) {
+            placeholders(registry)
+            render {
+                slot(0, item(Material.GOLD_INGOT) { name = "<shop_coins> coins" })
+                slot(1, item(Material.EMERALD) { name = "<shop_gems> gems" })
+                (2 until 54).forEach { slot(it, item(Material.STONE) { name = "Pane $it" }) }
+            }
+        }
+        val session = menus.show(steve.player, shop, 0)
+        server.tick()
+        assertEquals(54, built.size)
+
+        built.clear()
+        balance.invalidate()
+        server.tick()
+        assertEquals(listOf("<shop_coins> coins"), built)
+
+        built.clear()
+        session.refresh()
+        assertEquals(54, built.size)
+    }
+
+    @Test
+    fun `a placeholder change also draws what the render now reads differently, and follows a tag to its new slot`() {
+        val registry = PlaceholderRegistry(server.scope("placeholders"))
+        val balance = registry.global("shop:coins", refresh = Refresh.UntilInvalidated) { 5 }
+        var place = 0
+        val wallet = menu<Int>(MenuLayout.chest(1)) {
+            placeholders(registry)
+            render {
+                slot(place, item(Material.GOLD_INGOT) { name = "<shop_coins> coins" })
+                slot(8, item(Material.STONE) { name = "Moved $place" })
+            }
+        }
+        menus.show(steve.player, wallet, 0)
+        server.tick()
+
+        built.clear()
+        place = 3
+        balance.invalidate()
+        server.tick()
+        assertEquals(setOf("<shop_coins> coins", "Moved 3"), built.toSet())
+
+        built.clear()
+        balance.invalidate()
+        server.tick()
+        assertEquals(listOf("<shop_coins> coins"), built)
+    }
+
+    @Test
+    fun `a placeholder only the title shows reopens the window, and one only an item shows leaves the title alone`() {
+        val registry = PlaceholderRegistry(server.scope("placeholders"))
+        var coins = 5
+        var titles = 0
+        val balance = registry.global("shop:coins", refresh = Refresh.UntilInvalidated) { coins }
+        val gems = registry.global("shop:gems", refresh = Refresh.UntilInvalidated) { 1 }
+        registry.global("shop:day", refresh = Refresh.UntilInvalidated) { "day ${++titles}" }
+        val wallet = menu<Int>(MenuLayout.chest(1)) {
+            placeholders(registry)
+            title("Coins <shop_coins>")
+            render {
+                slot(0, item(Material.EMERALD) { name = "<shop_gems> gems" })
+                slot(1, item(Material.STONE) { name = "Stone" })
+            }
+        }
+        menus.show(steve.player, wallet, 0)
+        server.tick()
+        val first = steve.menu
+
+        // The title's value is stale but nobody said so: a change of another placeholder does not look at it.
+        coins = 6
+        built.clear()
+        gems.invalidate()
+        repeat(2) { server.tick() }
+        assertSame(first, steve.menu)
+        assertEquals(listOf("<shop_gems> gems"), built)
+
+        balance.invalidate()
+        repeat(2) { server.tick() }
+        assertEquals("Coins 6", server.inventories.last().title?.toPlainText())
+    }
 }

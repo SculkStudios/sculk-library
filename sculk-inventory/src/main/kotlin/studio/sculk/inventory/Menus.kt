@@ -307,7 +307,7 @@ public class Menus internal constructor(
             if (only == null) watching.values.forEach { tell(it, tag) } else watching[only]?.let { tell(it, tag) }
         }
 
-        private fun tell(sessions: Set<MenuSession<*>>, tag: String) = sessions.forEach { if (tag in it.showing) it.refresh() }
+        private fun tell(sessions: Set<MenuSession<*>>, tag: String) = sessions.forEach { if (tag in it.showing) it.changed(tag) }
 
         fun add(session: MenuSession<*>) {
             watching.computeIfAbsent(session.player.uniqueId) { ConcurrentHashMap.newKeySet() } += session
@@ -570,6 +570,13 @@ public class MenuSession<S : Any> internal constructor(
         }
     }
 
+    /** Draws the current state again after the placeholder [tag] changed, rebuilding only the items and the title that show it. */
+    internal fun changed(tag: String) {
+        onPlayer(later = false) {
+            if (isOpen) repaint(tag = tag) else missed = true
+        }
+    }
+
     /**
      * Draws the current state again on the player's thread, writing only slots whose item changed: for a
      * render that reads a list outside the state, such as a [MenuRender.scroll] source, after the list changed.
@@ -806,17 +813,23 @@ public class MenuSession<S : Any> internal constructor(
 
     // Draws at once, so a second click in this tick finds the new render's handlers; Paper cannot
     // retitle or resize an open inventory, so a new title or layout reopens the view after this tick's click.
-    private fun repaint(rebuild: Boolean = false) {
+    // With [rebuild] every item is built again, with [tag] those that showed this placeholder.
+    private fun repaint(rebuild: Boolean = false, tag: String? = null) {
         draws++
         val render = menu.draw(current, player, history, ticks)
         if (render.layout == layout) {
-            draw(render, resolver(), rebuild)
+            val again = when {
+                rebuild -> render.icons
+                tag != null -> render.icons.filterKeys { slot -> slotTags[slot]?.contains(tag) == true }
+                else -> emptyMap()
+            }
+            draw(render, resolver(), again)
         } else {
             // The window cannot show the new layout's slots: until it reopens, no click acts on a state it does not show.
             handlers = emptyMap()
         }
         scheduleTicks()
-        reopenIfChanged(rebuild)
+        reopenIfChanged(values = rebuild || (tag != null && tag in titleTags))
     }
 
     // With [values], the title is also rendered again, as the placeholders in it may read differently now.
@@ -852,11 +865,11 @@ public class MenuSession<S : Any> internal constructor(
         if (onScreen()?.session === this) player.closeInventory()
     }
 
-    // A rebuild writes every drawn slot again, and still empties the slots the new render no longer draws.
-    private fun draw(render: MenuRender<S>, resolver: TagResolver, rebuild: Boolean = false) {
+    // Writes the slots whose item changed, empties those the new render no longer draws, and builds the items of [again] anew.
+    private fun draw(render: MenuRender<S>, resolver: TagResolver, again: Map<Int, ItemSpec> = emptyMap()) {
         val inventory = holder?.contents ?: return
         menus.requireOwner(player, "Drawing a menu")
-        val writes = if (rebuild) diff(rendered, render.icons) + render.icons else diff(rendered, render.icons)
+        val writes = diff(rendered, render.icons) + again
         val used = HashSet<String>()
         val recording = recording(resolver, used)
         writes.forEach { (slot, item) ->

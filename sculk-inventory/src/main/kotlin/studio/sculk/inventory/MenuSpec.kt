@@ -645,7 +645,8 @@ public class MenuBuilder<S : Any> internal constructor(private val layout: MenuL
     /**
      * Placeholders from [registry] in this player's titles and items, redrawn when a value the menu shows changes:
      * an item or title that showed `<balance>` is rebuilt when `balance` is invalidated for this player or for
-     * everyone, and nothing is rebuilt for a placeholder the menu does not show.
+     * everyone, and nothing is rebuilt for a placeholder the menu does not show. The menu's other items keep what
+     * they showed; [MenuSession.refresh] rebuilds them all.
      */
     @SculkExperimental
     public fun placeholders(registry: PlaceholderRegistry) {

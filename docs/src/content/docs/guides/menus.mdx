@@ -472,10 +472,11 @@ val crate = menu<Crate>(MenuLayout.chest(3)) {
 - `animate(slot, frames, everyTicks)` shows the frames in turn as `ticks` advance; a click runs whichever
   frame is shown.
 - `placeholders(registry)` fills a `PlaceholderRegistry`'s placeholders into titles and items, and
-  rebuilds the items when a value the menu showed changes: `balance.invalidate(player)` rebuilds that
-  player's menu, a change for everyone rebuilds every menu that showed it, and nothing is rebuilt for a
-  placeholder the menu does not show. The menu records which tags each render resolved, the same way the
-  HUD and scenes do. A title that shows a changed value opens the window again, at most once a second.
+  rebuilds the items that showed a value when it changes: `balance.invalidate(player)` rebuilds them in that
+  player's menu, a change for everyone in every menu that showed it, and nothing is rebuilt for a
+  placeholder the menu does not show. The menu records which tags each slot resolved, the same way the
+  HUD and scenes do. Items that show other values, or none, are left as they are; `refresh()` rebuilds
+  them all. A title that shows a changed value opens the window again, at most once a second.
 - `FakeMenu.tick(n)` lets ticks pass in a test and redraws as a server would.
 
 The interval may follow the state: `tickEvery { state -> }` returns the ticks until the next draw, and
