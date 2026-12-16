@@ -32,10 +32,11 @@ internal class MiniPlaceholdersAdapter(private val trusted: Set<String>) : MiniP
                 namespace,
             )
         }
-        if (MiniPlaceholders.expansionByName(namespace) != null) {
+        if (!export.follow()) {
             return SculkFailure.InvalidInput("MiniPlaceholders expansion", "a name no other expansion holds", namespace)
         }
         val following = registry.onRegister { if (it.key.namespace == namespace) export.follow() }
+        // For one registered since the first look and before the listener.
         export.follow()
         return SculkResult.success(
             SculkHandle.once {
@@ -63,18 +64,24 @@ private class FollowingExpansion(private val registry: PlaceholderRegistry, priv
 
     fun names(): List<SculkPlaceholder<*>> = registry.registered.filter { it.key.namespace == namespace }
 
+    /** Brings the expansion up to date; false when another plugin's holds the name, which is left alone. */
     @Synchronized
-    fun follow() {
-        if (closed) return
+    fun follow(): Boolean {
+        if (closed) return true
         val placeholders = names()
         val wanted = placeholders.mapTo(HashSet()) { it.key.name to it.javaClass }
-        if (expansion != null && held.containsAll(wanted)) return
+        if (expansion != null && held.containsAll(wanted)) return true
         val next = build(placeholders)
         // Two expansions of one name are equal, so the old one has to go before the new one is accepted.
         leave()
-        next.register()
+        try {
+            next.register()
+        } catch (_: IllegalStateException) {
+            return false
+        }
         expansion = next
         held = wanted
+        return true
     }
 
     @Synchronized
@@ -84,7 +91,8 @@ private class FollowingExpansion(private val registry: PlaceholderRegistry, priv
     }
 
     private fun leave() {
-        expansion?.let { if (it.registered()) it.unregister() }
+        // By identity: another plugin's expansion of this name is equal to this one.
+        expansion?.let { if (MiniPlaceholders.expansionByName(namespace) === it) it.unregister() }
         expansion = null
     }
 

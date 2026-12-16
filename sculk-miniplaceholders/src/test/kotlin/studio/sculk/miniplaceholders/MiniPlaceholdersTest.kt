@@ -161,6 +161,18 @@ class MiniPlaceholdersTest {
     }
 
     @Test
+    fun `an export leaves another plugin's expansion that took its name alone`() {
+        registry.global("taken:one") { 1 }
+        export("taken")
+        checkNotNull(MiniPlaceholders.expansionByName("taken")).unregister()
+        val theirs = Expansion.builder("taken").globalPlaceholder("own") { _, _ -> null }.build()
+        theirs.register()
+        cleanup += theirs::unregister
+        registry.global("taken:two") { 2 }
+        assertSame(theirs, MiniPlaceholders.expansionByName("taken"))
+    }
+
+    @Test
     fun `the fake lists what its exports hold now`() {
         val fake = FakeMiniPlaceholders()
         val one = registry.global("fake:one") { 1 }
