@@ -16,7 +16,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 /**
  * A [Prompts] without a server: every question waits in [open] until the test answers it as the player would.
  * Answers go through the same rules a server applies: a text answer the question refuses leaves it open, and an
- * option the question does not offer throws. The timeout is not modelled; cancel with [Answer.Reason.TIMED_OUT].
+ * option the question does not offer throws. A second question to a player replaces the one they had open, which
+ * ends with [Answer.Reason.REPLACED]. The timeout is not modelled; cancel with [Answer.Reason.TIMED_OUT].
  * The players in [bedrock] are asked through Bedrock forms, as [Prompts.usesBedrockForms] answers. `FakePlayer` in
  * `sculk-testkit-paper` is a player to ask.
  *
@@ -138,6 +139,7 @@ public class FakePrompts(bedrock: Collection<UUID> = emptyList()) : Prompts {
 
     // Cancelling the caller ends the question as closing the surface would.
     private suspend fun <T> wait(asked: Asked<T>): Answer<T> {
+        open.filter { it.player == asked.player }.forEach { it.cancel(Answer.Reason.REPLACED) }
         all += asked
         try {
             return asked.outcome.await()

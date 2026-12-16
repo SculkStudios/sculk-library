@@ -421,7 +421,8 @@ chunk would do with `scene.markSpawned(true)` or `markSpawned(false)`.
 
 - `FakeScenes(placeholders, perViewerForEveryone = true)` stands for a `Scenes` given a `ViewerTexts`,
   and `textOf(node, viewer)` renders per-viewer text for anyone.
-- `scene.click(SceneClick(...))` calls a node's click handler as a server would.
+- `scene.click(SceneClick(...))` calls a node's click handler as a server would, and returns false for a player
+  the scene is hidden from. It does not model the cooldown between clicks.
 - `scene.animations` lists every animation started, with its track.
 - `PacketSceneTexts(packets, scope)` runs over `FakePackets` without a server, so you can check what
   each viewer's client receives; report a player leaving with `left(viewer)`. Without a server it

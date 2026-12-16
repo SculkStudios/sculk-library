@@ -167,9 +167,11 @@ public class FakeScene internal constructor(
 
     /**
      * Calls the handler of [click]'s node as a server would when its player clicks; false when that
-     * node has no handler. The test plays the player's thread.
+     * node has no handler or the scene is hidden from the player. The test plays the player's thread. The
+     * cooldown between two clicks is not modelled.
      */
     public fun click(click: SceneClick): Boolean {
+        if (!isShownTo(click.player)) return false
         val handler = clicks[click.node] ?: return false
         handler(click)
         return true

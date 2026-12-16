@@ -828,8 +828,9 @@ using them needs a server or a mock of one.
 It renders item specs, not item stacks, so the player is only handed to handlers. A handler's
 failure is thrown from `click`. Give `FakeMenu` a scope to run what handlers `launch` and
 `launchExclusive` there, as `runTest` gives one; without a scope, `launch` throws
-`UnsupportedOperationException`. `tick(n)` runs `onTick` and the state's interval, and `leftWith`
-records the reason `onLeave` saw.
+`UnsupportedOperationException`. As on a server, that work outlives the menu and ends when the player
+leaves or the plugin stops: `leave(MenuLeaveReason.LEFT)` cancels it. `tick(n)` runs `onTick` and the
+state's interval, and `leftWith` records the reason `onLeave` saw.
 
 `FakePlayer` (in `sculk-testkit-paper`, package `studio.sculk.testkit.paper`) is a `Player` that
 answers its name, UUID, permissions, messages and sounds, and refuses anything else with a message
