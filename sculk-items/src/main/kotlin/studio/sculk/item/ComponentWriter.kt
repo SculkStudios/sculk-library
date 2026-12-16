@@ -42,7 +42,8 @@ import io.papermc.paper.datacomponent.item.consumable.ConsumeEffect as PaperCons
 /** Writes the components every supported version has, with [NewerApi] for the members that differ. */
 @OptIn(SculkExperimental::class)
 internal object ComponentWriter {
-    private val BLOCK_ENTITY_DATA: Key = Key.key("minecraft:block_entity_data")
+    // A spawner draws its hint, and a painting in creative its random variant, without the component that hides the line.
+    private val DRAWN_WHILE_ABSENT: List<Key> = listOf("block_entity_data", "painting/variant").map { Key.key("minecraft", it) }
 
     // The lore itself, the component that does the hiding, and those most stacks carry that never draw a line.
     private val LINELESS: Set<Key> = setOf(
@@ -98,8 +99,8 @@ internal object ComponentWriter {
      */
     fun vanillaLines(stack: ItemStack): Set<DataComponentType> {
         val types = stack.dataTypes.filterTo(LinkedHashSet()) { it.key() !in LINELESS }
-        // A spawner draws its hint whether or not the stack carries the component that hides it.
-        registry(RegistryKey.DATA_COMPONENT_TYPE).get(BLOCK_ENTITY_DATA)?.let { types += it }
+        val known = registry(RegistryKey.DATA_COMPONENT_TYPE)
+        DRAWN_WHILE_ABSENT.mapNotNullTo(types) { known.get(it) }
         return types
     }
 

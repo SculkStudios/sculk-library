@@ -411,6 +411,7 @@ internal class ComponentChecks(private val server: Server, private val verdict: 
                 Material.SPAWNER,
                 Material.MUSIC_DISC_CAT,
                 Material.BUNDLE,
+                Material.PAINTING,
             )
             val shown = types.map { type ->
                 val spec = item(type) {
