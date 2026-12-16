@@ -131,8 +131,11 @@ public class PaperRuntime internal constructor(
     }
 
     override fun afterClose() {
-        executor.shutdown()
-        PluginCoroutines.release(plugin, log)
+        try {
+            executor.shutdown()
+        } finally {
+            PluginCoroutines.release(plugin, log)
+        }
     }
 }
 

@@ -122,6 +122,7 @@ public class TaskTracker(private val description: String, private val recordSite
     /** Refuses new work, cancels every pending task and retires it. Called once, when the runtime closes. */
     public fun shutdown() {
         closed = true
-        live.toList().forEach(Task::cancelAndRetire)
+        // Not toList(), which reads the size first and fails when the only task ends before it reads that.
+        ArrayList(live).forEach(Task::cancelAndRetire)
     }
 }

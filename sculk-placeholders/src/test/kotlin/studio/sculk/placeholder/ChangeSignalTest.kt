@@ -8,7 +8,9 @@ import studio.sculk.execution.SculkScope
 import studio.sculk.getOrNull
 import studio.sculk.testkit.FakeClock
 import studio.sculk.testkit.FakeExecutor
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.seconds
@@ -228,5 +230,25 @@ class ChangeSignalTest {
         dependent.close()
         source.invalidate()
         assertEquals(listOf(PlaceholderChange.Everyone(source.key)), changes)
+    }
+
+    @Test
+    fun `a registry closing as its last placeholder and listener end by themselves still closes`() {
+        repeat(3_000) { round ->
+            val registry = PlaceholderRegistry(scope, clock)
+            val last = registry.global("x:last") { 1 }
+            val listener = registry.onChange { }
+            val start = CyclicBarrier(3)
+            val ending = listOf(last::close, listener::close).map { end ->
+                CompletableFuture.runAsync {
+                    start.await()
+                    end()
+                }
+            }
+            start.await()
+            registry.close()
+            ending.forEach { it.get(10, TimeUnit.SECONDS) }
+            assertEquals(emptyList<SculkPlaceholder<*>>(), registry.registered, "round $round")
+        }
     }
 }

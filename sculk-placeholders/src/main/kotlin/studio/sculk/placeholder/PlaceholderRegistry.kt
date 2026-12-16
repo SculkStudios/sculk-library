@@ -87,7 +87,7 @@ public class PlaceholderRegistry(
     }
 
     /** Every open placeholder, ordered by tag: for listing, or for a bridge to another placeholder plugin. */
-    public val registered: List<SculkPlaceholder<*>> get() = byTag.values.sortedBy { it.key.tag }
+    public val registered: List<SculkPlaceholder<*>> get() = ArrayList(byTag.values).sortedBy { it.key.tag }
 
     /** Global placeholders only, for templates with no audience such as a console line or a server list message. */
     public fun resolver(): TagResolver = BoundResolver(this, Bound(null, null, null))
@@ -252,9 +252,10 @@ public class PlaceholderRegistry(
         val open = synchronized(lock) {
             if (closed) return
             closed = true
-            byTag.values.toList()
+            // Not toList(), which reads the size first and fails when the only element leaves before it reads that.
+            ArrayList(byTag.values)
         }
-        val listening = listeners.toList()
+        val listening = ArrayList(listeners)
         listeners.clear()
         listening.forEach { it.handle?.close() }
         snapshots.forEach(AudienceSnapshot<*>::close)

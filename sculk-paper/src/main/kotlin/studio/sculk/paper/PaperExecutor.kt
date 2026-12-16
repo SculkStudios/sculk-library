@@ -165,8 +165,11 @@ public class PaperExecutor(
 
     /** Retires every pending task and refuses new ones. Called once, when the runtime closes. */
     public fun shutdown() {
-        tasks.shutdown()
-        timer.shutdownNow()
+        try {
+            tasks.shutdown()
+        } finally {
+            timer.shutdownNow()
+        }
     }
 
     /** Tasks scheduled and not yet finished, for diagnostics and leak tests. */
