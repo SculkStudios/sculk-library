@@ -1,0 +1,88 @@
+{
+  "description": "Keys of the older format: no SLK- prefix → legacy; trim and ASCII upper-case only, no alias mapping.",
+  "cases": [
+    {
+      "name": "20 characters A–Z0–9",
+      "kind": "key",
+      "input": "ABCD1234EFGH5678WXYZ",
+      "expected": {
+        "ok": true,
+        "class": "legacy",
+        "normalised": "ABCD1234EFGH5678WXYZ",
+        "key_fp": "ce7997a3e13b"
+      }
+    },
+    {
+      "name": "lower case",
+      "kind": "key",
+      "input": "abcd1234efgh5678wxyz",
+      "expected": {
+        "ok": true,
+        "class": "legacy",
+        "normalised": "ABCD1234EFGH5678WXYZ",
+        "key_fp": "ce7997a3e13b"
+      }
+    },
+    {
+      "name": "O, I and L are kept",
+      "kind": "key",
+      "input": "OILO1234OILO5678OILO",
+      "expected": {
+        "ok": true,
+        "class": "legacy",
+        "normalised": "OILO1234OILO5678OILO",
+        "key_fp": "9161cd152a97"
+      }
+    },
+    {
+      "name": "inner space is kept",
+      "kind": "key",
+      "input": "ABCD 1234",
+      "expected": {
+        "ok": true,
+        "class": "legacy",
+        "normalised": "ABCD 1234",
+        "key_fp": "7f83553fbe81"
+      }
+    },
+    {
+      "name": "SLK without the dash is legacy",
+      "kind": "key",
+      "input": "SLK TESTTEST",
+      "expected": {
+        "ok": true,
+        "class": "legacy",
+        "normalised": "SLK TESTTEST",
+        "key_fp": "5eae1c88b90d"
+      }
+    },
+    {
+      "name": "trimmed",
+      "kind": "key",
+      "input": "  ABCD1234EFGH5678WXYZ\n",
+      "expected": {
+        "ok": true,
+        "class": "legacy",
+        "normalised": "ABCD1234EFGH5678WXYZ",
+        "key_fp": "ce7997a3e13b"
+      }
+    },
+    {
+      "name": "non-ASCII",
+      "kind": "key",
+      "input": "ABCD1234EFGH5678WXYÄ",
+      "expected": {
+        "ok": false,
+        "reason": "not_printable_ascii"
+      }
+    },
+    {
+      "name": "fingerprint of an already-normalised string",
+      "kind": "fingerprint",
+      "input": "SLK-1234-ABCD-5678",
+      "expected": {
+        "key_fp": "b79c0476d521"
+      }
+    }
+  ]
+}

@@ -106,6 +106,7 @@ fireworks.
 | `sculk-doctor` | Runtime Doctor: checks SD101–SD110 over facts read from the live server, `/sculk doctor`, `doctor.json`, support bundles, a startup summary (ADR-0052) | commands, platform-api | snakeyaml-engine | yes | done |
 | `sculk-doctor-paper` | Fact source and `PaperRuntime.doctor()` for Paper, Folia and Canvas | doctor, paper | paper-api (compileOnly) | no | done |
 | `sculk-doctor-velocity` | Fact source and `VelocityRuntime.doctor()` | doctor, velocity | velocity-api (compileOnly) | no | done |
+| `sculk-licensing` | Licence checks at startup, offline leases, automatic renewal and Doctor diagnostics (ADR-0065) | platform-api, config | kotlinx-serialization-json | yes | done: experimental |
 | `sculk-updates` | Opt-in update checks against Modrinth, Hangar or GitHub, logged once per version and offered to permitted players (ADR-0060) | text, permissions, platform-api | kotlinx-serialization-json | yes | done: experimental |
 | `sculk-updates-paper` | `UpdateNotices.greetOnJoin(runtime)`: permitted players hear about an update as they join, once per version | updates, paper | paper-api (compileOnly) | no | done: experimental |
 | `sculk-games` | Minigames as typed states: per-state scopes, countdowns with a minimum-player rule, joins and refusals, rejoin policies, teams, pools of concurrent games fed by a queue, `GameTester` on a fake clock | coroutines, events, testkit (compileOnly) | adventure-api (compileOnly) | yes | done: experimental |

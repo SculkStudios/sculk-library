@@ -83,3 +83,4 @@ consequences matter more than exhaustive option surveys.
 | 0062 | [Releases on Maven Central and repo.sculk.studio](0062-maven-central-and-repo-sculk-studio.md) | Accepted |
 | 0063 | [A shared Sculk runtime plugin for Velocity](0063-shared-velocity-runtime-plugin.md) | Accepted |
 | 0064 | [Annotation frontends for commands and listeners, compiled by KSP](0064-annotation-codegen.md) | Accepted |
+| 0065 | [A licence client for paid plugins](0065-licence-client.md) | Proposed |

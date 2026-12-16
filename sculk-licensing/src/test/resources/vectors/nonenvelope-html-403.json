@@ -1,0 +1,34 @@
+{
+  "description": "A Cloudflare-style HTML page at a verdict status: LK-21.",
+  "cases": [
+    {
+      "name": "HTML 403",
+      "kind": "response",
+      "context": {
+        "roots": {
+          "test-root-1": "u0l1nGQnGrcJWFTgiTsDan8GRqCpSmXJmKJScJPo6WE",
+          "test-root-2": "ICcNPPA_v_XbrVE-lkCXGGRGh-FQyPC-J11rNeo7R3w"
+        },
+        "revoked_kids": [],
+        "required_env": "test",
+        "now": 1765800005
+      },
+      "request": {
+        "nonce": "x9Fq2LbT7sVn0Yc4HdW1Ag",
+        "install_id": "mK3vQ0r1p9yJx2Lw8T5aZg",
+        "product": "daisyvotes",
+        "key_fp": "866fcd02d4fa",
+        "major": 3
+      },
+      "response": {
+        "status": 403,
+        "body": "<!DOCTYPE html><html><head><title>Attention Required! | Cloudflare</title></head><body><h1>Sorry, you have been blocked</h1></body></html>"
+      },
+      "expected": {
+        "outcome": "untrusted",
+        "lk": "LK-21",
+        "revoked_kids": []
+      }
+    }
+  ]
+}

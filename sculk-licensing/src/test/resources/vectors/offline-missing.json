@@ -1,0 +1,30 @@
+{
+  "description": "No stored lease: LK-05.",
+  "cases": [
+    {
+      "name": "nothing stored",
+      "kind": "offline",
+      "context": {
+        "roots": {
+          "test-root-1": "u0l1nGQnGrcJWFTgiTsDan8GRqCpSmXJmKJScJPo6WE",
+          "test-root-2": "ICcNPPA_v_XbrVE-lkCXGGRGh-FQyPC-J11rNeo7R3w"
+        },
+        "revoked_kids": [],
+        "required_env": "test",
+        "now": 1765800008
+      },
+      "binding": {
+        "install_id": "mK3vQ0r1p9yJx2Lw8T5aZg",
+        "product": "daisyvotes",
+        "key_fp": "866fcd02d4fa",
+        "major": 3
+      },
+      "stored": null,
+      "state": null,
+      "expected": {
+        "outcome": "denied",
+        "lk": "LK-05"
+      }
+    }
+  ]
+}

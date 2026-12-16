@@ -1,0 +1,92 @@
+{
+  "description": "Refusal-shaped answers without a valid signature are never a refusal.",
+  "cases": [
+    {
+      "name": "unsigned 403 error body",
+      "kind": "response",
+      "context": {
+        "roots": {
+          "test-root-1": "u0l1nGQnGrcJWFTgiTsDan8GRqCpSmXJmKJScJPo6WE",
+          "test-root-2": "ICcNPPA_v_XbrVE-lkCXGGRGh-FQyPC-J11rNeo7R3w"
+        },
+        "revoked_kids": [],
+        "required_env": "test",
+        "now": 1765800005
+      },
+      "request": {
+        "nonce": "x9Fq2LbT7sVn0Yc4HdW1Ag",
+        "install_id": "mK3vQ0r1p9yJx2Lw8T5aZg",
+        "product": "daisyvotes",
+        "key_fp": "866fcd02d4fa",
+        "major": 3
+      },
+      "response": {
+        "status": 403,
+        "body": "{\"error\":{\"code\":\"key_revoked\",\"request_id\":\"r1\"}}"
+      },
+      "expected": {
+        "outcome": "untrusted",
+        "lk": "LK-21",
+        "revoked_kids": []
+      }
+    },
+    {
+      "name": "unsigned 404 error body",
+      "kind": "response",
+      "context": {
+        "roots": {
+          "test-root-1": "u0l1nGQnGrcJWFTgiTsDan8GRqCpSmXJmKJScJPo6WE",
+          "test-root-2": "ICcNPPA_v_XbrVE-lkCXGGRGh-FQyPC-J11rNeo7R3w"
+        },
+        "revoked_kids": [],
+        "required_env": "test",
+        "now": 1765800005
+      },
+      "request": {
+        "nonce": "x9Fq2LbT7sVn0Yc4HdW1Ag",
+        "install_id": "mK3vQ0r1p9yJx2Lw8T5aZg",
+        "product": "daisyvotes",
+        "key_fp": "866fcd02d4fa",
+        "major": 3
+      },
+      "response": {
+        "status": 404,
+        "body": "{\"error\":{\"code\":\"key_unknown\",\"request_id\":\"r1\"}}"
+      },
+      "expected": {
+        "outcome": "untrusted",
+        "lk": "LK-21",
+        "revoked_kids": []
+      }
+    },
+    {
+      "name": "unsigned 409 error body",
+      "kind": "response",
+      "context": {
+        "roots": {
+          "test-root-1": "u0l1nGQnGrcJWFTgiTsDan8GRqCpSmXJmKJScJPo6WE",
+          "test-root-2": "ICcNPPA_v_XbrVE-lkCXGGRGh-FQyPC-J11rNeo7R3w"
+        },
+        "revoked_kids": [],
+        "required_env": "test",
+        "now": 1765800005
+      },
+      "request": {
+        "nonce": "x9Fq2LbT7sVn0Yc4HdW1Ag",
+        "install_id": "mK3vQ0r1p9yJx2Lw8T5aZg",
+        "product": "daisyvotes",
+        "key_fp": "866fcd02d4fa",
+        "major": 3
+      },
+      "response": {
+        "status": 409,
+        "body": "{\"error\":{\"code\":\"activation_limit\",\"request_id\":\"r1\"}}"
+      },
+      "expected": {
+        "outcome": "untrusted",
+        "lk": "LK-21",
+        "revoked_kids": []
+      }
+    }
+  ]
+}

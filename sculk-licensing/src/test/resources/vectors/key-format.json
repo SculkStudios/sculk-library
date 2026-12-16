@@ -1,0 +1,188 @@
+{
+  "description": "SLK key classification, normalisation, check group and key_fp.",
+  "cases": [
+    {
+      "name": "fixed test key",
+      "kind": "key",
+      "input": "SLK-TESTTEST-7GADKPWKYVPRA12R8WVVP4401QBB",
+      "expected": {
+        "ok": true,
+        "class": "slk",
+        "normalised": "SLK-TESTTEST-7GADKPWKYVPRA12R8WVVP4401QBB",
+        "key_id": "TESTTEST",
+        "key_fp": "866fcd02d4fa"
+      }
+    },
+    {
+      "name": "key with 0 and 1",
+      "kind": "key",
+      "input": "SLK-532D1XDS-HVZ08N4XMHKTWCAWP32H1Z9CJ457",
+      "expected": {
+        "ok": true,
+        "class": "slk",
+        "normalised": "SLK-532D1XDS-HVZ08N4XMHKTWCAWP32H1Z9CJ457",
+        "key_id": "532D1XDS",
+        "key_fp": "b4854ff5c1e8"
+      }
+    },
+    {
+      "name": "lower case",
+      "kind": "key",
+      "input": "slk-testtest-7gadkpwkyvpra12r8wvvp4401qbb",
+      "expected": {
+        "ok": true,
+        "class": "slk",
+        "normalised": "SLK-TESTTEST-7GADKPWKYVPRA12R8WVVP4401QBB",
+        "key_id": "TESTTEST",
+        "key_fp": "866fcd02d4fa"
+      }
+    },
+    {
+      "name": "aliases O→0, I→1, L→1, mixed case",
+      "kind": "key",
+      "input": "SLK-532DIXDS-HVZo8N4XMHKTWCAWP32HLZ9CJ457",
+      "expected": {
+        "ok": true,
+        "class": "slk",
+        "normalised": "SLK-532D1XDS-HVZ08N4XMHKTWCAWP32H1Z9CJ457",
+        "key_id": "532D1XDS",
+        "key_fp": "b4854ff5c1e8"
+      }
+    },
+    {
+      "name": "spaces inside",
+      "kind": "key",
+      "input": "SLK-TEST TEST-7GADKPW KYVPRA12R8WVVP4401QBB",
+      "expected": {
+        "ok": true,
+        "class": "slk",
+        "normalised": "SLK-TESTTEST-7GADKPWKYVPRA12R8WVVP4401QBB",
+        "key_id": "TESTTEST",
+        "key_fp": "866fcd02d4fa"
+      }
+    },
+    {
+      "name": "ASCII whitespace around (tab, CR, LF, space)",
+      "kind": "key",
+      "input": "\t SLK-TESTTEST-7GADKPWKYVPRA12R8WVVP4401QBB\r\n",
+      "expected": {
+        "ok": true,
+        "class": "slk",
+        "normalised": "SLK-TESTTEST-7GADKPWKYVPRA12R8WVVP4401QBB",
+        "key_id": "TESTTEST",
+        "key_fp": "866fcd02d4fa"
+      }
+    },
+    {
+      "name": "Turkish-locale trap: lower case with i (must equal the ASCII result)",
+      "kind": "key",
+      "input": "slk-532dixds-hvz08n4xmhktwcawp32h1z9cj457",
+      "expected": {
+        "ok": true,
+        "class": "slk",
+        "normalised": "SLK-532D1XDS-HVZ08N4XMHKTWCAWP32H1Z9CJ457",
+        "key_id": "532D1XDS",
+        "key_fp": "b4854ff5c1e8"
+      }
+    },
+    {
+      "name": "check group wrong",
+      "kind": "key",
+      "input": "SLK-TESTTEST-7GADKPWKYVPRA12R8WVVP4401QB0",
+      "expected": {
+        "ok": false,
+        "reason": "bad_check_group"
+      }
+    },
+    {
+      "name": "non-ASCII letter inside",
+      "kind": "key",
+      "input": "SLK-TÉSTTEST-7GADKPWKYVPRA12R8WVVP4401QBB",
+      "expected": {
+        "ok": false,
+        "reason": "not_printable_ascii"
+      }
+    },
+    {
+      "name": "leading no-break space (not trimmed)",
+      "kind": "key",
+      "input": " SLK-TESTTEST-7GADKPWKYVPRA12R8WVVP4401QBB",
+      "expected": {
+        "ok": false,
+        "reason": "not_printable_ascii"
+      }
+    },
+    {
+      "name": "inner tab",
+      "kind": "key",
+      "input": "SLK-\tTESTTEST-7GADKPWKYVPRA12R8WVVP4401QBB",
+      "expected": {
+        "ok": false,
+        "reason": "not_printable_ascii"
+      }
+    },
+    {
+      "name": "U is not Crockford",
+      "kind": "key",
+      "input": "SLK-TESTTESU-7GADKPWKYVPRA12R8WVVP4401QBB",
+      "expected": {
+        "ok": false,
+        "reason": "bad_shape"
+      }
+    },
+    {
+      "name": "secret one character short",
+      "kind": "key",
+      "input": "SLK-TESTTEST-GADKPWKYVPRA12R8WVVP4401QBB",
+      "expected": {
+        "ok": false,
+        "reason": "bad_shape"
+      }
+    },
+    {
+      "name": "missing second dash",
+      "kind": "key",
+      "input": "SLK-TESTTEST7GADKPWKYVPRA12R8WVVP4401QBB",
+      "expected": {
+        "ok": false,
+        "reason": "bad_shape"
+      }
+    },
+    {
+      "name": "prefix only",
+      "kind": "key",
+      "input": "SLK-",
+      "expected": {
+        "ok": false,
+        "reason": "bad_shape"
+      }
+    },
+    {
+      "name": "empty",
+      "kind": "key",
+      "input": "",
+      "expected": {
+        "ok": false,
+        "reason": "empty"
+      }
+    },
+    {
+      "name": "only whitespace",
+      "kind": "key",
+      "input": " \t ",
+      "expected": {
+        "ok": false,
+        "reason": "empty"
+      }
+    },
+    {
+      "name": "over 64 characters",
+      "kind": "key",
+      "input": "SLK-TESTTEST-7GADKPWKYVPRA12R8WVVP4401QBBAAAAAAAAAAAAAAAAAAAAAAAA",
+      "expected": {
+        "ok": false,
+        "reason": "too_long"
+      }
+    }
+  ]
+}

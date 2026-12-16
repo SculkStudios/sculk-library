@@ -1,0 +1,163 @@
+{
+  "description": "Strict base64url.",
+  "cases": [
+    {
+      "name": "one byte",
+      "kind": "base64url",
+      "input": "AA",
+      "expected": {
+        "valid": true,
+        "bytes_hex": "00"
+      }
+    },
+    {
+      "name": "two bytes",
+      "kind": "base64url",
+      "input": "AAA",
+      "expected": {
+        "valid": true,
+        "bytes_hex": "0000"
+      }
+    },
+    {
+      "name": "three bytes",
+      "kind": "base64url",
+      "input": "AAAA",
+      "expected": {
+        "valid": true,
+        "bytes_hex": "000000"
+      }
+    },
+    {
+      "name": "url alphabet",
+      "kind": "base64url",
+      "input": "-_8",
+      "expected": {
+        "valid": true,
+        "bytes_hex": "fbff"
+      }
+    },
+    {
+      "name": "all 64 characters",
+      "kind": "base64url",
+      "input": "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_",
+      "expected": {
+        "valid": true,
+        "bytes_hex": "00108310518720928b30d38f41149351559761969b71d79f8218a39259a7a29aabb2dbafc31cb3d35db7e39ebbf3dfbf"
+      }
+    },
+    {
+      "name": "32-byte key",
+      "kind": "base64url",
+      "input": "u0l1nGQnGrcJWFTgiTsDan8GRqCpSmXJmKJScJPo6WE",
+      "expected": {
+        "valid": true,
+        "bytes_hex": "bb49759c64271ab7095854e0893b036a7f0646a0a94a65c998a2527093e8e961"
+      }
+    },
+    {
+      "name": "empty",
+      "kind": "base64url",
+      "input": "",
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "name": "padding (two)",
+      "kind": "base64url",
+      "input": "AA==",
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "name": "padding (one)",
+      "kind": "base64url",
+      "input": "AAA=",
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "name": "plus",
+      "kind": "base64url",
+      "input": "+AAA",
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "name": "slash",
+      "kind": "base64url",
+      "input": "/AAA",
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "name": "inner space",
+      "kind": "base64url",
+      "input": "AA AA",
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "name": "trailing newline",
+      "kind": "base64url",
+      "input": "AAAA\n",
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "name": "leading tab",
+      "kind": "base64url",
+      "input": "\tAAAA",
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "name": "length 1 mod 4",
+      "kind": "base64url",
+      "input": "AAAAA",
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "name": "non-canonical, one byte (trailing bits set)",
+      "kind": "base64url",
+      "input": "AB",
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "name": "non-canonical, two bytes (trailing bits set)",
+      "kind": "base64url",
+      "input": "AAB",
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "name": "non-ASCII",
+      "kind": "base64url",
+      "input": "AAÀA",
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "name": "dot",
+      "kind": "base64url",
+      "input": "AA.A",
+      "expected": {
+        "valid": false
+      }
+    }
+  ]
+}

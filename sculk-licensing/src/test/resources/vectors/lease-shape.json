@@ -1,0 +1,208 @@
+{
+  "description": "Lease fields in order: iat ≤ renew_after ≤ not_after and not_after > iat, else LK-30; features have no length limit.",
+  "cases": [
+    {
+      "name": "not_after equal to iat",
+      "kind": "response",
+      "context": {
+        "roots": {
+          "test-root-1": "u0l1nGQnGrcJWFTgiTsDan8GRqCpSmXJmKJScJPo6WE",
+          "test-root-2": "ICcNPPA_v_XbrVE-lkCXGGRGh-FQyPC-J11rNeo7R3w"
+        },
+        "revoked_kids": [],
+        "required_env": "test",
+        "now": 1765800005
+      },
+      "request": {
+        "nonce": "x9Fq2LbT7sVn0Yc4HdW1Ag",
+        "install_id": "mK3vQ0r1p9yJx2Lw8T5aZg",
+        "product": "daisyvotes",
+        "key_fp": "866fcd02d4fa",
+        "major": 3
+      },
+      "response": {
+        "status": 200,
+        "body": "{\"v\":1,\"kc\":\"eyJjIjoiZXlKMGVYQWlPaUpyWlhsalpYSjBJaXdpWlc1Mklqb2lkR1Z6ZENJc0ltdHBaQ0k2SW5SbGMzUXRNakF5TmkweElpd2ljSFZpSWpvaVpGTlJWakkwZEZrMU9HVjRNVWhVUVVjNFgwWnJUalprT1dsek9IaGxNVUYxVkRVeGNUaEJNbUU1TUNJc0ltNWlaaUk2TVRjMk5UYzFOamd3TUN3aVpYaHdJam94TnprM01qa3lPREF3ZlEiLCJyIjoidGVzdC1yb290LTEiLCJzIjoiN1VVZGNadF9DaU14NmkwS2txSGVkeDRIZU9CX3lFa2ZidnFjUGdrb1N3MW9zYm5rd08tWG8ycEJBM2Q1cGI3Zk1uSnZkR0Fmc3AtWFl1aHVPT1ZIQlEifQ\",\"rev\":[],\"payload\":\"eyJ0eXAiOiJsZWFzZSIsImtpZCI6InRlc3QtMjAyNi0xIiwicmVxIjoieDlGcTJMYlQ3c1ZuMFljNEhkVzFBZyIsImlhdCI6MTc2NTgwMDAwMywicHJvZHVjdCI6ImRhaXN5dm90ZXMiLCJsaWNlbmNlIjoibGljXzAxSkY4WkszUTQiLCJrZXlfZnAiOiI4NjZmY2QwMmQ0ZmEiLCJpbnN0YWxsX2lkIjoibUszdlEwcjFwOXlKeDJMdzhUNWFaZyIsImVudCI6eyJtYWpvcl9taW4iOjMsIm1ham9yX21heCI6bnVsbCwiZmVhdHVyZXMiOltdfSwibGVhc2UiOnsicmVuZXdfYWZ0ZXIiOjE3NjU4MDAwMDMsIm5vdF9hZnRlciI6MTc2NTgwMDAwM30sIm5vdGljZXMiOltdfQ\",\"sig\":\"G64aN65MfhZfT6sLy2ywmPgpOCVNw2c4FyE1YUeXAQjk0IzJFlckw7PdDP_WWG_jjws6IeyflUkjM3v1eZ_4Ag\"}"
+      },
+      "expected": {
+        "outcome": "untrusted",
+        "lk": "LK-30",
+        "revoked_kids": []
+      }
+    },
+    {
+      "name": "not_after before iat",
+      "kind": "response",
+      "context": {
+        "roots": {
+          "test-root-1": "u0l1nGQnGrcJWFTgiTsDan8GRqCpSmXJmKJScJPo6WE",
+          "test-root-2": "ICcNPPA_v_XbrVE-lkCXGGRGh-FQyPC-J11rNeo7R3w"
+        },
+        "revoked_kids": [],
+        "required_env": "test",
+        "now": 1765800005
+      },
+      "request": {
+        "nonce": "x9Fq2LbT7sVn0Yc4HdW1Ag",
+        "install_id": "mK3vQ0r1p9yJx2Lw8T5aZg",
+        "product": "daisyvotes",
+        "key_fp": "866fcd02d4fa",
+        "major": 3
+      },
+      "response": {
+        "status": 200,
+        "body": "{\"v\":1,\"kc\":\"eyJjIjoiZXlKMGVYQWlPaUpyWlhsalpYSjBJaXdpWlc1Mklqb2lkR1Z6ZENJc0ltdHBaQ0k2SW5SbGMzUXRNakF5TmkweElpd2ljSFZpSWpvaVpGTlJWakkwZEZrMU9HVjRNVWhVUVVjNFgwWnJUalprT1dsek9IaGxNVUYxVkRVeGNUaEJNbUU1TUNJc0ltNWlaaUk2TVRjMk5UYzFOamd3TUN3aVpYaHdJam94TnprM01qa3lPREF3ZlEiLCJyIjoidGVzdC1yb290LTEiLCJzIjoiN1VVZGNadF9DaU14NmkwS2txSGVkeDRIZU9CX3lFa2ZidnFjUGdrb1N3MW9zYm5rd08tWG8ycEJBM2Q1cGI3Zk1uSnZkR0Fmc3AtWFl1aHVPT1ZIQlEifQ\",\"rev\":[],\"payload\":\"eyJ0eXAiOiJsZWFzZSIsImtpZCI6InRlc3QtMjAyNi0xIiwicmVxIjoieDlGcTJMYlQ3c1ZuMFljNEhkVzFBZyIsImlhdCI6MTc2NTgwMDAwMywicHJvZHVjdCI6ImRhaXN5dm90ZXMiLCJsaWNlbmNlIjoibGljXzAxSkY4WkszUTQiLCJrZXlfZnAiOiI4NjZmY2QwMmQ0ZmEiLCJpbnN0YWxsX2lkIjoibUszdlEwcjFwOXlKeDJMdzhUNWFaZyIsImVudCI6eyJtYWpvcl9taW4iOjMsIm1ham9yX21heCI6bnVsbCwiZmVhdHVyZXMiOltdfSwibGVhc2UiOnsicmVuZXdfYWZ0ZXIiOjE3NjU3OTY0MDMsIm5vdF9hZnRlciI6MTc2NTgwMDAwMn0sIm5vdGljZXMiOltdfQ\",\"sig\":\"CdsGLj1BFV84H5AHXkXKUKeloI4wLLcLrFqslFeALGBBMdv5sRF6nb3_l11d0QJUAqxE86qjJ5JQbdoNC6cEAQ\"}"
+      },
+      "expected": {
+        "outcome": "untrusted",
+        "lk": "LK-30",
+        "revoked_kids": []
+      }
+    },
+    {
+      "name": "renew_after after not_after",
+      "kind": "response",
+      "context": {
+        "roots": {
+          "test-root-1": "u0l1nGQnGrcJWFTgiTsDan8GRqCpSmXJmKJScJPo6WE",
+          "test-root-2": "ICcNPPA_v_XbrVE-lkCXGGRGh-FQyPC-J11rNeo7R3w"
+        },
+        "revoked_kids": [],
+        "required_env": "test",
+        "now": 1765800005
+      },
+      "request": {
+        "nonce": "x9Fq2LbT7sVn0Yc4HdW1Ag",
+        "install_id": "mK3vQ0r1p9yJx2Lw8T5aZg",
+        "product": "daisyvotes",
+        "key_fp": "866fcd02d4fa",
+        "major": 3
+      },
+      "response": {
+        "status": 200,
+        "body": "{\"v\":1,\"kc\":\"eyJjIjoiZXlKMGVYQWlPaUpyWlhsalpYSjBJaXdpWlc1Mklqb2lkR1Z6ZENJc0ltdHBaQ0k2SW5SbGMzUXRNakF5TmkweElpd2ljSFZpSWpvaVpGTlJWakkwZEZrMU9HVjRNVWhVUVVjNFgwWnJUalprT1dsek9IaGxNVUYxVkRVeGNUaEJNbUU1TUNJc0ltNWlaaUk2TVRjMk5UYzFOamd3TUN3aVpYaHdJam94TnprM01qa3lPREF3ZlEiLCJyIjoidGVzdC1yb290LTEiLCJzIjoiN1VVZGNadF9DaU14NmkwS2txSGVkeDRIZU9CX3lFa2ZidnFjUGdrb1N3MW9zYm5rd08tWG8ycEJBM2Q1cGI3Zk1uSnZkR0Fmc3AtWFl1aHVPT1ZIQlEifQ\",\"rev\":[],\"payload\":\"eyJ0eXAiOiJsZWFzZSIsImtpZCI6InRlc3QtMjAyNi0xIiwicmVxIjoieDlGcTJMYlQ3c1ZuMFljNEhkVzFBZyIsImlhdCI6MTc2NTgwMDAwMywicHJvZHVjdCI6ImRhaXN5dm90ZXMiLCJsaWNlbmNlIjoibGljXzAxSkY4WkszUTQiLCJrZXlfZnAiOiI4NjZmY2QwMmQ0ZmEiLCJpbnN0YWxsX2lkIjoibUszdlEwcjFwOXlKeDJMdzhUNWFaZyIsImVudCI6eyJtYWpvcl9taW4iOjMsIm1ham9yX21heCI6bnVsbCwiZmVhdHVyZXMiOltdfSwibGVhc2UiOnsicmVuZXdfYWZ0ZXIiOjE3NjU4NDY4MDMsIm5vdF9hZnRlciI6MTc2NTg0MzIwM30sIm5vdGljZXMiOltdfQ\",\"sig\":\"gDpun-_faK83-XgmeQt8zRuew5cO7NAhEJNhPIsl61j5xZDnsBvMjG8G2da_1nKVJL0_77FbTPRQbmoHFnekAA\"}"
+      },
+      "expected": {
+        "outcome": "untrusted",
+        "lk": "LK-30",
+        "revoked_kids": []
+      }
+    },
+    {
+      "name": "renew_after before iat",
+      "kind": "response",
+      "context": {
+        "roots": {
+          "test-root-1": "u0l1nGQnGrcJWFTgiTsDan8GRqCpSmXJmKJScJPo6WE",
+          "test-root-2": "ICcNPPA_v_XbrVE-lkCXGGRGh-FQyPC-J11rNeo7R3w"
+        },
+        "revoked_kids": [],
+        "required_env": "test",
+        "now": 1765800005
+      },
+      "request": {
+        "nonce": "x9Fq2LbT7sVn0Yc4HdW1Ag",
+        "install_id": "mK3vQ0r1p9yJx2Lw8T5aZg",
+        "product": "daisyvotes",
+        "key_fp": "866fcd02d4fa",
+        "major": 3
+      },
+      "response": {
+        "status": 200,
+        "body": "{\"v\":1,\"kc\":\"eyJjIjoiZXlKMGVYQWlPaUpyWlhsalpYSjBJaXdpWlc1Mklqb2lkR1Z6ZENJc0ltdHBaQ0k2SW5SbGMzUXRNakF5TmkweElpd2ljSFZpSWpvaVpGTlJWakkwZEZrMU9HVjRNVWhVUVVjNFgwWnJUalprT1dsek9IaGxNVUYxVkRVeGNUaEJNbUU1TUNJc0ltNWlaaUk2TVRjMk5UYzFOamd3TUN3aVpYaHdJam94TnprM01qa3lPREF3ZlEiLCJyIjoidGVzdC1yb290LTEiLCJzIjoiN1VVZGNadF9DaU14NmkwS2txSGVkeDRIZU9CX3lFa2ZidnFjUGdrb1N3MW9zYm5rd08tWG8ycEJBM2Q1cGI3Zk1uSnZkR0Fmc3AtWFl1aHVPT1ZIQlEifQ\",\"rev\":[],\"payload\":\"eyJ0eXAiOiJsZWFzZSIsImtpZCI6InRlc3QtMjAyNi0xIiwicmVxIjoieDlGcTJMYlQ3c1ZuMFljNEhkVzFBZyIsImlhdCI6MTc2NTgwMDAwMywicHJvZHVjdCI6ImRhaXN5dm90ZXMiLCJsaWNlbmNlIjoibGljXzAxSkY4WkszUTQiLCJrZXlfZnAiOiI4NjZmY2QwMmQ0ZmEiLCJpbnN0YWxsX2lkIjoibUszdlEwcjFwOXlKeDJMdzhUNWFaZyIsImVudCI6eyJtYWpvcl9taW4iOjMsIm1ham9yX21heCI6bnVsbCwiZmVhdHVyZXMiOltdfSwibGVhc2UiOnsicmVuZXdfYWZ0ZXIiOjE3NjU4MDAwMDIsIm5vdF9hZnRlciI6MTc2NjA1OTIwM30sIm5vdGljZXMiOltdfQ\",\"sig\":\"5zzO5CQgUcM2gmeOcA5WJze0iY6XcppeFNSHeuEEKioiDIAyptuKAooRKqVNFqab7rfOP-vh7QXmhVHJbQp4Ag\"}"
+      },
+      "expected": {
+        "outcome": "untrusted",
+        "lk": "LK-30",
+        "revoked_kids": []
+      }
+    },
+    {
+      "name": "renew_after equal to not_after",
+      "kind": "response",
+      "context": {
+        "roots": {
+          "test-root-1": "u0l1nGQnGrcJWFTgiTsDan8GRqCpSmXJmKJScJPo6WE",
+          "test-root-2": "ICcNPPA_v_XbrVE-lkCXGGRGh-FQyPC-J11rNeo7R3w"
+        },
+        "revoked_kids": [],
+        "required_env": "test",
+        "now": 1765800005
+      },
+      "request": {
+        "nonce": "x9Fq2LbT7sVn0Yc4HdW1Ag",
+        "install_id": "mK3vQ0r1p9yJx2Lw8T5aZg",
+        "product": "daisyvotes",
+        "key_fp": "866fcd02d4fa",
+        "major": 3
+      },
+      "response": {
+        "status": 200,
+        "body": "{\"v\":1,\"kc\":\"eyJjIjoiZXlKMGVYQWlPaUpyWlhsalpYSjBJaXdpWlc1Mklqb2lkR1Z6ZENJc0ltdHBaQ0k2SW5SbGMzUXRNakF5TmkweElpd2ljSFZpSWpvaVpGTlJWakkwZEZrMU9HVjRNVWhVUVVjNFgwWnJUalprT1dsek9IaGxNVUYxVkRVeGNUaEJNbUU1TUNJc0ltNWlaaUk2TVRjMk5UYzFOamd3TUN3aVpYaHdJam94TnprM01qa3lPREF3ZlEiLCJyIjoidGVzdC1yb290LTEiLCJzIjoiN1VVZGNadF9DaU14NmkwS2txSGVkeDRIZU9CX3lFa2ZidnFjUGdrb1N3MW9zYm5rd08tWG8ycEJBM2Q1cGI3Zk1uSnZkR0Fmc3AtWFl1aHVPT1ZIQlEifQ\",\"rev\":[],\"payload\":\"eyJ0eXAiOiJsZWFzZSIsImtpZCI6InRlc3QtMjAyNi0xIiwicmVxIjoieDlGcTJMYlQ3c1ZuMFljNEhkVzFBZyIsImlhdCI6MTc2NTgwMDAwMywicHJvZHVjdCI6ImRhaXN5dm90ZXMiLCJsaWNlbmNlIjoibGljXzAxSkY4WkszUTQiLCJrZXlfZnAiOiI4NjZmY2QwMmQ0ZmEiLCJpbnN0YWxsX2lkIjoibUszdlEwcjFwOXlKeDJMdzhUNWFaZyIsImVudCI6eyJtYWpvcl9taW4iOjMsIm1ham9yX21heCI6bnVsbCwiZmVhdHVyZXMiOltdfSwibGVhc2UiOnsicmVuZXdfYWZ0ZXIiOjE3NjU4NDMyMDMsIm5vdF9hZnRlciI6MTc2NTg0MzIwM30sIm5vdGljZXMiOltdfQ\",\"sig\":\"QnJYBe8Kwzu_H5qUvRq1MK_IY-c-NQDEa1ZszunY1uzwyzn5UAudch-iSIBzbIGwWvFHbxmq1mqEqrDOZiAZCw\"}"
+      },
+      "expected": {
+        "outcome": "accepted",
+        "warnings": [],
+        "revoked_kids": []
+      }
+    },
+    {
+      "name": "renew_after equal to iat",
+      "kind": "response",
+      "context": {
+        "roots": {
+          "test-root-1": "u0l1nGQnGrcJWFTgiTsDan8GRqCpSmXJmKJScJPo6WE",
+          "test-root-2": "ICcNPPA_v_XbrVE-lkCXGGRGh-FQyPC-J11rNeo7R3w"
+        },
+        "revoked_kids": [],
+        "required_env": "test",
+        "now": 1765800005
+      },
+      "request": {
+        "nonce": "x9Fq2LbT7sVn0Yc4HdW1Ag",
+        "install_id": "mK3vQ0r1p9yJx2Lw8T5aZg",
+        "product": "daisyvotes",
+        "key_fp": "866fcd02d4fa",
+        "major": 3
+      },
+      "response": {
+        "status": 200,
+        "body": "{\"v\":1,\"kc\":\"eyJjIjoiZXlKMGVYQWlPaUpyWlhsalpYSjBJaXdpWlc1Mklqb2lkR1Z6ZENJc0ltdHBaQ0k2SW5SbGMzUXRNakF5TmkweElpd2ljSFZpSWpvaVpGTlJWakkwZEZrMU9HVjRNVWhVUVVjNFgwWnJUalprT1dsek9IaGxNVUYxVkRVeGNUaEJNbUU1TUNJc0ltNWlaaUk2TVRjMk5UYzFOamd3TUN3aVpYaHdJam94TnprM01qa3lPREF3ZlEiLCJyIjoidGVzdC1yb290LTEiLCJzIjoiN1VVZGNadF9DaU14NmkwS2txSGVkeDRIZU9CX3lFa2ZidnFjUGdrb1N3MW9zYm5rd08tWG8ycEJBM2Q1cGI3Zk1uSnZkR0Fmc3AtWFl1aHVPT1ZIQlEifQ\",\"rev\":[],\"payload\":\"eyJ0eXAiOiJsZWFzZSIsImtpZCI6InRlc3QtMjAyNi0xIiwicmVxIjoieDlGcTJMYlQ3c1ZuMFljNEhkVzFBZyIsImlhdCI6MTc2NTgwMDAwMywicHJvZHVjdCI6ImRhaXN5dm90ZXMiLCJsaWNlbmNlIjoibGljXzAxSkY4WkszUTQiLCJrZXlfZnAiOiI4NjZmY2QwMmQ0ZmEiLCJpbnN0YWxsX2lkIjoibUszdlEwcjFwOXlKeDJMdzhUNWFaZyIsImVudCI6eyJtYWpvcl9taW4iOjMsIm1ham9yX21heCI6bnVsbCwiZmVhdHVyZXMiOltdfSwibGVhc2UiOnsicmVuZXdfYWZ0ZXIiOjE3NjU4MDAwMDMsIm5vdF9hZnRlciI6MTc2NjA1OTIwM30sIm5vdGljZXMiOltdfQ\",\"sig\":\"CCz7Z1iHgUkZM-T2WwAYypzP33kjIIXWQG6iX0uZTGg4uAr0J8XDmVTQ5clRQ1UO9bBI91S7vd4B_r4VRuiCDQ\"}"
+      },
+      "expected": {
+        "outcome": "accepted",
+        "warnings": [],
+        "revoked_kids": []
+      }
+    },
+    {
+      "name": "a 200-character feature name",
+      "kind": "response",
+      "context": {
+        "roots": {
+          "test-root-1": "u0l1nGQnGrcJWFTgiTsDan8GRqCpSmXJmKJScJPo6WE",
+          "test-root-2": "ICcNPPA_v_XbrVE-lkCXGGRGh-FQyPC-J11rNeo7R3w"
+        },
+        "revoked_kids": [],
+        "required_env": "test",
+        "now": 1765800005
+      },
+      "request": {
+        "nonce": "x9Fq2LbT7sVn0Yc4HdW1Ag",
+        "install_id": "mK3vQ0r1p9yJx2Lw8T5aZg",
+        "product": "daisyvotes",
+        "key_fp": "866fcd02d4fa",
+        "major": 3
+      },
+      "response": {
+        "status": 200,
+        "body": "{\"v\":1,\"kc\":\"eyJjIjoiZXlKMGVYQWlPaUpyWlhsalpYSjBJaXdpWlc1Mklqb2lkR1Z6ZENJc0ltdHBaQ0k2SW5SbGMzUXRNakF5TmkweElpd2ljSFZpSWpvaVpGTlJWakkwZEZrMU9HVjRNVWhVUVVjNFgwWnJUalprT1dsek9IaGxNVUYxVkRVeGNUaEJNbUU1TUNJc0ltNWlaaUk2TVRjMk5UYzFOamd3TUN3aVpYaHdJam94TnprM01qa3lPREF3ZlEiLCJyIjoidGVzdC1yb290LTEiLCJzIjoiN1VVZGNadF9DaU14NmkwS2txSGVkeDRIZU9CX3lFa2ZidnFjUGdrb1N3MW9zYm5rd08tWG8ycEJBM2Q1cGI3Zk1uSnZkR0Fmc3AtWFl1aHVPT1ZIQlEifQ\",\"rev\":[],\"payload\":\"eyJ0eXAiOiJsZWFzZSIsImtpZCI6InRlc3QtMjAyNi0xIiwicmVxIjoieDlGcTJMYlQ3c1ZuMFljNEhkVzFBZyIsImlhdCI6MTc2NTgwMDAwMywicHJvZHVjdCI6ImRhaXN5dm90ZXMiLCJsaWNlbmNlIjoibGljXzAxSkY4WkszUTQiLCJrZXlfZnAiOiI4NjZmY2QwMmQ0ZmEiLCJpbnN0YWxsX2lkIjoibUszdlEwcjFwOXlKeDJMdzhUNWFaZyIsImVudCI6eyJtYWpvcl9taW4iOjMsIm1ham9yX21heCI6bnVsbCwiZmVhdHVyZXMiOlsiZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmYiXX0sImxlYXNlIjp7InJlbmV3X2FmdGVyIjoxNzY1ODQzMjAzLCJub3RfYWZ0ZXIiOjE3NjYwNTkyMDN9LCJub3RpY2VzIjpbXX0\",\"sig\":\"FOhzvdvZ3FDE64RWOBKoqNwIFfjXMR5drVSW9sNpivUaY6dzCjNPx88xDE9whxtUQ-PnNuIp_mLM2lgIAcFqCA\"}"
+      },
+      "expected": {
+        "outcome": "accepted",
+        "warnings": [],
+        "revoked_kids": []
+      }
+    }
+  ]
+}

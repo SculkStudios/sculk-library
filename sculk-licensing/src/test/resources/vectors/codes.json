@@ -1,0 +1,268 @@
+{
+  "format": 1,
+  "about": "Refusal codes and LK codes of protocol v1. Source for the server's refusal messages, the Kotlin RefusalCode and LicenseCode enums, and the web help page. Messages never contain the key. {portal_url} is the customer portal's address.",
+  "refusals": [
+    {
+      "code": "key_unknown",
+      "status": 404,
+      "lk": "LK-10",
+      "messages": {
+        "default": "This licence key was not recognised. Check that the key was copied in full, or contact support with the Support line below."
+      }
+    },
+    {
+      "code": "key_suspended",
+      "status": 403,
+      "lk": "LK-11",
+      "messages": { "default": "This licence is suspended. Contact support with the Support line below." }
+    },
+    {
+      "code": "key_revoked",
+      "status": 403,
+      "lk": "LK-12",
+      "messages": {
+        "default": "This licence has been revoked. Contact support with the Support line below.",
+        "replaced": "This key was replaced by a newer one. Use the current key from your licence portal: {portal_url}"
+      }
+    },
+    {
+      "code": "key_expired",
+      "status": 403,
+      "lk": "LK-13",
+      "messages": { "default": "This licence has expired. Renew it, or contact support with the Support line below." }
+    },
+    {
+      "code": "product_mismatch",
+      "status": 403,
+      "lk": "LK-14",
+      "messages": { "default": "This licence does not cover this plugin. Check that you used the key for this plugin." }
+    },
+    {
+      "code": "version_not_entitled",
+      "status": 403,
+      "lk": "LK-15",
+      "messages": {
+        "default": "This licence does not cover this major version of the plugin. Use a version your licence covers, or contact support with the Support line below."
+      }
+    },
+    {
+      "code": "activation_limit",
+      "status": 409,
+      "lk": "LK-16",
+      "messages": {
+        "sites": "This licence is in use on its maximum number of networks. Free one in your licence portal ({portal_url}), or open a ticket if you need more.",
+        "site_installs": "This network has reached its server limit for this licence. Free one in your licence portal ({portal_url}), or open a ticket if you need more."
+      }
+    },
+    {
+      "code": "activation_restricted",
+      "status": 409,
+      "lk": "LK-17",
+      "messages": {
+        "default": "New servers cannot be added to this licence at the moment. Servers already running keep working. Contact support with the Support line below."
+      }
+    },
+    {
+      "code": "blocked",
+      "status": 403,
+      "lk": "LK-18",
+      "messages": { "default": "This server or key is blocked. Contact support with the Support line below." }
+    },
+    {
+      "code": "activation_blocked",
+      "status": 409,
+      "lk": "LK-19",
+      "messages": {
+        "default": "New servers from this network cannot be added to this licence. Contact support with the Support line below."
+      }
+    },
+    {
+      "code": "install_deactivated",
+      "status": 409,
+      "lk": "LK-40",
+      "messages": {
+        "default": "This server was removed from the licence. Restart it to add it again, within the licence's limits."
+      }
+    }
+  ],
+  "lk": [
+    {
+      "lk": "LK-01",
+      "class": "key_missing",
+      "meaning": "The marketplace could not supply a licence key when the plugin was downloaded.",
+      "remedy": "Download the plugin again from your purchase, or put the key from your licence portal in config.yml."
+    },
+    {
+      "lk": "LK-02",
+      "class": "key_missing",
+      "meaning": "The plugin was not downloaded from the marketplace, so no key was applied to it.",
+      "remedy": "Download the plugin from your purchase, or put your key in config.yml."
+    },
+    {
+      "lk": "LK-03",
+      "class": "key_missing",
+      "meaning": "No licence key is configured.",
+      "remedy": "Put your key in config.yml under license.key."
+    },
+    {
+      "lk": "LK-04",
+      "class": "key_missing",
+      "meaning": "The configured key is not a usable licence key (wrong format or a typo).",
+      "remedy": "Copy the key again from your licence portal."
+    },
+    {
+      "lk": "LK-05",
+      "class": "offline_lease",
+      "meaning": "The licence server could not be reached and there is no stored lease.",
+      "remedy": "Let the server reach the licence server once; after that it can run offline for a while."
+    },
+    {
+      "lk": "LK-06",
+      "class": "offline_lease",
+      "meaning": "The licence server could not be reached and the stored lease has run out.",
+      "remedy": "Let the server reach the licence server, then restart."
+    },
+    {
+      "lk": "LK-07",
+      "class": "offline_lease",
+      "meaning": "The lease is for another server, key, plugin or major version.",
+      "remedy": "Let the server reach the licence server, then restart."
+    },
+    {
+      "lk": "LK-08",
+      "class": "offline_lease",
+      "meaning": "The stored lease could not be used: it is unreadable, does not verify, or the server's clock moved backwards.",
+      "remedy": "Check the server's clock, let it reach the licence server, then restart."
+    },
+    { "lk": "LK-10", "class": "refusal", "meaning": "No such key.", "remedy": "Check the key, or contact support with this code." },
+    { "lk": "LK-11", "class": "refusal", "meaning": "The licence is suspended.", "remedy": "Contact support with this code." },
+    {
+      "lk": "LK-12",
+      "class": "refusal",
+      "meaning": "The licence is revoked, or this key was replaced by a newer one.",
+      "remedy": "Use the current key from your licence portal, or contact support with this code."
+    },
+    {
+      "lk": "LK-13",
+      "class": "refusal",
+      "meaning": "The licence has expired.",
+      "remedy": "Renew the licence, or contact support with this code."
+    },
+    { "lk": "LK-14", "class": "refusal", "meaning": "The licence does not cover this plugin.", "remedy": "Use the key for this plugin." },
+    {
+      "lk": "LK-15",
+      "class": "refusal",
+      "meaning": "The licence does not cover this major version.",
+      "remedy": "Use a version the licence covers, or contact support."
+    },
+    {
+      "lk": "LK-16",
+      "class": "refusal",
+      "meaning": "A new server would go over the licence's network or per-network server limit.",
+      "remedy": "Free a network or a server in your licence portal."
+    },
+    {
+      "lk": "LK-17",
+      "class": "refusal",
+      "meaning": "New servers cannot be added to this licence at the moment; running servers are not affected.",
+      "remedy": "Contact support with this code."
+    },
+    { "lk": "LK-18", "class": "refusal", "meaning": "This server or key is blocked.", "remedy": "Contact support with this code." },
+    {
+      "lk": "LK-19",
+      "class": "refusal",
+      "meaning": "New servers from this network or country cannot be added; running servers are not affected.",
+      "remedy": "Contact support with this code."
+    },
+    {
+      "lk": "LK-20",
+      "class": "outage",
+      "meaning": "The licence server could not be reached (DNS, connection, TLS or timeout).",
+      "remedy": "Check the server's outbound HTTPS access. The plugin keeps running on its stored lease."
+    },
+    {
+      "lk": "LK-21",
+      "class": "outage",
+      "meaning": "An answer came back that the licence server did not sign, such as a proxy or firewall page.",
+      "remedy": "Check for a proxy, firewall or DNS override in front of the server. The plugin keeps running on its stored lease."
+    },
+    {
+      "lk": "LK-22",
+      "class": "outage",
+      "meaning": "The licence server asked the plugin to slow down.",
+      "remedy": "Nothing to do; the plugin retries later."
+    },
+    {
+      "lk": "LK-23",
+      "class": "outage",
+      "meaning": "The licence server had an error.",
+      "remedy": "Nothing to do; the plugin retries later."
+    },
+    {
+      "lk": "LK-24",
+      "class": "outage",
+      "meaning": "The licence server could not read the plugin's request.",
+      "remedy": "Update the plugin; report this code if it persists."
+    },
+    {
+      "lk": "LK-30",
+      "class": "protocol",
+      "meaning": "The answer was not in the expected form.",
+      "remedy": "Check for a proxy in front of the server; report this code if it persists."
+    },
+    {
+      "lk": "LK-31",
+      "class": "protocol",
+      "meaning": "The answer's certificate is not from a trusted source.",
+      "remedy": "Check for a proxy or DNS override in front of the server."
+    },
+    {
+      "lk": "LK-32",
+      "class": "protocol",
+      "meaning": "The answer was signed by a withdrawn key.",
+      "remedy": "Check for a proxy or DNS override in front of the server."
+    },
+    {
+      "lk": "LK-33",
+      "class": "protocol",
+      "meaning": "The answer's signature does not match.",
+      "remedy": "Check for a proxy in front of the server."
+    },
+    {
+      "lk": "LK-34",
+      "class": "protocol",
+      "meaning": "The answer belongs to another request, server, plugin or key.",
+      "remedy": "Check for a proxy or cache in front of the server."
+    },
+    {
+      "lk": "LK-35",
+      "class": "protocol",
+      "meaning": "The answer's timestamp or key does not fit its certificate.",
+      "remedy": "Report this code."
+    },
+    {
+      "lk": "LK-36",
+      "class": "clock",
+      "meaning": "This server's clock differs from the licence server's by more than 5 minutes.",
+      "remedy": "Enable time synchronisation (NTP). This is a warning only."
+    },
+    {
+      "lk": "LK-37",
+      "class": "clock",
+      "meaning": "This server's clock differs from the licence server's by more than 12 hours.",
+      "remedy": "Enable time synchronisation (NTP). This is a warning only."
+    },
+    {
+      "lk": "LK-38",
+      "class": "protocol",
+      "meaning": "The lease is longer than the licence server can ever issue.",
+      "remedy": "Check for a proxy in front of the server; report this code."
+    },
+    {
+      "lk": "LK-40",
+      "class": "refusal",
+      "meaning": "This server was removed from the licence.",
+      "remedy": "Restart it to add it again as a new server, within the licence's limits."
+    }
+  ]
+}

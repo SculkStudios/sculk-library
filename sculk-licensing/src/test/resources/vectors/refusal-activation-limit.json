@@ -1,0 +1,67 @@
+{
+  "description": "Signed refusal activation_limit: status 409, LK-16.",
+  "cases": [
+    {
+      "name": "activation_limit (sites)",
+      "kind": "response",
+      "context": {
+        "roots": {
+          "test-root-1": "u0l1nGQnGrcJWFTgiTsDan8GRqCpSmXJmKJScJPo6WE",
+          "test-root-2": "ICcNPPA_v_XbrVE-lkCXGGRGh-FQyPC-J11rNeo7R3w"
+        },
+        "revoked_kids": [],
+        "required_env": "test",
+        "now": 1765800005
+      },
+      "request": {
+        "nonce": "x9Fq2LbT7sVn0Yc4HdW1Ag",
+        "install_id": "mK3vQ0r1p9yJx2Lw8T5aZg",
+        "product": "daisyvotes",
+        "key_fp": "866fcd02d4fa",
+        "major": 3
+      },
+      "response": {
+        "status": 409,
+        "body": "{\"v\":1,\"kc\":\"eyJjIjoiZXlKMGVYQWlPaUpyWlhsalpYSjBJaXdpWlc1Mklqb2lkR1Z6ZENJc0ltdHBaQ0k2SW5SbGMzUXRNakF5TmkweElpd2ljSFZpSWpvaVpGTlJWakkwZEZrMU9HVjRNVWhVUVVjNFgwWnJUalprT1dsek9IaGxNVUYxVkRVeGNUaEJNbUU1TUNJc0ltNWlaaUk2TVRjMk5UYzFOamd3TUN3aVpYaHdJam94TnprM01qa3lPREF3ZlEiLCJyIjoidGVzdC1yb290LTEiLCJzIjoiN1VVZGNadF9DaU14NmkwS2txSGVkeDRIZU9CX3lFa2ZidnFjUGdrb1N3MW9zYm5rd08tWG8ycEJBM2Q1cGI3Zk1uSnZkR0Fmc3AtWFl1aHVPT1ZIQlEifQ\",\"rev\":[],\"payload\":\"eyJ0eXAiOiJyZWZ1c2FsIiwia2lkIjoidGVzdC0yMDI2LTEiLCJyZXEiOiJ4OUZxMkxiVDdzVm4wWWM0SGRXMUFnIiwiaWF0IjoxNzY1ODAwMDAzLCJwcm9kdWN0IjoiZGFpc3l2b3RlcyIsImtleV9mcCI6Ijg2NmZjZDAyZDRmYSIsImluc3RhbGxfaWQiOiJtSzN2UTByMXA5eUp4Mkx3OFQ1YVpnIiwiY29kZSI6ImFjdGl2YXRpb25fbGltaXQiLCJsayI6IkxLLTE2IiwibXNnIjoiVGhpcyBsaWNlbmNlIGlzIGluIHVzZSBvbiBpdHMgbWF4aW11bSBudW1iZXIgb2YgbmV0d29ya3MuIEZyZWUgb25lIGluIHlvdXIgbGljZW5jZSBwb3J0YWwgKGh0dHBzOi8vcG9ydGFsLmV4YW1wbGUuaW52YWxpZCksIG9yIG9wZW4gYSB0aWNrZXQgaWYgeW91IG5lZWQgbW9yZS4iLCJyZXRyeSI6ZmFsc2V9\",\"sig\":\"phGgKBEoQSjHbJPxdohkPrtpsrv9bQJJ5lyvZM6_Qk8zRD7TLYaqH8eIrDdHQTVOgbQd295UzfCp42ELmHCqAQ\"}"
+      },
+      "expected": {
+        "outcome": "refused",
+        "lk": "LK-16",
+        "code": "activation_limit",
+        "warnings": [],
+        "revoked_kids": []
+      }
+    },
+    {
+      "name": "activation_limit (site_installs)",
+      "kind": "response",
+      "context": {
+        "roots": {
+          "test-root-1": "u0l1nGQnGrcJWFTgiTsDan8GRqCpSmXJmKJScJPo6WE",
+          "test-root-2": "ICcNPPA_v_XbrVE-lkCXGGRGh-FQyPC-J11rNeo7R3w"
+        },
+        "revoked_kids": [],
+        "required_env": "test",
+        "now": 1765800005
+      },
+      "request": {
+        "nonce": "x9Fq2LbT7sVn0Yc4HdW1Ag",
+        "install_id": "mK3vQ0r1p9yJx2Lw8T5aZg",
+        "product": "daisyvotes",
+        "key_fp": "866fcd02d4fa",
+        "major": 3
+      },
+      "response": {
+        "status": 409,
+        "body": "{\"v\":1,\"kc\":\"eyJjIjoiZXlKMGVYQWlPaUpyWlhsalpYSjBJaXdpWlc1Mklqb2lkR1Z6ZENJc0ltdHBaQ0k2SW5SbGMzUXRNakF5TmkweElpd2ljSFZpSWpvaVpGTlJWakkwZEZrMU9HVjRNVWhVUVVjNFgwWnJUalprT1dsek9IaGxNVUYxVkRVeGNUaEJNbUU1TUNJc0ltNWlaaUk2TVRjMk5UYzFOamd3TUN3aVpYaHdJam94TnprM01qa3lPREF3ZlEiLCJyIjoidGVzdC1yb290LTEiLCJzIjoiN1VVZGNadF9DaU14NmkwS2txSGVkeDRIZU9CX3lFa2ZidnFjUGdrb1N3MW9zYm5rd08tWG8ycEJBM2Q1cGI3Zk1uSnZkR0Fmc3AtWFl1aHVPT1ZIQlEifQ\",\"rev\":[],\"payload\":\"eyJ0eXAiOiJyZWZ1c2FsIiwia2lkIjoidGVzdC0yMDI2LTEiLCJyZXEiOiJ4OUZxMkxiVDdzVm4wWWM0SGRXMUFnIiwiaWF0IjoxNzY1ODAwMDAzLCJwcm9kdWN0IjoiZGFpc3l2b3RlcyIsImtleV9mcCI6Ijg2NmZjZDAyZDRmYSIsImluc3RhbGxfaWQiOiJtSzN2UTByMXA5eUp4Mkx3OFQ1YVpnIiwiY29kZSI6ImFjdGl2YXRpb25fbGltaXQiLCJsayI6IkxLLTE2IiwibXNnIjoiVGhpcyBuZXR3b3JrIGhhcyByZWFjaGVkIGl0cyBzZXJ2ZXIgbGltaXQgZm9yIHRoaXMgbGljZW5jZS4gRnJlZSBvbmUgaW4geW91ciBsaWNlbmNlIHBvcnRhbCAoaHR0cHM6Ly9wb3J0YWwuZXhhbXBsZS5pbnZhbGlkKSwgb3Igb3BlbiBhIHRpY2tldCBpZiB5b3UgbmVlZCBtb3JlLiIsInJldHJ5IjpmYWxzZX0\",\"sig\":\"tyGbcTAoSs1-ap5G--0jQjABzbq61TDPdkPOhLyvMD9hLPNgNFbdHe03J5mshBs6ozk2xi6qwtVASeuqxSBDAA\"}"
+      },
+      "expected": {
+        "outcome": "refused",
+        "lk": "LK-16",
+        "code": "activation_limit",
+        "warnings": [],
+        "revoked_kids": []
+      }
+    }
+  ]
+}
