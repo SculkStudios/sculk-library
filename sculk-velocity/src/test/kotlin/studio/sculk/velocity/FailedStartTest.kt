@@ -7,10 +7,15 @@ import com.velocitypowered.api.plugin.PluginContainer
 import com.velocitypowered.api.plugin.PluginDescription
 import com.velocitypowered.api.proxy.ProxyServer
 import com.velocitypowered.api.util.ProxyVersion
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.slf4j.Logger
@@ -138,4 +143,34 @@ class FailedStartTest {
 
     private inline fun <reified T : Any> fake(crossinline answer: (String) -> Any?): T =
         Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, method, _ -> answer(method.name) } as T
+
+    @Test
+    fun `a start that fails at once with a coroutine of its own still running cancels that one and closes the plugin`() =
+        assertCollectorCancelled(suspendFirst = false)
+
+    @Test
+    fun `a start that fails later with a coroutine of its own still running cancels that one and closes the plugin`() =
+        assertCollectorCancelled(suspendFirst = true)
+
+    private fun assertCollectorCancelled(suspendFirst: Boolean) {
+        val collecting = CountDownLatch(1)
+        val cancelled = CountDownLatch(1)
+        val created = Plugin {
+            CoroutineScope(currentCoroutineContext()).launch {
+                collecting.countDown()
+                try {
+                    awaitCancellation()
+                } finally {
+                    cancelled.countDown()
+                }
+            }
+            if (suspendFirst) withAsync { delay(1.milliseconds) }
+            collecting.await(10, TimeUnit.SECONDS)
+            error("no database")
+        }
+        initialize(created)
+        assertClosedOnce()
+        assertTrue(cancelled.await(10, TimeUnit.SECONDS))
+        assertThrows(IllegalStateException::class.java) { created.sculk }
+    }
 }

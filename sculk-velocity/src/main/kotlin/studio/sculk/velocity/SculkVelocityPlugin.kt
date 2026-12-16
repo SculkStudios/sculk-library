@@ -58,20 +58,18 @@ public abstract class SculkVelocityPlugin(
     private fun onProxyInitialize(@Suppress("UNUSED_PARAMETER") event: ProxyInitializeEvent) {
         val created = SculkVelocity.attach(proxy, container, logger)
         runtime.set(created)
-        var failed: Exception? = null
-        val starting = created.scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        created.scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 start()
             } catch (cancelled: CancellationException) {
                 // A closed scope means the proxy is already shutting down; anything else is a failed start.
                 if (created.scope.isClosed) throw cancelled
-                failed = cancelled
+                fail(created, cancelled)
             } catch (failure: Exception) {
-                failed = failure
+                // Within the coroutine: one that start() left running below it would keep it from ever completing.
+                fail(created, failure)
             }
         }
-        // Closing waits for the scope's coroutines, this one included, so it begins once this one has ended.
-        starting.invokeOnCompletion { failed?.let { fail(created, it) } }
     }
 
     @OptIn(SculkExperimental::class)
