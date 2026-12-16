@@ -19,10 +19,11 @@ import kotlin.time.Duration.Companion.seconds
  * either protocol off. [toString] shows no key or token.
  *
  * [proxies] are the addresses, or ranges such as `203.0.113.0/24`, of a proxy in front of the receiver that sends the
- * PROXY protocol, such as HAProxy or TCPShield. A connection from one must begin with its header, version 1 or 2, and
+ * PROXY protocol, such as HAProxy or nginx. A connection from one must begin with its header, version 1 or 2, and
  * then counts and is reported under the address the header names. A connection from anywhere else is served as without
- * a proxy, and a header in it is never believed. Name only addresses nobody else can connect from: whoever does chooses
- * the address the limits count. A host name, or a range of every address, fails to open.
+ * a proxy, and a header in it is never believed. Name a proxy only once it sends the header, and only addresses nobody
+ * else can connect from: otherwise whoever connects chooses the address the limits count. A host name, or a range of
+ * every address, fails to open.
  */
 @SculkExperimental
 public class VoteReceiverSettings(

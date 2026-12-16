@@ -141,13 +141,19 @@ class NuVotifierInstallTest {
         )
         KEYS.save(folder.resolve("rsa")).getOrThrow()
         val install = requireNotNull(NuVotifierInstall.read(folder).getOrThrow())
-        val base = VoteReceiverSettings(tokens = mapOf("DEFAULT" to Secret("ours"), "planet" to Secret("kept")))
+        val limits = VoteReceiverLimits(maxConnections = 7)
+        val tokens = mapOf("DEFAULT" to Secret("ours"), "planet" to Secret("kept"))
+        val base = VoteReceiverSettings(tokens = tokens, acceptV1 = false, limits = limits, proxies = setOf("203.0.113.7"))
 
         val settings = install.toReceiverSettings(base)
         assertEquals(8200, settings.port)
         assertEquals("127.0.0.1", settings.host)
         assertEquals(KEYS, settings.keys)
         assertEquals(mapOf("planet" to "kept", "default" to "theirs"), settings.tokens.mapValues { it.value.reveal() })
+        assertFalse(settings.acceptV1)
+        assertTrue(settings.acceptV2)
+        assertEquals(limits, settings.limits)
+        assertEquals(setOf("203.0.113.7"), settings.proxies)
     }
 
     private companion object {

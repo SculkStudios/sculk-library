@@ -138,6 +138,7 @@ which. Keep the receiver for its [rejections and health](#rejections-and-health)
 | `tokens` | none | Service name to token for protocol v2, [matched without regard to case](#service-names); `"default"` covers every list without its own |
 | `acceptV1`, `acceptV2` | `true` | Switch either protocol off |
 | `limits` | see [limits](#limits) | Timeouts, sizes and rate limits |
+| `proxies` | none | Addresses of a [proxy in front](#behind-a-proxy) that sends the PROXY protocol |
 
 ### Keys and tokens for the lists
 
@@ -222,22 +223,22 @@ several servers do receive the same vote, such as a receiver on every backend,
 
 ### Behind a proxy
 
-A proxy such as HAProxy or TCPShield hides the address a vote came from, unless it sends the PROXY
+A proxy such as HAProxy or nginx hides the address a vote came from, unless it sends the PROXY
 protocol. Switch that on at the proxy and name its addresses or ranges in `proxies`:
 
 ```kotlin
 VoteReceiverSettings(
     keys = keys,
-    tokens = tokens,
+    tokens = mapOf("default" to Secret(token)),
     proxies = setOf("203.0.113.7", "198.51.100.0/24"),
 )
 ```
 
 A connection from one of them must begin with a version 1 or 2 header. The limits then count the address
 it names, and rejections show it. A header from any other address is never believed, and votes that
-arrive without the proxy work as before. Name only the proxy's own addresses, and keep others
-off the port with the firewall: whoever can connect from a trusted address decides which address the
-limits count. A `BAD_PROXY_HEADER` rejection means that the proxy sends no header, or that it sends one and
+arrive without the proxy work as before. Name a proxy here only once it sends the header, and only its
+own addresses: until then whoever votes through it could write a header of their own, and whoever can
+connect from a trusted address decides which address the limits count. A `BAD_PROXY_HEADER` rejection means that the proxy sends no header, or that it sends one and
 its address is missing here.
 
 ### Folia and Velocity

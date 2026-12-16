@@ -97,6 +97,8 @@ class ProxyProtocolTest {
             binary(1, 0x11, tcp4("203.0.113.9") + ByteArray(300) { 7 }),
             binary(1, 0x00, ByteArray(0)),
             binary(0, 0x00, ByteArray(0)),
+            // What a proxy says about its own connection beyond that is not read.
+            binary(0, 0x99, ByteArray(6)),
         )
         headers.forEach { assertEquals("""{"status":"ok"}""", vote(receiver, it)) }
         repeat(headers.size) { assertEquals("Steve", checkNotNull(votes.poll(5, TimeUnit.SECONDS)).username) }
@@ -143,6 +145,8 @@ class ProxyProtocolTest {
             text("GET / HTTP/1.1"),
             binary(1, 0x11, ByteArray(6)),
             binary(2, 0x11, tcp4("203.0.113.9")),
+            binary(1, 0x99, tcp4("203.0.113.9")),
+            binary(1, 0x13, tcp4("203.0.113.9")),
             binary(1, 0x11, ByteArray(0), length = 5_000),
             // Nothing at all: the list waits for a greeting and the proxy sends no header of its own.
             ByteArray(0),
@@ -157,6 +161,16 @@ class ProxyProtocolTest {
     }
 
     @Test
+    fun `bad headers count against the limit of the proxy's own address and then are reported once`() {
+        val receiver = open(perAddress = 3)
+        repeat(20) { assertNull(vote(receiver, text("GET / HTTP/1.1"))) }
+        val reasons = List(4) { nextRejection().reason }.groupingBy { it }.eachCount()
+        assertEquals(mapOf(Reason.BAD_PROXY_HEADER to 3, Reason.RATE_LIMITED to 1), reasons)
+        assertNull(rejections.poll(300, TimeUnit.MILLISECONDS))
+        assertEquals(20, receiver.health().rejected)
+    }
+
+    @Test
     fun `a proxy that only checks the port is not reported`() {
         val receiver = open()
         Socket().use { it.connect(receiver.address, 5_000) }
@@ -166,16 +180,22 @@ class ProxyProtocolTest {
 
     @Test
     fun `a header from an address that is not trusted is never believed`() {
-        val receiver = open(proxies = setOf("203.0.113.0/24"), keys = VotifierKeys.generate())
-        Socket().use { socket ->
-            socket.connect(receiver.address, 5_000)
-            socket.getOutputStream().write(text("PROXY TCP4 198.51.100.9 198.51.100.1 51000 8192") + ByteArray(256))
-            val rejection = nextRejection()
-            assertEquals(Reason.BAD_PROXY_HEADER, rejection.reason)
-            assertEquals("127.0.0.1", rejection.remoteAddress.hostAddress)
+        val headers = listOf(text("PROXY TCP4 198.51.100.9 198.51.100.1 51000 8192"), binary(1, 0x11, tcp4("198.51.100.9")))
+        for (keys in listOf(null, VotifierKeys.generate())) {
+            val receiver = open(proxies = setOf("203.0.113.0/24"), keys = keys)
+            // With nothing behind it, which is fewer bytes than a v1 vote has, and the connection left open.
+            for (header in headers) {
+                Socket().use { socket ->
+                    socket.connect(receiver.address, 5_000)
+                    socket.getOutputStream().write(header)
+                    val rejection = checkNotNull(rejections.poll(2, TimeUnit.SECONDS)) { "no rejection before the read timeout" }
+                    assertEquals(Reason.BAD_PROXY_HEADER, rejection.reason)
+                    assertEquals("127.0.0.1", rejection.remoteAddress.hostAddress)
+                }
+            }
+            assertEquals(SculkResult.ok(), VotifierTester.sendV2(receiver.address, token, "Alex"))
+            assertEquals("Alex", checkNotNull(votes.poll(5, TimeUnit.SECONDS)).username)
         }
-        assertEquals(SculkResult.ok(), VotifierTester.sendV2(receiver.address, token, "Alex"))
-        assertEquals("Alex", checkNotNull(votes.poll(5, TimeUnit.SECONDS)).username)
     }
 
     @Test

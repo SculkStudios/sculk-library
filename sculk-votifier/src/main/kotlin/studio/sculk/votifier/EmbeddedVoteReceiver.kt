@@ -199,12 +199,13 @@ internal class EmbeddedVoteReceiver private constructor(
             when {
                 header is ProxyProtocol.Header.Nothing -> Outcome.Silent
 
-                header is ProxyProtocol.Header.Malformed -> Outcome.Rejected(Reason.BAD_PROXY_HEADER, null, null)
-
+                // Also a bad header, under the proxy's own address: strangers reach this through a proxy that sends none.
                 header != null && !rateLimit.tryAcquire(remote) -> {
                     turnAway(Reason.RATE_LIMITED, remote)
                     Outcome.Silent
                 }
+
+                header is ProxyProtocol.Header.Malformed -> Outcome.Rejected(Reason.BAD_PROXY_HEADER, null, null)
 
                 else -> converse(socket, deadline)
             }
@@ -266,8 +267,13 @@ internal class EmbeddedVoteReceiver private constructor(
                 output.flush()
                 outcome
             } else {
+                // Before the block is awaited and the protocol judged, so a header is named as one whatever follows it.
+                val start = if (ProxyProtocol.mayStart(head)) head.copyOf(ProxyProtocol.START_BYTES) else head
+                val more = start.size - head.size
+                if (read(socket, input, start, head.size, more, deadline) < more) return Outcome.Rejected(Reason.MALFORMED, null, null)
+                if (ProxyProtocol.startsIn(start)) return Outcome.Rejected(Reason.BAD_PROXY_HEADER, null, null)
                 protocol = VotifierProtocol.V1
-                settle(conversationV1(socket, input, head, deadline), VotifierProtocol.V1, deadline)
+                settle(conversationV1(socket, input, start, deadline), VotifierProtocol.V1, deadline)
             }
         } catch (_: SocketTimeoutException) {
             Outcome.Rejected(Reason.TIMEOUT, protocol, null)
@@ -306,7 +312,6 @@ internal class EmbeddedVoteReceiver private constructor(
         ) {
             return Outcome.Rejected(Reason.MALFORMED, VotifierProtocol.V1, null)
         }
-        if (ProxyProtocol.startsIn(block)) return Outcome.Rejected(Reason.BAD_PROXY_HEADER, null, null)
         return when (val decoded = VotifierWire.decodeV1(block, keys.privateKey)) {
             is Decoded.Accepted -> Outcome.Voted(toVote(decoded))
             is Decoded.Refused -> Outcome.Rejected(decoded.reason, VotifierProtocol.V1, decoded.service)

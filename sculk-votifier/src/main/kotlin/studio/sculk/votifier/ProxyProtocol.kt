@@ -84,12 +84,21 @@ internal object ProxyProtocol {
     private const val V2_VERSION = 2
     private const val V2_LOCAL = 0
     private const val V2_PROXY = 1
+    private const val V2_MAX_FAMILY = 3
+    private const val V2_MAX_TRANSPORT = 2
     private const val V2_TCP4 = 0x11
     private const val V2_TCP6 = 0x21
     private const val V2_PORTS = 4
 
     // Addresses and what a proxy adds about itself and TLS; a real header stays far below.
     private const val V2_MAX = 4096
+
+    /** How many bytes [startsIn] needs; a header of either version is longer. */
+    const val START_BYTES = 12
+
+    /** Whether a connection whose first two bytes are [head] may begin with a header. */
+    fun mayStart(head: ByteArray): Boolean =
+        (head[0] == V1_START[0] && head[1] == V1_START[1]) || (head[0] == V2_SIGNATURE[0] && head[1] == V2_SIGNATURE[1])
 
     /** Whether [bytes] begin with a header of either version. */
     fun startsIn(bytes: ByteArray): Boolean = startsWith(bytes, V1_START) || startsWith(bytes, V2_SIGNATURE)
@@ -140,7 +149,11 @@ internal object ProxyProtocol {
         if (fixed[0].toInt() shr 4 and 0x0F != V2_VERSION || command > V2_PROXY || length > V2_MAX) return Header.Malformed
         val rest = ByteArray(length)
         if (read(rest, 0, length) < length) return Header.Malformed
-        val size = when (fixed[1].toInt() and 0xFF) {
+        // A proxy's own connection names no address, whatever the rest says.
+        if (command == V2_LOCAL) return Header.From(null)
+        val kind = fixed[1].toInt() and 0xFF
+        if (kind shr 4 > V2_MAX_FAMILY || kind and 0x0F > V2_MAX_TRANSPORT) return Header.Malformed
+        val size = when (kind) {
             V2_TCP4 -> 4
 
             V2_TCP6 -> 16
@@ -149,7 +162,7 @@ internal object ProxyProtocol {
             else -> 0
         }
         return when {
-            command == V2_LOCAL || size == 0 -> Header.From(null)
+            size == 0 -> Header.From(null)
             length < 2 * size + V2_PORTS -> Header.Malformed
             else -> Header.From(InetAddress.getByAddress(rest.copyOf(size)))
         }

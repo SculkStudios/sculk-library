@@ -23,7 +23,10 @@ public enum class VotifierProtocol {
 @SculkExperimental
 public class VoteRejection(
     public val reason: Reason,
-    /** Where the connection came from: the address a proxy's header named, for one through [VoteReceiverSettings.proxies]. */
+    /**
+     * Where the connection came from: the address a proxy's header named, for one through [VoteReceiverSettings.proxies].
+     * The proxy's own for one turned away before its header was read, and for [Reason.BAD_PROXY_HEADER].
+     */
     public val remoteAddress: InetAddress,
     /** The protocol the connection spoke, or null when it was turned away before saying. */
     public val protocol: VotifierProtocol?,
