@@ -90,7 +90,8 @@ import studio.sculk.scene.SceneSpec
 
 fun generatorBoard(owner: String, level: Int): SceneSpec = scene {
     text("owner", "<primary><owner>'s generator") { value("owner", owner) }
-    lines("info", listOf("<muted>Level <value><level>", "<muted>Click to upgrade")) {
+    val info = listOf("<muted>Level <value><level>", "<muted>Click to upgrade")
+    lines("info", info) {
         value("level", level)
     }
 }
