@@ -21,7 +21,7 @@ set +f
 log="$(mktemp)"
 
 gradle() {
-  ./gradlew "${arguments[@]}" 2>&1 | tee "$log"
+  ./gradlew "${arguments[@]}" "$@" 2>&1 | tee "$log"
   return "${PIPESTATUS[0]}"
 }
 
@@ -45,7 +45,8 @@ if [ "$status" -ne 0 ] && only_network_failures; then
   # Central answers a burst with 429s for a while; an immediate retry meets the same limit.
   echo "::warning title=Gradle retried::Every failure was a download or resolution failure; running Gradle once more in 90 s."
   sleep 90
-  gradle
+  # Gradle remembers for a day that a signature was not there, so only a refresh asks for it again.
+  if grep -q 'Dependency verification failed' "$log"; then gradle --refresh-dependencies; else gradle; fi
   status=$?
 fi
 rm -f "$log"
