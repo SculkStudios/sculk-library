@@ -37,7 +37,9 @@ public data class BlockBox(
 
 /**
  * Block changes for [Worlds.edit]: single blocks and filled boxes, in the order they were added.
- * Immutable; a fill is stored as its box, not block by block, so a large one costs no memory.
+ * Immutable. Each fill stores one box. [Worlds.edit] refuses more than 262,144 chunk visits with
+ * [SculkFailure.InvalidInput] before planning. Each edit counts every chunk it touches once, even
+ * when another edit touches the same chunk.
  */
 @SculkExperimental
 public class BlockEdits private constructor(internal val operations: List<Operation>) {

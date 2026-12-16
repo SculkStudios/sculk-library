@@ -182,6 +182,9 @@ internal class BatchRun private constructor(
         /** The most chunks, counted once per edit, split on the calling thread, often a tick's; a larger batch is split off it. */
         internal const val MAX_PLANNED_BY_CALLER = 1024L
 
+        // Bounds both the number of chunk keys and the total number of operation indices in the plan.
+        private const val MAX_CHUNK_VISITS = 262_144L
+
         /**
          * Validates [edits] against [access]'s height, partitions them and starts them in [scope], owned
          * by [owner]. [regionShift] is the section size; null puts every chunk in one part, as on Paper.
@@ -203,37 +206,71 @@ internal class BatchRun private constructor(
                     "${bounds.minY} to ${bounds.maxY}",
                 )
             }
-            val run = BatchRun(access, edits, options, regionShift, if (isSmall(edits)) plan(edits, regionShift) {} else null)
+            var visits = 0L
+            for (operation in edits.operations) {
+                val chunks = ChunkArea.under(operation.box).size
+                if (chunks > MAX_CHUNK_VISITS - visits) {
+                    return SculkFailure.InvalidInput(
+                        "block edits in ${access.world}",
+                        "at most $MAX_CHUNK_VISITS chunk visits, counting each edit separately",
+                        "at least ${visits + chunks}",
+                        "Split the edits into smaller batches.",
+                    )
+                }
+                visits += chunks
+            }
+            val planned = if (visits <= MAX_PLANNED_BY_CALLER) plan(edits, regionShift) {} else null
+            val run = BatchRun(access, edits, options, regionShift, planned)
             run.start(scope, owner)
             return SculkResult.success(run)
         }
 
-        private fun isSmall(edits: BlockEdits): Boolean {
-            var left = MAX_PLANNED_BY_CALLER
-            return edits.operations.all { operation ->
-                val chunks = ChunkArea.under(operation.box).size
-                (chunks <= left).also { left -= chunks }
+        private fun plan(edits: BlockEdits, regionShift: Int?, checkpoint: () -> Unit): Plan {
+            val lists = groupByChunk(edits, checkpoint)
+            val parts = partition(lists.keys, regionShift, checkpoint)
+            checkpoint()
+            val byChunk = lists.mapValues { (_, indices) ->
+                checkpoint()
+                indices.toIntArray()
             }
+            return Plan(parts, byChunk)
         }
 
-        private inline fun plan(edits: BlockEdits, regionShift: Int?, checkpoint: () -> Unit): Plan {
+        internal fun groupByChunk(edits: BlockEdits, checkpoint: () -> Unit): Map<ChunkPosition, List<Int>> {
             val lists = LinkedHashMap<ChunkPosition, MutableList<Int>>()
             edits.operations.forEachIndexed { index, operation ->
                 val area = ChunkArea.under(operation.box)
                 for (z in area.minZ..area.maxZ) {
-                    checkpoint()
-                    for (x in area.minX..area.maxX) lists.getOrPut(ChunkPosition(x, z)) { ArrayList(2) } += index
+                    for (x in area.minX..area.maxX) {
+                        checkpoint()
+                        lists.getOrPut(ChunkPosition(x, z)) { ArrayList(2) } += index
+                    }
                 }
             }
-            return Plan(partition(lists.keys, regionShift), lists.mapValues { (_, indices) -> indices.toIntArray() })
+            return lists
         }
 
         /** Chunks grouped by section at [shift], or all in one part; each part ordered for locality. */
-        internal fun partition(chunks: Collection<ChunkPosition>, shift: Int?): List<List<ChunkPosition>> {
-            val ordered = chunks.sortedWith(compareBy<ChunkPosition>({ it.z }, { it.x }))
-            if (ordered.isEmpty()) return emptyList()
-            if (shift == null) return listOf(ordered.sortedWith(compareBy({ it.z shr SECTION_ORDER }, { it.x shr SECTION_ORDER })))
-            return ordered.groupBy { SectionPosition.ofChunk(it.x, it.z, shift) }.values.toList()
+        internal fun partition(chunks: Collection<ChunkPosition>, shift: Int?, checkpoint: () -> Unit = {}): List<List<ChunkPosition>> {
+            checkpoint()
+            if (chunks.isEmpty()) return emptyList()
+            val rows = compareBy<ChunkPosition>({ it.z }, { it.x })
+            val order = if (shift == null) {
+                compareBy<ChunkPosition>({ it.z shr SECTION_ORDER }, { it.x shr SECTION_ORDER }).then(rows)
+            } else {
+                rows
+            }
+            var comparisons = 0
+            val ordered = chunks.sortedWith { a, b ->
+                if (++comparisons % 1024 == 0) checkpoint()
+                order.compare(a, b)
+            }
+            checkpoint()
+            if (shift == null) return listOf(ordered)
+            return ordered.groupBy {
+                checkpoint()
+                SectionPosition.ofChunk(it.x, it.z, shift)
+            }.values.toList()
         }
 
         // Paper has no regions; ordering its single part by 16-chunk squares keeps nearby chunks together.
