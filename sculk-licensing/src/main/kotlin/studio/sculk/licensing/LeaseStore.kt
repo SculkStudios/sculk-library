@@ -61,6 +61,7 @@ internal class LeaseStore(folder: Path, private val write: ((Path, ByteArray?) -
     private var runningNonce: String? = null
     private var owner: String? = null
     private var recoveredWithoutFile = false
+    private var created = 0L
 
     private fun installId(): String? = try {
         read(installFile)?.get("id")?.takeIf { Envelope.decode(it)?.size == 16 }
@@ -85,6 +86,7 @@ internal class LeaseStore(folder: Path, private val write: ((Path, ByteArray?) -
             previous = installId()
             receipt = receiptOrNull()
         }
+        created = records[installFile]?.get("created")?.toLongOrNull() ?: nowMillis
         remember(product.revokedKids)
         if (previous != null && previous != state.removedInstall) {
             owner = previous
@@ -116,7 +118,16 @@ internal class LeaseStore(folder: Path, private val write: ((Path, ByteArray?) -
 
     private fun owns(id: String): Boolean {
         val current = installId()
-        return current == id || (current == null && recoveredWithoutFile)
+        if (current != null) return current == id
+        if (installFile in unreadable || !Files.notExists(installFile, LinkOption.NOFOLLOW_LINKS)) return recoveredWithoutFile
+
+        // A running server can rebuild a deleted folder. Another handle may have released this ID
+        // since startup, so consult the on-disk state at publication and never replace a winner.
+        if (owner != id) return false
+        val bytes = "format=1\nid=$id\ncreated=$created\n".encodeToByteArray()
+        return publish(installFile, bytes, create = true) {
+            readState().removedInstall != id && stateFile !in unreadable
+        } && installId() == id
     }
 
     private suspend fun recoverInstall(receipt: StoredLease, product: LicenseProduct, now: Long): String? {
@@ -203,7 +214,7 @@ internal class LeaseStore(folder: Path, private val write: ((Path, ByteArray?) -
                 receiptOrNull()?.bytes.contentEquals(receipt.bytes) && owns(claims.installId)
             }
         }
-        if (removed && current == claims.installId) save(installFile, null) { installId() == claims.installId }
+        if (removed) save(installFile, null) { installId() == claims.installId }
     }
 
     suspend fun offline(binding: Binding, context: VerificationContext): StoredDecision {

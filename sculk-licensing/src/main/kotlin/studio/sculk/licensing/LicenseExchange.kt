@@ -137,6 +137,8 @@ internal class LicenseExchange(
                             }
 
                             is Response.Verdict -> {
+                                // Disk retries can exhaust the deadline before we know whether a switch is possible.
+                                verdict = attempt
                                 val refusal = response.answer.payload as? Payload.Refusal
                                 val replacement = keys.replacement
                                 if (refusal != null) store.remember(response.answer.revokedKids)
@@ -146,12 +148,12 @@ internal class LicenseExchange(
                                     alsoRefused = selected.key.fingerprint
                                     downloadRefusal = refusal.lk
                                     selected = replacement
+                                    verdict = null
                                     lastRequestId = null
                                     best = Response.Unreachable("LK-20")
                                     continue
                                 }
                                 if (response.answer.payload is Payload.Lease) alsoRefused = null
-                                verdict = attempt
                                 return@withTimeoutOrNull
                             }
                         }

@@ -2,6 +2,7 @@
 
 package studio.sculk.licensing
 
+import kotlinx.coroutines.delay
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
@@ -21,10 +22,88 @@ import kotlin.io.path.exists
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
 
 internal class StorageStartupTest {
     @TempDir
     lateinit var folder: Path
+
+    @Test
+    fun `renewal restores the missing installation file`() = restoreOnRenewal(false)
+
+    @Test
+    fun `renewal restores the deleted data folder`() = restoreOnRenewal(true)
+
+    private fun restoreOnRenewal(wholeFolder: Boolean) = client(folder) {
+        val running = open()
+        val id = provider.requests.single().installId
+        install.deleteExisting()
+        if (wholeFolder) {
+            lease.deleteExisting()
+            state.deleteExisting()
+            folder.deleteExisting()
+        }
+        running.recheck().getOrThrow()
+        running.close()
+        assertTrue("id=$id\n" in install.readText())
+        assertTrue("lease_nonce=${provider.requests.last().nonce}" in state.readText())
+        server.failWith(503)
+        open().close()
+        assertTrue(provider.requests.all { it.installId == id })
+    }
+
+    @Test
+    fun `refusal persists after the installation file disappears`() = client(folder) {
+        val running = open()
+        val id = provider.requests.single().installId
+        install.deleteExisting()
+        server.refuse("key_suspended", "LK-11")
+        running.recheck().expect(LicenseCode.LK_11)
+        running.close()
+        assertTrue("refused=LK-11" in state.readText())
+        assertTrue("id=$id\n" in install.readText())
+        server.failWith(503)
+        start().expect(LicenseCode.LK_11)
+    }
+
+    @Test
+    fun `a late renewal never restores an installation removed by another handle`() = client(folder) {
+        val running = open()
+        open().deactivate().getOrThrow()
+        val removed = state.readText()
+        running.recheck().getOrThrow()
+        assertFalse(install.exists())
+        assertFalse(lease.exists())
+        assertEquals(removed, state.readText())
+    }
+
+    @Test
+    fun `deadline during a replacement receipt write keeps the verified refusal`() = client(folder) {
+        start(KeySources.embedded(fixtureKey(1))).getOrThrow().close()
+        clock.advance(1.hours)
+        server.refuse("install_deactivated", "LK-40", 409)
+        var busy = true
+        val store = LeaseStore(folder) { path, bytes ->
+            if (path == state && busy) {
+                busy = false
+                throw AccessDeniedException(path.toString())
+            }
+            replaceFile(path, bytes)
+        }
+        val via = LicenseProvider {
+            if (scheduler.currentTime == 0L) {
+                LicenseResponse(503, retryAfter = 14.seconds)
+            } else {
+                delay(995)
+                provider.validate(it)
+            }
+        }
+        start(configKeys(), store = store, via = via).expect(LicenseCode.LK_40)
+        assertFalse(busy)
+        assertEquals(15000L, scheduler.currentTime)
+        assertTrue("refused=LK-40" in state.readText())
+    }
 
     @Test
     fun `two simultaneous first starts share one complete installation`() {
