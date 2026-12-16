@@ -138,12 +138,19 @@ only once its cancelled coroutines have finished their `finally` blocks and its 
 or once the wait has timed out, which is reported to the scope's failure handler. Actions run in
 `Async` and nowhere else: while a plugin disables no game thread takes work (rule 8), and on Folia
 the closing thread need not own the region a coroutine was in. Each action has its own timeout, 5
-seconds by default and 30 at most, and the wait for the coroutines is bounded by the largest of
-them; one close waits 30 seconds at most in all, so a plugin's disable stays bounded. The root
-scope's close blocks the disabling thread for that wait. A child scope's close returns at once and
-closes its resources in `Async` after the drain, so a quit or the end of a round never stalls a
-tick; its parent's close waits for it. A `finally` block that writes suspends under
-`withContext(NonCancellable)`, as every suspension in a cancelled coroutine must.
+seconds by default and 30 at most, and one close waits 30 seconds at most for all of them. The wait
+for the coroutines is bounded by the largest of those timeouts and never comes out of the actions'
+time: it gets what they leave of the 30 seconds, or 5 seconds when they leave less, so a plugin's
+disable stays bounded. The root scope's close blocks the disabling thread for that wait. A child
+scope's close returns at once and closes its resources in `Async` after the drain, so a quit or the
+end of a round never stalls a tick; its parent's close waits for it. A `finally` block that writes
+suspends under `withContext(NonCancellable)`, as every suspension in a cancelled coroutine must.
+
+Intake stops first: from the moment a scope begins to close, it and every scope below it report
+`isClosed`, refuse coroutines, children, handlers and close actions, and no event handler of theirs
+is called, so nothing changes what the last saves write. A root scope may be closed by one of its own
+coroutines, or by a close action below it. That close cannot wait for its caller, which is blocked in
+it, so it waits for everything else and runs any save the blocked thread was about to run itself.
 
 `repeating` and `cron` also take functions for their period, schedule and zone (experimental). The
 task calls them in its own context at every check, at least once a second's worth of ticks, so
