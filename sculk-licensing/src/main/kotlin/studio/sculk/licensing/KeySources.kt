@@ -35,6 +35,8 @@ internal class ResolvedKey(val key: KeyParse.Parsed, val origin: LicenseSource, 
 
 internal class ResolvedKeys(val primary: ResolvedKey, val replacement: ResolvedKey?, val markers: BuildMarkers?)
 
+private class FlatLicense : Exception()
+
 private class BadYaml(val file: String, val line: Int?) : Exception()
 
 private val placeholder = Regex("%%__[A-Za-z0-9_]+__%%")
@@ -84,6 +86,7 @@ public object KeySources {
             var value: Any? = values
             for (part in field.split('.')) {
                 if (value == null) return@source null
+                if (field == "license.key" && part == "key" && value is String) throw FlatLicense()
                 require(value is Map<*, *>)
                 value = value[part]
             }
@@ -106,7 +109,10 @@ internal fun KeySource.resolve(): SculkResult<ResolvedKeys> {
     var failure: LicenseFailure? = null
     for (reader in readers) {
         val raw = try {
-            reader.read()
+            reader.read()?.trimStart { it == ' ' || it in '\t'..'\r' }?.removePrefix("\uFEFF")
+        } catch (_: FlatLicense) {
+            failure = LicenseFailure(LicenseCode.LK_04, sentence = "Put license and key on two lines.", showYaml = true)
+            continue
         } catch (bad: BadYaml) {
             val line = bad.line?.let { " at line $it" }.orEmpty()
             failure = LicenseFailure(LicenseCode.LK_04, "Check ${bad.file}$line.")
@@ -122,6 +128,11 @@ internal fun KeySource.resolve(): SculkResult<ResolvedKeys> {
             embedded && filled(raw) == null -> failure = failure ?: LicenseFailure(LicenseCode.LK_02)
 
             raw == null || raw.all { it == ' ' || it in '\t'..'\r' } -> continue
+
+            raw.trim().equals("YOUR-KEY", ignoreCase = true) -> failure = LicenseFailure(
+                LicenseCode.LK_04,
+                sentence = "Replace YOUR-KEY with your licence key, then restart the server.",
+            )
 
             else -> when (val parsed = KeyFormat.parse(raw)) {
                 is KeyParse.Parsed -> found += reader.origin to parsed

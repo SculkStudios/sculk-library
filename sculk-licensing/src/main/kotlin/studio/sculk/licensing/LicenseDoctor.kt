@@ -50,7 +50,16 @@ internal class LeaseInfo(answer: Opened.Verified, val received: Long, key: Resol
         notice.ownerText(key) ?: "A licence notice is available. Contact support for details."
     }
 
-    fun hours(now: Long): Long = (until - now).coerceAtLeast(0) / 3600
+    fun restartAdvice(now: Long): String {
+        val hours = (until - now).coerceAtLeast(0) / 3600
+        if (now > until) return "Reconnect before restarting this server."
+        val time = when (hours) {
+            0L -> "less than an hour"
+            1L -> "1 hour"
+            else -> "$hours hours"
+        }
+        return "This server can still start without a connection for $time."
+    }
 }
 
 internal data class Diagnostics(
@@ -87,12 +96,12 @@ internal data class Diagnostics(
             val details = "Last success ${Instant.ofEpochSecond(lease.received)}. " +
                 "Key ${lease.kid} expires ${Instant.ofEpochSecond(lease.expiry)}."
             when {
-                now > lease.until -> report("lapsed", Severity.ERROR, "Offline lease expired. $details", LicenseCode.LK_06.advice)
+                now > lease.until -> report("lapsed", Severity.ERROR, "Saved licence expired. $details", LicenseCode.LK_06.advice)
 
                 offline -> report(
                     "offline",
                     Severity.WARNING,
-                    "Offline lease has ${lease.hours(now)} hours left. $details",
+                    "${lease.restartAdvice(now)} $details",
                     LicenseCode.LK_20.advice,
                 )
 

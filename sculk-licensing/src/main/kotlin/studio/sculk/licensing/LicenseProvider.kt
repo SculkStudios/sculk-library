@@ -117,7 +117,7 @@ public class LicenseRequest internal constructor(
             put("version", productVersion.field(32))
             put("ts", now.coerceAtLeast(0))
             putJsonObject("client") {
-                put("lib", "sculk-licensing/1")
+                put("lib", "sculk-licensing/$LICENSE_VERSION".field(40))
                 val kind = when (platform?.kind) {
                     null -> "other"
                     PlatformInfo.Kind.VELOCITY -> "velocity"

@@ -17,6 +17,7 @@ internal class ExchangeResult(
     val bytes: ByteArray? = null,
     val retry: Duration = Duration.ZERO,
     val issue: ConnectionIssue? = null,
+    val status: Int? = null,
 )
 
 internal class LicenseExchange(
@@ -38,6 +39,9 @@ internal class LicenseExchange(
         private set
 
     val issues = linkedMapOf<String, ContactFailure>()
+    var cause: String = "local"
+        private set
+
     var lastRequestId: String? = null
         private set
 
@@ -78,6 +82,19 @@ internal class LicenseExchange(
         return selected to initial
     }
 
+    private fun covered(): Boolean {
+        if (clock.now() >= product.checksEnd && store.state.refused == null) return true
+        return listOfNotNull(keys.primary, keys.replacement).any {
+            store.offline(binding(it), context()).result is OfflineLease.Allowed
+        }
+    }
+
+    private fun canSwitch(refusal: Payload.Refusal, replacement: ResolvedKey, boot: Boolean): Boolean {
+        if (refusal.code != RefusalCode.INSTALL_DEACTIVATED) return true
+        // Never take a place back during renewal. At boot the configured key may already own this install.
+        return boot && store.offline(binding(replacement), context()).answer != null
+    }
+
     suspend fun ask(boot: Boolean, deactivate: Boolean = false): ExchangeResult {
         lastRequestId = null
         issues.clear()
@@ -85,12 +102,24 @@ internal class LicenseExchange(
         var retry = Duration.ZERO
         var verdict: ExchangeResult? = null
         val gap = 2500.milliseconds
+        val pauses = if (boot) listOf(Duration.ZERO, gap, 4.seconds, 6.seconds) else listOf(Duration.ZERO)
         val start = clock.monotonicNanos()
+        fun elapsed() = (clock.monotonicNanos() - start).nanoseconds
         val defer = mutableSetOf<URI>()
         // Reserve time for the next endpoint and the startup retry. The outer limit also covers replacement keys.
         withTimeoutOrNull(requestLimit) {
-            repeat(if (boot) 2 else 1) { round ->
-                if (round > 0) delay(gap)
+            for ((round, pause) in pauses.withIndex()) {
+                if (round == 2 && covered()) break
+                var wait = pause
+                if (round >= 2) {
+                    val spent = elapsed()
+                    // Leave a final chance after a cached DNS failure even if an earlier attempt was slow.
+                    if (issues.values.any { it.issue == ConnectionIssue.DNS }) {
+                        wait = minOf(wait, (14.seconds - spent).coerceAtLeast(Duration.ZERO))
+                    }
+                    if (spent + wait >= requestLimit) break
+                }
+                delay(wait)
                 val endpoints = if (round == 0) {
                     product.endpoints
                 } else {
@@ -100,16 +129,21 @@ internal class LicenseExchange(
                 for ((index, endpoint) in endpoints.withIndex()) {
                     while (true) {
                         currentCoroutineContext().ensureActive()
-                        val elapsed = (clock.monotonicNanos() - start).nanoseconds
+                        val elapsed = elapsed()
                         val remaining = requestLimit - elapsed - if (retryRound) gap else Duration.ZERO
                         val attempts = endpoints.size - index + if (retryRound) endpoints.size else 0
-                        val budget = minOf(5.seconds, remaining / attempts)
+                        val reserveDns = round > 0 && elapsed < 10.seconds && issues.values.any { it.issue == ConnectionIssue.DNS }
+                        val available = if (reserveDns) minOf(remaining, 13.seconds - elapsed) else remaining
+                        val budget = minOf(5.seconds, available / attempts)
                         val host = endpoint.authority
                         // The global deadline may cancel the attempt before there is a per-attempt result.
+                        cause = "timeout"
                         issues[host] = ContactFailure(LicenseCode.LK_20, ConnectionIssue.TIMEOUT)
                         val attempt = withTimeoutOrNull(budget) { attempt(endpoint, deactivate) }
                             ?: ExchangeResult(Response.Unreachable("LK-20"), issue = ConnectionIssue.TIMEOUT)
-                        if (retryRound && attempt.retry > gap) defer.add(endpoint)
+                        if (attempt.retry > gap) defer.add(endpoint)
+                        cause = attempt.status?.takeIf { it in 100..599 }?.let { "http-$it" }
+                            ?: attempt.issue?.name?.lowercase() ?: "connection"
                         retry = maxOf(retry, attempt.retry)
                         when (val response = attempt.response) {
                             is Response.Unreachable -> {
@@ -127,10 +161,10 @@ internal class LicenseExchange(
                             is Response.Verdict -> {
                                 val refusal = response.answer.payload as? Payload.Refusal
                                 val replacement = keys.replacement
-                                if (!deactivate && refusal != null && refusal.code != RefusalCode.INSTALL_DEACTIVATED &&
-                                    selected == keys.primary && replacement != null
+                                if (refusal != null) store.remember(response.answer.revokedKids)
+                                if (!deactivate && refusal != null && selected == keys.primary && replacement != null &&
+                                    canSwitch(refusal, replacement, boot)
                                 ) {
-                                    store.remember(response.answer.revokedKids)
                                     alsoRefused = selected.key.fingerprint
                                     downloadRefusal = refusal.lk
                                     selected = replacement
@@ -179,6 +213,6 @@ internal class LicenseExchange(
             currentCoroutineContext().ensureActive()
             Response.Untrusted("LK-30", store.state.revoked)
         }
-        return ExchangeResult(response, reply.bytes, reply.retryAfter ?: Duration.ZERO, reply.issue)
+        return ExchangeResult(response, reply.bytes, reply.retryAfter ?: Duration.ZERO, reply.issue, reply.status)
     }
 }

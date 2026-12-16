@@ -283,7 +283,14 @@ internal class LicenseRecoveryTest {
     @Test
     fun `client fields are bounded for servers proxies and unknown platforms`() = client(folder) {
         val recording = FakeLicenseProvider(SculkLicensingProvider(server))
-        for ((platform, kind) in listOf(FakeRuntime.folia() to "paper", FakeRuntime.velocity() to "velocity", null to "other")) {
+        val platforms = listOf(
+            FakeRuntime.paper() to "paper",
+            FakeRuntime.folia() to "paper",
+            FakeRuntime.canvas() to "paper",
+            FakeRuntime.velocity() to "velocity",
+            null to "other",
+        )
+        for ((platform, kind) in platforms) {
             val exchange = LicenseExchange(
                 server.product(),
                 LeaseStore(folder),

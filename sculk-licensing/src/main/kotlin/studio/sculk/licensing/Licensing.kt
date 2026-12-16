@@ -59,11 +59,23 @@ public object Licensing {
                 val runtime = checkRuntime().failureOrNull()
                 val now = clock.now()
                 val install = store.begin(now.toEpochMilli(), product)
-                    ?: if (now >= product.checksEnd) newId() else return@onWorker console.failed(unwritable(), resolved.primary)
+                    ?: if (now >= product.checksEnd) {
+                        newId()
+                    } else {
+                        val problem = if (store.readFailed) LicenseBroken(store.readProblem, null) else unwritable()
+                        return@onWorker console.failed(problem, resolved.primary, cause = "storage")
+                    }
                 val exchange = LicenseExchange(product, store, clock, install, resolved, version, platform, provider)
                 val session = LicenseSession(owner, dispatcher, exchange, console)
                 session.boot(runtime).getOrElse {
-                    return@onWorker console.failed(it, session.key, install, exchange.lastRequestId)
+                    return@onWorker console.failed(
+                        it,
+                        session.key,
+                        install,
+                        exchange.lastRequestId,
+                        download = exchange.downloadRefusal,
+                        cause = if (it is LicenseBroken) "local" else exchange.cause,
+                    )
                 }
                 session.startRefresh()
                 SculkResult.success(License(session))

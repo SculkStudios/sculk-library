@@ -16,6 +16,7 @@ import java.net.ConnectException
 import java.net.UnknownHostException
 import java.net.http.HttpTimeoutException
 import java.nio.file.Path
+import java.security.cert.CertificateException
 import java.util.concurrent.CompletionException
 import javax.net.ssl.SSLHandshakeException
 import kotlin.io.path.exists
@@ -45,15 +46,15 @@ internal class OwnerMessagesTest {
     }
 
     @Test
-    fun `a signed sentence at the wire limit is complete and an oversized one is never printed`() = client(folder) {
+    fun `a long signed sentence is shortened without losing the refusal`() = client(folder) {
         val text = "Use the key from your account. ".repeat(7).take(200).trimEnd().padEnd(200, '.')
         server.refuse("activation_limit", "LK-16", 409, text)
         assertEquals("[LK-16] $text", (start() as LicenseFailure).message)
         val before = log.size
-        server.refuse("activation_limit", "LK-16", 409, "$text!")
-        start().expect(LicenseCode.LK_16)
-        assertTrue(log.drop(before).none { text in it })
-        assertTrue(log.drop(before).any { "LK-30" in it })
+        server.refuse("key_suspended", "LK-11", message = "$text!")
+        assertEquals("[LK-11] $text", (start() as LicenseFailure).message)
+        assertTrue(log.drop(before).none { "$text!" in it })
+        assertTrue(log.drop(before).any { "[LK-11] $text" in it })
     }
 
     @Test
@@ -71,7 +72,8 @@ internal class OwnerMessagesTest {
         start(via = withRequestId(id))
         val short = provider.requests.single().installId.take(8)
         assertEquals(
-            "[Example] Support | LK-12 | example 1.2.3 | key 866fcd02d4fa | jar | install $short | request $id | 2026-01-01T00:00:00Z",
+            "[Example] Support | LK-12 | example 1.2.3 | key 866fcd02d4fa | jar | install $short | " +
+                "request $id | 2026-01-01T00:00:00Z | cause http-403",
             log.last(),
         )
         start(via = withRequestId(fixtureKey()))
@@ -186,7 +188,7 @@ internal class OwnerMessagesTest {
                 when (it.endpoint.host.substringBefore('.')) {
                     "dns" -> throw CompletionException(UnknownHostException(secret))
                     "connect" -> throw ConnectException(secret)
-                    "tls" -> throw SSLHandshakeException(secret)
+                    "tls" -> throw SSLHandshakeException(secret).initCause(CertificateException())
                     "timeout" -> throw HttpTimeoutException(secret)
                     else -> LicenseResponse(200, secret.encodeToByteArray())
                 }

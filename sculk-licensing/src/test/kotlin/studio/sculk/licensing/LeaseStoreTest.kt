@@ -90,7 +90,7 @@ internal class LeaseStoreTest {
         }
     }
 
-    private fun ClientFixture.exchange(): LicenseExchange {
+    private suspend fun ClientFixture.exchange(): LicenseExchange {
         val store = LeaseStore(folder)
         val id = checkNotNull(store.begin(clock.now().toEpochMilli(), server.product()))
         return LicenseExchange(server.product(), store, clock, id, sources.resolve().getOrThrow(), "1", null, provider)

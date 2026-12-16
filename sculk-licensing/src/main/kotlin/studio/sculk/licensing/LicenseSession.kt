@@ -56,7 +56,17 @@ internal class LicenseSession(
 
     private fun source(key: ResolvedKey) {
         val label = key.origin.label
-        line(if (key.origin == LicenseSource.EMBEDDED) "Using $label." else "Using the key from $label.")
+        val description = when {
+            key.origin != LicenseSource.EMBEDDED -> "Using the key from $label."
+            exchange.downloadRefusal != null -> "Using the saved licence while the configured key cannot be checked."
+            else -> "Using $label."
+        }
+        if (exchange.downloadRefusal == null) line(description) else explainSwitch(description)
+    }
+
+    private fun explainSwitch(next: String) {
+        val code = exchange.downloadRefusal ?: return
+        line("[$code] The key in this download was refused. $next${product.help(code)}", warn = true)
     }
 
     private fun announce(info: LeaseInfo) {
@@ -73,7 +83,10 @@ internal class LicenseSession(
         } else {
             offline(check, runtime)
         }
-        if (result is SculkFailure && response !is Response.Verdict) console.contacts(exchange.issues)
+        if (result is SculkFailure) {
+            if (exchange.downloadRefusal != null) explainSwitch("Tried the key from ${exchange.selected.origin.label}.")
+            if (response !is Response.Verdict) console.contacts(exchange.issues)
+        }
         warnDisk()
         return result
     }
@@ -199,7 +212,11 @@ internal class LicenseSession(
                 store.refuse(answer, code, stopped, exchange.context(), exchange.alsoRefused)
                 diagnostics = Diagnostics(selected, refusal = failure, skew = skew)
                 if (!boot && previous.refusal?.message != failure.message) {
+                    if (previous.key != selected) explainSwitch("Tried the key from ${selected.origin.label}.")
                     line("${failure.message} This plugin keeps running until the server restarts.${product.help(lk)}", error = true)
+                    if (refusal != null) {
+                        console.support(lk, selected, exchange.install, exchange.lastRequestId, exchange.downloadRefusal, exchange.cause)
+                    }
                 }
                 when {
                     deactivate && refusal == null -> SculkResult.ok()
@@ -221,7 +238,7 @@ internal class LicenseSession(
         val now = clock.now().epochSecond
         if (!diagnostics.offline) {
             val detail = when {
-                info != null -> "The offline lease has ${info.hours(now)} hours left."
+                info != null -> info.restartAdvice(now)
                 diagnostics.unsaved -> "The last renewal was not saved. Reconnect before restarting."
                 diagnostics.refusal != null -> "The previous licence decision still applies at restart."
                 else -> "The check period for this release has ended. Startup will continue."
@@ -235,10 +252,10 @@ internal class LicenseSession(
         }
         if (info != null && now > info.until && !expired) {
             expired = true
-            line("The offline lease has expired. This plugin keeps running. Reconnect before restarting.", error = true)
+            line("The saved licence has expired. This plugin keeps running. Reconnect before restarting.", error = true)
         } else if (info != null && now in (info.until - 7200)..info.until && !near) {
             near = true
-            line("The offline lease expires within two hours. Restore connectivity before restarting.", warn = true)
+            line("The saved licence expires within two hours. Restore connectivity before restarting.", warn = true)
         }
         diagnostics = diagnostics.copy(offline = true)
         schedule(maxOf(backoff, check.retry).coerceAtMost(1.hours))
@@ -253,7 +270,7 @@ internal class LicenseSession(
     private fun warnDisk() {
         if (store.readFailed && !readWarning) {
             readWarning = true
-            line("Could not read licence data. Check folder permissions before restarting.", warn = true)
+            line(store.readProblem, warn = true)
         }
         if (store.writeFailed && !diskWarning) {
             diskWarning = true
