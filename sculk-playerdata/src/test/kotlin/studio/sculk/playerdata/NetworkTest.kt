@@ -146,6 +146,31 @@ class NetworkTest {
         assertTrue(failures.isEmpty(), failures.toString())
     }
 
+    // Leased for 30 seconds, so the pass that hands over idle profiles comes after 10: only the quit itself can be in time.
+    @Test
+    fun `a change made while the quit save runs is stored and handed over with it`() = real {
+        val saving = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        val a = server("a", GatedStore(profiles("a"), gate, saving), handoff = PlayerHandoff("a", lease = 30.seconds)) { Profile() }
+        val b = server("b", profiles("b"), handoff = PlayerHandoff("b", lease = 30.seconds)) { Profile() }
+        val onA = a.join(steve)
+        a.update(steve) { it.copy(coins = 10) }
+        val login = b.claimLogin(steve).getOrThrow()
+        val player = Any()
+        assertTrue(b.attach(player, steve) { failures += it })
+
+        a.quit(onA)
+        withTimeout(3.seconds) { saving.await() }
+        a.update(steve) { it.copy(coins = it.coins + 5) }
+        gate.complete(Unit)
+
+        assertEquals(15, withTimeout(3.seconds) { b.load(steve) }.getOrThrow().coins)
+        assertNull(a.find(steve), "a let the profile go")
+        b.detach(player)
+        login.close()
+        assertTrue(failures.isEmpty(), failures.toString())
+    }
+
     @Test
     fun `a ready handler on the new server runs once, after the old server quit and handed the profile over`() = real {
         val a = server("a", profiles("a")) { Profile() }
@@ -511,10 +536,14 @@ class NetworkTest {
     }
 
     /** A store whose saves wait for [gate], to hold a quit save in flight. */
-    private class GatedStore<T : Any>(private val inner: PlayerStore<T>, private val gate: CompletableDeferred<Unit>) :
-        PlayerStore<T> by inner,
+    private class GatedStore<T : Any>(
+        private val inner: PlayerStore<T>,
+        private val gate: CompletableDeferred<Unit>,
+        private val saving: CompletableDeferred<Unit> = CompletableDeferred(),
+    ) : PlayerStore<T> by inner,
         SqlBacked by (inner as SqlBacked) {
         override suspend fun save(playerId: UUID, profile: T): SculkResult<Unit> {
+            saving.complete(Unit)
             gate.await()
             return inner.save(playerId, profile)
         }

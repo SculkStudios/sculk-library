@@ -12,6 +12,7 @@ import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerKickEvent
+import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.event.server.ServerListPingEvent
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
@@ -33,12 +34,18 @@ import studio.sculk.connection.StepResult
 import studio.sculk.connection.TransferTarget
 import studio.sculk.connection.encodeChecked
 import studio.sculk.connection.paper.PaperConnections
+import studio.sculk.event.observe
 import studio.sculk.getOrThrow
 import studio.sculk.itest.bot.BotDriver
 import studio.sculk.itest.harness.Scenarios
 import studio.sculk.itest.harness.awaitValue
 import studio.sculk.itest.harness.kickedWith
 import studio.sculk.paper.SculkPaperPlugin
+import studio.sculk.playerdata.PlayerData
+import studio.sculk.playerdata.PlayerDataSettings
+import studio.sculk.playerdata.paper.open
+import studio.sculk.playerdata.paper.update
+import studio.sculk.playerdata.testing.FakePlayerStore
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -80,6 +87,9 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
     private val twice = AtomicInteger()
     private val pings = CopyOnWriteArrayList<String>()
     private val spawnChosen = ConcurrentHashMap<String, Location>()
+    private val visits = FakePlayerStore<String>()
+    private val adopted = FakePlayerStore<String>()
+    private val quitUpdates = ConcurrentHashMap<String, String>()
     private val profile = PreloadKey<String>("profile") { released += it }
 
     override suspend fun start() {
@@ -145,8 +155,18 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
             request.proposed.clone().add(3.0, 0.0, 3.0).also { spawnChosen[request.name] = it }
         }
 
+        openVisits("visits", visits)
+
         server.pluginManager.registerEvents(this, this)
         server.globalRegionScheduler.runDelayed(this, { thread(name = "connection-check") { check() } }, 20)
+    }
+
+    private suspend fun openVisits(name: String, store: FakePlayerStore<String>) {
+        val playerData = PlayerData.open(sculk.scope, PlayerDataSettings(name), store, sculk) { "never quit" }.getOrThrow()
+        // After the open, so at the same priority this runs after the handler that lets go of the profile.
+        sculk.events.observe<PlayerQuitEvent> { event ->
+            quitUpdates["$name of ${event.player.name}"] = runCatching { playerData.update(event.player) { "quit" } }.toString()
+        }
     }
 
     private fun record(name: String, step: String) {
@@ -198,6 +218,7 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
             section("login-cookies-follow-the-api", ::loginCookie)
             section("server-links-reach-the-client", ::linksAndTransfer)
             section("the-spawn-hook-places-the-player", ::spawn)
+            section("a-quit-observer-can-change-the-profile-and-it-is-saved", ::quit)
         }
 
         // A section that throws outside a verdict fails its first check and lets the next section run.
@@ -404,6 +425,22 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
                     val ok = chosen != null && at != null && at.x == chosen.x && at.z == chosen.z
                     ok to "chosen $chosen, at $at (while configuring ${connections.spawnsWhileConfiguring})"
                 }
+            }
+        }
+
+        private fun quit() {
+            val id = BotDriver("QuitBot", server.port).use { bot ->
+                bot.await("JOINED", 60)
+                // As after a reload: this player is online already, so no login of theirs holds the profile as well.
+                awaitPlayer("QuitBot").also { suspended { openVisits("adopted", adopted) } }
+            }
+            results.verdict("a-quit-observer-can-change-the-profile-and-it-is-saved") {
+                // Well before the first autosave, five minutes in: only the quit itself can have saved it.
+                val stored = awaitValue(20.seconds, 100.milliseconds) {
+                    listOf(visits.all[id], adopted.all[id]).takeIf { null !in it }
+                } ?: listOf(visits.all[id], adopted.all[id])
+                (stored == listOf("quit", "quit")) to "stored $stored for a login and an adopted player, updates: " +
+                    quitUpdates.filterKeys { it.endsWith("QuitBot") }
             }
         }
 

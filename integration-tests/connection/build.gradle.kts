@@ -8,6 +8,7 @@ plugins {
 dependencies {
     implementation(project(":sculk-paper"))
     implementation(project(":sculk-connection-paper"))
+    implementation(project(":sculk-playerdata-paper"))
     implementation(project(":integration-tests:bot-driver"))
 }
 
@@ -42,5 +43,6 @@ registerServerSuite(
         "server-links-reach-the-client",
         "a-transfer-sends-the-validated-host-and-port",
         "the-spawn-hook-places-the-player",
+        "a-quit-observer-can-change-the-profile-and-it-is-saved",
     ),
 )

@@ -39,8 +39,10 @@ dependencies {
 ## What you get
 
 - **`playerData[player]` is never missing while the player is online.** The profile loads while they
-  log in, so from the first `PlayerJoinEvent` handler to the last `PlayerQuitEvent` handler it is in
-  memory, on every thread. A plain event listener reads and changes it without suspending. The one
+  log in, so from the first `PlayerJoinEvent` handler to the last `PlayerQuitEvent` handler, a
+  `sculk.events` observer included, it is in memory, on every thread. A change made in a quit handler
+  is saved with the quit, so change the profile before the handler suspends. A plain event listener
+  reads and changes it without suspending. The one
   exception is a player [switching backends](#switching-servers) with handoff on, whose profile follows
   them a moment after they join; [`onReady`](#when-a-profile-is-ready) runs join logic at the right
   moment on one server and on a network alike.
@@ -293,7 +295,7 @@ copy in memory and costs nothing to render; for an offline player it is left as 
 | Moment | What happens |
 | --- | --- |
 | Login | The profile loads, through `sculk-connection`'s [login preloads](/guides/connections/#login-gates-and-preloads), while the player waits on "Logging in"; no server thread is held. Past `loadTimeout` (5 s), or on a failed or unreadable load, the login is refused with `kickMessage`. With handoff, a profile another server still holds follows just after the join instead ([switching servers](#switching-servers)). |
-| Join to quit | The profile is in memory: `PlayerJoinEvent` at `LOWEST` to `PlayerQuitEvent` at `MONITOR` on Paper, `PostLoginEvent` to `DisconnectEvent` on Velocity. |
+| Join to quit | The profile is in memory: `PlayerJoinEvent` at `LOWEST` until every `PlayerQuitEvent` handler has run on Paper, `PostLoginEvent` to `DisconnectEvent` on Velocity. |
 | Every `autosaveEvery` (5 min) | Every changed profile is saved. |
 | Quit | The profile is saved if it changed. |
 | `unloadAfter` (1 min) after the last save | The profile leaves memory. One that could not be saved stays until a save succeeds. |

@@ -555,21 +555,28 @@ public class PlayerSessions<T : Any>(
             wake(entry.id)
             return
         }
-        if (leases != null) {
-            background {
-                if (entry.needsSave) quitSave(entry)
-                handOff(entry)
-            }
-        } else if (entry.isDirty) {
-            background { quitSave(entry) }
+        if (leases != null || entry.isDirty) background { letGo(entry) }
+    }
+
+    /**
+     * Saves [entry], which nobody holds any more, and hands it over. A quit handler that suspended first may change it
+     * while the save runs, so it is saved again until no change is left, it is held again or a save fails; after
+     * [LAST_SAVES] the periodic saves take over, so code that never stops changing it cannot keep this running.
+     */
+    private suspend fun letGo(entry: Entry<T>) {
+        repeat(LAST_SAVES) {
+            val saved = !entry.needsSave || quitSave(entry)
+            handOff(entry)
+            if (!saved || entry.holders != 0 || !entry.needsSave) return
         }
     }
 
-    private suspend fun quitSave(entry: Entry<T>) {
+    private suspend fun quitSave(entry: Entry<T>): Boolean {
         val result = save(entry)
         if (result is SculkFailure) {
             onFailure.report(ProfilesNotSaved(name, listOf(entry.id), result, kept = result !is ProfileOwnedElsewhere))
         }
+        return result is SculkResult.Success
     }
 
     private fun startLoad(entry: Entry<T>) {
@@ -940,6 +947,7 @@ public class PlayerSessions<T : Any>(
         val FIRST_WAIT = 50.milliseconds
         val HINT_TIMEOUT = 1.seconds
         const val RENEWALS_PER_LEASE = 3
+        const val LAST_SAVES = 5
         const val ATTEMPTS = 3
     }
 }
