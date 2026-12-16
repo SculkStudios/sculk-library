@@ -292,6 +292,27 @@ class PaperSceneTest {
     }
 
     @Test
+    fun `a changed value rewrites its own text once for each viewer and leaves the other texts alone`() {
+        server.load(15)
+        fun board(stored: Int) = scene {
+            text("owner", "<owner>", perViewer = true) { value("owner", "<red>Alex") }
+            text("stored", "Stored <stored>", perViewer = true) { value("stored", stored) }
+            lines("info", listOf("Full at 9", "<stored> of 9"), perViewer = true) { value("stored", stored) }
+        }
+        val scene =
+            server.scenes.spawn(board(1), Anchor.at(border), Visibility.only(server.players.take(2).map { it.uniqueId })).getOrThrow()
+        server.settle()
+        assertEquals(listOf("1 of 9", "<red>Alex", "Full at 9", "Stored 1").flatMap { listOf(it, it) }, server.written.sorted())
+        server.written.clear()
+        scene.update(board(1))
+        server.settle()
+        assertEquals(emptyList<String>(), server.written)
+        scene.update(board(2))
+        server.settle()
+        assertEquals(listOf("2 of 9", "2 of 9", "Stored 2", "Stored 2"), server.written.sorted())
+    }
+
+    @Test
     fun `an interaction offset into another region is spawned by that region`() {
         server.load(15)
         server.load(16)

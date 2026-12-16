@@ -46,6 +46,14 @@ class SceneDiffTest {
     }
 
     @Test
+    fun `a value that changes redraws the text alone, and one given again as it was changes nothing`() {
+        fun board(level: Int) = base.with { text("title", "Level <level>") { value("level", level) } }
+        val change = SceneDiff.between(board(1), board(2)).single() as NodeChange.Changed
+        assertEquals("title" to setOf(Part.TEXT), change.id to change.parts)
+        assertEquals(emptyList<NodeChange>(), SceneDiff.between(board(1), board(1)))
+    }
+
+    @Test
     fun `a moved node redraws its transform alone, and new timing travels with it`() {
         val moved = base.with {
             item("icon", item(Material.DIAMOND)) {

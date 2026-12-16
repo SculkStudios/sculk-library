@@ -1,6 +1,8 @@
 package studio.sculk.scene.testing
 
 import net.kyori.adventure.identity.Identity
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Location
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -55,6 +57,24 @@ class FakeScenesTest {
         assertEquals("Hello Alex", plain.serialize(scene.textOf("hello", Fixtures.audience("Alex"))))
         assertEquals("Hello Sam", plain.serialize(scene.textOf("hello", Fixtures.audience("Sam"))))
         assertThrows<IllegalArgumentException> { scene.textOf("hello") }
+    }
+
+    @Test
+    fun `a text's own value is shown as text and wins over a placeholder of the same name, shared or per viewer`() {
+        val sign = scene {
+            text("title", "<shop_online> <owner>") {
+                value("shop_online", "none")
+                value("owner", "<red>Alex")
+            }
+            text("hello", "<shop_name> at <owner>", perViewer = true) { value("owner", "<red>Alex") }
+            text("item", "<item>") { value("item", Component.text("Blade", NamedTextColor.RED)) }
+            text("other", "<shop_online>")
+        }
+        val scene = scenes.spawn(sign, anchor, Visibility.only(alex, sam)).getOrThrow() as FakeScene
+        assertEquals(Component.text("none <red>Alex"), scene.textOf("title").compact())
+        assertEquals(Component.text("Sam at <red>Alex"), scene.textOf("hello", Fixtures.audience("Sam")).compact())
+        assertEquals(Component.text("Blade", NamedTextColor.RED), scene.textOf("item").compact())
+        assertEquals("3", plain.serialize(scene.textOf("other")), "a node without the value keeps the placeholder")
     }
 
     @Test

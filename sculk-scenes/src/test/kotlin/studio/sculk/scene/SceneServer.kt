@@ -1,6 +1,7 @@
 package studio.sculk.scene
 
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Bukkit
 import org.bukkit.Chunk
 import org.bukkit.Location
@@ -53,6 +54,9 @@ internal class SceneServer : AutoCloseable {
     var attachments = 0
     var playerReads = 0
     val shown = mutableSetOf<Entity>()
+
+    /** Every text written onto a display, in order. */
+    val written = mutableListOf<String>()
     val players = List(3) { index ->
         fake(Player::class.java) { _, method, args ->
             when (method) {
@@ -281,6 +285,11 @@ internal class SceneServer : AutoCloseable {
                 "getEntityId" -> id.hashCode()
 
                 "getLocation" -> entities[entity]?.clone()
+
+                "text" -> {
+                    written += PlainTextComponentSerializer.plainText().serialize(args.single() as Component)
+                    null
+                }
 
                 "remove" -> {
                     check(executor.owns(ExecutionContext.Entity(entity.ref))) { "this thread does not own $id" }

@@ -219,6 +219,33 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
             (botSaw == setOf("Hello SculkBot") && otherSaw == setOf("Hello OtherBot")) to "SculkBot saw $botSaw, OtherBot saw $otherSaw"
         }
 
+        results.verdict("a-texts-own-values-are-text-and-a-changed-one-rewrites-that-text-alone") {
+            fun generator(level: Int) = scene {
+                text("owner", "<owner> and <itest_coins>") {
+                    value("owner", "<red>Alex")
+                    value("itest_coins", "own")
+                }
+                text("level", "<itest_name> sees level <level>", perViewer = true) { value("level", level) }
+            }
+            val place = Anchor.at(at.clone().add(0.0, 0.0, 4.0))
+            val shown = scenes.spawn(generator(1), place, Visibility.only(player, otherPlayer)).getOrThrow()
+            try {
+                val owner = bot.await("DISPLAYDATA") { text(it) == "<red>Alex and own" }.fields[0]
+                other.await("DISPLAYDATA") { text(it) == "OtherBot sees level 1" }
+                bot.skipPending()
+                shown.update(generator(2)).getOrThrow()
+                other.await("DISPLAYDATA") { text(it) == "OtherBot sees level 2" }
+                var changed = false
+                val ownerTouched = bot.sees("DISPLAYDATA", 2_000) { event ->
+                    if (text(event) == "SculkBot sees level 2") changed = true
+                    event.fields[0] == owner
+                }
+                (changed && !ownerTouched) to "the new level arrived: $changed, the unchanged text was sent again: $ownerTouched"
+            } finally {
+                shown.close()
+            }
+        }
+
         results.verdict("an-animation-hands-each-linear-segment-to-the-client") {
             val bob = track(Transform.INTERPOLATOR) {
                 at(0, Transform.IDENTITY)

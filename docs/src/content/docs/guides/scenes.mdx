@@ -80,6 +80,32 @@ val hologram = scenes.spawn(board, Anchor.at(spawnLocation)).getOrThrow()
 Templates are MiniMessage rendered with the `Text` theme you pass to `Scenes` and your
 [placeholders](/guides/placeholders/); a value never becomes markup.
 
+## Values of one scene
+
+A placeholder says the same in every scene. For text that belongs to one hologram, such as the owner and level
+of one generator, give the node its own values:
+
+```kotlin
+import studio.sculk.scene.SceneSpec
+
+fun generatorBoard(owner: String, level: Int): SceneSpec = scene {
+    text("owner", "<primary><owner>'s generator") { value("owner", owner) }
+    lines("info", listOf("<muted>Level <value><level>", "<muted>Click to upgrade")) {
+        value("level", level)
+    }
+}
+
+val shown = scenes.spawn(generatorBoard("Alex", 1), anchor).getOrThrow()
+// after an upgrade: only the line that shows the level is sent
+shown.update(generatorBoard("Alex", 2))
+```
+
+- A value is inserted as plain text, so an owner named `<red>` is shown as those five characters. Given a
+  component, such as an item's name, it is inserted as built and keeps its own colours, as an item's `value` does.
+- A node's own value wins over a placeholder of the same name. Other tags, and a tag with arguments such as
+  `<owner:east>`, still read your placeholders, and `perViewer` text takes both.
+- In `lines` and `page` every line gets the value.
+
 ## Changing a scene
 
 A spec never changes. Build the next one and hand it over:

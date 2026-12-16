@@ -28,6 +28,7 @@ registerServerSuite(
         "shadow-and-glow-reach-the-client",
         "only-chosen-players-see-it",
         "per-viewer-text-reaches-each-viewer-alone",
+        "a-texts-own-values-are-text-and-a-changed-one-rewrites-that-text-alone",
         "an-animation-hands-each-linear-segment-to-the-client",
         "clicks-on-an-interaction-run-on-the-players-thread-once-each",
         "a-click-flood-from-both-hands-runs-a-handler-once-per-cooldown",
