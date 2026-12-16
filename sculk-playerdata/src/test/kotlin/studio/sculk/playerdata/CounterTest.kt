@@ -1,11 +1,22 @@
 package studio.sculk.playerdata
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import studio.sculk.SculkResult
 import studio.sculk.getOrThrow
 import studio.sculk.playerdata.testing.FakePlayerData
 import studio.sculk.playerdata.testing.FakePlayerStore
+import java.time.Duration
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 class CounterTest {
     private val coins = PlayerCounter("coins", Profile::coins) { profile, coins -> profile.copy(coins = coins) }
@@ -54,6 +65,36 @@ class CounterTest {
         profiles.increment(steve, coins, 3).getOrThrow()
 
         assertEquals(Profile(coins = 6), store.saved(steve))
+    }
+
+    @Test
+    fun `an increment stored while the data closes is not taken back by the last save`() = harness {
+        val inner = FakePlayerStore(listOf(coins))
+        inner.put(steve, Profile(coins = 10))
+        val added = CountDownLatch(1)
+        val gate = CompletableDeferred<Unit>()
+        val store = object : PlayerStore<Profile> by inner, CountingStore<Profile> by inner {
+            override suspend fun add(playerId: UUID, counter: PlayerCounter<Profile>, by: Long): SculkResult<Boolean> =
+                inner.add(playerId, counter, by).also {
+                    added.countDown()
+                    gate.await()
+                }
+        }
+        val profiles = FakePlayerData(scope, store, Harness.SETTINGS, failures::add, work, clock) { Profile() }
+        profiles.join(steve).getOrThrow()
+        profiles.update(steve) { it.copy(coins = it.coins + 1) }
+
+        val incrementing = test.async(Dispatchers.IO) { profiles.increment(steve, coins, 5) }
+        assertTrue(added.await(5, TimeUnit.SECONDS))
+        val closing = thread { profiles.close() }
+        // It waits with a timeout only for its last save, which needs the increment to end first.
+        assertTimeoutPreemptively(Duration.ofSeconds(5)) { while (closing.state != Thread.State.TIMED_WAITING) Thread.onSpinWait() }
+        gate.complete(Unit)
+        closing.join()
+
+        incrementing.await().getOrThrow()
+        assertEquals(16, inner.saved(steve)?.coins)
+        assertTrue(failures.isEmpty(), failures.toString())
     }
 
     @Test

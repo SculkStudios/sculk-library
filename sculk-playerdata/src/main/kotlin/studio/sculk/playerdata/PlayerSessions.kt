@@ -38,7 +38,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 
-/** One player's profile as last changed; [version] counts changes, and an [unloaded] snapshot is never changed again. */
+/** One player's profile as last changed; [version] counts changes, and an [unloaded] snapshot takes no more of them. */
 internal class Snapshot<T : Any>(val value: T, val version: Long, val unloaded: Boolean = false)
 
 /** One player's profile in memory. [holders], [idleSince] and [joins] change only inside the map's `compute` for [id]. */
@@ -443,6 +443,7 @@ public class PlayerSessions<T : Any>(
             val entry = claim.entry
             while (true) {
                 val before = claim.current()
+                if (before.unloaded) return closedFailure()
                 val next = transform(before.value)
                 if (entry.state.compareAndSet(before, Snapshot(next, before.version + 1))) {
                     return when (val saved = save(entry)) {
@@ -508,7 +509,7 @@ public class PlayerSessions<T : Any>(
     private inner class Claim(val entry: Entry<T>, private val join: Long? = null) : SculkHandle {
         private val released = AtomicBoolean()
 
-        // A held entry is loaded and never unloaded, so its state is present.
+        // A held entry is loaded, so its state is present, and only closing unloads it.
         fun current(): Snapshot<T> = checkNotNull(entry.state.get())
 
         override fun close() {
@@ -736,12 +737,14 @@ public class PlayerSessions<T : Any>(
         if (added.isNotEmpty()) adjust(entry) { value -> added.fold(value) { changed, (counter, delta) -> counter.add(changed, delta) } }
     }
 
-    /** Changes the live copy of [entry] to match a change the store already has, so it stays as saved as it was. */
+    /**
+     * Changes the live copy of [entry] to match a change the store already has, so it stays as saved as it was. Also
+     * after [seal], since the last save measures the counters of that copy from the same base.
+     */
     private fun adjust(entry: Entry<T>, change: (T) -> T) {
         while (true) {
             val current = entry.state.get() ?: return
-            if (current.unloaded) return
-            if (entry.state.compareAndSet(current, Snapshot(change(current.value), current.version))) return
+            if (entry.state.compareAndSet(current, Snapshot(change(current.value), current.version, current.unloaded))) return
         }
     }
 
@@ -891,10 +894,23 @@ public class PlayerSessions<T : Any>(
         }
     }
 
+    /**
+     * Ends the changes to [entry]: one that was made before this is in the copy the last save writes, and one still
+     * being computed finds the copy unloaded and is refused, so no change is accepted and then not saved.
+     */
+    private fun seal(entry: Entry<T>) {
+        while (true) {
+            val current = entry.state.get() ?: return
+            if (current.unloaded || entry.state.compareAndSet(current, Snapshot(current.value, current.version, unloaded = true))) return
+        }
+    }
+
     // Runs on the closing thread after this scope's coroutines were cancelled, so the last saves run on a
     // pool of their own; it waits only while something changed or a lease is held, and at most closeTimeout.
     private fun flush() {
         closed = true
+        // Only after closed is set, which refuses the changes to a copy whose load ends too late for this.
+        entries.values.forEach(::seal)
         synchronized(lock) {
             playing.clear()
             readyHandlers.clear()

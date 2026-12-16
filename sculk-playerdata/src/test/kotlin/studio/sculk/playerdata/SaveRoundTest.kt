@@ -39,6 +39,8 @@ import studio.sculk.testkit.FakeExecutor
 import java.sql.SQLException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -174,6 +176,30 @@ class SaveRoundTest {
         assertTrue(store.stored.isEmpty())
         profiles.saveAll().getOrThrow()
         assertEquals(2, store.stored.size)
+    }
+
+    @Test
+    fun `a change still being computed when the data closes is refused rather than accepted and lost`() = harness {
+        val profiles = profiles()
+        profiles.join(steve).getOrThrow()
+        profiles.join(alex).getOrThrow()
+        val computing = CountDownLatch(2)
+        val closed = CountDownLatch(1)
+        val change = { profile: Profile ->
+            computing.countDown()
+            assertTrue(closed.await(5, TimeUnit.SECONDS))
+            profile.copy(coins = 7)
+        }
+        val updating = test.async(Dispatchers.IO) { runCatching { profiles.update(steve, change) } }
+        val editing = test.async(Dispatchers.IO) { profiles.edit(alex, change) }
+        assertTrue(computing.await(5, TimeUnit.SECONDS))
+        profiles.close()
+        closed.countDown()
+
+        val refused = assertInstanceOf(IllegalStateException::class.java, updating.await().exceptionOrNull())
+        assertEquals("'test' player data is closed.", refused.message)
+        assertInstanceOf(SculkFailure.Closed::class.java, editing.await())
+        assertTrue(store.all.isEmpty())
     }
 
     @Test
