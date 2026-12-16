@@ -23,14 +23,14 @@ dependencies {
 // The packet plugins the operator would install, pinned by SHA-256 like every jar a test server runs.
 // ProtocolLib's 26.x support is only a rolling development build: this hash is its 2026-11-26 upload,
 // and a newer upload fails the download until the pin moves (ADR-0039).
-val packetEvents = "PacketEvents2150"
+val packetEvents = "PacketEvents2151"
 val protocolLibRelease = "ProtocolLib540"
 val protocolLibDev = "ProtocolLibDev778"
-// The release Sculk compiles against, and the first that supports 26.4.
+// The newest release. Sculk compiles against 2.15.0, the oldest it accepts and the first that supports 26.4.
 registerVerifiedDownload(
     packetEvents,
-    "https://github.com/retrooper/packetevents/releases/download/v2.15.0/packetevents-spigot-2.15.0.jar",
-    "dbb8c7220f8ba5ef693e1d3c2296d42845d6a6d707a39ad5ab8599cceee92295",
+    "https://github.com/retrooper/packetevents/releases/download/v2.15.1/packetevents-spigot-2.15.1.jar",
+    "7574f06ce5bbe2fc6c342c220465eeba4bae95b1aa9765d7ae2c636f370ddd53",
 )
 registerVerifiedDownload(
     protocolLibRelease,
@@ -109,7 +109,7 @@ val resultsPath = "plugins/SculkPackets/results.properties"
 
 registerResultsVerification(
     "verifyPacketsPacketEvents",
-    "Packets over PacketEvents, seen by two real clients on every Paper anchor (2.15.0 on 26.4), Folia and Canvas.",
+    "Packets over PacketEvents, seen by two real clients on every Paper anchor (2.15.1 on 26.4), Folia and Canvas.",
     packetEventsRuns,
     resultsPath,
     required,
