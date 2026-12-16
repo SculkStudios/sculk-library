@@ -15,9 +15,11 @@ import org.junit.jupiter.api.Test
 import studio.sculk.ResourceScope
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
+import studio.sculk.event.LocalEventBus
 import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
 import studio.sculk.paper.OwnerTasks
+import studio.sculk.paper.PlayerArrivals
 import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.testkit.FakeExecutor
 import studio.sculk.testkit.RecordingLog
@@ -84,7 +86,9 @@ class HudJoinTest {
     /** [count] players who each see every other, drawn and idle. */
     private fun warm(count: Int, boards: HudBoards): Huds {
         val main = proxy<Scoreboard> { method, _ -> if (method == "getTeams") emptySet<Any>() else null }
-        val huds = Huds(plugin, tasks, ResourceScope.root("huds"), placeholders, Text.DEFAULT, boards, names = NameBoards(tasks) { main })
+        val arrivals = PlayerArrivals(LocalEventBus(scope) { _, failure -> throw failure }, regionized = false) { emptyList() }
+        val drawn = ResourceScope.root("huds")
+        val huds = Huds(plugin, tasks, arrivals, drawn, placeholders, Text.DEFAULT, boards, names = NameBoards(tasks) { main })
         repeat(count) { arrive() }
         val layout = hud {
             nametag("<team_color> ", " <team_color>")
