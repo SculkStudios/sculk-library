@@ -22,6 +22,8 @@ sculk {
 Give each release a `LicenseProduct` with the product slug, display name, public roots by name, revoked key
 names, HTTPS base URLs and a fixed `checksEnd` instant two years after the build. Use the service's unpadded
 base64url public keys. Keep those settings in the plugin. The customer supplies just the licence key.
+You can pass `helpUrl = "https://help.example.org/licences"` for a page with sections such as `#lk-20`.
+Use a public HTTPS URL without credentials, a query or a fragment. The client prints the link without fetching it.
 
 This helper takes your release settings and the key constant from the download. Call it from your suspending
 startup hook before loading configuration that creates files. Pass an empty string for an unfilled constant.
@@ -57,12 +59,28 @@ suspend fun openLicence(
 
 The first usable source wins. The YAML source reads `license.key` without creating or migrating the file.
 It accepts an environment reference such as `${EXAMPLE_LICENSE}`. For a dedicated file use
-`KeySources.file(path)`. If the service confirms the download key has been revoked, a different configured
-key gets a turn. This lets an owner replace a key without downloading another build.
+`KeySources.file(path)`. When the service refuses the download key, the client tries the first different
+configured key in the same startup budget. A confirmed removal ends the check. A connection failure alone
+never switches the online request to another key. The console names the source used on success.
+
+If there is no key, the console shows how to create or edit the YAML file at the path you supplied.
+For the default field the owner replaces `YOUR-KEY` with their key, saves the file and restarts the server.
+
+```yaml
+license:
+  key: YOUR-KEY
+```
+
+Before the first request, the console lists the service hosts and the data sent. Checks send the key,
+product and version, installation ID, a fresh request number, time, protocol and library versions, platform,
+game version when available, Java version and OS family. An embedded source can also supply a buyer ID
+and download codes. Deactivation sends only the protocol version, key, product, installation ID and request number.
 
 Startup suspends for up to 15 seconds of network work plus local file access and scheduling. Never block a
-server or region thread waiting for it. On failure show the owner the failure's `describe()` text and return
-from startup. Ask for the LK code when helping the owner. Never ask them to paste a key or a request body.
+server or region thread waiting for it. On failure return from startup. `open` already logs the guidance.
+Ask the owner to share just the line marked `Support`. It includes the code, product and version, short key
+reference, source, shortened installation ID, request ID when available and UTC time. The surrounding
+console output may include local paths or private links. Never ask owners for their key or a request body.
 
 ## Renewal and release
 
@@ -84,7 +102,10 @@ The client never writes the customer key. Keep any key file or configuration you
 
 With [Doctor](/guides/doctor/) installed, register a check for the same product. It shows the source and
 short key reference, when renewal succeeded, the next check and any action the owner needs to take.
-Reading these facts makes no network request.
+Doctor also reports a refused download key when a configured replacement works. A verified refusal can
+include instructions specific to the owner's situation. The console shows each distinct lease notice once
+across renewals and restarts while the state file is writable. Doctor retains notices during the session
+and directs the owner to the console for private links or paths. Reading these facts makes no network request.
 
 ```kotlin
 import studio.sculk.doctor.Doctor

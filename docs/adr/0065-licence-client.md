@@ -25,9 +25,20 @@ clearing a previous refusal. Record a refusal before retiring the old lease. The
 reference let a restart recognise a completed replacement after a crash. Each fresh online lease starts a
 new local clock record. Offline starts can only raise it.
 
+A verified download refusal allows one switch to a different configured key within the same deadline.
+An installation removal remains terminal. Keep an unrelated receipt when recording a refusal.
+If both keys were refused, record both references before removing their receipt so an interrupted deletion
+cannot restore it. If the replacement gets no answer, an otherwise valid saved lease can cover startup.
+
+Show the fields sent before the first check. Save that fact and hashes of displayed notices with the local
+state. Only verified messages supply owner guidance. Strip formatting and controls, keep links and local
+paths out of Doctor, and use a separate support line with short references. A response header can supply
+a UUID for support but never a licence decision. Each failed host gets one explanation per outage.
+Optional help links use a local code fragment and add no network requests.
+
 ## Consequences
 
 Plugins can share support references and outage behaviour across platforms. The client depends on platform
 interfaces and the configuration reader. It adds no server SDK. Tests can sign replies using ephemeral keys
 in `sculk-testkit`. Plugins remain responsible for distributing their public release settings, protecting
-customer configuration and deciding how to present startup failures.
+customer configuration and returning from startup when opening the licence fails.
