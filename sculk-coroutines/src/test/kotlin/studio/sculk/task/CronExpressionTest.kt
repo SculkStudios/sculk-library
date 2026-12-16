@@ -55,10 +55,13 @@ class CronExpressionTest {
     }
 
     @Test
-    fun `a stepped day of month counts as unrestricted, as in Vixie cron`() {
-        val cron = CronExpression.parse("0 9 */2 * mon").getOrThrow()
-        assertEquals(at("2026-10-12T09:00:00"), cron.nextAfter(at("2026-10-12T00:00:00")))
-        assertEquals(at("2026-10-19T09:00:00"), cron.nextAfter(at("2026-10-12T09:00:00")))
+    fun `a day must match both fields when either starts with a star, as in Vixie cron`() {
+        // Monday 12 October 2026 is an even day; the next Monday on an odd one is the 19th.
+        val oddMondays = CronExpression.parse("0 9 */2 * mon").getOrThrow()
+        assertEquals(at("2026-10-19T09:00:00"), oddMondays.nextAfter(at("2026-10-12T00:00:00")))
+        // Sunday, Tuesday, Thursday or Saturday, and the 12th: first in November 2026, on a Thursday.
+        val twelfth = CronExpression.parse("0 9 12 * */2").getOrThrow()
+        assertEquals(at("2026-11-12T09:00:00"), twelfth.nextAfter(at("2026-10-12T00:00:00")))
     }
 
     @Test
