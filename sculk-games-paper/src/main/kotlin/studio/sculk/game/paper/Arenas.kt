@@ -32,6 +32,7 @@ import studio.sculk.world.Worlds
 import java.io.IOException
 import java.io.UncheckedIOException
 import java.lang.management.ManagementFactory
+import java.lang.ref.WeakReference
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -178,7 +179,8 @@ public object Arenas {
      * tick threads, loaded through [Worlds.create] on the global region, and unloaded without saving
      * and deleted once its game ends. Copies a crash left behind are deleted before the first copy; a
      * copy made since this server started, or holding a loaded world or a template of this plugin, is never
-     * one of them.
+     * one of them. Only the world made for the game is ever unloaded: when something else unloaded it or
+     * loaded another under its key, both that world and the folder are left alone.
      *
      * On 1.21.11 and before [template] is a world folder, `level.dat` and `region` included; on 26.1
      * and later, where one level holds every dimension, it is a dimension folder holding `region`,
@@ -216,6 +218,7 @@ private class CopiedArenas(
     private val counter = AtomicInteger()
     private val swept = AtomicBoolean()
     private val namespace = NamespacedKey(runtime.plugin, "arena").namespace
+    private val copies = ConcurrentHashMap<GameVenue, ArenaCopy>()
 
     init {
         templates.add(template)
@@ -241,46 +244,39 @@ private class CopiedArenas(
             return SculkFailure.OperationFailed("copy the arena template $template", failed)
         }
         val worldSpec = WorldSpec(copy.key, copy.name, settings.environment, generateStructures = false, generator = VoidGenerator())
-        val created = worlds.create(worldSpec)
-        return when (created) {
-            is SculkResult.Success -> SculkResult.success(Arena(copy.name, spec, created.value, teleporter(runtime)))
+        return when (val created = copy.load(worldSpec)) {
+            is SculkResult.Success ->
+                SculkResult.success(Arena(copy.name, spec, created.value, teleporter(runtime)).also { copies[it] = copy })
 
             is SculkFailure -> {
-                withAsync { ArenaFiles.delete(copy.folder) }
+                // Another world under the key may keep its files in this folder; the next start's sweep can tell.
+                if (!copy.isReplaced()) withAsync { ArenaFiles.delete(copy.folder) }
                 created
             }
         }
     }
 
     override suspend fun release(venue: GameVenue) {
-        val arena = venue as? Arena ?: return
-        var attempt = 0
-        while (true) {
-            val unloaded = worlds.unload(arena.world, save = false)
-            if (unloaded is SculkResult.Success) break
-            val busy = (unloaded as? WorldUnloadRefused)?.reason == WorldUnloadRefused.Reason.PLAYERS_PRESENT
-            if (!busy || ++attempt >= settings.unloadAttempts) {
-                runtime.log.warn("Arena copy ${arena.name} stays loaded: ${(unloaded as SculkFailure).message}")
-                return
-            }
-            delayTicks(settings.unloadRetryTicks)
+        val copy = copies.remove(venue) ?: return
+        val unloaded = copy.unload(settings.unloadAttempts, settings.unloadRetryTicks)
+        if (unloaded is SculkFailure) {
+            runtime.log.warn("Arena copy ${copy.name} is not deleted: ${unloaded.message}")
+            return
         }
         try {
-            withAsync { ArenaFiles.delete(folderOf(arena.world, arena.name)) }
+            withAsync { ArenaFiles.delete(copy.folder) }
         } catch (failed: IOException) {
-            runtime.log.warn("Arena copy ${arena.name} was unloaded, but its folder could not be deleted.", failed)
+            runtime.log.warn("Arena copy ${copy.name} was unloaded, but its folder could not be deleted.", failed)
         }
     }
 
-    private class Copy(val name: String, val key: WorldKey, val folder: Path)
-
-    private fun copyToFreeFolder(): Copy {
+    private fun copyToFreeFolder(): ArenaCopy {
         repeat(MAX_NAME_TRIES) {
             val name = "${spec.id}-copy-${counter.incrementAndGet()}"
             val key = WorldKey(NamespacedKey(runtime.plugin, name).asString())
             val folder = folderOf(key, name)
             // A taken folder is one that could not be swept, such as one another server process holds; try the next name.
-            if (WorldKeys.world(key) == null && ArenaFiles.copyTemplate(template, folder)) return Copy(name, key, folder)
+            if (WorldKeys.world(key) == null && ArenaFiles.copyTemplate(template, folder)) return ArenaCopy(name, key, folder, worlds)
         }
         throw IOException("no free folder for a copy of ${spec.id} after $MAX_NAME_TRIES names")
     }
@@ -317,6 +313,47 @@ private class CopiedArenas(
         // Of every provider, as each one's sweep goes through the copies of all of them.
         val templates: MutableSet<Path> = ConcurrentHashMap.newKeySet()
     }
+}
+
+/** A copied world folder and the world loaded from it, told apart from any other world under the same key. */
+internal class ArenaCopy(
+    val name: String,
+    val key: WorldKey,
+    val folder: Path,
+    private val worlds: Worlds,
+    private val loadedAs: (WorldKey) -> World? = WorldKeys::world,
+) {
+    // Weak, so a copy something else unloaded mid-game does not stay in memory until the game ends.
+    @Volatile private var world = WeakReference<World>(null)
+
+    /** Whether a world that is not this copy's is loaded under its key. Any thread. */
+    fun isReplaced(): Boolean = loadedAs(key).let { it != null && it !== world.get() }
+
+    /** Loads the folder as [spec] says; fails when its key was taken meanwhile. */
+    suspend fun load(spec: WorldSpec): SculkResult<WorldKey> = withGlobal {
+        // Worlds are loaded and unloaded on this thread, so nothing comes between the check and what follows it.
+        if (loadedAs(key) != null) return@withGlobal replaced("load")
+        val created = worlds.create(spec)
+        if (created is SculkResult.Success) world = WeakReference(loadedAs(key))
+        created
+    }
+
+    /** Unloads its world without saving, trying again every [retryTicks] while players are in it, [attempts] times at most. */
+    suspend fun unload(attempts: Int, retryTicks: Int): SculkResult<Unit> {
+        var attempt = 0
+        while (true) {
+            val unloaded = withGlobal {
+                val loaded = loadedAs(key)
+                if (loaded != null && loaded === world.get()) worlds.unload(key, save = false) else replaced("unload")
+            }
+            val busy = (unloaded as? WorldUnloadRefused)?.reason == WorldUnloadRefused.Reason.PLAYERS_PRESENT
+            if (!busy || ++attempt >= attempts) return unloaded
+            delayTicks(retryTicks)
+        }
+    }
+
+    private fun replaced(action: String): SculkFailure =
+        SculkFailure.OperationFailed("$action arena copy $name", IllegalStateException("something else loaded or unloaded a world as $key"))
 }
 
 // Teleports a participant on their own thread, as Folia requires of teleportAsync.

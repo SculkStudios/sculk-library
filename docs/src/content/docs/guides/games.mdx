@@ -255,7 +255,8 @@ A copy runs on Paper and Canvas: the template is copied off the tick threads wit
 empty. On 26.1 and later, where one level holds every dimension, the template is a dimension folder (`region`,
 `entities`, `poi`) and each copy a dimension of the server's level. Copies a crash left behind are deleted
 before the first new one; a copy made since the server started, or whose world is loaded, is kept, and so is a
-template of yours that lies in the same folder.
+template of yours that lies in the same folder. Only the world made for the game is unloaded and deleted: if
+something else loaded another world under its key, that world and the folder stay.
 
 ## Test a game without a server
 
