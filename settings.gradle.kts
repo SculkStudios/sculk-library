@@ -248,6 +248,7 @@ include(
     ":integration-tests:doctor",
     ":integration-tests:effects",
     ":integration-tests:entity",
+    ":integration-tests:games",
     ":integration-tests:hud",
     ":integration-tests:integrations",
     ":integration-tests:examples",
