@@ -604,6 +604,9 @@ public class PlayerSessions<T : Any>(
             is SculkResult.Success -> {
                 entry.base = outcome.value.value
                 entry.state.set(outcome.value)
+                // Closing seals what is loaded by then. Whichever comes second, this or that, finds the other done, so no
+                // copy is handed out that can still be changed once closing has begun its last saves.
+                if (closed) seal(entry)
                 entry.ready.complete(null)
                 // The login that waited for it left meanwhile: let go now rather than at the next renewal.
                 if (leases != null && entry.abandoned) background { handOff(entry) }
@@ -937,7 +940,7 @@ public class PlayerSessions<T : Any>(
     // pool of their own; it waits only while something changed or a lease is held, and at most closeTimeout.
     private fun flush() {
         closed = true
-        // Only after closed is set, which refuses the changes to a copy whose load ends too late for this.
+        // Only after closed is set, by which a load that ends too late for this seals its copy itself.
         entries.values.forEach(::seal)
         synchronized(lock) {
             playing.clear()

@@ -203,6 +203,33 @@ class SaveRoundTest {
     }
 
     @Test
+    fun `an edit whose profile loads only while the data closes is refused and writes nothing`() = harness {
+        val loading = CountDownLatch(1)
+        val gate = CountDownLatch(1)
+        val profiles = FakePlayerData(scope, store, settings(), failures::add, Dispatchers.IO) { id ->
+            if (id == steve) {
+                loading.countDown()
+                assertTrue(gate.await(5, TimeUnit.SECONDS))
+            }
+            Profile()
+        }
+        profiles.join(alex).getOrThrow()
+        profiles.update(alex) { it.copy(coins = 1) }
+        val saves = store.holdSaves()
+        val editing = test.async(Dispatchers.IO) { profiles.edit(steve) { it.copy(coins = it.coins + 1) } }
+        assertTrue(loading.await(5, TimeUnit.SECONDS))
+
+        val closing = test.async(Dispatchers.IO) { profiles.close() }
+        // The last saves have begun, so every copy that was loaded by now is sealed.
+        withContext(Dispatchers.IO) { withTimeout(5.seconds) { while (store.saves == 0) delay(1.milliseconds) } }
+        gate.countDown()
+        assertInstanceOf(SculkFailure.Closed::class.java, withContext(Dispatchers.IO) { withTimeout(5.seconds) { editing.await() } })
+        saves.close()
+        closing.await()
+        assertEquals(setOf(alex), store.all.keys)
+    }
+
+    @Test
     fun `a save that throws an Error fails that player alone and closing still saves the others`() = harness {
         val broken = player(0)
         val inner = FakePlayerStore<Profile>()
