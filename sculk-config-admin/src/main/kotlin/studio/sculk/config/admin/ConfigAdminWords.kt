@@ -93,8 +93,11 @@ public data class ConfigAdminWords(
      * holds, `<found>`. The last two are the configuration's own words, as a failed load prints them.
      */
     val problem: String = "<path>: expected <expected>, found <found>.",
-    /** In place of [problem], and of the reason in chat, when the setting is one the `editable` filter keeps out. */
-    val problemElsewhere: String = "A setting this editor leaves out needs a fix in the file.",
+    /**
+     * In place of [problem], and of the reason in chat, when the `editable` filter keeps something out and the reason may
+     * name or quote it: one about such a setting, and any the plugin's own `validate` rules give.
+     */
+    val problemElsewhere: String = "The configuration refuses this. It may involve a setting this editor leaves out; check the file.",
 ) {
     @SculkExperimental
     public companion object

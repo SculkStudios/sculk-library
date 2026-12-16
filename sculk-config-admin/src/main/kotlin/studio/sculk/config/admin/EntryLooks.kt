@@ -7,6 +7,7 @@ import org.bukkit.inventory.ItemStack
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.config.ConfigEdit
 import studio.sculk.config.ConfigFile
+import studio.sculk.config.ConfigPreview
 import studio.sculk.getOrNull
 import studio.sculk.item.ItemSpec
 
@@ -88,8 +89,7 @@ public class EntryLooks(build: Builder.() -> Unit = {}) {
     }
 
     internal class Look<E>(val serializer: KSerializer<E>, private val look: (E) -> EntryLook) {
-        fun draw(file: ConfigFile<*>, path: String, edits: List<ConfigEdit>): EntryLook? =
-            file.get(path, serializer, edits).getOrNull()?.let(look)
+        fun draw(preview: ConfigPreview<*>, path: String): EntryLook? = preview.get(path, serializer).getOrNull()?.let(look)
     }
 
     internal class FromItem<E>(val serializer: KSerializer<E>, private val read: (ItemStack) -> E?) {

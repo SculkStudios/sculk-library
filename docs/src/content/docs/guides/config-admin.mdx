@@ -121,7 +121,8 @@ The draft holds entries by their place in the list, so it also remembers each li
 entry of it was first changed. If the file changes underneath, an operator editing it or another plugin
 saving it, Save is refused with `wheel-rewards: expected wheel-rewards as it was when it was read` and
 nothing is written, rather than deleting or editing whatever entry now sits at that place. Discard and
-open the editor again to redo the change.
+open the editor again to redo the change. A click on an entry that changed or moved since it was drawn does
+nothing but redraw the menu.
 
 ## The dialog
 
@@ -136,9 +137,20 @@ be empty, from `ConfigFile.collections()`: text, toggles, whole and decimal numb
 nested sections, and the entries of lists and maps at any depth. The engine underneath is
 [Editing lists and maps](/guides/config/#editing-lists-and-maps). Sealed choices are left to the file. The
 `editable` filter judges a list by the settings inside it: a list with settings shows while it shows one
-of them, and an empty list by the settings its first entry would have. An entry moves past the next one
-the editor shows. A copy, rename or move that would carry a setting the filter keeps out into view, or one it
-shows out of view, is refused.
+of them, and an empty list or map by the settings an entry could have. The filter is then asked about the
+path of a first entry, for each key an enum names, or with `key` in a map of text keys: a filter that lets
+in one text key only, such as `sites.public`, shows the map once that key exists. An entry moves past the
+next one the editor shows.
+
+A setting the filter keeps out stays as it is, whatever is clicked. Save checks this against the file as it
+is at that moment, and a click that could not be saved is refused at once:
+
+- Its value and its place in the file stay, so an entry or section that holds one cannot be deleted or
+  cleared, and the hint to do so is not shown.
+- It moves only with its whole entry, copied, moved or renamed to a place where the filter answers the same.
+- A new entry gets such settings with their defaults, and only where it also holds one the editor shows.
+
+A setting read from the environment is protected in the same way, whether the filter shows it or not.
 
 Two kinds of setting are shown but not editable. A setting whose value comes from an environment
 placeholder (`${NAME}`) stays in the file, since saving it would replace the placeholder with its value:
@@ -187,7 +199,8 @@ editor.open(player, rewards)
   The icon keeps its material, model and name; without a name the entry is named `#3` or by its key. The
   summary is up to four lines of plain text, shown as written and never parsed as markup.
 - `fromItem` reads a value from a stack, or returns null when the item cannot stand for one. A new entry
-  of that type starts from the item the operator holds when they press Add. A setting of that type, such
+  of that type starts from the item the operator holds when they press Add, also in a map, which asks for the
+  key after. A setting of that type, such
   as a reward's `icon`, says `Drop an item here to fill it in`: a click with an item on the cursor fills
   it, and so does a shift-click with one in the main hand. An item that would change a setting your
   `editable` filter keeps out is refused, and a new entry then starts from its defaults.
@@ -370,7 +383,8 @@ An empty line is left out.
 does, the bounds, `(secret)` and the rest. An empty hint is left out. `problem` is what a save would
 refuse, with `<path>`, `<expected>` and `<found>`; the text of `<expected>` and `<found>` comes from the
 configuration itself, as a failed load prints it, so a rule in your `validate` block speaks the language
-you wrote it in. `problem-elsewhere` stands in for it when the setting is one the editor keeps out.
+you wrote it in. `problem-elsewhere` stands in for it when the editor keeps settings out and the reason may
+name or quote one: always for a rule of your `validate` block, whose text can hold any value.
 `sections` gives one section, list or map its own item, by its path:
 
 ```yaml title="config.yml"
@@ -391,7 +405,7 @@ as placeholders:
 
 | Item | Placeholders |
 | --- | --- |
-| A setting | `<setting>` its key, `<path>` its path, `<about>` its comment's first sentence, `<comment>` all of it, `<current>` the value shown, `<saved>` the file's value, `<bounds>`, `<hint>` every action, `<hint-0>`, `<hint-1>` and on |
+| A setting | `<setting>` its key, `<path>` its path, `<about>` its comment's first sentence, `<comment>` all of it, up to 2,000 characters, `<current>` the value shown, `<saved>` the file's value, `<bounds>`, `<hint>` every action, `<hint-0>`, `<hint-1>` and on |
 | `section`, `list`, `unset` | `<setting>`, `<path>`, `<about>`, `<count>` its settings or entries, `<unsaved>` changes in it, `<problem>`, the hints |
 | `entry` | as a section, plus `<summary-0>` to `<summary-3>` |
 | `save`, `discard` | `<count>` unsaved changes |
@@ -410,8 +424,8 @@ An editor built without `permission` checks none, so who may open it is your dec
 so staff who lose it while the editor is open save nothing and keep their unsaved changes on screen.
 The `editable` filter keeps settings out of the editor altogether. No item, summary or reply names one
 or shows its value, so an [entry look](#entry-icons-and-items) is not asked about an entry that holds
-one: the entry shows the editor's own item and the settings the filter lets through. When a save fails
-on such a setting, the operator reads `words.problem-elsewhere` instead of its name:
+one: the entry shows the editor's own item and the settings the filter lets through. When the reason a save
+fails may involve such a setting, the operator reads `words.problem-elsewhere` instead:
 
 ```kotlin
 import studio.sculk.config.admin.ConfigAdmin

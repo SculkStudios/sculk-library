@@ -34,6 +34,7 @@ public class ConfigAdminSession internal constructor(
 
     /** Draws the editor again from the file as it is now, on the player's thread, called from any thread. */
     public fun refresh() {
+        editor.forget()
         redraw()
     }
 

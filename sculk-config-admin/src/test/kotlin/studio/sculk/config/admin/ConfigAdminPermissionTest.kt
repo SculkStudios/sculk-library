@@ -111,10 +111,10 @@ class ConfigAdminPermissionTest {
         editor.menu.click(ADD)
         repeat(2) { editor.menu.click(BACK) }
         val save = EditorHarness.render(editor.menu.items.getValue(SAVE))
-        assertEquals("A setting this editor leaves out needs a fix in the file.", save.last())
-        assertTrue("A setting this editor leaves out needs a fix in the file." in editor.lore("tiers"), editor.lore("tiers").toString())
+        assertEquals(ConfigAdminWords().problemElsewhere, save.last())
+        assertTrue(ConfigAdminWords().problemElsewhere in editor.lore("tiers"), editor.lore("tiers").toString())
         editor.menu.click(SAVE)
-        assertEquals("Not saved: A setting this editor leaves out needs a fix in the file.", editor.messages.last())
+        assertEquals("Not saved: ${ConfigAdminWords().problemElsewhere}", editor.messages.last())
     }
 
     @Test

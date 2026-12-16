@@ -34,10 +34,18 @@ internal object EditorPaths {
         return ends.sortedDescending().map { path.substring(0, it) }
     }
 
-    /** Whether [file] has something at [path] now: a setting, a section, a list, a map or an entry of one. */
+    /**
+     * Whether a path has something in [file], read when first asked and once: a setting, a section, a list, a map or an
+     * entry of one.
+     */
     @OptIn(SculkExperimental::class)
-    fun has(file: ConfigFile<*>, path: String): Boolean =
-        file.fields().any { within(it.path, path) } || file.collections().any { within(it.path, path) }
+    fun existing(file: ConfigFile<*>): (String) -> Boolean {
+        val paths by lazy {
+            val ends = file.fields().map { it.path } + file.collections().flatMap { it.entries + it.path }
+            ends.flatMapTo(HashSet()) { enclosing(it) } + ""
+        }
+        return { it in paths }
+    }
 
     /** Each step of [path] as an operator reads it: a key as written, unquoted, and a list index counted from one, `#3`. */
     fun labels(path: String): List<String> {

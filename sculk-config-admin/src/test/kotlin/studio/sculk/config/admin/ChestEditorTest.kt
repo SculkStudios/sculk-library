@@ -360,7 +360,7 @@ class ChestEditorTest {
         val unknown = "storage.backup" to MenuItemConfig(material = "clock")
         fun resolved(vararg paths: String) = ConfigAdminMenuConfig(
             sections = paths.associateWith { MenuItemConfig(material = "clokc") } + unknown,
-        ).resolve({ EditorPaths.has(file, it) }) { config ->
+        ).resolve(EditorPaths.existing(file)) { config ->
             Material.matchMaterial(config.material)?.let { SculkResult.success(item(it)) }
                 ?: SculkFailure.InvalidInput("menu item.material", "an item material", config.material)
         }

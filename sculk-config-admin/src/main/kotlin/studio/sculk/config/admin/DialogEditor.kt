@@ -16,9 +16,8 @@ import studio.sculk.dialog.dialog
  * in as the form showed it, so a setting the form shows by index is never saved onto an entry a change moved there.
  */
 internal class DialogEditor(private val file: ConfigFile<*>, editable: (ConfigField) -> Boolean, private val saves: Saves) {
-    // Read before the fields: a change between the two reads then refuses the save instead of guarding a list never shown.
-    private val held = file.collections()
-    private val fields = file.fields().filter(editable)
+    private val shown = file.preview(emptyList(), editable)
+    private val fields = shown.fields.values.toList()
 
     /** The form under [title], a trusted template. */
     fun spec(title: String): DialogSpec = dialog("<primary>$title") {
@@ -30,7 +29,7 @@ internal class DialogEditor(private val file: ConfigFile<*>, editable: (ConfigFi
         fields.forEachIndexed { index, field -> if (inDialog(field)) input(input(field, key(index))) }
         button("Save") { answer ->
             val changes = changes(answer)
-            saves.save(answer.player, file, changes, guardsOf(held, changes.keys).values.toList())
+            saves.save(answer.player, file, changes, guardsOf(shown.held, changes.keys).values.toList())
         }
         button("Cancel")
     }

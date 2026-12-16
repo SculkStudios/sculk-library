@@ -16,12 +16,13 @@ import studio.sculk.item.ItemSpec
  * the editor's own.
  *
  * A setting's name and lore are trusted templates with these placeholders, never parsed as markup: `<setting>` its
- * key, `<path>` its dotted path, `<about>` the first sentence of its comment, `<comment>` all of it, `<current>` the
- * value shown (an unsaved one if there is one), `<saved>` the value in the file, `<bounds>` its range or choices, and
- * `<hint>` every action, with `<hint-0>`, `<hint-1>` and on for each one. A section, a list or a map, and an entry of
- * a list or map, has `<setting>`, `<path>`, `<about>`, `<count>` (its settings or entries), `<unsaved>` (its unsaved
- * changes), `<problem>` (what a save would refuse in it, or nothing) and the hints; an entry also has `<summary-0>` to
- * `<summary-3>`. The save and discard buttons have `<count>`, the number of unsaved changes.
+ * key, `<path>` its dotted path, `<about>` the first sentence of its comment, `<comment>` all of it, up to
+ * 2,000 characters, `<current>` the value shown (an unsaved one if there is one), `<saved>` the value in the file,
+ * `<bounds>` its range or choices, and `<hint>` every action, with `<hint-0>`, `<hint-1>` and on for each one.
+ * A section, a list or a map, and an entry of a list or map, has `<setting>`, `<path>`, `<about>`, `<count>` (its
+ * settings or entries), `<unsaved>` (its unsaved changes), `<problem>` (what a save would refuse in it, or nothing)
+ * and the hints; an entry also has `<summary-0>` to `<summary-3>`. The save and discard buttons have
+ * `<count>`, the number of unsaved changes.
  *
  * ```yaml
  * editor:
