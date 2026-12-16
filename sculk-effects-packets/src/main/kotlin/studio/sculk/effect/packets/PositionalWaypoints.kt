@@ -1,12 +1,6 @@
 package studio.sculk.effect.packets
 
 import org.bukkit.Location
-import org.bukkit.event.EventHandler
-import org.bukkit.event.EventPriority
-import org.bukkit.event.HandlerList
-import org.bukkit.event.Listener
-import org.bukkit.event.player.PlayerChangedWorldEvent
-import org.bukkit.event.player.PlayerRespawnEvent
 import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
@@ -95,15 +89,6 @@ public interface PositionalWaypoint : SculkHandle {
 @SculkExperimental
 public fun PositionalWaypoints(packets: Packets, scope: SculkScope): PositionalWaypoints = PacketWaypointEngine(packets, scope)
 
-// On the player's own thread, as the checks are, so a check never mixes the old level with the new.
-private class Levels(private val waypoints: PacketWaypointEngine) : Listener {
-    @EventHandler(priority = EventPriority.MONITOR)
-    fun onWorldChange(event: PlayerChangedWorldEvent) = waypoints.newLevel(event.player.uniqueId)
-
-    @EventHandler(priority = EventPriority.MONITOR)
-    fun onRespawn(event: PlayerRespawnEvent) = waypoints.newLevel(event.player.uniqueId)
-}
-
 /**
  * Positional waypoints over the runtime's one [Packets] engine, ending with [runtime]. Without a
  * backend, or on a server or backend that cannot send waypoints, an
@@ -114,9 +99,11 @@ public fun positionalWaypoints(runtime: PaperRuntime): SculkResult<PositionalWay
     is SculkResult.Success -> {
         val waypoints = PacketWaypointEngine(found.value, runtime.scope)
         if (waypoints.isAvailable) {
-            val levels = Levels(waypoints)
-            runtime.plugin.server.pluginManager.registerEvents(levels, runtime.plugin)
-            runtime.scope.resources.onClose { HandlerList.unregisterAll(levels) }
+            // On the player's own thread, as the checks are, so a check never mixes the old level with the new.
+            runtime.arrivals.follow(
+                runtime.scope.resources,
+                respawned = { player, _ -> waypoints.newLevel(player.uniqueId) },
+            ) { player, _ -> waypoints.newLevel(player.uniqueId) }
             SculkResult.success(waypoints)
         } else {
             PacketWaypointEngine.unavailable(found.value.backend)
