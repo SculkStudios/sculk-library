@@ -64,6 +64,7 @@ registerServerSuite(
         "trident-and-spear-animations",
         "map-colour",
         "tooltip-lines-split-or-unsupported",
+        "vanilla-lines-hide-and-lore-stays",
         "unbreakable-reads-the-same-everywhere",
         "raw-components",
         "registry-entries-are-checked",
