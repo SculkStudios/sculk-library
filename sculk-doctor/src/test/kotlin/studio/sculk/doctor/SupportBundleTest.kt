@@ -1,5 +1,6 @@
 package studio.sculk.doctor
 
+import kotlinx.serialization.Serializable
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
@@ -8,6 +9,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import studio.sculk.Secret
+import studio.sculk.config.SculkConfig
+import studio.sculk.config.SecretValue
 import studio.sculk.diagnostics.DoctorCheck
 import studio.sculk.diagnostics.Finding
 import studio.sculk.diagnostics.Severity
@@ -16,7 +19,17 @@ import studio.sculk.getOrThrow
 import studio.sculk.testkit.FakeRuntime
 import java.nio.file.Files
 import java.nio.file.Path
+import java.security.KeyPairGenerator
+import java.util.Base64
 import java.util.zip.ZipFile
+
+@Serializable
+private data class Receiver(
+    val port: Int = 8192,
+    @SecretValue val privateKey: String = "",
+    @SecretValue val phrase: String = "",
+    val host: String = "a",
+)
 
 class SupportBundleTest {
     @TempDir
@@ -62,6 +75,35 @@ class SupportBundleTest {
         assertTrue("login as admin with <redacted> failed" in entries.getValue("doctor.txt"))
         assertTrue("SD198" in entries.getValue("doctor.json"))
         assertTrue("files/config.yml\n" in entries.getValue("bundle.txt"))
+    }
+
+    @Test
+    fun `no line of a multi-line secret in a file Sculk saved, or an operator pasted, reaches a bundle`() {
+        val pair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val body = Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(pair.private.encoded)
+        val pem = "-----BEGIN PRIVATE KEY-----\n$body\n-----END PRIVATE KEY-----\n"
+        val phrase = "correct horse\n\nit's a \"battery\"\n  staple: indented"
+        val written = folder.resolve("receiver.yml")
+        val config = SculkConfig.load<Receiver>(written).getOrThrow()
+        config.save(Receiver(privateKey = pem, phrase = phrase, host = "kept.example")).getOrThrow()
+        assertEquals(pem, config.reload().getOrThrow().privateKey)
+        // Quoted text may continue at any indentation, as when a key is pasted between two quotes.
+        val pasted = folder.resolve("pasted.yml")
+        Files.writeString(pasted, "port: 1\nphrase: \"correct horse\nstaple: here\"\nprivate-key: \"$pem\"\nhost: kept.example\n")
+        assertEquals("kept.example", SculkConfig.load<Receiver>(pasted).getOrThrow().value.host)
+        val secretPaths = config.fields().filter { it.secret }.map { it.path }
+
+        val zip = runtime.executor.run {
+            doctor().supportBundle(listOf(written, pasted), redact = Redactor.default.withSecretPaths(secretPaths))
+        }.getOrThrow()
+
+        val entries = read(zip)
+        val lines = (pem.lines() + phrase.lines() + "staple: here").map { it.trim() }.filter { it.isNotEmpty() }
+        for (name in listOf("files/receiver.yml", "files/pasted.yml")) {
+            val text = entries.getValue(name)
+            lines.forEach { assertFalse(it in text, "$name holds '$it': $text") }
+            assertTrue("private-key: <redacted>" in text && "host: kept.example" in text, text)
+        }
     }
 
     @Test

@@ -88,6 +88,51 @@ class RedactorTest {
     }
 
     @Test
+    fun `a quoted secret is masked to its closing quote however its lines are indented`() {
+        val double = "password: \"first \\\" line\nsecond: line\n\nthird\" # note\nhost: db"
+        assertEquals("password: <redacted>\nhost: db", Redactor.default.yaml(double))
+        val single = "a:\n  token: 'it''s\nsecond'\n  host: db\nhooks: [{token: 'x\ny'}]\nnext: ok"
+        assertEquals("a:\n  token: <redacted>\n  host: db\nhooks: <redacted>\nnext: ok", Redactor.default.yaml(single))
+        val below = "password:\n  \"first\nsecond\"\nhost: db"
+        assertEquals("password: <redacted>\nhost: db", Redactor.default.yaml(below))
+    }
+
+    @Test
+    fun `quotes inside a block scalar, a comment or a word do not hide the settings after a secret`() {
+        for (secret in listOf("password: |\n  \"open", "password: don't", "password: x # \"open", "password:\n\"host\": a")) {
+            val masked = Redactor.default.yaml("$secret\nport: 5432")
+            assertTrue(masked.endsWith("\nport: 5432"), masked)
+        }
+        assertEquals("password: <redacted>\n\"host\": a", Redactor.default.yaml("password:\n\"host\": a"))
+    }
+
+    @Test
+    fun `a private key is masked whole in any text, whatever its key is named and even when it is cut off`() {
+        val body = List(26) { "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7${'a' + it}+/=" }
+        for (kind in listOf("", "RSA ", "ENCRYPTED ")) {
+            val begin = "-----BEGIN ${kind}PRIVATE KEY-----"
+            val pem = "$begin\n${body.joinToString("\n")}\n-----END ${kind}PRIVATE KEY-----"
+            assertEquals("read <redacted> from disk", Redactor.default.text("read $pem from disk"))
+            assertEquals("secret=<redacted> x", Redactor.default.text("secret=${pem.replace("\n", "\\n")} x"))
+            assertEquals("signing: <redacted>\nhost: db", Redactor.default.yaml("signing: $pem\nhost: db"))
+            assertEquals("private-key: <redacted>\nhost: db", Redactor.default.yaml("private-key: $pem\nhost: db"))
+            for (quote in listOf("'", "\"")) {
+                for (lineBreak in listOf("\n", "\r\n", "\n\n")) {
+                    val yaml = "private-key: $quote$pem$quote\nhost: db".replace("\n", lineBreak)
+                    val masked = Redactor.default.yaml(yaml).lines().filter { it.isNotBlank() }
+                    assertEquals(listOf("private-key: <redacted>", "host: db"), masked)
+                }
+            }
+            val cut = Redactor.default.text("$begin\n${body.joinToString("\n")}\nthe next log line")
+            assertEquals("<redacted>\nthe next log line", cut)
+        }
+        val certificate = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----"
+        assertEquals(certificate, Redactor.default.text(certificate))
+        val blank = "\n".repeat(50_000)
+        assertEquals("<redacted>${blank}end", Redactor.default.text("-----BEGIN PRIVATE KEY-----${blank}end"))
+    }
+
+    @Test
     fun `long unrelated lines and deeply nested lists do not exhaust the stack`() {
         val text = "https://" + "sub.".repeat(20000) + "example.com"
         assertEquals(text, Redactor.default.text(text))

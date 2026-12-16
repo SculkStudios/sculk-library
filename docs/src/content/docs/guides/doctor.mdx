@@ -102,7 +102,8 @@ why a file you named is not. The owner sends that one file instead of five paste
 
 Everything in it is masked first by a `Redactor`. `Redactor.default` masks what `doctor.json` masks, and in a
 `.yml` or `.yaml` file it also masks every value whose key names a secret, such as `password`, `token`,
-`webhook` or `api-key`, leaving out a whole section or multi-line value under such a key. Comments and key
+`webhook` or `api-key`, leaving out a whole section or multi-line value under such a key, however it is quoted
+or indented. A private key in PEM form is masked whole in every file, whatever its key is called. Comments and key
 order stay as written, so support sees the file the owner edits. Tell it about secrets it cannot guess: the
 secret fields of a Sculk [configuration](/guides/config/) by path, and values the plugin holds.
 

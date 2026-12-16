@@ -109,10 +109,12 @@ public class FailureSettings(
     @SculkExperimental
     public companion object {
         /**
-         * Values that look like credentials wherever they appear: `password=`, `token=` and similar
-         * pairs, bearer tokens, user and password in a URL, and Discord webhook URLs.
+         * Values that look like credentials wherever they appear: private keys in PEM form, `password=`,
+         * `token=` and similar pairs, bearer tokens, user and password in a URL, and Discord webhook URLs.
          */
         public val DEFAULT_REDACTIONS: List<Regex> = listOf(
+            // First, as a pair such as `secret=` would otherwise mask only the start of the key behind it.
+            CredentialMask.PRIVATE_KEY,
             Regex(
                 """(?i)\bhttps?+://(?:(?!discord(?:app)?\.com[:/])[a-z0-9-]++\.)*+""" +
                     """discord(?:app)?\.com(?::\d++)?/api/(?:v\d++/)?webhooks/[^\s"']++""",
@@ -184,8 +186,16 @@ public class CredentialMask(secrets: Collection<Secret>, minimum: Int) {
         return result
     }
 
-    private companion object {
-        val ESCAPE = Regex("%[0-9a-fA-F]{2}")
+    @SculkInternal
+    public companion object {
+        /** A private key in PEM form, over however many lines; one cut off before its end is matched as far as it goes. */
+        public val PRIVATE_KEY: Regex = Regex(
+            """-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----""" +
+                """(?:[\s\S]{0,16384}?-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----""" +
+                """|(?:(?:[\s"'#]|\\[nr]){0,64}+[A-Za-z0-9+/=]{16,}+){0,400}+)""",
+        )
+
+        private val ESCAPE = Regex("%[0-9a-fA-F]{2}")
     }
 }
 

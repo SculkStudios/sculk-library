@@ -12,11 +12,12 @@ import studio.sculk.failure.FailureSettings
  *
  * 1. **By key**, for YAML ([yaml]): a value whose key names a secret ([secretKeys], such as `password`, `token`
  *    or `webhook`) or sits at one of [withSecretPaths]' paths is masked, and a section, list or block scalar under
- *    such a key is left out whole, so a multi-line key leaves nothing behind. A `{ … }` or `[ … ]` written on one
- *    line is masked whole when a key inside it names a secret. Comments and key order stay as written.
+ *    such a key is left out whole, so a multi-line key leaves nothing behind, however it is quoted or indented.
+ *    A `{ … }` or `[ … ]` written on one line is masked whole when a key inside it names a secret. Comments and key
+ *    order stay as written.
  * 2. **By value**, for any text ([text]): what [patterns] match, by default [FailureSettings.DEFAULT_REDACTIONS]
- *    (webhook URLs, a user and password in a URL, bearer tokens, `token=`-style pairs, which keep their key), and
- *    every secret the plugin holds that was passed to [withSecrets].
+ *    (private keys in PEM form, webhook URLs, a user and password in a URL, bearer tokens, `token=`-style pairs,
+ *    which keep their key), and every secret the plugin holds that was passed to [withSecrets].
  *
  * Immutable and thread-safe; each `with` function returns a new redactor. A redactor masks what it recognises and
  * nothing more, so a plugin with secrets under unusual names adds them with [withSecretKeys] or [withSecretPaths].
@@ -36,7 +37,9 @@ public class Redactor private constructor(
     public fun text(text: String): String = credentials.mask(text, patterns)
 
     /** Masks a YAML document by key and then by value; lines that are not `key: value` pass through to the value pass. */
-    public fun yaml(text: String): String = text(byKey(text))
+    public fun yaml(text: String): String =
+        // Keys in PEM form go first: pasted without quotes or indentation, only their first line belongs to a YAML key.
+        text(byKey(CredentialMask.PRIVATE_KEY.replace(text, Secret.REDACTED)))
 
     /** [yaml] for a file [name]d `.yml` or `.yaml`, [text] for any other. */
     public fun file(name: String, text: String): String =
@@ -89,25 +92,73 @@ public class Redactor private constructor(
         return if (keys.any { isSecret(path + it) }) start else -1
     }
 
+    /**
+     * The quote that [text] leaves open at its end, or null. [text] starts inside the quote [open], or when that is
+     * null, where a value may start if [atValue].
+     */
+    private fun openQuote(text: String, open: Char?, atValue: Boolean): Char? {
+        var quote = open
+        var before = if (atValue) ':' else ' '
+        var i = 0
+        while (i < text.length) {
+            val char = text[i]
+            val spaced = i == 0 || text[i - 1].isWhitespace()
+            when {
+                quote == '"' && char == '\\' -> i++
+                quote == '\'' && char == '\'' && text.getOrNull(i + 1) == '\'' -> i++
+                quote != null -> if (char == quote) quote = null
+                (char == '"' || char == '\'') && (before in ":,{[" || (before == '-' && spaced)) -> quote = char
+                char == '#' && spaced -> return null
+                !char.isWhitespace() -> before = char
+            }
+            if (quote != null) before = ' '
+            i++
+        }
+        return quote
+    }
+
     private fun byKey(text: String): String {
         val out = ArrayList<String>()
         val parents = ArrayList<Pair<Int, String>>()
         // Lines indented deeper than this belong to a section, list or block scalar under a secret key, and are left out.
         var dropDeeperThan = -1
         var dropList = false
+        // A quoted value runs to its closing quote: YAML readers accept its lines at any indentation.
+        var quote: Char? = null
+        var atValue = false
+        var inBlock = false
+
+        fun drop(indent: Int, value: String, opens: Boolean) {
+            dropDeeperThan = indent
+            dropList = opens
+            atValue = opens
+            inBlock = BLOCK.matches(value)
+            quote = if (inBlock) null else openQuote(value, null, atValue = true)
+        }
+
         for (line in text.lines()) {
+            if (quote != null) {
+                quote = openQuote(line, quote, atValue = false)
+                continue
+            }
             val indent = line.indexOfFirst { !it.isWhitespace() }.let { if (it < 0) Int.MAX_VALUE else it }
             if (dropDeeperThan >= 0) {
-                if (line.isBlank() || indent > dropDeeperThan) continue
+                if (line.isBlank()) continue
                 // YAML allows a sequence at the same indentation as its parent key.
-                if (dropList && indent == dropDeeperThan && LIST_ITEM.containsMatchIn(line)) continue
+                val inList = dropList && indent == dropDeeperThan && LIST_ITEM.containsMatchIn(line)
+                val unindented = atValue && QUOTED.containsMatchIn(line) && !KEY_LINE.matches(line)
+                if (inList || indent > dropDeeperThan || unindented) {
+                    if (!inBlock) quote = openQuote(line, null, atValue)
+                    atValue = if (line.trimStart().startsWith("#")) atValue else line.trimEnd().endsWith(":")
+                    continue
+                }
                 dropDeeperThan = -1
             }
             val match = if (line.trimStart().startsWith("#")) null else KEY_LINE.matchEntire(line)
             if (match == null) {
                 val flow = if (line.trimStart().startsWith("#")) -1 else secretFlow(line, emptyList())
                 out += if (flow < 0) line else line.substring(0, flow) + Secret.REDACTED
-                if (flow >= 0) dropDeeperThan = indent
+                if (flow >= 0) drop(indent, line.substring(flow), opens = false)
                 continue
             }
             val keyIndent = match.groupValues[1].length
@@ -120,7 +171,7 @@ public class Redactor private constructor(
                 val flow = secretFlow(line, path)
                 if (flow >= 0) {
                     out += line.substring(0, flow) + Secret.REDACTED
-                    dropDeeperThan = keyIndent
+                    drop(keyIndent, line.substring(flow), opens = false)
                     continue
                 }
                 out += line
@@ -129,8 +180,7 @@ public class Redactor private constructor(
             }
             out += line.substring(0, keyIndent) + match.groupValues[2] + ": " + Secret.REDACTED
             // Plain and quoted scalars can span lines too, with no block indicator.
-            dropDeeperThan = keyIndent
-            dropList = opens
+            drop(keyIndent, value, opens)
         }
         // A dropped block at the end also drops the empty string after the last newline.
         if (text.endsWith("\n") && out.lastOrNull() != "") out += ""
@@ -167,6 +217,8 @@ public class Redactor private constructor(
         private val KEY_LINE = Regex("""^(\h*+(?:-\h++)*+)("[^"]*+"|'[^']*+'|[^\s#'":][^:#]*+)\h*+:(?:\h++(.*))?$""")
         private val FLOW_KEY = Regex("""[{\[,]\h*+("[^"]*+"|'[^']*+'|[^\s#'":{}\[\],][^:{}\[\],]*+)\h*+:""")
         private val LIST_ITEM = Regex("""^\h*+-(?:\h|$)""")
+        private val BLOCK = Regex("""^[|>][+\-\d]*\s*(#.*)?$""")
+        private val QUOTED = Regex("""^\h*+["']""")
         private val INDEX = Regex("""\[\d+]""")
 
         private fun normalise(path: String) = path.replace(INDEX, "").lowercase()
