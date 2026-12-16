@@ -61,8 +61,9 @@ needs the same files, without a model.
   Bukkit-style plugin lists it under `libraries` (Paper reads those from Central only); a Paper plugin gets a
   generated Java `PluginLoader` that hands it to `MavenLibraryResolver` through
   `MAVEN_CENTRAL_DEFAULT_MIRROR`, never `repo1.maven.org`, then through any `libraryRepository` the author
-  adds. The `PluginLoader` and `MavenLibraryResolver` signatures and the constant were checked with `javap`
-  in Paper API 1.21.4 and 26.3. `kotlin-stdlib` is kept out of the shaded set under `LIBRARY_LOADER`, since
+  adds. The last 1.21.4 API has the constant but no 1.21.4 or 1.21.5 server does, so the loader falls back to
+  the places a newer server reads it from; `:integration-tests:library-loader` starts a generated loader on
+  the oldest and newest Paper anchors. `kotlin-stdlib` is kept out of the shaded set under `LIBRARY_LOADER`, since
   Kotlin's Gradle plugin puts it on `implementation`.
 - **Shading.** Shadow 9.6.1 always builds the main jar (`jar` becomes the `plain` classifier). Under `SHADE`,
   and always on Velocity, which has no library loader, `studio.sculk`, `kotlin` and `kotlinx` are relocated

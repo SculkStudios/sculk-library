@@ -7,7 +7,8 @@ import studio.sculk.annotation.SculkInternal
  * `MavenLibraryResolver`. It is Java because it runs before Kotlin, itself one of the libraries, is loaded.
  *
  * Central is reached only through `MavenLibraryResolver.MAVEN_CENTRAL_DEFAULT_MIRROR`, never `repo1.maven.org`:
- * Paper's terms forbid using Central as a CDN, and the constant honours the operator's mirror override. That mirror
+ * Paper's terms forbid using Central as a CDN, and the constant honours the operator's mirror override. Servers up to
+ * Paper 1.21.5 lack the constant although the 1.21.4 API has it, so there the loader reads what it would hold. That mirror
  * can trail Central by a day or more after a release, so a plugin that loads Sculk's own modules also tries
  * [SCULK_REPOSITORY], which holds every release from the start; the server asks it only for what the mirror lacks.
  */
@@ -62,7 +63,7 @@ public object PaperLoaderSource {
             append("        MavenLibraryResolver resolver = new MavenLibraryResolver();\n")
             append(
                 "        resolver.addRepository(new RemoteRepository.Builder(\"central\", \"default\", " +
-                    "MavenLibraryResolver.MAVEN_CENTRAL_DEFAULT_MIRROR).build());\n",
+                    "centralMirror()).build());\n",
             )
             (repositories + sculkRepository(libraries, repositories)).forEach { (id, url) ->
                 append(
@@ -75,7 +76,23 @@ public object PaperLoaderSource {
             append("        }\n")
             append("        classpathBuilder.addLibrary(resolver);\n")
             append("    }\n")
-            append("}\n")
+            append(
+                """
+                |
+                |    private static String centralMirror() {
+                |        try {
+                |            return MavenLibraryResolver.MAVEN_CENTRAL_DEFAULT_MIRROR;
+                |        } catch (NoSuchFieldError missing) {
+                |            // Paper 1.21.5 and older lack the field; these are the places a newer server takes it from.
+                |            String mirror = System.getenv("PAPER_DEFAULT_CENTRAL_REPOSITORY");
+                |            if (mirror == null) mirror = System.getProperty("org.bukkit.plugin.java.LibraryLoader.centralURL");
+                |            return mirror != null ? mirror : "https://maven-central.storage-download.googleapis.com/maven2";
+                |        }
+                |    }
+                |}
+                |
+                """.trimMargin(),
+            )
         }
     }
 

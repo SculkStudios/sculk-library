@@ -255,6 +255,7 @@ include(
     ":integration-tests:items",
     ":integration-tests:leaks",
     ":integration-tests:leaks-subject",
+    ":integration-tests:library-loader",
     ":integration-tests:macro",
     ":integration-tests:menus",
     ":integration-tests:npcs",

@@ -402,6 +402,9 @@ jobs:
           - suite: boot
             about: Boot on every Paper anchor
             task: ":integration-tests:boot:verifyBoot"
+          - suite: library-loader
+            about: A plugin whose generated loader downloads its libraries on the oldest and newest Paper anchors
+            task: ":integration-tests:library-loader:verifyLibraryLoader"
           - suite: threading
             about: Threading on the oldest and newest Paper anchors, Paper 26.4 (alpha channel), Folia at two region sizes, and Canvas
             task: ":integration-tests:threading:verifyThreading"
