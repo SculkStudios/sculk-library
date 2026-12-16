@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.config.Comment
 import studio.sculk.config.ConfigFile
 import studio.sculk.config.SculkConfig
 import studio.sculk.getOrThrow
@@ -40,6 +41,13 @@ data class WideSettings(
     val k: Boolean = true,
     val l: Boolean = true,
 )
+
+private const val WORD = "abcdefghijklmnopqrstuvwxy "
+private const val WORDS = WORD + WORD + WORD + WORD + WORD + WORD + WORD + WORD
+private const val PARAGRAPH = WORDS + WORDS + WORDS + WORDS + WORDS + WORDS + WORDS + WORDS
+
+@Serializable
+data class Wordy(@Comment(PARAGRAPH + PARAGRAPH + PARAGRAPH + PARAGRAPH + PARAGRAPH) val open: Boolean = true)
 
 /** The chest front end of the config editor: what each click stages, and how Save, Discard and typing behave. */
 class ChestEditorTest {
@@ -322,9 +330,19 @@ class ChestEditorTest {
 
     @Test
     fun `a long comment is wrapped between words instead of running off the screen`() {
-        assertEquals(listOf("How many votes", "open the chest."), wrapped("How many votes open the chest.", 15))
-        assertEquals(listOf("a", "supercalifragilistic", "b"), wrapped("a supercalifragilistic b", 10))
-        assertEquals(emptyList<String>(), wrapped("", 10))
+        assertEquals(listOf("How many votes", "open the chest."), wrapped("How many votes open the chest.", 15, 2))
+        assertEquals(listOf("a", "supercalifragilistic", "b"), wrapped("a supercalifragilistic b", 10, 3))
+        assertEquals(listOf("How many votes…"), wrapped("How many votes open the chest.", 15, 1))
+        assertEquals(emptyList<String>(), wrapped("", 10, 2))
+    }
+
+    @Test
+    fun `a comment of any length leaves room for the value and the hints`() = runTest {
+        val config = SculkConfig.load<Wordy>(directory.resolve("wordy.yml")).getOrThrow()
+        val lore = EditorHarness(config, backgroundScope).lore("open")
+        assertEquals(listOf("Current: true", "Click to switch"), lore.takeLast(2))
+        assertEquals(12, lore.size, "ten lines of the comment")
+        assertTrue(lore[9].endsWith("…"), lore[9])
     }
 
     @Test

@@ -200,14 +200,17 @@ internal fun about(comment: List<String>): String {
     return text.substring(0, end + 1)
 }
 
-/** [text] broken at spaces into lines of at most [width] characters; a longer word keeps a line of its own. */
-internal fun wrapped(text: String, width: Int): List<String> {
+/**
+ * [text] broken at spaces into lines of at most [width] characters; a longer word keeps a line of its own. Past [most]
+ * lines the rest is left out and the last one ends in an ellipsis.
+ */
+internal fun wrapped(text: String, width: Int, most: Int): List<String> {
     val lines = mutableListOf<String>()
     text.split(' ').filter { it.isNotEmpty() }.forEach { word ->
         val last = lines.lastOrNull()
         if (last != null && last.length + 1 + word.length <= width) lines[lines.lastIndex] = "$last $word" else lines += word
     }
-    return lines
+    return if (lines.size <= most) lines else lines.take(most - 1) + "${lines[most - 1]}…"
 }
 
 private const val SHOWN_CHOICES = 6

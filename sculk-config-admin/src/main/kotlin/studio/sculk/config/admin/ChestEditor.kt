@@ -459,8 +459,9 @@ internal class ChestEditor(
         val waiting = armed?.takeIf { it.path == path && fresh(it) }
         val hints = actions.filter { it.isNotEmpty() }
         val about = about(comment)
-        // A client shows a lore line as long as it is, so a long comment would run off the screen.
-        val wrapped = if ("<about>" in lines.about) wrapped(about, ABOUT_WIDTH) else listOf(about)
+        // A client shows a lore line as long as it is, so a long comment would run off the screen; one wrapped into more
+        // lines than an item may have would keep the menu from opening.
+        val wrapped = if ("<about>" in lines.about) wrapped(about, ABOUT_WIDTH, ABOUT_LINES) else listOf(about)
         return style.spec.with {
             name = style.name ?: name ?: "<primary><setting>"
             value("setting", EditorPaths.label(path))
@@ -1052,6 +1053,7 @@ internal class ChestEditor(
         const val CRUMBS = 3
         const val PROBLEM = 60
         const val ABOUT_WIDTH = 48
+        const val ABOUT_LINES = 10
         const val CONFIRM_MILLIS = 3_000L
         const val TICKS_PER_SECOND = 20
         const val CROSSES = "it would move a setting this editor keeps out; edit it in the file."
