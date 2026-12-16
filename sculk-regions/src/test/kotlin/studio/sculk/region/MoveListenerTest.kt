@@ -122,6 +122,44 @@ class MoveListenerTest {
     }
 
     @Test
+    fun `a teleport cancelled before its decision leaves the outer walk intact`() {
+        move(50.0, 5.0) {
+            val nested = PlayerTeleportEvent(daisy, at(50.0), at(105.0))
+            nested.isCancelled = true
+            listener.onTeleported(nested)
+        }
+        assertEquals(listOf("in claim"), asked)
+        assertEquals(asked, happened)
+        assertEquals(listOf("claim"), here())
+    }
+
+    @Test
+    fun `a teleport cancelled after its decision withdraws only its own crossings`() {
+        move(50.0, 5.0) { teleport(50.0, 105.0) { it.isCancelled = true } }
+        assertEquals(listOf("in claim", "in vault"), asked)
+        assertEquals(listOf("in claim"), happened)
+        assertEquals(listOf("claim"), here())
+    }
+
+    @Test
+    fun `a walk reinstated after the decision was skipped is decided before it is observed`() {
+        val calls = mutableListOf<String>()
+        events.listen<RegionEntered> { calls += "listen" }
+        events.observe<RegionEntered> { calls += "observe" }
+        listener.onMoved(PlayerMoveEvent(daisy, at(50.0), at(5.0)))
+        assertEquals(listOf("listen", "observe"), calls)
+        assertEquals(listOf("claim"), here())
+    }
+
+    @Test
+    fun `a teleport committed inside a walk handler supersedes the walk`() {
+        events.listen<RegionEntered> { if (it.cause == CrossingCause.MOVE) teleport(50.0, 105.0) }
+        move(50.0, 5.0)
+        assertEquals(listOf("in vault"), happened)
+        assertEquals(listOf("vault"), here())
+    }
+
+    @Test
     fun `a move interrupted by a teleport leaves the player where the teleport took them`() {
         move(50.0, 5.0) { teleport(50.0, 105.0) }
         assertEquals(listOf("vault"), here())
