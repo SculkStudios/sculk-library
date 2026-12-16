@@ -61,9 +61,9 @@ fun run(name: String, server: studio.sculk.gradle.ServerMatrix.Server, port: Int
     ).also { run -> run.configure { dependsOn("download$jar") } }
 
 val packetEventsRuns = (matrix.paper.filterNot { it.isPreRelease } + matrix.folia + matrix.canvas).mapIndexed { index, server ->
-    run("packetsPacketEvents${server.id}", server, 25851 + index, "PacketEvents", packetEvents)
+    run("packetsPacketEvents${server.id}", server, 26041 + index, "PacketEvents", packetEvents)
 } + listOfNotNull(matrix.paperPreview).map { server ->
-    run("packetsPacketEvents${server.id}", server, 25859, "PacketEvents", packetEvents)
+    run("packetsPacketEvents${server.id}", server, 26049, "PacketEvents", packetEvents)
 }
 val protocolLibRuns = listOf(
     run("packetsProtocolLib${matrix.paperFloor.id}", matrix.paperFloor, 25861, "ProtocolLib", protocolLibRelease),
