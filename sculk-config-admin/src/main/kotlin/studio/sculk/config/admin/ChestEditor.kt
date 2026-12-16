@@ -350,7 +350,7 @@ internal class ChestEditor(
         val trouble = view.stale ?: view.problemIn("")
         val save = look.save.with {
             value("count", pending)
-            if (trouble != null) {
+            if (trouble != null && lines.problem.isNotEmpty()) {
                 lore(look.save.lore + lines.problem)
                 value("problem", trouble)
             }
@@ -476,7 +476,7 @@ internal class ChestEditor(
             value("problem", problem.orEmpty())
             value("action", waiting?.action.orEmpty())
             val shown = middle()
-            val confirm = listOfNotNull(lines.confirm.takeIf { waiting != null })
+            val confirm = listOfNotNull(lines.confirm.takeIf { waiting != null && it.isNotEmpty() })
             val own = buildList {
                 if (comment.isNotEmpty()) wrapped.indices.forEach { add(lines.about.replace("<about>", "<about-$it>")) }
                 summary.indices.forEach { add(lines.summary.replace("<line>", "<summary-$it>")) }
@@ -539,12 +539,13 @@ internal class ChestEditor(
         val field = view.fields[here.section]
         val choices = field?.choices.orEmpty()
         paginate(contentSlots, choices, here.page, { choice ->
+            val pick = if (choice == field?.current) words.chosen else words.choose
             look.choice.spec.with {
                 name = "<primary><choice>"
                 value("choice", choice)
                 glint = choice == field?.current
-                lore(listOf(lines.hint.replace("<hint>", "<pick>")))
-                value("pick", if (choice == field?.current) words.chosen else words.choose)
+                lore(if (pick.isEmpty() || lines.hint.isEmpty()) emptyList() else listOf(lines.hint.replace("<hint>", "<pick>")))
+                value("pick", pick)
             }
         }) { choice ->
             handle(this) {

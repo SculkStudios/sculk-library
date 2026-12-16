@@ -442,6 +442,29 @@ class ListEditorTest {
         assertEquals("item (unsaved)", rewards.current("wheel[0].kind"))
     }
 
+    @Test
+    fun `an emptied phrase or line leaves no line behind, in the list of choices, on an entry or on Save`() = runTest {
+        val looks = listOf(
+            ConfigAdminMenuConfig(words = ConfigAdminWords(choose = "", chosen = ""), lines = ConfigAdminLines(hint = "» <hint>")),
+            ConfigAdminMenuConfig(lines = ConfigAdminLines(hint = "", confirm = "", problem = "")),
+        )
+        looks.forEach { look ->
+            val rewards = EditorHarness(rewards(), backgroundScope, look)
+            rewards.open("wheel")
+            rewards.open("wheel[0]")
+            rewards.press("wheel[0].kind", ClickType.SHIFT_LEFT)
+            assertEquals(List(3) { emptyList<String>() }, (0..2).map { EditorHarness.render(rewards.menu.items.getValue(it)) })
+        }
+        val bare = EditorHarness(rewards(), backgroundScope, looks.last())
+        bare.open("wheel")
+        bare.press("wheel[0]", ClickType.DROP)
+        assertEquals(listOf("name: diamonds", "weight: 10", "kind: command"), bare.lore("wheel[0]"))
+        bare.menu.click(BACK)
+        bare.open("tiers")
+        bare.menu.click(ADD)
+        assertEquals(listOf("1 unsaved change(s)"), EditorHarness.render(bare.menu.items.getValue(SAVE)))
+    }
+
     private companion object {
         const val BACK = 45
         const val ADD = 47
