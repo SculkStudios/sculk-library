@@ -59,6 +59,9 @@ data class RewardsFile(
     val broadcast: List<String> = listOf("Thanks for voting"),
 )
 
+@Serializable
+data class OnlyLines(val rewards: List<String> = emptyList())
+
 /** The chest editor's lists and maps: their screens, entries added, copied, moved and deleted, and the plugin's hooks. */
 class ListEditorTest {
     @TempDir
@@ -404,6 +407,26 @@ class ListEditorTest {
         assertEquals(EditorState().into("wheel").into("wheel[1]"), rewards.editor.startAt("wheel[1]"))
         assertNull(rewards.editor.startAt("wheel[9]"))
         assertNull(rewards.editor.startAt("broadcast[0]"), "a line of text does not open")
+    }
+
+    @Test
+    fun `a file holding only an empty list opens for its first entry, unless the filter refuses that entry`() = runTest {
+        val config = SculkConfig.load<OnlyLines>(directory.resolve("lines.yml")).getOrThrow()
+        val lines = EditorHarness(config, backgroundScope)
+        assertEquals(EditorState(), lines.editor.startAt(""))
+        assertEquals(EditorState().into("rewards"), lines.editor.startAt("rewards"))
+        lines.menu.click(lines.slotOf("rewards"))
+        lines.menu.click(ADD)
+        runCurrent()
+        assertNull(lines.prompts.texts.single().answer("diamond"))
+        runCurrent()
+        lines.menu.click(SAVE)
+        assertEquals(listOf("diamond"), config.value.rewards)
+
+        config.save(OnlyLines()).getOrThrow()
+        val refused = EditorHarness(config, backgroundScope, editable = { !it.path.startsWith("rewards[") })
+        assertNull(refused.editor.startAt(""), "the editor has nothing to show")
+        assertNull(refused.editor.startAt("rewards"))
     }
 
     @Test

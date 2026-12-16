@@ -300,10 +300,11 @@ internal class ChestEditor(
 
     /**
      * Where the menu opens to show [section], with Back leading up through what encloses it, or null when that is not a
-     * section, list or map the editor shows. The whole file is the empty path.
+     * section, list or map the editor shows. The whole file is the empty path, and null when the editor shows nothing of it.
      */
     fun startAt(section: String): EditorState? {
         val view = view()
+        if (section.isEmpty()) return EditorState().takeIf { view.items("").isNotEmpty() }
         val pages = EditorPaths.enclosing(section).reversed().filter { it.isNotEmpty() }.map { path ->
             val collection = view.collections[path]
             val opens = when {

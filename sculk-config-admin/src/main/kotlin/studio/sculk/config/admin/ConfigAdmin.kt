@@ -151,7 +151,8 @@ public class ConfigAdmin private constructor(
      * Shows the editor for [file] to [player], from any thread. [title] is a trusted MiniMessage
      * template, as every dialog and menu title is; by default the file's name, shown as written.
      * Fails when the editor has a permission the player lacks, nothing to edit, a menu look an
-     * operator must fix, or none of its surfaces on this server.
+     * operator must fix, or none of its surfaces on this server. A list or map that is still empty is
+     * something to edit in the menu, which adds entries, but not in a dialog, which edits settings only.
      */
     @SculkExperimental
     public fun show(
@@ -162,12 +163,10 @@ public class ConfigAdmin private constructor(
 
     private fun showAt(player: Player, file: ConfigFile<*>, title: String, section: String): SculkResult<Unit> {
         if (!allowed(player)) return SculkFailure.InvalidInput("config editor", "a player with ${permission?.node}", player.name)
-        if (editableFields(file).isEmpty()) {
-            return SculkFailure.InvalidInput(file.path.toString(), "a configuration with editable settings", "none")
-        }
         for (surface in surfaces) {
             when (surface) {
                 ConfigAdminSurface.DIALOG -> if (dialogs.isAvailable) {
+                    if (file.fields().none(editable)) return nothingShown(file)
                     val inside = { field: ConfigField -> editable(field) && EditorPaths.within(field.path, section) }
                     if (file.fields().none(inside)) return notShown(section)
                     return dialogs.show(player, DialogEditor(file, inside, saves).spec(title))
@@ -212,6 +211,9 @@ public class ConfigAdmin private constructor(
         title: String = MiniMessage.miniMessage().escapeTags(file.path.fileName.toString()),
     ): SculkResult<Unit> = show(player, file, title)
 
+    private fun nothingShown(file: ConfigFile<*>): SculkFailure =
+        SculkFailure.InvalidInput(file.path.toString(), "a configuration with editable settings", "none")
+
     private fun notShown(section: String): SculkFailure =
         SculkFailure.InvalidInput("config editor section", "a section, list or map the editor shows", section)
 
@@ -221,7 +223,7 @@ public class ConfigAdmin private constructor(
             is SculkFailure -> return made
         }
         val editor = ChestEditor(file, title, resolved, text, editable, saves, host, entries, messages)
-        val start = editor.startAt(section) ?: return notShown(section)
+        val start = editor.startAt(section) ?: return if (section.isEmpty()) nothingShown(file) else notShown(section)
         val session = ConfigAdminSession(player, file, editor)
         sessions.opened(session)
         try {
@@ -271,8 +273,6 @@ public class ConfigAdmin private constructor(
     }
 
     private fun allowed(player: Player): Boolean = mayEdit(player, permission)
-
-    private fun editableFields(file: ConfigFile<*>): List<ConfigField> = file.fields().filter(editable)
 
     private companion object {
         val DIALOG_FIRST = listOf(ConfigAdminSurface.DIALOG, ConfigAdminSurface.MENU)
