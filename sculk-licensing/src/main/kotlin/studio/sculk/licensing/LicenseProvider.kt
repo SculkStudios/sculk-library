@@ -178,14 +178,15 @@ internal object JdkTransport : LicenseTransport {
         BoundedBody.bytes(BODY_LIMIT).apply(info)
     }
 
-    override suspend fun post(endpoint: URI, body: ByteArray): LicenseResponse {
-        val request = HttpRequest.newBuilder(https(endpoint))
+    override suspend fun post(endpoint: URI, body: ByteArray): LicenseResponse = post(https(endpoint), body, client())
+
+    internal suspend fun post(endpoint: URI, body: ByteArray, client: HttpClient): LicenseResponse {
+        val request = HttpRequest.newBuilder(endpoint)
             .header("Content-Type", "application/json; charset=utf-8")
             .timeout(requestLimit.toJavaDuration())
             .POST(HttpRequest.BodyPublishers.ofByteArray(body))
             .build()
         val status = AtomicReference<Int?>()
-        val client = client()
         try {
             val reply = withTimeoutOrNull(requestLimit) { client.sendAsync(request, handler(status)).await() }
                 ?: return LicenseResponse(null)
