@@ -250,6 +250,39 @@ class ShopCommands(private val menus: Menus, private val shop: MenuSpec<Unit>) {
 }
 ```
 
+## Registering commands after start() has waited
+
+Paper takes commands only until `start()` first suspends, which opening a database or a profile does.
+Registering later fails the start, so the plugin disables itself.
+
+**Wrong:**
+
+```kotlin nocompile
+override suspend fun start() {
+    val database = Database.open(sculk.scope, settings).getOrThrow()
+    sculk.commands().register(balance)
+}
+```
+
+**Right:** register first, and hold the commands back with a gate until what they use is there.
+
+```kotlin
+import studio.sculk.command.CommandGate
+import studio.sculk.command.CommandSpec
+import studio.sculk.command.paper.commands
+import studio.sculk.data.Database
+import studio.sculk.data.DatabaseSettings
+import studio.sculk.getOrThrow
+
+suspend fun startUp(balance: CommandSpec, settings: DatabaseSettings) {
+    val starting = CommandGate()
+    sculk.commands().register(balance.gated(starting))
+    val database = Database.open(sculk.scope, settings).getOrThrow()
+    // Build what the commands read from the database, then:
+    starting.open()
+}
+```
+
 ## Registering commands through plugin.yml
 
 The Sculk Gradle plugin generates the plugin's metadata file, with no `commands:` section, and Sculk

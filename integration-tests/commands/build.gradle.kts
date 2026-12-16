@@ -19,6 +19,7 @@ registerServerSuite(
     resultsPath = "plugins/SculkCommands/results.properties",
     client = true,
     required = listOf(
+        "commands-first-asked-for-after-enabling-say-what-to-do",
         "paper-and-interpreter-agree",
         "written-profile-names-resolve-off-thread-and-run-on-the-senders-thread",
         "a-gated-command-runs-nothing-until-its-gate-opens-after-the-tree-is-built",

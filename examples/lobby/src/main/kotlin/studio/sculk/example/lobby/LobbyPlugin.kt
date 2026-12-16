@@ -1,6 +1,7 @@
 package studio.sculk.example.lobby
 
 import org.bukkit.Bukkit
+import studio.sculk.command.CommandGate
 import studio.sculk.command.paper.commands
 import studio.sculk.config.SculkConfig
 import studio.sculk.data.Database
@@ -42,6 +43,18 @@ class LobbyPlugin : SculkPaperPlugin() {
             serializers = ShapeConfig.serializers
         }.getOrThrow()
 
+        val placeholders = PlaceholderRegistry(sculk.scope)
+        val spawn = SpawnTeleport(Countdowns(sculk), { settings.value }) { player ->
+            WorldKeys.world(settings.value.spawnArea.world)?.let { world -> player.teleportTo(world.spawnLocation) }
+        }
+        // Paper takes commands only until start() first suspends, which opening the database does: register them now
+        // and let the gate answer until the coins they read are there.
+        lateinit var coins: Coins
+        lateinit var top: LeaderboardPlaceholders
+        val starting = CommandGate()
+        val commands = LobbyCommands({ coins }, { top }, placeholders, spawn, settings)
+        sculk.commands().register(*commands.all.map { it.gated(starting) }.toTypedArray())
+
         val database = Database.open(sculk.scope, Sqlite.file(dataPath.resolve("lobby.db"))).getOrThrow()
         val profiles = PlayerData.open(
             sculk.scope,
@@ -57,12 +70,12 @@ class LobbyPlugin : SculkPaperPlugin() {
             LeaderboardKey.UUID,
             names = { id -> names.findName(id).getOrNull() },
         )
-        val coins = Coins(profiles, board)
+        coins = Coins(profiles, board)
 
         // <coins_balance> for the player viewing, and <top_coins_1_name>, <top_coins_rank> and the rest for the board.
-        val placeholders = PlaceholderRegistry(sculk.scope)
         placeholders.audience("coins:balance") { uniqueId?.let(profiles::find)?.coins }
-        val top = LeaderboardPlaceholders.register(placeholders, board, playerKey = { it })
+        top = LeaderboardPlaceholders.register(placeholders, board, playerKey = { it })
+        starting.open()
 
         richestBar(BossBars(sculk), coins) { settings.value.bossBar }
 
@@ -70,11 +83,6 @@ class LobbyPlugin : SculkPaperPlugin() {
         spawnArea.update()
         spawnArea.greet()
         settings.onChange { spawnArea.update() }
-
-        val spawn = SpawnTeleport(Countdowns(sculk), { settings.value }) { player ->
-            WorldKeys.world(settings.value.spawnArea.world)?.let { world -> player.teleportTo(world.spawnLocation) }
-        }
-        sculk.commands().register(*LobbyCommands(coins, top, placeholders, spawn, settings).all.toTypedArray())
 
         // The bridge needs NuVotifier, or a fork that keeps its API; without one the lobby runs on with no votes.
         val votes = votes(sculk).getOrElse { failure ->

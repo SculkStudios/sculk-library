@@ -49,7 +49,7 @@ Format: 5 symbol → 6 symbol, with the behaviour that changed under each table.
 | Sculk 5 | Sculk 6 |
 | --- | --- |
 | `class MyPlugin : SculkPlugin() { override fun setup() }` | `class MyPlugin : SculkPaperPlugin() { override suspend fun start() }` or `Sculk.attach(this)` from any `JavaPlugin`. |
-| `+commandSpec` (`unaryPlus`) | `commands { register(spec) }` or `command("name") { }` inside `start()`. |
+| `+commandSpec` (`unaryPlus`) | `commands { register(spec) }` or `command("name") { }` inside `start()`, before its first suspending call; `spec.gated(gate)` holds back a command that needs what `start()` builds later. |
 | `keep(handle)` | Resources are scoped automatically; `scope.own(handle)` for externally created ones. |
 | `sculk.events.listen<T> { }` | `events.listen<T> { }` (immediate) and `events.observe<T> { }` (suspending). |
 

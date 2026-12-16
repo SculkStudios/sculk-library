@@ -91,17 +91,30 @@ public class PaperCommands internal constructor(
     private val labels: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     init {
-        // Paper fires the event once at startup and again on every datapack reload; each time
-        // the tree is rebuilt from the registered specs.
-        runtime.plugin.lifecycleManager.registerEventHandler(LifecycleEvents.COMMANDS) { event ->
-            registrations.published = true
-            val registrar = event.registrar()
-            commands.forEach { spec -> labels += registrar.register(compile(spec), spec.description, spec.aliases) }
-        }
+        listenForTree()
         runtime.scope.resources.own(SculkHandle.once(::unregister))
         // Paper builds the help map after plugins enable, from each registration's description alone.
         runtime.events.listen<ServerLoadEvent>(EventPriority.MONITOR) { replaceHelpTopics() }
         runtime.events.listen<UnknownCommandEvent>(EventPriority.HIGH, handler = ::suggestLabel)
+    }
+
+    private fun listenForTree() {
+        try {
+            // Paper fires the event once at startup and again on every datapack reload; each time
+            // the tree is rebuilt from the registered specs.
+            runtime.plugin.lifecycleManager.registerEventHandler(LifecycleEvents.COMMANDS) { event ->
+                registrations.published = true
+                val registrar = event.registrar()
+                commands.forEach { spec -> labels += registrar.register(compile(spec), spec.description, spec.aliases) }
+            }
+        } catch (refused: IllegalStateException) {
+            // Paper takes the handler only until onEnable returns, which is when start() first suspends.
+            throw IllegalStateException(
+                "${runtime.plugin.name} asked for commands() after it had enabled, and Paper takes commands only until then; " +
+                    "call commands() and register in start() before it first suspends, gated() if the commands need what it builds later.",
+                refused,
+            )
+        }
     }
 
     /** Adds "did you mean" under the unknown-command message when the label is one typo away from one of these commands. */

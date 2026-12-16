@@ -646,9 +646,9 @@ data class Warp(
 }
 ```
 
-`Warps` loads every warp once when the plugin starts, answers reads from memory, and writes through to
-the database. A failed write leaves memory unchanged and returns the failure, which `/setwarp` already
-shows to the player:
+`Warps` starts empty. `open` loads every saved warp, after which reads are answered from memory and `save`
+writes through to the database. A failed write leaves memory unchanged and returns the failure, which
+`/setwarp` already shows to the player:
 
 ```kotlin title="src/main/kotlin/com/example/warps/Warps.kt" group=first-plugin
 package com.example.warps
@@ -663,12 +663,18 @@ import studio.sculk.onSuccess
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
-class Warps private constructor(
-    private val table: Repository<Warp, String>,
-    saved: List<Warp>,
-) {
-    private val warps = ConcurrentHashMap(saved.associateBy { it.name })
+class Warps {
+    private val warps = ConcurrentHashMap<String, Warp>()
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
+    private lateinit var table: Repository<Warp, String>
+
+    /** Loads the saved warps. Call it once, before anything saves a warp. */
+    suspend fun open(database: Database): SculkResult<Unit> =
+        database
+            .repository<Warp, String>("warps")
+            .onSuccess { table = it }
+            .flatMap { it.findAll() }
+            .map { saved -> warps.putAll(saved.associateBy { it.name }) }
 
     fun all(): List<Warp> = warps.values.sortedBy { it.name }
 
@@ -683,21 +689,18 @@ class Warps private constructor(
             warps[warp.name] = warp
             listeners.forEach { it() }
         }
-
-    companion object {
-        suspend fun open(database: Database): SculkResult<Warps> =
-            database
-                .repository<Warp, String>("warps")
-                .flatMap { table ->
-                    table.findAll().map { saved -> Warps(table, saved) }
-                }
-    }
 }
 ```
+
+Opening a database suspends `start()`, and the plugin has to register its commands before that: Paper
+takes commands only until `start()` first suspends. A `CommandGate` holds them back meanwhile.
+`gated(starting)` registers a command that answers "The plugin is still starting" until
+`starting.open()` says the warps are loaded:
 
 ```kotlin title="src/main/kotlin/com/example/warps/WarpsPlugin.kt" group=first-plugin
 package com.example.warps
 
+import studio.sculk.command.CommandGate
 import studio.sculk.command.paper.commands
 import studio.sculk.config.SculkConfig
 import studio.sculk.data.Database
@@ -716,10 +719,7 @@ class WarpsPlugin : SculkPaperPlugin() {
         val settings = SculkConfig
             .load<Settings>(dataPath.resolve("config.yml"))
             .getOrThrow()
-        val database = Database
-            .open(sculk.scope, Sqlite.file(dataPath.resolve("warps.db")))
-            .getOrThrow()
-        val warps = Warps.open(database).getOrThrow()
+        val warps = Warps()
         val menu = warpMenu(warps, sculk.scope) { settings.value }
         val menus = Menus(sculk)
         val commands = WarpCommands(
@@ -727,7 +727,16 @@ class WarpsPlugin : SculkPaperPlugin() {
             openMenu = { menus.show(it, menu, WarpPage()) },
             settings = { settings.value },
         )
-        sculk.commands().register(*commands.all.toTypedArray())
+        val starting = CommandGate()
+        sculk.commands().register(
+            *commands.all.map { it.gated(starting) }.toTypedArray(),
+        )
+
+        val database = Database
+            .open(sculk.scope, Sqlite.file(dataPath.resolve("warps.db")))
+            .getOrThrow()
+        warps.open(database).getOrThrow()
+        starting.open()
 
         val placeholders = PlaceholderRegistry(sculk.scope)
         val count = placeholders.global(
@@ -757,7 +766,9 @@ class WarpsPlugin : SculkPaperPlugin() {
 </Aside>
 
 The database belongs to `sculk.scope` and closes with the plugin. Every query runs on the database's own
-threads and `save` suspends until it is done, so `/setwarp` never blocks the server while it writes.
+threads and `save` suspends until it is done, so `/setwarp` never blocks the server while it writes. Do the
+same whenever a command needs something that is not there at once:
+[commands that wait for startup](/guides/commands/#commands-that-wait-for-start) has the details.
 
 ## 7. Reload the config without a restart
 
@@ -849,6 +860,7 @@ In `WarpsPlugin.kt`, only the `settings` the commands are given change; the menu
 ```kotlin title="src/main/kotlin/com/example/warps/WarpsPlugin.kt" group=first-plugin
 package com.example.warps
 
+import studio.sculk.command.CommandGate
 import studio.sculk.command.paper.commands
 import studio.sculk.config.SculkConfig
 import studio.sculk.data.Database
@@ -867,10 +879,7 @@ class WarpsPlugin : SculkPaperPlugin() {
         val settings = SculkConfig
             .load<Settings>(dataPath.resolve("config.yml"))
             .getOrThrow()
-        val database = Database
-            .open(sculk.scope, Sqlite.file(dataPath.resolve("warps.db")))
-            .getOrThrow()
-        val warps = Warps.open(database).getOrThrow()
+        val warps = Warps()
         val menu = warpMenu(warps, sculk.scope) { settings.value }
         val menus = Menus(sculk)
         val commands = WarpCommands(
@@ -878,7 +887,16 @@ class WarpsPlugin : SculkPaperPlugin() {
             openMenu = { menus.show(it, menu, WarpPage()) },
             settings = settings,
         )
-        sculk.commands().register(*commands.all.toTypedArray())
+        val starting = CommandGate()
+        sculk.commands().register(
+            *commands.all.map { it.gated(starting) }.toTypedArray(),
+        )
+
+        val database = Database
+            .open(sculk.scope, Sqlite.file(dataPath.resolve("warps.db")))
+            .getOrThrow()
+        warps.open(database).getOrThrow()
+        starting.open()
 
         val placeholders = PlaceholderRegistry(sculk.scope)
         val count = placeholders.global(
