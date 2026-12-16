@@ -8,8 +8,10 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.effect.WaypointSpec
+import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.WorldKey
 import studio.sculk.execution.withEntity
 import studio.sculk.getOrThrow
@@ -23,6 +25,7 @@ import studio.sculk.testkit.FakeRuntime
 import java.lang.reflect.Proxy
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /** What each client ends up with, and how often a viewer is asked where they are. */
@@ -44,9 +47,20 @@ class PacketWaypointEngineTest {
 
     // Runs as a packet is about to reach its client, like a plugin's guard of it.
     private var onSend: (TrackedWaypoint) -> Unit = {}
+
+    // What the backend refuses to send, as often as the test leaves it here.
+    private var refused: Action? = null
+
+    // Anything but a removal sent by a thread that does not own the viewer, who may be anywhere by then.
+    private val astray = mutableListOf<TrackedWaypoint>()
     private val guarded = object : Packets by packets {
         override fun send(viewer: UUID, packet: ClientboundPacket, silently: Boolean): SculkResult<Unit> {
             onSend(packet as TrackedWaypoint)
+            if (packet.action != Action.UNTRACK && !executor.owns(ExecutionContext.Entity(player(viewer)))) astray += packet
+            if (packet.action == refused) {
+                refused = null
+                return SculkFailure.OperationFailed("send a waypoint", IllegalStateException("not now"))
+            }
             return packets.send(viewer, packet, silently)
         }
     }
@@ -57,7 +71,7 @@ class PacketWaypointEngineTest {
         if (seen == null) {
             use(null)
         } else {
-            withEntity(players.first { it.id == viewer }) {
+            withEntity(player(viewer)) {
                 beforeDecision()
                 use(seen)
             }
@@ -73,7 +87,12 @@ class PacketWaypointEngineTest {
     }
 
     @AfterEach
-    fun close() = runtime.close()
+    fun close() {
+        runtime.close()
+        assertEquals(emptyList<TrackedWaypoint>(), astray)
+    }
+
+    private fun player(id: UUID) = players.first { it.id == id }
 
     private fun at(x: Double, world: UUID = overworld): Location {
         val fake = Proxy.newProxyInstance(World::class.java.classLoader, arrayOf(World::class.java)) { _, method, _ ->
@@ -121,6 +140,78 @@ class PacketWaypointEngineTest {
         other.move(at(9.5))
         nextCheck()
         assertEquals(Action.UPDATE, sent().last(), "the other waypoint is still checked")
+    }
+
+    @Test
+    fun `a removal under way on another thread never carries another waypoint into the viewer's next stay`() {
+        val hidden = show(50.0, steve)
+        val far = waypoints.show(at(1000.5), WaypointSpec(range = 10.0), listOf(steve.id)).getOrThrow()
+        nextCheck()
+        assertEquals(setOf(hidden.id), onClient())
+        val sending = CountDownLatch(1)
+        val resumes = CountDownLatch(1)
+        onSend = { packet ->
+            if (packet.id == hidden.id && packet.action == Action.UNTRACK) {
+                sending.countDown()
+                check(resumes.await(5, TimeUnit.SECONDS))
+            }
+        }
+        val hiding = CompletableFuture.runAsync { hidden.hide(steve.id) }
+        assertTrue(sending.await(5, TimeUnit.SECONDS))
+        places[steve.id] = Place(overworld, 1000.0, 64.0, 0.0)
+        nextCheck()
+        // They leave from beside the waypoint and rejoin far from it, in another world.
+        clients[steve.id] = Any()
+        places[steve.id] = Place(nether, 0.0, 64.0, 0.0)
+        packets.clearReceived(steve.id)
+        resumes.countDown()
+        hiding.get(5, TimeUnit.SECONDS)
+        nextCheck()
+        assertEquals(listOf(Action.UNTRACK), sent(), "nothing but the removal was sent")
+        places[steve.id] = Place(overworld, 1000.0, 64.0, 0.0)
+        nextCheck()
+        assertEquals(setOf(far.id), onClient())
+    }
+
+    @Test
+    fun `a packet the backend fails to send is sent by the next check`() {
+        refused = Action.TRACK
+        val camp = show(50.0, steve)
+        executor.tick(3)
+        assertEquals(null to emptyList<Action>(), refused to sent())
+        nextCheck()
+        assertEquals(listOf(Action.TRACK), sent())
+
+        refused = Action.UPDATE
+        camp.move(at(9.5))
+        executor.tick(3)
+        assertEquals(null to emptyList<Action>(), refused to sent())
+        nextCheck()
+        assertEquals(9, packets.received(steve.id).filterIsInstance<TrackedWaypoint>().single().position?.x)
+
+        sent()
+        refused = Action.UNTRACK
+        camp.close()
+        assertEquals(null to emptyList<Action>(), refused to sent())
+        nextCheck()
+        assertEquals(listOf(Action.UNTRACK), sent())
+        nextCheck()
+        reads = 0
+        nextCheck()
+        assertEquals(0, reads, "nobody is read for a waypoint that is gone")
+    }
+
+    @Test
+    fun `a viewer who gets a new level while they are sent a waypoint is sent it again`() {
+        show(50.0, steve)
+        onSend = {
+            onSend = {}
+            waypoints.newLevel(steve.id)
+        }
+        nextCheck()
+        assertEquals(listOf(Action.TRACK, Action.TRACK), sent())
+        nextCheck()
+        assertEquals(emptyList<Action>(), sent())
     }
 
     @Test

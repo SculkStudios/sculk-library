@@ -28,7 +28,7 @@ import java.util.UUID
  * [CHECK_TICKS], once however many waypoints they have, so a viewer who walks into range, changes
  * world, leaves or rejoins gets the waypoint within that time. What a check decides is sent from that
  * thread; hiding and closing send from the caller's, or behind what is being sent to that viewer just
- * then. Everything ends when the scope closes.
+ * then. A packet the backend fails to send is sent again by the next check. Everything ends when the scope closes.
  */
 @SculkExperimental
 public interface PositionalWaypoints {

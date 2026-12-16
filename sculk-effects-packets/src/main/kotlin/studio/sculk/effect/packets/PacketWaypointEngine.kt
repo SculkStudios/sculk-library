@@ -63,8 +63,9 @@ private val ON_VIEWER: ViewerPlace = { viewer, use ->
 }
 
 /**
- * [PositionalWaypoints] over a [Packets]. Each viewer has one [Watcher], which decides every packet to them
- * under its lock and sends them in that order, so a waypoint they lost is never sent again by a check under way.
+ * [PositionalWaypoints] over a [Packets]. Each viewer has one [Watcher], which compares what they are shown with what
+ * their client has and sends the difference. What a client gets is sent on its viewer's own thread, right after they
+ * were asked where they are; only taking a waypoint away, which means the same in any world, is sent from any thread.
  */
 internal class PacketWaypointEngine(private val packets: Packets, parent: SculkScope, private val onViewer: ViewerPlace = ON_VIEWER) :
     PositionalWaypoints {
@@ -130,7 +131,7 @@ internal class PacketWaypointEngine(private val packets: Packets, parent: SculkS
 
         override fun hide(viewer: UUID) {
             val watcher = synchronized(lock) { if (watching.remove(viewer)) watchers[viewer]?.also { it.remove(this) } else null }
-            watcher?.send()
+            watcher?.takeAway()
         }
 
         override fun move(to: Location) {
@@ -145,30 +146,41 @@ internal class PacketWaypointEngine(private val packets: Packets, parent: SculkS
                 open -= this
                 watching.mapNotNull { watchers[it] }.onEach { it.remove(this) }.also { watching.clear() }
             }
-            left.forEach { it.send() }
+            left.forEach { it.takeAway() }
         }
 
-        // A viewer who left meanwhile gets nothing, which is what their client already has.
-        fun send(viewer: UUID, action: TrackedWaypoint.Action, at: Place) {
+        /** Whether [viewer] was sent it. */
+        fun send(viewer: UUID, action: TrackedWaypoint.Action, at: Place): Boolean {
             val block = BlockPosition(Math.floor(at.x).toInt(), Math.floor(at.y).toInt(), Math.floor(at.z).toInt())
-            packets.send(viewer, TrackedWaypoint(action, id, waypoint.style.key.asString(), waypoint.color?.asRGB(), block))
+            val packet = TrackedWaypoint(action, id, waypoint.style.key.asString(), waypoint.color?.asRGB(), block)
+            return packets.send(viewer, packet) is SculkResult.Success
         }
 
         override fun toString(): String = "PositionalWaypoint($id at ${place.x}, ${place.y}, ${place.z})"
     }
 
-    /** What a client has of one waypoint: the world it got it in, or null, and where it points there. */
-    private class Copy(var world: UUID?, var at: Place)
+    /** What a client has of one waypoint: the world it got it in, and where it points there. */
+    private class Copy(val world: UUID, val at: Place)
+
+    /** One packet of a waypoint that its client's copy still differs by. */
+    private class Change(val action: TrackedWaypoint.Action, val at: Place)
 
     /** One viewer and the waypoints shown to them: their position is read once for all of them, every [PositionalWaypoints.CHECK_TICKS]. */
     private inner class Watcher(private val viewer: UUID) {
-        // All guarded by this watcher. Whoever changes copies or unsent calls send() afterwards, outside the lock.
+        // All guarded by this watcher. Copies follow what was sent, so a packet that failed is a difference the next check finds.
+        private val wanted = LinkedHashSet<Shown>()
         private val copies = LinkedHashMap<Shown, Copy>()
-        private val unsent = ArrayDeque<() -> Unit>()
-        private var sending = false
         private var client: Any? = null
+
+        // Counts the client's levels: what was decided in one is not sent in the next.
+        private var level = 0
         private var checks: Job? = null
         private var ended = false
+
+        // One thread sends at a time, never under the lock, since a guard of the packet may hide or close a waypoint. A
+        // removal asked for meanwhile is left to that thread, and a check that finds it sending to the next check.
+        private var sending = false
+        private var takesAway = false
 
         // One check at a time, so no answer ever arrives after a newer one; whoever asks meanwhile gets one more after it.
         private var checking = false
@@ -178,7 +190,7 @@ internal class PacketWaypointEngine(private val packets: Packets, parent: SculkS
         fun add(shown: Shown): Boolean {
             synchronized(this) {
                 if (ended) return false
-                copies[shown] = Copy(null, shown.place)
+                wanted += shown
                 if (checks == null) {
                     checks = launch {
                         while (true) {
@@ -192,15 +204,16 @@ internal class PacketWaypointEngine(private val packets: Packets, parent: SculkS
             return true
         }
 
+        /** Stops showing [shown]; the caller has [takeAway] send it once it holds no lock. */
         fun remove(shown: Shown) {
-            synchronized(this) {
-                val copy = copies.remove(shown) ?: return
-                if (copy.world != null) post(shown, TrackedWaypoint.Action.UNTRACK, copy.at)
-            }
+            synchronized(this) { wanted -= shown }
         }
 
         fun newLevel() {
-            synchronized(this) { copies.values.forEach { if (it.world != null) it.world = UNSURE } }
+            synchronized(this) {
+                level++
+                copies.replaceAll { _, copy -> Copy(UNSURE, copy.at) }
+            }
             checkSoon()
         }
 
@@ -226,69 +239,76 @@ internal class PacketWaypointEngine(private val packets: Packets, parent: SculkS
             }
         }
 
+        /** Sends the client what it lacks; on the viewer's own thread, which [here] was just read on. */
         private fun seen(here: Seen?) {
-            synchronized(this) {
+            val since = synchronized(this) {
+                if (ended || sending) return
+                sending = true
                 // A client that joined since has nothing, though its player is in the same world at the same place.
                 if (here?.client !== client) {
                     client = here?.client
-                    copies.values.forEach { it.world = null }
+                    copies.clear()
                 }
-                copies.forEach { (shown, copy) -> bring(shown, copy, here?.place) }
+                level
             }
-            send()
+            send(here?.place, since)
         }
 
-        private fun bring(shown: Shown, copy: Copy, here: Place?) {
-            val place = shown.place
-            when (WaypointRules.step(copy.world, here, place, shown.waypoint.range)) {
-                WaypointRules.Step.TRACK -> {
-                    copy.world = here?.world
-                    copy.at = place
-                    post(shown, TrackedWaypoint.Action.TRACK, place)
+        /** Takes what is shown no more from the client, from any thread. */
+        fun takeAway() {
+            val since = synchronized(this) {
+                if (sending) {
+                    takesAway = true
+                    return
                 }
-
-                WaypointRules.Step.UNTRACK -> {
-                    copy.world = null
-                    post(shown, TrackedWaypoint.Action.UNTRACK, copy.at)
-                }
-
-                WaypointRules.Step.FORGET -> copy.world = null
-
-                WaypointRules.Step.STAY -> if (copy.world != null && copy.at != place) {
-                    copy.at = place
-                    post(shown, TrackedWaypoint.Action.UPDATE, place)
-                }
-            }
-        }
-
-        private fun post(shown: Shown, action: TrackedWaypoint.Action, at: Place) {
-            unsent += { shown.send(viewer, action, at) }
-        }
-
-        /**
-         * Sends what was decided, in that order and without the lock, since a guard of the packet may hide or close
-         * a waypoint. One thread sends at a time; any other, or a nested call, leaves its packets to that one.
-         */
-        fun send() {
-            synchronized(this) {
-                if (sending) return
                 sending = true
+                level
             }
+            send(null, since)
+        }
+
+        private fun send(here: Place?, since: Int) {
             try {
-                while (true) {
-                    val next = synchronized(this) { unsent.removeFirstOrNull() ?: return rest() }
-                    next()
-                }
-            } catch (failure: RuntimeException) {
-                synchronized(this) { sending = false }
-                throw failure
+                do {
+                    for (shown in synchronized(this) { (copies.keys + wanted).toList() }) {
+                        val change = synchronized(this) { change(shown, here, since) } ?: continue
+                        if (shown.send(viewer, change.action, change.at)) synchronized(this) { sent(shown, change, here, since) }
+                    }
+                } while (synchronized(this) { takesAway.also { takesAway = false } })
+            } finally {
+                synchronized(this) { rest() }
+            }
+        }
+
+        // Without knowing where they are, only what is shown no more is taken away.
+        private fun change(shown: Shown, here: Place?, since: Int): Change? {
+            val copy = copies[shown]
+            if (shown !in wanted) return copy?.let { Change(TrackedWaypoint.Action.UNTRACK, it.at) }
+            if (here == null || since != level) return null
+            val place = shown.place
+            return when (WaypointRules.step(copy?.world, here, place, shown.waypoint.range)) {
+                WaypointRules.Step.TRACK -> Change(TrackedWaypoint.Action.TRACK, place)
+
+                WaypointRules.Step.UNTRACK -> copy?.let { Change(TrackedWaypoint.Action.UNTRACK, it.at) }
+
+                WaypointRules.Step.FORGET, WaypointRules.Step.STAY ->
+                    if (copy != null && copy.at != place) Change(TrackedWaypoint.Action.UPDATE, place) else null
+            }
+        }
+
+        private fun sent(shown: Shown, change: Change, here: Place?, since: Int) {
+            if (change.action == TrackedWaypoint.Action.UNTRACK || here == null) {
+                copies -= shown
+            } else {
+                copies[shown] = Copy(if (since == level) here.world else UNSURE, change.at)
             }
         }
 
         // Under lock, with everything sent: only now may a fresh watcher take over.
         private fun rest() {
             sending = false
-            if (copies.isNotEmpty() || ended) return
+            takesAway = false
+            if (wanted.isNotEmpty() || copies.isNotEmpty() || ended) return
             ended = true
             checks?.cancel()
             watchers.remove(viewer, this)
