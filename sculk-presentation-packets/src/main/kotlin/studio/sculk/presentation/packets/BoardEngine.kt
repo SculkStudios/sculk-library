@@ -1,7 +1,10 @@
+@file:OptIn(SculkInternal::class)
+
 package studio.sculk.presentation.packets
 
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.Style
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.packet.ClientboundPacket
 import studio.sculk.packet.DisplayObjective
 import studio.sculk.packet.Packets
@@ -11,10 +14,10 @@ import studio.sculk.packet.ScoreboardObjective
 import studio.sculk.packet.ScoreboardScore
 import studio.sculk.packet.ScoreboardSlot
 import studio.sculk.packet.ScoreboardTeam
-import studio.sculk.presentation.HudBoard
 import studio.sculk.presentation.NametagText
 import studio.sculk.presentation.PerViewer
 import studio.sculk.presentation.SidebarRow
+import studio.sculk.presentation.ViewerBoard
 import java.util.UUID
 
 /** What the server's own scoreboards hold, read only; the Paper implementation reads the main board. */
@@ -48,7 +51,7 @@ internal interface BoardServer {
  * unique per instance, so they never meet another plugin's or another instance's. Each board
  * remembers what each viewer's client holds, so every viewer may see their own text and is sent only
  * what changed for them. Thread-safe: one lock orders every change and its packets, so each client
- * receives creates before updates.
+ * receives creates before updates. Nothing of a plugin runs under it: text for one viewer is rendered first.
  */
 internal class BoardEngine(private val packets: Packets, private val server: BoardServer, id: String) {
     private val lock = Any()
@@ -64,14 +67,14 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
     private var closed = false
 
     fun joined(viewer: UUID) {
-        val redraws = ArrayList<() -> Unit>()
+        val asking = ArrayList<(UUID) -> Unit>()
         synchronized(lock) {
             if (closed || !synced.add(viewer)) return
             if (belowCreated) belowObjective().forEach { send(viewer, it) }
-            boards.forEach { board -> board.joined(viewer)?.let(redraws::add) }
+            boards.forEach { board -> board.joined(viewer)?.let(asking::add) }
         }
-        // Outside the lock: a redraw may run inline and draw through this engine again.
-        redraws.forEach { it() }
+        // Outside the lock: a HUD may render inline and draw through this engine again.
+        asking.forEach { it(viewer) }
     }
 
     // The client forgets everything when it disconnects.
@@ -82,7 +85,8 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
         }
     }
 
-    fun open(viewer: UUID, entry: String, redraw: () -> Unit = {}): HudBoard = Board(viewer, entry, redraw)
+    /** The board of [viewer], named [entry]; [appeared] is given each viewer who joins and needs their own text of a name shown. */
+    fun open(viewer: UUID, entry: String, appeared: (UUID) -> Unit = {}): ViewerBoard = Board(viewer, entry, appeared)
 
     fun close() {
         synchronized(lock) {
@@ -111,7 +115,7 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
 
     private class Sidebar(val title: Component, val rows: List<SidebarRow>, val format: ScoreFormat)
 
-    private inner class Board(private val viewer: UUID, private val entry: String, private val redraw: () -> Unit) : HudBoard {
+    private inner class Board(private val viewer: UUID, private val entry: String, private val appeared: (UUID) -> Unit) : ViewerBoard {
         private var sidebar: Sidebar? = null
         private var closed = false
 
@@ -130,19 +134,60 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
 
         val showsBelow: Boolean get() = below != null
 
-        /** Sends [joiner] the shared text at once; the redraw to run when the HUD renders per viewer. */
-        fun joined(joiner: UUID): (() -> Unit)? {
+        /** Sends [joiner] the shared text at once; whom to ask for their own when the HUD renders per viewer. */
+        fun joined(joiner: UUID): ((UUID) -> Unit)? {
             val tag = nametag
             val name = team
-            if (tag != null && name != null) {
-                send(joiner, ScoreboardTeam(name, ScoreboardTeam.Action.CREATE, tag.prefix, tag.suffix, listOf(entry)))
-                nametagSent[joiner] = tag
+            if (tag != null && name != null) sendNametag(joiner, name, tag)
+            below?.let { sendBelow(joiner, it) }
+            return appeared.takeIf { (nametagPerViewer && tag != null) || (belowPerViewer && below != null) }
+        }
+
+        private fun sendNametag(to: UUID, name: String, text: NametagText) {
+            when (nametagSent.put(to, text)) {
+                null -> send(to, ScoreboardTeam(name, ScoreboardTeam.Action.CREATE, text.prefix, text.suffix, listOf(entry)))
+                text -> Unit
+                else -> send(to, ScoreboardTeam(name, ScoreboardTeam.Action.UPDATE, text.prefix, text.suffix))
             }
-            below?.let {
-                send(joiner, belowScore(entry, it))
-                belowSent[joiner] = it
+        }
+
+        private fun sendBelow(to: UUID, text: Component) {
+            if (belowSent.put(to, text) != text) send(to, belowScore(entry, text))
+        }
+
+        /**
+         * Runs [draw] under the lock with the text [perViewer] gives each viewer who has their own, or [remove] and
+         * false when the server [holds] the surface. It is rendered outside the lock, since that runs a plugin's
+         * placeholders, so a viewer who joined meanwhile is rendered before [draw] runs.
+         */
+        private fun <T : Any> drawName(
+            perViewer: PerViewer<T>?,
+            holds: () -> Boolean,
+            remove: () -> Unit,
+            draw: (own: Map<UUID, T>) -> Unit,
+        ): Boolean {
+            val own = HashMap<UUID, T>()
+            val rendered = HashSet<UUID>()
+            while (true) {
+                val missing = synchronized(lock) {
+                    if (!active) return true
+                    if (holds()) {
+                        remove()
+                        return false
+                    }
+                    val missing = if (perViewer == null) emptyList() else synced.filterNot(rendered::contains)
+                    if (missing.isEmpty()) {
+                        boards += this
+                        draw(own)
+                        return true
+                    }
+                    missing
+                }
+                for (each in missing) {
+                    rendered += each
+                    perViewer?.forViewer(each)?.let { own[each] = it }
+                }
             }
-            return redraw.takeIf { (nametagPerViewer && tag != null) || (belowPerViewer && below != null) }
         }
 
         fun left(leaver: UUID) {
@@ -179,51 +224,35 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
             return true
         }
 
-        override fun nametag(text: NametagText, perViewer: PerViewer<NametagText>?): Boolean = synchronized(lock) {
-            if (!active) return true
-            // A client keeps an entry in one team; taking it from the server's team breaks that team's later removals.
-            if (server.inTeam(entry)) {
-                removeNametag()
-                return false
+        // A client keeps an entry in one team; taking it from the server's team breaks that team's later removals.
+        override fun nametag(text: NametagText, perViewer: PerViewer<NametagText>?): Boolean =
+            drawName(perViewer, holds = { server.inTeam(entry) }, remove = ::removeNametag) { own ->
+                val name = team ?: (teamPrefix + (++teams).toString(Character.MAX_RADIX)).also { team = it }
+                nametag = text
+                nametagPerViewer = own.isNotEmpty()
+                for (each in synced) sendNametag(each, name, own[each] ?: text)
             }
-            boards += this
-            val name = team ?: (teamPrefix + (++teams).toString(Character.MAX_RADIX)).also { team = it }
-            nametag = text
-            var own = false
-            for (each in synced) {
-                val wanted = perViewer?.forViewer(each)?.also { own = true } ?: text
-                when (nametagSent[each]) {
-                    null -> send(each, ScoreboardTeam(name, ScoreboardTeam.Action.CREATE, wanted.prefix, wanted.suffix, listOf(entry)))
-                    wanted -> continue
-                    else -> send(each, ScoreboardTeam(name, ScoreboardTeam.Action.UPDATE, wanted.prefix, wanted.suffix))
+
+        override fun belowName(text: Component, perViewer: PerViewer<Component>?): Boolean =
+            drawName(perViewer, holds = server::belowNameTaken, remove = ::removeBelow) { own ->
+                if (!belowCreated) {
+                    belowCreated = true
+                    belowObjective().forEach(::broadcast)
                 }
-                nametagSent[each] = wanted
+                below = text
+                belowPerViewer = own.isNotEmpty()
+                for (each in synced) sendBelow(each, own[each] ?: text)
             }
-            nametagPerViewer = own
-            return true
+
+        override fun nametagFor(viewer: UUID, text: NametagText) {
+            synchronized(lock) {
+                val name = team
+                if (active && name != null && viewer in synced) sendNametag(viewer, name, text)
+            }
         }
 
-        override fun belowName(text: Component, perViewer: PerViewer<Component>?): Boolean = synchronized(lock) {
-            if (!active) return true
-            if (server.belowNameTaken()) {
-                removeBelow()
-                return false
-            }
-            boards += this
-            if (!belowCreated) {
-                belowCreated = true
-                belowObjective().forEach(::broadcast)
-            }
-            below = text
-            var own = false
-            for (each in synced) {
-                val wanted = perViewer?.forViewer(each)?.also { own = true } ?: text
-                if (belowSent[each] == wanted) continue
-                send(each, belowScore(entry, wanted))
-                belowSent[each] = wanted
-            }
-            belowPerViewer = own
-            return true
+        override fun belowNameFor(viewer: UUID, text: Component) {
+            synchronized(lock) { if (active && below != null && viewer in synced) sendBelow(viewer, text) }
         }
 
         override fun hideSidebar() {

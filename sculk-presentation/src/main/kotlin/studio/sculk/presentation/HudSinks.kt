@@ -14,6 +14,7 @@ import org.bukkit.scoreboard.Scoreboard
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.paper.OwnerTasks
+import java.util.UUID
 
 /**
  * Draws on a real player. Scoreboard writes go to the global region on Canvas, which requires them
@@ -201,6 +202,14 @@ internal class BoardSink(private val native: PaperSink, private val board: HudBo
         true
     } else {
         board.belowName(shown.text, perViewer)
+    }
+
+    override fun nametagFor(viewer: UUID, text: NametagText) {
+        (board as? ViewerBoard)?.nametagFor(viewer, text)
+    }
+
+    override fun belowNameFor(viewer: UUID, text: Component) {
+        (board as? ViewerBoard)?.belowNameFor(viewer, text)
     }
 
     override fun release() {

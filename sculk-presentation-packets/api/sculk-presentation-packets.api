@@ -1,4 +1,4 @@
-public final class studio/sculk/presentation/packets/PacketBoards : studio/sculk/presentation/HudBoards {
+public final class studio/sculk/presentation/packets/PacketBoards : studio/sculk/presentation/HudBoards, studio/sculk/presentation/ViewerBoards {
 	public fun <init> (Lorg/bukkit/plugin/Plugin;Lstudio/sculk/packet/Packets;Lstudio/sculk/ResourceScope;)V
 	public fun <init> (Lstudio/sculk/packet/Packets;Lstudio/sculk/ResourceScope;)V
 	public final fun attach (Ljava/util/UUID;Ljava/lang/String;Lkotlin/jvm/functions/Function0;)Lstudio/sculk/presentation/HudBoard;

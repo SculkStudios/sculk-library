@@ -114,6 +114,66 @@ class HudEngineTest {
     }
 
     @Test
+    fun `a viewer who appears is rendered the names that differ per viewer, unless those are about to draw for everyone`() {
+        val viewers = mutableListOf(UUID.randomUUID(), UUID.randomUUID())
+        val late = UUID.randomUUID()
+        val rendered = mutableListOf<Pair<UUID, String>>()
+        val handed = mutableListOf<String>()
+        val boards = object : HudSink by sink {
+            override val perViewer: Boolean get() = true
+
+            override fun nametag(shown: Shown.Nametag?, perViewer: PerViewer<NametagText>?): Boolean {
+                viewers.forEach { perViewer?.forViewer(it) }
+                return true
+            }
+
+            override fun belowName(shown: Shown.BelowName?, perViewer: PerViewer<Component>?): Boolean {
+                viewers.forEach { perViewer?.forViewer(it) }
+                return true
+            }
+
+            override fun nametagFor(viewer: UUID, text: NametagText) {
+                handed += "$viewer ${PlainTextComponentSerializer.plainText().serialize(text.prefix)}"
+            }
+
+            override fun belowNameFor(viewer: UUID, text: Component) = error("the below-name line is the same for everyone")
+        }
+        val renderFor: ViewerRender = { viewer, template ->
+            rendered += viewer to template
+            if ("<rel>" in template) {
+                Rendered(Component.text(template.replace("<rel>", "ally")), setOf("rel"))
+            } else {
+                Rendered(Component.text(template), emptySet())
+            }
+        }
+        val layout = hud {
+            nametag(prefix = "<rel> ")
+            belowName("Same")
+            sidebar("Title", "Coins <coins>")
+        }
+        val hud = HudEngine(layout, player, ::render, boards, renderFor)
+        hud.appeared(listOf(late))
+        assertTrue(rendered.isEmpty(), "nothing has been drawn yet, so the first draw covers them")
+        hud.wake(0)
+        sink.sent.clear()
+        rendered.clear()
+
+        viewers += late
+        hud.appeared(listOf(late))
+        assertEquals(listOf(late to "<rel> ", late to ""), rendered)
+        assertEquals(listOf("$late ally "), handed)
+        hud.wake(1)
+        assertTrue(sink.sent.isEmpty(), "the sidebar did not draw again: ${sink.sent}")
+
+        rendered.clear()
+        assertTrue(hud.mark("rel"))
+        hud.appeared(listOf(late))
+        assertTrue(rendered.isEmpty(), "the draw that is due renders for them too")
+        hud.wake(2)
+        assertEquals(viewers, rendered.filter { it.second == "<rel> " }.map { it.first })
+    }
+
+    @Test
     fun `per-viewer nametags and below-name lines resolve each animation frame with the viewer's values`() {
         val layout = hud {
             animation("spin", 5, "A", "B")

@@ -53,6 +53,12 @@ internal interface HudSink {
     /** Shows or removes the player's below-name line; false while another plugin holds that slot. */
     fun belowName(shown: Shown.BelowName?, perViewer: PerViewer<Component>? = null): Boolean
 
+    /** Gives [viewer] alone their own text around a nametag already shown. */
+    fun nametagFor(viewer: UUID, text: NametagText) {}
+
+    /** Gives [viewer] alone their own text of a below-name line already shown. */
+    fun belowNameFor(viewer: UUID, text: Component) {}
+
     /** Lets go of whatever the HUD still holds once it closed or the player left. */
     fun release() {}
 }
@@ -86,6 +92,9 @@ internal class HudEngine(
         var shownBefore: Boolean? = null
         var nextFrame = Long.MAX_VALUE
 
+        // Whether the last draw gave viewers their own text, which a viewer who appears then needs too.
+        var relational = false
+
         // The sidebar sections this surface last drew, those whose conditions held.
         var sections: List<SidebarSection> = emptyList()
 
@@ -115,6 +124,31 @@ internal class HudEngine(
         states.forEach {
             it.dirty = true
             it.changed = null
+        }
+    }
+
+    /**
+     * Renders the names this HUD shows for each of [viewers] alone, who appeared after they were drawn. A name that
+     * is about to draw again includes them there.
+     */
+    fun appeared(viewers: Collection<UUID>) {
+        for (state in states) {
+            if (!state.relational || state.dirty || state.sent == null) continue
+            val surface = state.surface
+            val used = HashSet<String>()
+            for (viewer in viewers) {
+                when (surface) {
+                    is Surface.Nametag -> {
+                        val rendered = renderEach(viewer, listOf(surface.prefix, surface.suffix), used) ?: continue
+                        sink.nametagFor(viewer, NametagText(rendered[0], rendered[1]))
+                    }
+
+                    is Surface.BelowName -> sink.belowNameFor(viewer, (renderEach(viewer, listOf(surface.text), used) ?: continue)[0])
+
+                    else -> Unit
+                }
+            }
+            if (!state.tags.containsAll(used)) index(state, state.tags + used)
         }
     }
 
@@ -228,17 +262,19 @@ internal class HudEngine(
                 is Shown.Nametag -> {
                     val surface = state.surface as Surface.Nametag
                     val each = if (perViewer) {
-                        viewerText(tags, viewerTags, listOf(surface.prefix, surface.suffix)) { NametagText(it[0], it[1]) }
+                        ViewerText(tags, viewerTags, listOf(surface.prefix, surface.suffix)) { NametagText(it[0], it[1]) }
                     } else {
                         null
                     }
                     if (!sink.nametag(shown, each)) return yielded(state)
+                    state.relational = each?.relational == true
                 }
 
                 is Shown.BelowName -> {
                     val surface = state.surface as Surface.BelowName
-                    val each = if (perViewer) viewerText(tags, viewerTags, listOf(surface.text)) { it[0] } else null
+                    val each = if (perViewer) ViewerText(tags, viewerTags, listOf(surface.text)) { it[0] } else null
                     if (!sink.belowName(shown, each)) return yielded(state)
+                    state.relational = each?.relational == true
                 }
             }
             state.yielded = false
@@ -255,22 +291,31 @@ internal class HudEngine(
      * first viewer's render uses no tag beyond [shared], the one used for everyone, every viewer sees
      * the shared text and no further render is made.
      */
-    private fun <T : Any> viewerText(
-        shared: Set<String>,
-        used: MutableSet<String>,
-        templates: List<String>,
-        build: (List<Component>) -> T,
-    ): PerViewer<T> = object : PerViewer<T> {
-        private var relational: Boolean? = null
+    private inner class ViewerText<T : Any>(
+        private val shared: Set<String>,
+        private val used: MutableSet<String>,
+        private val templates: List<String>,
+        private val build: (List<Component>) -> T,
+    ) : PerViewer<T> {
+        /** Whether viewers have their own text; null until one has been rendered. */
+        var relational: Boolean? = null
+            private set
 
         override fun forViewer(viewer: UUID): T? {
             if (relational == false) return null
-            val rendered = templates.map { renderFor(viewer, it) ?: return null }
-            val tags = rendered.flatMapTo(HashSet()) { it.tags }
+            val tags = HashSet<String>()
+            val rendered = renderEach(viewer, templates, tags) ?: return null
             used += tags
             if (relational == null) relational = !shared.containsAll(tags)
-            return if (relational == true) build(rendered.map { it.component }) else null
+            return if (relational == true) build(rendered) else null
         }
+    }
+
+    /** [templates] rendered for [viewer], adding the tags they used to [used]; null when that viewer is not online. */
+    private fun renderEach(viewer: UUID, templates: List<String>, used: MutableSet<String>): List<Component>? = templates.map { template ->
+        val rendered = renderFor(viewer, template) ?: return null
+        used += rendered.tags
+        rendered.component
     }
 
     /**

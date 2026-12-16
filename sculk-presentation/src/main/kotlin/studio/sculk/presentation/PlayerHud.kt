@@ -30,15 +30,18 @@ public class PlayerHud internal constructor(
     internal var ruleOwner: Huds.RuleRegistration?,
 ) {
     private val sink: HudSink = PaperSink(huds.tasks, player, huds.names, huds.lanes).let { native ->
-        huds.boards?.let { BoardSink(native, it.attach(player, ::refresh)) } ?: native
+        huds.boards?.let { boards ->
+            BoardSink(native, if (boards is ViewerBoards) boards.open(player, ::appeared) else boards.attach(player, ::refresh))
+        } ?: native
     }
     private val renderer = HudRenderer(layout, text, ::now, ::watch)
     private val engine = HudEngine(layout, player, ::render, sink, ::renderFor) { huds.liveSections }
     private val start = TimeSource.Monotonic.markNow()
     private var pending: Long? = null
 
-    // Tags changed since the last hop to the player's thread, and whether that hop is scheduled.
+    // Tags changed and viewers who appeared since the last hop to the player's thread, and whether that hop is scheduled.
     private val signalled = ConcurrentHashMap.newKeySet<String>()
+    private val newcomers = ConcurrentHashMap.newKeySet<UUID>()
     private val signalling = AtomicBoolean()
 
     // Every tag a render of this HUD has asked for, so a change to any other costs no task. Written on
@@ -86,7 +89,18 @@ public class PlayerHud internal constructor(
     internal fun signal(tag: String) {
         if (!isOpen || tag !in watched) return
         signalled += tag
-        // One hop per tick however many tags change, from whichever thread changed them; it draws the marks at once.
+        hop()
+    }
+
+    // A board found that viewer needs their own text of this player's name.
+    private fun appeared(viewer: UUID) {
+        if (!isOpen) return
+        newcomers += viewer
+        hop()
+    }
+
+    private fun hop() {
+        // One hop per tick however many tags change or viewers appear, from whichever thread; it draws them at once.
         if (signalling.compareAndSet(false, true)) {
             huds.tasks.onEntity(player, delayTicks = 1, refused = { signalling.set(false) }) { drawSignalled() }
         }
@@ -101,7 +115,12 @@ public class PlayerHud internal constructor(
             if (engine.mark(tags.next())) marked = true
             tags.remove()
         }
-        if (marked) run(now())
+        // Before the marked surfaces draw: the engine leaves a name that is about to draw for everyone to that draw.
+        try {
+            if (newcomers.isNotEmpty()) engine.appeared(newcomers.filter(newcomers::remove))
+        } finally {
+            if (marked) run(now())
+        }
     }
 
     // The player has gone: nothing can be sent and the server drops their bars, but their board stays

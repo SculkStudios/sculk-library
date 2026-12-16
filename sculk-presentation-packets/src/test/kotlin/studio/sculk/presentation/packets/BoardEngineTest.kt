@@ -25,6 +25,7 @@ import studio.sculk.testkit.FakeEntity
 import studio.sculk.testkit.FakePackets
 import studio.sculk.testkit.FakeRuntime
 import java.util.UUID
+import kotlin.concurrent.thread
 
 /** The packet surfaces over the fake connection: what each client receives, and what it never does. */
 class BoardEngineTest {
@@ -155,8 +156,8 @@ class BoardEngineTest {
     @Test
     fun `a per-viewer nametag gives each client its own text and a late viewer asks the HUD to render for them`() {
         val relation = mutableMapOf(steve.id to "ally", alex.id to "enemy")
-        val redraws = mutableListOf<String>()
-        val board = engine.open(steve.id, "Steve") { redraws += "redraw" }
+        val asked = mutableListOf<UUID>()
+        val board = engine.open(steve.id, "Steve") { asked += it }
         val perViewer = PerViewer { viewer -> relation[viewer]?.let { NametagText(text("[$it] "), text("")) } }
         board.nametag(NametagText(text("[?] "), text("")), perViewer)
         val created = ScoreboardTeam("skabc123t1", ScoreboardTeam.Action.CREATE, text("[ally] "), text(""), listOf("Steve"))
@@ -172,7 +173,71 @@ class BoardEngineTest {
         packets.join(late, world)
         engine.joined(late.id)
         assertEquals("[?] ", plain((received(late.id).single() as ScoreboardTeam).prefix))
-        assertEquals(listOf("redraw"), redraws)
+        assertEquals(listOf(late.id), asked)
+        received(steve.id)
+        received(alex.id)
+        board.nametagFor(late.id, NametagText(text("[enemy] "), text("")))
+        board.nametagFor(late.id, NametagText(text("[enemy] "), text("")))
+        assertEquals(listOf(ScoreboardTeam("skabc123t1", ScoreboardTeam.Action.UPDATE, text("[enemy] "), text(""))), received(late.id))
+        assertTrue(received(steve.id).isEmpty() && received(alex.id).isEmpty(), "nobody else is sent anything")
+
+        engine.left(late.id)
+        board.nametagFor(late.id, NametagText(text("[ally] "), text("")))
+        assertTrue(received(late.id).isEmpty(), "the viewer has left")
+    }
+
+    @Test
+    fun `a late viewer's own below-name line changes only theirs, and nothing once the line hides`() {
+        val asked = mutableListOf<UUID>()
+        val board = engine.open(steve.id, "Steve") { asked += it }
+        board.belowName(text("?")) { viewer -> text(if (viewer == alex.id) "enemy" else "ally") }
+        val late = FakeEntity("Player Late")
+        packets.join(late, world)
+        engine.joined(late.id)
+        assertEquals(listOf(late.id), asked)
+        listOf(steve, alex, late).forEach { received(it.id) }
+
+        board.belowNameFor(late.id, text("enemy"))
+        val score = received(late.id).single() as ScoreboardScore
+        assertEquals(ScoreFormat.Fixed(text("enemy")), score.format)
+        assertTrue(received(steve.id).isEmpty() && received(alex.id).isEmpty())
+
+        board.hideBelowName()
+        received(late.id)
+        board.belowNameFor(late.id, text("ally"))
+        assertTrue(received(late.id).isEmpty())
+    }
+
+    @Test
+    fun `text for one viewer renders while other boards and joins go on, and a viewer who joins meanwhile gets theirs`() {
+        val other = engine.open(alex.id, "Alex")
+        val board = engine.open(steve.id, "Steve")
+        val late = FakeEntity("Player Late")
+        packets.join(late, world)
+        val rendered = mutableListOf<UUID>()
+        board.nametag(NametagText(text("[?] "), text(""))) { viewer ->
+            rendered += viewer
+            if (rendered.size == 1) {
+                // Another region's thread, which the engine must not hold up while a plugin's placeholder runs.
+                val elsewhere = thread {
+                    engine.joined(late.id)
+                    other.nametag(NametagText(text("[A] "), text("")))
+                }
+                elsewhere.join(5_000)
+                assertFalse(elsewhere.isAlive, "the engine was locked while text rendered")
+            }
+            NametagText(text("[${rendered.indexOf(viewer)}] "), text(""))
+        }
+        assertEquals(listOf(steve.id, alex.id, late.id), rendered)
+        val seen = received(late.id).filterIsInstance<ScoreboardTeam>().filter { it.entries == listOf("Steve") }
+        assertEquals(listOf("[2] "), seen.map { plain(it.prefix) })
+    }
+
+    @Test
+    fun `a nametag that yields renders nobody's text`() {
+        val board = engine.open(steve.id, "Steve")
+        server.teams += "Steve"
+        assertFalse(board.nametag(NametagText(text("[?] "), text(""))) { error("rendered for $it") })
     }
 
     private fun plain(component: Component): String = PlainTextComponentSerializer.plainText().serialize(component)
