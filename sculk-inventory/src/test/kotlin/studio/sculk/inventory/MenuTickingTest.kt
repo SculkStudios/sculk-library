@@ -293,6 +293,37 @@ class MenuTickingTest {
     }
 
     @Test
+    fun `a menu whose size was different for one draw alone keeps its buttons and shows what that draw was for`() {
+        val registry = PlaceholderRegistry(server.scope("placeholders"))
+        var coins = 1
+        val balance = registry.global("shop:coins", refresh = Refresh.UntilInvalidated) { coins }
+        val shown = mutableListOf<String>()
+        menus.icon = { spec, text, resolver ->
+            shown += text.render(spec.name.orEmpty(), resolver).toPlainText()
+            null
+        }
+        var tallReads = 0
+        var clicks = 0
+        val shop = menu<Int>(MenuLayout.chest(1)) {
+            placeholders(registry)
+            layout { MenuLayout.chest(if (tallReads-- > 0) 2 else 1) }
+            render { slot(0, item(Material.GOLD_INGOT) { name = "Coins <shop_coins>" }) { clicks++ } }
+        }
+        menus.show(steve.player, shop, 0)
+        server.tick()
+        val first = steve.menu
+
+        coins = 2
+        tallReads = 1
+        balance.invalidate()
+        repeat(2) { server.tick() }
+        assertSame(first, steve.menu)
+        assertEquals("Coins 2", shown.last())
+        steve.click(0)
+        assertEquals(1, clicks)
+    }
+
+    @Test
     fun `a placeholder only the title shows reopens the window, and one only an item shows leaves the title alone`() {
         val registry = PlaceholderRegistry(server.scope("placeholders"))
         var coins = 5

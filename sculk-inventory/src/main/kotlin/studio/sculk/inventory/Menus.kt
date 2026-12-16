@@ -841,7 +841,8 @@ public class MenuSession<S : Any> internal constructor(
 
     // With [values], the title is also rendered again, as the placeholders in it may read differently now.
     private fun reopenIfChanged(values: Boolean) {
-        if (retitling || !(windowChanged() || (values && titleValuesChanged()))) return
+        // Also when the layout is back already: what was skipped for the other one still has to be drawn.
+        if (retitling || !(skipped || windowChanged() || (values && titleValuesChanged()))) return
         retitling = true
         onPlayer(later = true) {
             retitling = false
