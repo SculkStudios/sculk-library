@@ -142,6 +142,21 @@ class HudJoinTest {
     }
 
     @Test
+    fun `names another plugin took over before a joining viewer got theirs are drawn again once they are free`() {
+        warm(2, boards)
+        boards.taken = true
+        arrive()
+        executor.tick(3)
+        assertEquals(0, ownReads, "only the names draw")
+        boards.taken = false
+        boards.drawn = 0
+        executor.tick(25)
+        assertEquals(2, boards.drawn)
+        executor.tick(25)
+        assertEquals(2, boards.drawn, "and then they are left alone")
+    }
+
+    @Test
     fun `boards that know no single viewer still get the whole redraw they ask for`() {
         warm(30, object : HudBoards by boards {})
         arrive()
@@ -154,6 +169,8 @@ class HudJoinTest {
     private class JoinBoards : ViewerBoards {
         private val viewers = mutableListOf<UUID>()
         private val asking = mutableListOf<(UUID) -> Unit>()
+        var taken = false
+        var drawn = 0
 
         fun join(viewer: UUID) {
             viewers += viewer
@@ -168,15 +185,17 @@ class HudJoinTest {
                 override fun sidebar(title: Component, rows: List<SidebarRow>, numberStyle: Style?): Boolean = true
 
                 override fun nametag(text: NametagText, perViewer: PerViewer<NametagText>?): Boolean {
+                    if (taken) return false
+                    drawn++
                     viewers.forEach { perViewer?.forViewer(it) }
                     return true
                 }
 
                 override fun belowName(text: Component, perViewer: PerViewer<Component>?): Boolean = true
 
-                override fun nametagFor(viewer: UUID, text: NametagText) = Unit
+                override fun nametagFor(viewer: UUID, text: NametagText): Boolean = !taken
 
-                override fun belowNameFor(viewer: UUID, text: Component) = Unit
+                override fun belowNameFor(viewer: UUID, text: Component): Boolean = !taken
 
                 override fun hideSidebar() = Unit
 

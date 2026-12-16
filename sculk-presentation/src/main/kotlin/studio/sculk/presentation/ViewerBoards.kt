@@ -25,9 +25,15 @@ public interface ViewerBoards : HudBoards {
 /** A [HudBoard] of [ViewerBoards]; called on the HUD player's thread. */
 @SculkInternal
 public interface ViewerBoard : HudBoard {
-    /** Gives [viewer] their own [text] around the player's name; nothing happens when it is not shown or they left. */
-    public fun nametagFor(viewer: UUID, text: NametagText)
+    /**
+     * Gives [viewer] their own [text] around the player's name; nothing happens when it is not shown or they left.
+     * Returns false, as [nametag] does, when another plugin has taken the player into a team: the nametag is then removed.
+     */
+    public fun nametagFor(viewer: UUID, text: NametagText): Boolean
 
-    /** Gives [viewer] their own [text] under the player's name; nothing happens when it is not shown or they left. */
-    public fun belowNameFor(viewer: UUID, text: Component)
+    /**
+     * Gives [viewer] their own [text] under the player's name; nothing happens when it is not shown or they left.
+     * Returns false, as [belowName] does, when another plugin has taken that slot: the line is then removed.
+     */
+    public fun belowNameFor(viewer: UUID, text: Component): Boolean
 }

@@ -246,15 +246,25 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
                 for (each in synced.keys) sendBelow(each, own[each] ?: text)
             }
 
-        override fun nametagFor(viewer: UUID, text: NametagText) {
-            synchronized(lock) {
-                val name = team
-                if (active && name != null && viewer in synced) sendNametag(viewer, name, text)
+        override fun nametagFor(viewer: UUID, text: NametagText): Boolean = synchronized(lock) {
+            val name = team
+            if (!active || name == null) return true
+            if (server.inTeam(entry)) {
+                removeNametag()
+                return false
             }
+            if (viewer in synced) sendNametag(viewer, name, text)
+            return true
         }
 
-        override fun belowNameFor(viewer: UUID, text: Component) {
-            synchronized(lock) { if (active && below != null && viewer in synced) sendBelow(viewer, text) }
+        override fun belowNameFor(viewer: UUID, text: Component): Boolean = synchronized(lock) {
+            if (!active || below == null) return true
+            if (server.belowNameTaken()) {
+                removeBelow()
+                return false
+            }
+            if (viewer in synced) sendBelow(viewer, text)
+            return true
         }
 
         override fun hideSidebar() {

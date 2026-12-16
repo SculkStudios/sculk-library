@@ -53,11 +53,11 @@ internal interface HudSink {
     /** Shows or removes the player's below-name line; false while another plugin holds that slot. */
     fun belowName(shown: Shown.BelowName?, perViewer: PerViewer<Component>? = null): Boolean
 
-    /** Gives [viewer] alone their own text around a nametag already shown. */
-    fun nametagFor(viewer: UUID, text: NametagText) {}
+    /** Gives [viewer] alone their own text around a nametag already shown; false as for [nametag], which then removed it. */
+    fun nametagFor(viewer: UUID, text: NametagText): Boolean = true
 
-    /** Gives [viewer] alone their own text of a below-name line already shown. */
-    fun belowNameFor(viewer: UUID, text: Component) {}
+    /** Gives [viewer] alone their own text of a below-name line already shown; false as for [belowName], which then removed it. */
+    fun belowNameFor(viewer: UUID, text: Component): Boolean = true
 
     /** Lets go of whatever the HUD still holds once it closed or the player left. */
     fun release() {}
@@ -129,28 +129,32 @@ internal class HudEngine(
 
     /**
      * Renders the names this HUD shows for each of [viewers] alone, who appeared after they were drawn. A name that
-     * is about to draw again includes them there.
+     * is about to draw again includes them there. True when another plugin has taken a name over, so that the driver
+     * wakes this engine, which then tries that name again as after any draw that yielded.
      */
-    fun appeared(viewers: Collection<UUID>) {
+    fun appeared(viewers: Collection<UUID>): Boolean {
+        var taken = false
         for (state in states) {
             if (!state.relational || state.dirty || state.sent == null) continue
-            val surface = state.surface
             val used = HashSet<String>()
-            for (viewer in viewers) {
-                when (surface) {
-                    is Surface.Nametag -> {
-                        val rendered = renderEach(viewer, listOf(surface.prefix, surface.suffix), used) ?: continue
-                        sink.nametagFor(viewer, NametagText(rendered[0], rendered[1]))
-                    }
-
-                    is Surface.BelowName -> sink.belowNameFor(viewer, (renderEach(viewer, listOf(surface.text), used) ?: continue)[0])
-
-                    else -> Unit
-                }
+            if (!viewers.all { drawFor(it, state.surface, used) }) {
+                yielded(state)
+                taken = true
             }
             if (!state.tags.containsAll(used)) index(state, state.tags + used)
         }
+        return taken
     }
+
+    /** Draws the name [surface] for [viewer] alone, if they are still online; false when another plugin has taken it over. */
+    private fun drawFor(viewer: UUID, surface: Surface, used: MutableSet<String>): Boolean = when (surface) {
+        is Surface.Nametag -> renderEach(viewer, listOf(surface.prefix, surface.suffix), used)
+            ?.let { sink.nametagFor(viewer, NametagText(it[0], it[1])) }
+
+        is Surface.BelowName -> renderEach(viewer, listOf(surface.text), used)?.let { sink.belowNameFor(viewer, it[0]) }
+
+        else -> null
+    } ?: true
 
     /** Renders what needs it at tick [now]; returns the tick of the next wake that time alone requires, or null. */
     fun wake(now: Long): Long? {

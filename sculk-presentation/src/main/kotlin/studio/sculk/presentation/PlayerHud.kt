@@ -117,7 +117,7 @@ public class PlayerHud internal constructor(
         }
         // Before the marked surfaces draw: the engine leaves a name that is about to draw for everyone to that draw.
         try {
-            if (newcomers.isNotEmpty()) engine.appeared(newcomers.filter(newcomers::remove))
+            if (newcomers.isNotEmpty() && engine.appeared(newcomers.filter(newcomers::remove))) marked = true
         } finally {
             if (marked) run(now())
         }

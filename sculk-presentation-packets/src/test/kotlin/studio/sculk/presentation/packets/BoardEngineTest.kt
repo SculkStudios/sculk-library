@@ -266,6 +266,26 @@ class BoardEngineTest {
     }
 
     @Test
+    fun `a late viewer's own text is not sent and the name goes when the server has taken it over meanwhile`() {
+        val board = engine.open(steve.id, "Steve")
+        board.nametag(NametagText(text("a"), text("b")))
+        board.belowName(text("c"))
+        listOf(steve, alex).forEach { received(it.id) }
+
+        server.teams += "Steve"
+        assertFalse(board.nametagFor(alex.id, NametagText(text("own"), text("b"))))
+        val gone = ScoreboardTeam("skabc123t1", ScoreboardTeam.Action.REMOVE)
+        assertEquals(listOf(gone), received(alex.id))
+        assertEquals(listOf(gone), received(steve.id))
+
+        server.belowNameTaken = true
+        assertFalse(board.belowNameFor(alex.id, text("own")))
+        val cleared = listOf(ResetScore("Steve", "skabc123b"), ScoreboardObjective("skabc123b", ScoreboardObjective.Action.REMOVE))
+        assertEquals(cleared, received(alex.id))
+        assertEquals(cleared, received(steve.id))
+    }
+
+    @Test
     fun `a nametag that yields renders nobody's text`() {
         val board = engine.open(steve.id, "Steve")
         server.teams += "Steve"

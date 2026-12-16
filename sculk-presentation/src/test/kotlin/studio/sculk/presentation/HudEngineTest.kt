@@ -132,9 +132,8 @@ class HudEngineTest {
                 return true
             }
 
-            override fun nametagFor(viewer: UUID, text: NametagText) {
-                handed += "$viewer ${PlainTextComponentSerializer.plainText().serialize(text.prefix)}"
-            }
+            override fun nametagFor(viewer: UUID, text: NametagText): Boolean =
+                handed.add("$viewer ${PlainTextComponentSerializer.plainText().serialize(text.prefix)}")
 
             override fun belowNameFor(viewer: UUID, text: Component) = error("the below-name line is the same for everyone")
         }
