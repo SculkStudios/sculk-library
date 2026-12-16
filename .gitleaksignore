@@ -11,3 +11,7 @@
 652023ede6ed264f1289d0762f08e20442e04acd:sculk-votifier/src/test/kotlin/studio/sculk/votifier/NuVotifierInstallTest.kt:private-key:91
 # A made-up key body in a test that checks a commented-out key is masked; it decodes to no key.
 fc07cb60f1b8580c7d8a4be22f873d8a410016f3:sculk-doctor/src/test/kotlin/studio/sculk/doctor/RedactorYamlTest.kt:private-key:103
+# The public test keys of RFC 8032 section 7.1, copied from the standard so the verifier is checked against known answers.
+9fc6e805e714508c4721578376d97a9b289c5c74:sculk-licensing/src/test/resources/vectors/rfc8032-ed25519.json:generic-api-key:7
+9fc6e805e714508c4721578376d97a9b289c5c74:sculk-licensing/src/test/resources/vectors/rfc8032-ed25519.json:generic-api-key:19
+9fc6e805e714508c4721578376d97a9b289c5c74:sculk-licensing/src/test/resources/vectors/rfc8032-ed25519.json:generic-api-key:31
