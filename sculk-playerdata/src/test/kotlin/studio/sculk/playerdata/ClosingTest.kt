@@ -29,6 +29,7 @@ import kotlin.time.Duration.Companion.seconds
 /** Closing while callers outside the data's own scope still load, change or save profiles. */
 class ClosingTest {
     private val coins = PlayerCounter("coins", Profile::coins) { profile, coins -> profile.copy(coins = coins) }
+    private val refused = SculkFailure.OperationFailed("save", IllegalStateException("no database"))
 
     /** A thread that runs what it was given only when the test says so, as a server thread does with its next tick. */
     private class Steps : CoroutineDispatcher() {
@@ -51,6 +52,51 @@ class ClosingTest {
                 delay(1.milliseconds)
             }
         }
+    }
+
+    @Test
+    fun `whatever a round of saves had reached when the data closed, it writes nothing over the next owner`() {
+        for (reached in 0..8) {
+            harness {
+                val steps = Steps()
+                val profiles = FakePlayerData(scope, store, PlayerDataSettings("test"), failures::add, steps, clock) { Profile() }
+                val joining = test.async(Dispatchers.Unconfined) { profiles.join(steve) }
+                until(steps) { joining.isCompleted }
+                profiles.update(steve) { it.copy(coins = 1) }
+                store.failSaves = refused
+                val round = test.async(steps) { profiles.saveAll() }
+                steps.run(reached)
+                profiles.close()
+                assertInstanceOf(ProfilesNotSaved::class.java, failures.single())
+
+                store.failSaves = null
+                store.put(steve, Profile(coins = 100))
+                until(steps) { round.isCompleted }
+                assertEquals(100, store.saved(steve)?.coins, "after $reached steps")
+            }
+        }
+    }
+
+    @Test
+    fun `a round held up until closing gives up starts no other write`() = harness {
+        val settings = PlayerDataSettings("test", closeTimeout = 100.milliseconds, savesAtOnce = 1)
+        val profiles = FakePlayerData(scope, store, settings, failures::add, Dispatchers.IO) { Profile() }
+        val players = listOf(steve, alex)
+        for (player in players) {
+            profiles.join(player).getOrThrow()
+            profiles.update(player) { it.copy(coins = 1) }
+        }
+        val held = store.holdSaves()
+        val round = test.async(Dispatchers.IO) { profiles.saveAll() }
+        until { store.saves == 1 }
+        profiles.close()
+        assertInstanceOf(ProfilesNotSaved::class.java, failures.single())
+
+        players.forEach { store.put(it, Profile(coins = 100)) }
+        held.close()
+        round.await()
+        // The write that had begun cannot be taken back; the one after it never begins.
+        assertEquals(listOf(1L, 100L), players.map { store.saved(it)?.coins }.sortedBy { it })
     }
 
     /** Has [change] store something for a caller on a thread that then closes the data itself, before it runs anything else. */

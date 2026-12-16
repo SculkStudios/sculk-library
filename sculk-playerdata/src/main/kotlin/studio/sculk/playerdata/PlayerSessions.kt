@@ -80,6 +80,12 @@ internal class Entry<T : Any>(val id: UUID) {
     /** Set once another server took the profile over: nothing of this copy is saved again. */
     @Volatile var lost: SculkFailure? = null
 
+    /**
+     * Set once closing has tried to save it for the last time. From then on the profile may have another owner, so
+     * nothing of this copy is written again, by whoever still holds it.
+     */
+    @Volatile var retired = false
+
     /** The profile as the store last held it, which a counting store's save measures counter changes from. */
     @Volatile var base: T? = null
 
@@ -702,12 +708,24 @@ public class PlayerSessions<T : Any>(
         entry.ready.complete(failure)
     }
 
-    /** Writes the newest value of [entry] when it changed since its last save; one save at a time per entry. */
-    private suspend fun save(entry: Entry<T>): SculkResult<Unit> = entry.saving.withLock {
+    /**
+     * Writes the newest value of [entry] when it changed since its last save; one save at a time per entry. After the
+     * [last] one, whatever came of it, the entry is retired before the next can have the lock.
+     */
+    private suspend fun save(entry: Entry<T>, last: Boolean = false): SculkResult<Unit> = entry.saving.withLock {
+        try {
+            saveLocked(entry)
+        } finally {
+            if (last) entry.retired = true
+        }
+    }
+
+    private suspend fun saveLocked(entry: Entry<T>): SculkResult<Unit> {
         entry.lost?.let { return it }
         val snapshot = entry.state.get()
         if (snapshot == null || snapshot.version <= entry.savedVersion) return SculkResult.ok()
-        when (val result = answer(entry, snapshot.value)) {
+        if (entry.retired) return closedFailure()
+        return when (val result = answer(entry, snapshot.value)) {
             is SculkResult.Success -> {
                 entry.savedVersion = snapshot.version
                 result.value?.let { stored -> takeIn(entry, snapshot.value, stored) }
@@ -835,9 +853,9 @@ public class PlayerSessions<T : Any>(
 
     /**
      * Saves every changed profile, [savesAtOnce] players at a time, and returns once none of those saves runs any
-     * more. Reports a profile as lost once, the first time a save finds it taken over.
+     * more. Reports a profile as lost once, the first time a save finds it taken over. With [last], none is saved after it.
      */
-    private suspend fun saveChanged(): Unsaved {
+    private suspend fun saveChanged(last: Boolean = false): Unsaved {
         val round = inMemory()
         // By position rather than by who finished first, so the same failures are always named in the same order.
         val outcomes = arrayOfNulls<Outcome>(round.size)
@@ -848,7 +866,7 @@ public class PlayerSessions<T : Any>(
                     while (true) {
                         val index = next.getAndIncrement()
                         val entry = round.getOrNull(index) ?: break
-                        if (entry.isDirty) outcomes[index] = Outcome(entry.id, entry.lost != null, save(entry))
+                        if (entry.isDirty) outcomes[index] = Outcome(entry.id, entry.lost != null, save(entry, last))
                     }
                 }
             }
@@ -972,7 +990,7 @@ public class PlayerSessions<T : Any>(
         val leased = leases?.let { entries.values.filter { entry -> entry.generation != 0L }.map { it.id } }.orEmpty()
         if (entries.values.any { it.needsSave } || leased.isNotEmpty()) {
             val saving = CoroutineScope(Dispatchers.IO).async {
-                val failure = saveChanged().notSaved(kept = false)
+                val failure = saveChanged(last = true).notSaved(kept = false)
                 leases?.releaseAll(leased)?.let { if (it is SculkFailure) onFailure.report(it) }
                 failure
             }
@@ -998,6 +1016,8 @@ public class PlayerSessions<T : Any>(
             }
             failure?.let(onFailure::report)
         }
+        // Also those that closeTimeout left no attempt for.
+        entries.values.forEach { it.retired = true }
         entries.clear()
     }
 
