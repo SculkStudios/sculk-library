@@ -198,8 +198,9 @@ public interface ChunkTicket : SculkHandle {
 
 /**
  * A world to load or create: its [key], and its Bukkit [name] when that should differ from what the
- * server derives from the key. The other values only matter when the world is created; an existing
- * world keeps its own. A null [seed] lets the server choose one.
+ * server derives from the key, which only 1.21.11 and before allow: from 26.1 [name] is ignored. The
+ * other values only matter when the world is created; an existing world keeps its own. A null [seed]
+ * lets the server choose one.
  */
 @SculkExperimental
 public data class WorldSpec(

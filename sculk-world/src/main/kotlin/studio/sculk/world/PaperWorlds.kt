@@ -113,7 +113,9 @@ internal class PaperWorlds(private val runtime: PaperRuntime) : Worlds {
         WorldKeys.world(spec.key)?.let { return@withGlobal SculkResult.success(WorldKeys.of(it)) }
         val key = NamespacedKey.fromString(spec.key.value)
             ?: return@withGlobal SculkFailure.InvalidInput("world spec", "a valid namespaced key", spec.key.value)
-        val creator = spec.name?.let { WorldCreator.ofNameAndKey(it, key) } ?: WorldCreator.ofKey(key)
+        // From 26.1 the key alone names a world, and Paper refuses every name that is not the key's own.
+        val name = spec.name?.takeIf { WorldStorage.layout == WorldStorage.Layout.WORLD_FOLDERS }
+        val creator = name?.let { WorldCreator.ofNameAndKey(it, key) } ?: WorldCreator.ofKey(key)
         creator.environment(spec.environment).type(spec.type).generateStructures(spec.generateStructures).hardcore(spec.hardcore)
         spec.seed?.let(creator::seed)
         spec.generator?.let(creator::generator)
