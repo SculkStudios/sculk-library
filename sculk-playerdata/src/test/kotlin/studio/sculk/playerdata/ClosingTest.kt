@@ -5,17 +5,23 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
+import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
 import studio.sculk.playerdata.testing.FakePlayerData
 import studio.sculk.playerdata.testing.FakePlayerStore
+import studio.sculk.testkit.FakeExecutor
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -91,4 +97,37 @@ class ClosingTest {
     @Test
     fun `closing on the thread an increment resumes on still saves what changed after it`() =
         closedByTheCaller(killed.copy(coins = 5)) { it.increment(steve, coins, 5) }
+
+    @Test
+    fun `closing before a load began ends the wait of everyone who asked for it`() = harness {
+        val profiles = profiles()
+        val sessions = sessions()
+        // Unconfined, so each asks at once while the load itself waits for its turn.
+        val waiting = listOf(
+            test.async(Dispatchers.Unconfined) { profiles.load(steve) },
+            test.async(Dispatchers.Unconfined) { profiles.edit(steve) { it.copy(coins = 1) } },
+            test.async(Dispatchers.Unconfined) { sessions.claimLogin(steve) },
+        )
+        profiles.close()
+        sessions.close()
+        test.testScheduler.runCurrent()
+        assertEquals(0, store.loads)
+        for (call in waiting) {
+            assertTrue(call.isCompleted)
+            assertInstanceOf(SculkFailure.Closed::class.java, call.await())
+        }
+    }
+
+    @Test
+    fun `an Error in a load fails it for whoever waits`() = runTest {
+        val uncaught = CopyOnWriteArrayList<Throwable>()
+        val scope = SculkScope.root("plugin", FakeExecutor(), uncaught::add)
+        val store = object : PlayerStore<Profile> by FakePlayerStore() {
+            override suspend fun load(playerId: UUID): SculkResult<Profile?> = throw NoClassDefFoundError("studio/sculk/Missing")
+        }
+        val profiles = FakePlayerData(scope, store) { Profile() }
+        val failure = withContext(Dispatchers.IO) { withTimeout(5.seconds) { profiles.load(steve) } }
+        assertInstanceOf(NoClassDefFoundError::class.java, assertInstanceOf(SculkFailure.OperationFailed::class.java, failure).cause)
+        scope.close()
+    }
 }

@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -593,7 +594,13 @@ public class PlayerSessions<T : Any>(
 
     private fun startLoad(entry: Entry<T>) {
         entry.deadline = clock.monotonicNanos() + settings.loadTimeout.inWholeNanoseconds
-        if (!background { load(entry) }) fail(entry, closedFailure())
+        val loading = background { load(entry) } ?: return fail(entry, closedFailure())
+        // A job cancelled before it began never runs, and an Error ends it: whoever waits for the profile hears of either.
+        loading.invokeOnCompletion { cause ->
+            if (entry.ready.isCompleted) return@invokeOnCompletion
+            val closing = cause == null || cause is CancellationException
+            fail(entry, if (closing) closedFailure() else SculkFailure.OperationFailed("load the '$name' profile of ${entry.id}", cause))
+        }
     }
 
     private suspend fun load(entry: Entry<T>) {
@@ -994,14 +1001,13 @@ public class PlayerSessions<T : Any>(
         entries.clear()
     }
 
-    /** Starts [block] in this engine's scope; false when the scope is closed and nothing started. */
-    private fun background(block: suspend () -> Unit): Boolean {
-        if (closed) return false
+    /** Starts [block] in this engine's scope; null when the scope is closed and nothing started. */
+    private fun background(block: suspend () -> Unit): Job? {
+        if (closed) return null
         return try {
             scope.launch(work) { block() }
-            true
         } catch (_: IllegalStateException) {
-            false
+            null
         }
     }
 
