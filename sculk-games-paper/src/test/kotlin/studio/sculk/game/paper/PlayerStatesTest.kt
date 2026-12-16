@@ -35,6 +35,7 @@ class PlayerStatesTest {
     }
     private val player: Player get() = state.player
     private val waiting = ArrayDeque<() -> Unit>()
+    private val later = ArrayDeque<() -> Unit>()
     private var ownsPlayer = false
     private val failures = mutableListOf<Throwable>()
 
@@ -43,6 +44,7 @@ class PlayerStatesTest {
         PaperGameSettings(saved = parts + PlayerPart.LOCATION + PlayerPart.GAME_MODE, reset = parts),
         key,
         onOwner = { _, change -> if (ownsPlayer) change() else waiting += change },
+        nextTick = { _, change -> later += change },
         locate = { point -> loadedWorlds[point.world.value.substringAfter(':')]?.let { Location(it, point.x, point.y, point.z) } },
         onFailure = { _, failure -> failures += failure },
     )
@@ -87,6 +89,22 @@ class PlayerStatesTest {
     }
 
     private fun runWaiting() = playersThread { while (waiting.isNotEmpty()) waiting.removeFirst()() }
+
+    private fun runNextTick() {
+        val due = later.toList()
+        later.clear()
+        playersThread { due.forEach { it() } }
+        runWaiting()
+    }
+
+    /** Refuses the next [times] teleports as Canvas does while a player is on their way elsewhere, then lets them arrive. */
+    private fun refuseTeleports(times: Int) {
+        var left = times
+        state.teleportResult = {
+            check(left-- <= 0) { "Cannot teleport async when another region handoff is present!" }
+            CompletableFuture.completedFuture(true)
+        }
+    }
 
     private fun assertUntouched() {
         assertEquals(7, state.level)
@@ -211,6 +229,63 @@ class PlayerStatesTest {
 
     private fun storeReturn(world: String = "lobby") {
         state.data[key] = "minecraft:$world|10.0|64.0|10.0|0.0|0.0"
+    }
+
+    @Test
+    fun `a player returning on a server that cannot teleport during login is at their place in the game a tick later`() {
+        val game = games.start(spec(RejoinPolicy.Within(100)))
+        game.join(member()).getOrThrow()
+        game.transition("playing")
+        runWaiting()
+        state.location = Location(lobby, 50.0, 64.0, 50.0)
+        playersThread { states.quit(player) { games.disconnected(state.id) } }
+        states.loggingIn(player)
+        games.reconnected(member())
+        runWaiting()
+        assertEquals(GameMode.ADVENTURE, state.gameMode)
+        assertTrue(state.teleports.isEmpty())
+        runNextTick()
+        assertEquals(50.0, state.teleports.single().x)
+        assertTrue(later.isEmpty())
+    }
+
+    @Test
+    fun `a return the server refuses while the player is on their way elsewhere is followed once they arrived`() {
+        storeReturn()
+        refuseTeleports(2)
+        states.sendBack(player)
+        runWaiting()
+        assertTrue(key in state.data)
+        runNextTick()
+        runNextTick()
+        assertEquals(3, state.teleports.size)
+        assertTrue(state.data.isEmpty())
+    }
+
+    @Test
+    fun `a teleport that was put off never follows a newer one or outlives the game that asked for it`() {
+        val game = games.start(spec())
+        val participant = game.join(member()).getOrThrow()
+        runWaiting()
+        refuseTeleports(1)
+        states.teleport(player, participant, Location(lobby, 90.0, 64.0, 0.0))
+        runWaiting()
+        game.leave(state.id)
+        runWaiting()
+        runNextTick()
+        assertEquals(listOf(90.0, 10.0), state.teleports.map { it.x })
+    }
+
+    @Test
+    fun `a teleport the server never allows is given up and reported`() {
+        storeReturn()
+        refuseTeleports(Int.MAX_VALUE)
+        states.sendBack(player)
+        runWaiting()
+        while (later.isNotEmpty()) runNextTick()
+        assertEquals(1, failures.size)
+        assertTrue(key in state.data)
+        failures.clear()
     }
 
     @Test

@@ -56,7 +56,8 @@ public sealed interface TeleportResult<out R> {
  *   when this entity's own teleport is refused, its passengers are mounted again where they were.
  * - [Passengers.DISMOUNT] ejects them first, so they stay behind.
  *
- * Throws [IllegalArgumentException] for a destination without a world.
+ * Throws [IllegalArgumentException] for a destination without a world. Wait a tick before teleporting a player who
+ * is joining: during the join event Canvas refuses it, and every later teleport of them too.
  */
 @SculkExperimental
 public suspend fun <T : Entity, R> T.teleportThen(

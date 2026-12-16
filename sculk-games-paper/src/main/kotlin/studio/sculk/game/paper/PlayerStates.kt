@@ -20,6 +20,7 @@ internal class PlayerStates(
     private val settings: PaperGameSettings,
     private val returnKey: NamespacedKey,
     private val onOwner: (Player, () -> Unit) -> Unit,
+    private val nextTick: (Player, () -> Unit) -> Unit,
     private val locate: (ReturnPoint) -> Location? = ReturnPoint::location,
     private val onFailure: (String, Throwable) -> Unit,
 ) {
@@ -35,12 +36,22 @@ internal class PlayerStates(
         /** What a disconnected player was like in the game, given back when they return; their own state is on them until then. */
         var away: PlayerSnapshot? = null
 
+        /** Identifies the teleport asked for last, so one the server has put off never follows a newer one. */
+        var heading: Any? = null
+
         /** Identifies the return point last written or followed, so a late arrival never clears a newer one. */
         var returning: Any? = null
     }
 
     private val lanes = ConcurrentHashMap<UUID, Lane>()
     private val quitting = ConcurrentHashMap.newKeySet<UUID>()
+    private val loggingIn = ConcurrentHashMap.newKeySet<UUID>()
+
+    /** [player]'s join event begins on a server that cannot teleport them during it, so until their next tick none is tried. */
+    fun loggingIn(player: Player) {
+        loggingIn += player.uniqueId
+        nextTick(player) { loggingIn -= player.uniqueId }
+    }
 
     /** Saves [player] as they are and gives them the game's state, unless they left the game before this could run. */
     fun admitted(player: Player, participant: GameParticipant, arrival: () -> Location?) = step(player) { current ->
@@ -65,6 +76,11 @@ internal class PlayerStates(
         if (applied === participant && away == null && participant.isPresent) change()
     }
 
+    /** Teleports [player] to [target] as [change] would. */
+    fun teleport(player: Player, participant: GameParticipant, target: Location) = step(player) { current ->
+        if (applied === participant && away == null && participant.isPresent) send(current, target)
+    }
+
     /** Keeps the game's state for a return and puts the player's own back, so they are saved as they were. */
     fun disconnected(player: Player, participant: GameParticipant) = step(player) { current ->
         if (applied === participant) stepOut(current)
@@ -72,9 +88,10 @@ internal class PlayerStates(
 
     fun reconnected(player: Player, participant: GameParticipant) = step(player) { current ->
         if (applied !== participant) return@step
-        val state = away
+        val state = away ?: return@step
         away = null
-        state?.restore(current)
+        state.restore(current, withLocation = false)
+        state.savedLocation?.let { send(current, it) }
     }
 
     /** Puts back what [admitted] saved; nothing when it never ran for [participant]. */
@@ -84,6 +101,7 @@ internal class PlayerStates(
         applied = null
         original = null
         away = null
+        heading = null
         // A player removed as they quit cannot be teleported; the return in their data sends them back on joining.
         val leaving = reason == LeaveReason.DISCONNECTED || current.uniqueId in quitting
         saved.restore(current, withLocation = false)
@@ -93,8 +111,7 @@ internal class PlayerStates(
         val owed = storedReturn(current)?.let(locate)
         // The return stays until the player arrived there, so a teleport cut short by a stop still sends them back, and
         // so does one to where this game found them while an older return's world is not loaded.
-        current.teleportAsync(owed ?: found, PlayerTeleportEvent.TeleportCause.PLUGIN)
-            .thenAccept { arrived -> if (arrived && owed != null) clearReturn(current, trip) }
+        send(current, owed ?: found) { arrived -> if (arrived && owed != null) clearReturn(current, trip) }
     }
 
     /** Drops what is kept for [participant], who left the game while offline: their own state was put back as they went. */
@@ -117,8 +134,7 @@ internal class PlayerStates(
         val target = locate(point) ?: return@step
         val trip = Any()
         returning = trip
-        current.teleportAsync(target, PlayerTeleportEvent.TeleportCause.PLUGIN)
-            .thenAccept { arrived -> if (arrived) clearReturn(current, trip) }
+        send(current, target) { arrived -> if (arrived) clearReturn(current, trip) }
     }
 
     /**
@@ -129,6 +145,7 @@ internal class PlayerStates(
     fun quit(player: Player, leave: () -> Unit) {
         val id = player.uniqueId
         quitting += id
+        loggingIn -= id
         try {
             leave()
             lanes[id]?.let { lane ->
@@ -166,10 +183,29 @@ internal class PlayerStates(
         }
     }
 
-    private fun place(player: Player, participant: GameParticipant, arrival: () -> Location?) {
+    /**
+     * Teleports [player] and tells [settled] whether they arrived. While they are logging in none is tried: Canvas would
+     * refuse it and from then on take them for being on their way. While they really are it throws, so the teleport is
+     * tried again each tick, unless another one was asked for meanwhile.
+     */
+    private fun Lane.send(player: Player, target: Location, tries: Int = TELEPORT_TRIES, settled: (Boolean) -> Unit = {}) {
+        val trip = Any()
+        heading = trip
+        val again = { nextTick(player) { step(player) { current -> if (heading === trip) send(current, target, tries - 1, settled) } } }
+        if (player.uniqueId in loggingIn) return again()
+        val going = try {
+            player.teleportAsync(target.clone(), PlayerTeleportEvent.TeleportCause.PLUGIN)
+        } catch (refused: IllegalStateException) {
+            if (tries <= 1) throw refused
+            return again()
+        }
+        going.thenAccept(settled)
+    }
+
+    private fun Lane.place(player: Player, participant: GameParticipant, arrival: () -> Location?) {
         val mode = if (participant.role == ParticipantRole.PLAYER) settings.playerMode else settings.spectatorMode
         mode?.let(player::setGameMode)
-        if (player.uniqueId !in quitting) arrival()?.let { player.teleportAsync(it, PlayerTeleportEvent.TeleportCause.PLUGIN) }
+        if (player.uniqueId !in quitting) arrival()?.let { send(player, it) }
     }
 
     // Once: a second call would take the player's own state for the game's.
@@ -194,5 +230,9 @@ internal class PlayerStates(
         if (trip == null || returning !== trip) return@step
         returning = null
         current.persistentDataContainer.remove(returnKey)
+    }
+
+    private companion object {
+        const val TELEPORT_TRIES = 100
     }
 }

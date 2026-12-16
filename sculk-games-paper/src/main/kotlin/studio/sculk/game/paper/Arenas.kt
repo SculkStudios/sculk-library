@@ -357,8 +357,12 @@ internal class ArenaCopy(
 }
 
 // Teleports a participant on their own thread, as Folia requires of teleportAsync.
-private fun teleporter(runtime: PaperRuntime): (GameParticipant, Player, Location) -> Unit =
-    { participant, player, target -> runtime.changeParticipant(participant, player) { player.teleportAsync(target) } }
+private fun teleporter(runtime: PaperRuntime): (GameParticipant, Player, Location) -> Unit = { participant, player, target ->
+    when (val host = participant.game.host) {
+        is PaperGameHost -> host.teleport(player, participant, target)
+        else -> runtime.changeParticipant(participant, player) { player.teleportAsync(target) }
+    }
+}
 
 // Generates nothing: a copy holds only the template's chunks, and anything past them stays void.
 private class VoidGenerator : ChunkGenerator()
