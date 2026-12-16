@@ -493,10 +493,7 @@ public class PlayerSessions<T : Any>(
         return entry.saving.withLock {
             val base = entry.base ?: default(playerId)
             addStored(counting, playerId, counter, by, base).also { added ->
-                if (added is SculkResult.Success) {
-                    entry.base = counter.add(base, by)
-                    adjust(entry) { counter.add(it, by) }
-                }
+                if (added is SculkResult.Success) matchStore(entry, { counter.add(base, by) }) { adjust(entry) { counter.add(it, by) } }
             }
         }
     }
@@ -731,10 +728,32 @@ public class PlayerSessions<T : Any>(
 
     /** After [saved] was stored as [stored], moves the base and adds to the live copy what other writers added to its counters. */
     private fun takeIn(entry: Entry<T>, saved: T, stored: T) {
-        entry.base = stored
+        // What was saved is the base until the copy has the rest too: the next save then writes only newer changes.
+        entry.base = saved
         val counters = counting?.counters ?: return
-        val added = counters.map { it to it.get(stored) - it.get(saved) }.filter { it.second != 0L }
-        if (added.isNotEmpty()) adjust(entry) { value -> added.fold(value) { changed, (counter, delta) -> counter.add(changed, delta) } }
+        matchStore(entry, { stored }) {
+            val added = counters.map { it to it.get(stored) - it.get(saved) }.filter { it.second != 0L }
+            adjust(entry) { value -> added.fold(value) { changed, (counter, delta) -> counter.add(changed, delta) } }
+        }
+    }
+
+    /**
+     * Moves the base of [entry] to what [base] gives once [change] brought the live copy there, for a change the store already has.
+     * The plugin's counters run in it, so a failure is reported and is no failed write: base and copy then stay as they
+     * were together, and the next save takes in what they miss.
+     */
+    private fun matchStore(entry: Entry<T>, base: () -> T, change: () -> Unit) {
+        try {
+            val moved = base()
+            change()
+            entry.base = moved
+        } catch (fatal: VirtualMachineError) {
+            throw fatal
+        } catch (failure: Throwable) {
+            onFailure.report(
+                SculkFailure.OperationFailed("bring the counters of the '$name' profile of ${entry.id} up to date with the store", failure),
+            )
+        }
     }
 
     /**

@@ -4,10 +4,12 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.getOrThrow
 import studio.sculk.playerdata.testing.FakePlayerData
@@ -97,6 +99,80 @@ class CounterTest {
         assertTrue(failures.isEmpty(), failures.toString())
     }
 
+    /** A counter that fails on a profile with [BROKEN] in its stats while [fails]; with [marking], every profile it changes is one. */
+    private class Fragile(marking: Boolean) {
+        @Volatile var fails = true
+
+        val coins = PlayerCounter<Profile>(
+            "coins",
+            { profile ->
+                check(!fails || BROKEN !in profile.stats) { "this counter cannot read that profile" }
+                profile.coins
+            },
+            { profile, coins -> profile.copy(coins = coins, stats = if (marking) profile.stats + (BROKEN to 1) else profile.stats) },
+        )
+    }
+
+    /** Steve, whose counter another server raised by 100 and who spent 4 here, and Alex, who earned 1. */
+    private suspend fun Harness.raisedElsewhere(store: FakePlayerStore<Profile>): FakePlayerData<Profile> {
+        store.put(steve, Profile(coins = 10))
+        val settings = PlayerDataSettings("test", savesAtOnce = 1)
+        val profiles = FakePlayerData(scope, store, settings, failures::add, work, clock) { Profile() }
+        profiles.join(steve).getOrThrow()
+        profiles.join(alex).getOrThrow()
+        store.put(steve, Profile(coins = 110))
+        profiles.update(steve) { it.copy(coins = it.coins - 4) }
+        profiles.update(alex) { it.copy(coins = it.coins + 1) }
+        return profiles
+    }
+
+    @Test
+    fun `a counter that throws after its change was stored fails no save and that change is written once`() = harness {
+        val fragile = Fragile(marking = true)
+        val store = FakePlayerStore(listOf(fragile.coins))
+        val profiles = raisedElsewhere(store)
+
+        profiles.saveAll().getOrThrow()
+
+        assertEquals(listOf(106L, 1L), listOf(store.saved(steve)?.coins, store.saved(alex)?.coins))
+        val reported = assertInstanceOf(SculkFailure.OperationFailed::class.java, failures.single())
+        assertEquals("this counter cannot read that profile", reported.cause.message)
+        assertEquals(6, profiles[steve].coins, "the live copy stays as it was")
+
+        fragile.fails = false
+        profiles.update(steve) { it.copy(coins = it.coins + 1) }
+        profiles.save(steve).getOrThrow()
+        assertEquals(107, store.saved(steve)?.coins)
+        assertEquals(107, profiles[steve].coins, "the next save takes in what the last one could not")
+    }
+
+    @Test
+    fun `a counter that throws after its change was stored does not keep closing from saving the others`() = harness {
+        val store = FakePlayerStore(listOf(Fragile(marking = true).coins))
+        raisedElsewhere(store).close()
+        assertEquals(listOf(106L, 1L), listOf(store.saved(steve)?.coins, store.saved(alex)?.coins))
+        assertInstanceOf(SculkFailure.OperationFailed::class.java, failures.single())
+    }
+
+    @Test
+    fun `an increment whose live copy cannot take it in is stored once and shows after the next save`() = harness {
+        val fragile = Fragile(marking = false)
+        val store = FakePlayerStore(listOf(fragile.coins))
+        store.put(steve, Profile(coins = 10))
+        val profiles = FakePlayerData(scope, store, Harness.SETTINGS, failures::add, work, clock) { Profile() }
+        profiles.join(steve).getOrThrow()
+        profiles.update(steve) { it.copy(stats = mapOf(BROKEN to 1)) }
+
+        profiles.increment(steve, fragile.coins, 5).getOrThrow()
+        assertEquals(15, store.saved(steve)?.coins)
+        assertInstanceOf(SculkFailure.OperationFailed::class.java, failures.single())
+
+        fragile.fails = false
+        profiles.save(steve).getOrThrow()
+        assertEquals(15, store.saved(steve)?.coins)
+        assertEquals(15, profiles[steve].coins)
+    }
+
     @Test
     fun `an increment of a counter the store does not keep is refused as a programming error`() = harness {
         val profiles = FakePlayerData(scope, FakePlayerStore(), Harness.SETTINGS, failures::add, work, clock) { Profile() }
@@ -107,5 +183,9 @@ class CounterTest {
             expected
         }
         assertNotNull(refused)
+    }
+
+    private companion object {
+        const val BROKEN = "broken"
     }
 }
