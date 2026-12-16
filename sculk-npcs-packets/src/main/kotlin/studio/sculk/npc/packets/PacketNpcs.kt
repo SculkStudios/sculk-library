@@ -8,10 +8,8 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
-import org.bukkit.event.player.PlayerChangedWorldEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
-import org.bukkit.event.player.PlayerRespawnEvent
 import org.bukkit.event.player.PlayerTeleportEvent
 import org.bukkit.inventory.MainHand
 import studio.sculk.SculkFailure
@@ -76,6 +74,14 @@ public class PacketNpcs(
         require(range in MIN_RANGE..MAX_RANGE) { "range must be $MIN_RANGE to $MAX_RANGE blocks, was $range" }
         engine = NpcEngine(packets, scope, range, Host())
         runtime.plugin.server.pluginManager.registerEvents(listener, runtime.plugin)
+        // A respawn gives the client a new level and its chunks again; everything is drawn afresh.
+        runtime.arrivals.follow(
+            scope.resources,
+            respawned = { player, _ ->
+                engine.resync(player.uniqueId)
+                if (!ticking.has(player.uniqueId)) startTicking(player)
+            },
+        ) { player, from -> engine.leftWorld(player.uniqueId, WorldKey(from.key.asString())) }
         scope.resources.onClose(::close)
         Bukkit.getOnlinePlayers().forEach(::startTicking)
     }
@@ -212,18 +218,6 @@ public class PacketNpcs(
         @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
         fun onTeleport(event: PlayerTeleportEvent) {
             engine.recheck(event.player.uniqueId)
-        }
-
-        @EventHandler(priority = EventPriority.MONITOR)
-        fun onWorldChange(event: PlayerChangedWorldEvent) {
-            engine.leftWorld(event.player.uniqueId, WorldKey(event.from.key.asString()))
-        }
-
-        // A respawn gives the client a new level and its chunks again; everything is drawn afresh.
-        @EventHandler(priority = EventPriority.MONITOR)
-        fun onRespawn(event: PlayerRespawnEvent) {
-            engine.resync(event.player.uniqueId)
-            if (!ticking.has(event.player.uniqueId)) startTicking(event.player)
         }
     }
 
