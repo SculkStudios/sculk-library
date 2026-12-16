@@ -198,6 +198,10 @@ another plugin sends elsewhere afterwards is decided again for its new destinati
 Setting `isCancelled` for a cause that cannot be cancelled throws, so check `cause.isCancellable`
 first.
 
+Folia and Canvas fire no event for `teleportAsync`, so a teleport made with it cannot be refused there. One
+into another world is reported as `WORLD_CHANGE` a tick after the player arrives, and one within a world
+when they next step into another block. A respawn there is reported a tick after it too.
+
 ## Arena bounds
 
 Keep fighters in the arena during a match, and everyone else out:
