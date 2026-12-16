@@ -9,6 +9,8 @@ import studio.sculk.time.SculkClock
 import java.net.URI
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.Duration.Companion.seconds
 
 internal class ExchangeResult(val response: Response, val bytes: ByteArray? = null, val retry: Duration = Duration.ZERO)
 
@@ -50,17 +52,29 @@ internal class LicenseExchange(
         var best: Response = Response.Unreachable("LK-20")
         var retry = Duration.ZERO
         var verdict: ExchangeResult? = null
-        // One deadline for DNS, all bodies, the gap between rounds and any configured replacement.
+        val gap = 2500.milliseconds
+        val start = clock.monotonicNanos()
+        val defer = mutableSetOf<URI>()
+        // Reserve time for the next endpoint and the startup retry. The outer limit also covers replacement keys.
         withTimeoutOrNull(requestLimit) {
             repeat(if (boot) 2 else 1) { round ->
-                if (round > 0) {
-                    if (retry >= requestLimit) return@withTimeoutOrNull
-                    delay(maxOf(2500.milliseconds, retry))
+                if (round > 0) delay(gap)
+                val endpoints = if (round == 0) {
+                    product.endpoints
+                } else {
+                    product.endpoints.filterNot(defer::contains).ifEmpty { product.endpoints }
                 }
-                for (endpoint in product.endpoints) {
+                val retryRound = boot && round == 0
+                for ((index, endpoint) in endpoints.withIndex()) {
                     while (true) {
                         currentCoroutineContext().ensureActive()
-                        val attempt = attempt(endpoint, deactivate)
+                        val elapsed = (clock.monotonicNanos() - start).nanoseconds
+                        val remaining = requestLimit - elapsed - if (retryRound) gap else Duration.ZERO
+                        val attempts = endpoints.size - index + if (retryRound) endpoints.size else 0
+                        val budget = minOf(5.seconds, remaining / attempts)
+                        val attempt = withTimeoutOrNull(budget) { attempt(endpoint, deactivate) }
+                            ?: ExchangeResult(Response.Unreachable("LK-20"))
+                        if (retryRound && attempt.retry > gap) defer.add(endpoint)
                         retry = maxOf(retry, attempt.retry)
                         when (val response = attempt.response) {
                             is Response.Unreachable -> if (best !is Response.Untrusted) best = response

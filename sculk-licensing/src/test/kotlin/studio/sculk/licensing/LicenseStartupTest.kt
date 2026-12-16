@@ -176,10 +176,11 @@ internal class LicenseStartupTest {
                 }
             },
         )
+        server.hang()
         start(product = product).expect(LicenseCode.LK_05)
         assertTrue(cancelled)
         assertEquals(15000L, scheduler.currentTime)
-        assertEquals(listOf("one.invalid", "two.invalid"), provider.requests.map { it.endpoint.host })
+        assertEquals(listOf("one.invalid", "two.invalid", "one.invalid", "two.invalid"), provider.requests.map { it.endpoint.host })
     }
 
     @Test
