@@ -731,7 +731,12 @@ public class MenuBuilder<S : Any> internal constructor(private val layout: MenuL
      * A session that never opened ends too, without [onClose]: [MenuLeaveReason.CLOSED] when another plugin refused
      * the view or opening it threw, [MenuLeaveReason.LEFT] when the player left before it could open, on the thread
      * that retired the player's tasks, and [MenuLeaveReason.SHUT_DOWN] when the platform refused the hop to the
-     * player, on the thread that called `Menus.show`.
+     * player or the runtime is closing.
+     *
+     * For [MenuLeaveReason.SHUT_DOWN] it runs before the plugin's scope closes, so it may change player data, and hand
+     * work that suspends to the scope's `onClose`, which the shutdown waits for. Launched work is refused with
+     * [IllegalStateException] and no menu opens. Only a runtime closed from another thread while the server runs does
+     * not wait: there it runs on the player's next tick.
      */
     @SculkExperimental
     public fun onLeave(action: (state: S, player: Player, reason: MenuLeaveReason) -> Unit) {

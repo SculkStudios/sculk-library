@@ -78,7 +78,7 @@ plugin that failed during startup does not register commands while it shuts down
 | --- | --- | --- |
 | On attach | `CONFIGURE`, `LOAD`, `START`, then capabilities are resolved | the same; no capabilities are resolved |
 | `READY` | on the first global tick, after every plugin has enabled | when the proxy binds its Minecraft listener |
-| On close | `STOPPING` actions, plugin scope closed, pending platform tasks retired, `STOPPED` | the same |
+| On close | `STOPPING` actions, with the open [menus](/guides/menus/#when-the-plugin-stops) ending among them, plugin scope closed, pending platform tasks retired, `STOPPED` | the same |
 
 When `attach` returns, the runtime is at `START`, so the phases you can still register for are
 `READY`, `STOPPING` and `STOPPED`.

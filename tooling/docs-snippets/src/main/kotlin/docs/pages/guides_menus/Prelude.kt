@@ -41,6 +41,7 @@ import studio.sculk.prompt.Prompts
 import studio.sculk.prompt.show
 import studio.sculk.task.getOrNull
 import studio.sculk.testkit.paper.FakePlayer
+import java.util.UUID
 
 // What the guide's prose says a plugin already holds.
 val menus: Menus get() = unreachable()
@@ -135,6 +136,14 @@ data class Reel(val stopped: Boolean, val delay: Int, val icon: ItemSpec) {
 }
 
 val tickSound: Sound get() = unreachable()
+
+data class Stake(val coins: Int)
+
+interface Stakes {
+    suspend fun refund(player: UUID, coins: Int)
+}
+
+val stakes: Stakes get() = unreachable()
 
 val rubyConfig: MenuItemConfig get() = unreachable()
 

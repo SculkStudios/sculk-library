@@ -534,9 +534,32 @@ val spin = menu<Reel>(MenuLayout.chest(3)) {
 
 A view that never opened still leaves once, so a stake reserved before `show` is always settled in
 `onLeave`: `LEFT` when the player quit before their next tick, `CLOSED` when another plugin refused
-the view or drawing it threw, and `SHUT_DOWN` when the server refused the hop to the player. For
-`LEFT` and `SHUT_DOWN` it runs on the thread that learned so, not the player's, and `onClose` never
-runs for a view that never opened.
+the view or drawing it threw, and `SHUT_DOWN` when the server refused the hop to the player or the
+plugin was stopping. For `LEFT` and `SHUT_DOWN` it runs on the thread that learned so, not the
+player's, and `onClose` never runs for a view that never opened.
+
+### When the plugin stops
+
+Open menus end before anything else the plugin made closes, in whatever order it was made. A handler
+told `SHUT_DOWN` can still change player data, and the last save includes it. Work that suspends goes
+to `sculk.scope.onClose { }`, which the shutdown waits for:
+
+```kotlin
+val duel = menu<Stake>(MenuLayout.chest(3)) {
+    render { }
+    onLeave { stake, player, reason ->
+        if (reason == MenuLeaveReason.SHUT_DOWN) {
+            sculk.scope.onClose { stakes.refund(player.uniqueId, stake.coins) }
+        }
+    }
+}
+```
+
+No menu opens any more, and `launch` throws `IllegalStateException`. These handlers run after the
+plugin's `stop()` and after `STOPPING` actions registered before the first `Menus(sculk)`, so a save
+written there by hand misses what they change. A runtime you close yourself from another thread while
+the server runs does not wait for them: they run on each player's next tick, when the plugin's
+stores may have closed.
 
 ## Menus without state
 

@@ -36,6 +36,7 @@ import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
 import studio.sculk.execution.WrongContextException
 import studio.sculk.item.ItemSpec
+import studio.sculk.lifecycle.LifecyclePhase
 import studio.sculk.paper.OwnerTasks
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.ref
@@ -60,11 +61,14 @@ private const val TITLE_REST = 20
 
 /**
  * The [Menus] of [runtime]'s plugin: made on the first call, the same instance on every later one,
- * and closed with the runtime, which closes every menu it opened.
+ * and closed with the runtime, which closes every menu it opened. The menus close first, as the runtime enters
+ * [LifecyclePhase.STOPPING], so what their handlers settle still reaches everything the plugin made.
  */
 @SculkStable
-public fun Menus(runtime: PaperRuntime): Menus =
-    runtime.service(Menus::class) { Menus(runtime.plugin, runtime.ownerTasks, runtime.scope, runtime.developmentMode) }
+public fun Menus(runtime: PaperRuntime): Menus = runtime.service(Menus::class) {
+    Menus(runtime.plugin, runtime.ownerTasks, runtime.scope, runtime.developmentMode)
+        .also { menus -> runtime.lifecycle.whenReached(LifecyclePhase.STOPPING, menus::stop) }
+}
 
 /**
  * Opens [MenuSpec]s for players and enforces their interaction policy. One per plugin, from
@@ -125,9 +129,11 @@ public class Menus internal constructor(
 
     /**
      * Starts [block] on [player]'s thread in their coroutine scope of this `Menus`; see [MenuClick.launch].
-     * Throws [IllegalStateException] once the runtime has closed.
+     * Throws [IllegalStateException] once the runtime closes.
      */
     internal fun launch(player: Player, block: suspend CoroutineScope.() -> Unit, start: CoroutineStart = CoroutineStart.DEFAULT): Job {
+        // Accepted while the runtime stops, it would be cancelled before it got anywhere.
+        check(!shutDown) { "The runtime is closing: settle a menu in its handler or in the plugin scope's onClose, not in launched work." }
         val owner = players.computeIfAbsent(player.uniqueId) { scope.child("menus-${player.name}") }
         return owner.launch(owner.execution.dispatcher(ExecutionContext.Entity(player.ref)), start, block)
     }
@@ -140,6 +146,13 @@ public class Menus internal constructor(
 
     private fun left(player: Player) {
         players.remove(player.uniqueId)?.close()
+    }
+
+    /** Ends the open menus while everything their handlers may settle in is still open; from here on none opens. */
+    internal fun stop() {
+        shutDown = true
+        // An ask waits for closeAll, after the scope cancelled its caller: one that asks again would never end here.
+        sessions.filter { it.onEnd == null }.forEach { it.closeAtShutdown {} }
     }
 
     // The listeners cancel every click on a view this instance opened, so they stay registered until each
@@ -635,6 +648,7 @@ public class MenuSession<S : Any> internal constructor(
     internal fun show() {
         menus.requireOwner(player, "Opening a menu")
         val first = !isOpen
+        if (first && menus.shutDown) return finish(MenuLeaveReason.SHUT_DOWN, closeHandler = false)
         val replaced = this.holder
         // Before any value is read, so one that changes while the window is being made is not missed.
         if (first) menus.watch(this)
