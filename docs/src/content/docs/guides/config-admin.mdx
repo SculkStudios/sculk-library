@@ -397,7 +397,8 @@ as placeholders:
 
 A material that is not an item, a model that is not a key or `rows` outside 2 to 6 makes `open` fail
 with what the owner must fix, for example `config editor menu save (menu item.material): expected an
-item material, found emerald_blok`; show it to them and the editor opens once it is fixed. Rebuild the
+item material, found emerald_blok`; show it to them and the editor opens once it is fixed. An item under
+`sections` for a path the file does not have is passed over, so one look serves several files. Rebuild the
 `ConfigAdmin` after a reload to pick up a new look.
 
 ## Who may edit

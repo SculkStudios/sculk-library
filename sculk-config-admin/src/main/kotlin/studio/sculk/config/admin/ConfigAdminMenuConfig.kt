@@ -105,7 +105,7 @@ public data class ConfigAdminMenuConfig(
     /**
      * An item for one section, list or map, or an entry that opens, by its path, such as `wheel`, `wheel.rewards` or
      * `wheel.rewards[0]`, in place of [section], [list] or [entry] and of an icon the plugin's [EntryLooks] gives it. A
-     * path the file does not have is ignored.
+     * path the file does not have is ignored, whatever its item.
      */
     val sections: Map<String, MenuItemConfig> = emptyMap(),
 ) {
@@ -183,9 +183,13 @@ internal class EditorLook(
 
 /**
  * The look [this] describes, each item made by [make]; fails naming the item an operator must fix, or rows outside
- * 2 to 6. The server uses [MenuItemConfig.toSpec]; unit tests, which have no registries, pass their own.
+ * 2 to 6. An item in [ConfigAdminMenuConfig.sections] that cannot be made fails only for a path the file [has].
+ * The server uses [MenuItemConfig.toSpec]; unit tests, which have no registries, pass their own.
  */
-internal fun ConfigAdminMenuConfig.resolve(make: (MenuItemConfig) -> SculkResult<ItemSpec>): SculkResult<EditorLook> {
+internal fun ConfigAdminMenuConfig.resolve(
+    has: (String) -> Boolean = { true },
+    make: (MenuItemConfig) -> SculkResult<ItemSpec>,
+): SculkResult<EditorLook> {
     if (rows !in 2..6) return SculkFailure.InvalidInput("config editor menu rows", "2 to 6", "$rows")
     val made = HashMap<String, ItemSpec>()
     val items = listOf(
@@ -193,16 +197,23 @@ internal fun ConfigAdminMenuConfig.resolve(make: (MenuItemConfig) -> SculkResult
         "secret" to secret, "locked" to locked, "section" to section, "back" to back, "previous" to previous,
         "next" to next, "save" to save, "discard" to discard, "list" to list, "entry" to entry, "unset" to unset,
         "add" to add, "arrange" to arrange, "arranging" to arranging,
-    ) + listOfNotNull(filler?.let { "filler" to it }) + sections.map { (path, item) -> "sections $path" to item }
+    ) + listOfNotNull(filler?.let { "filler" to it })
+    fun failed(key: String, failure: SculkFailure): SculkFailure = if (failure is SculkFailure.InvalidInput) {
+        SculkFailure.InvalidInput("config editor menu $key (${failure.location})", failure.expected, failure.received)
+    } else {
+        failure
+    }
     for ((key, item) in items) {
         when (val spec = make(item)) {
             is SculkResult.Success -> made[key] = spec.value
-
-            is SculkFailure -> return if (spec is SculkFailure.InvalidInput) {
-                SculkFailure.InvalidInput("config editor menu $key (${spec.location})", spec.expected, spec.received)
-            } else {
-                spec
-            }
+            is SculkFailure -> return failed(key, spec)
+        }
+    }
+    val placed = HashMap<String, Styled>()
+    for ((path, item) in sections) {
+        when (val spec = make(item)) {
+            is SculkResult.Success -> placed[path] = Styled(spec.value, item.name, item.lore)
+            is SculkFailure -> if (has(path)) return failed("sections $path", spec)
         }
     }
     fun styled(key: String, item: MenuItemConfig) = Styled(made.getValue(key), item.name, item.lore)
@@ -231,7 +242,7 @@ internal fun ConfigAdminMenuConfig.resolve(make: (MenuItemConfig) -> SculkResult
             made["filler"],
             lines,
             words,
-            sections.mapValues { (path, item) -> styled("sections $path", item) },
+            placed,
         ),
     )
 }

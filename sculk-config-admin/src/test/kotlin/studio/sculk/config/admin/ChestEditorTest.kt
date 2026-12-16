@@ -15,12 +15,15 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.config.Comment
 import studio.sculk.config.ConfigFile
 import studio.sculk.config.SculkConfig
 import studio.sculk.getOrThrow
 import studio.sculk.inventory.MenuItemConfig
+import studio.sculk.item.item
 import studio.sculk.task.Answer
 import java.nio.file.Path
 import kotlin.io.path.readText
@@ -349,6 +352,22 @@ class ChestEditorTest {
     fun `a look with rows outside 2 to 6 is refused for the operator to fix`() {
         val refused = ConfigAdminMenuConfig(rows = 7).resolve { error("never made") }
         assertTrue(refused.toString().contains("rows"), refused.toString())
+    }
+
+    @Test
+    fun `a broken item for a path the file does not have is passed over, and one for a section it has is named`() {
+        val file = shop()
+        val unknown = "storage.backup" to MenuItemConfig(material = "clock")
+        fun resolved(vararg paths: String) = ConfigAdminMenuConfig(
+            sections = paths.associateWith { MenuItemConfig(material = "clokc") } + unknown,
+        ).resolve({ EditorPaths.has(file, it) }) { config ->
+            Material.matchMaterial(config.material)?.let { SculkResult.success(item(it)) }
+                ?: SculkFailure.InvalidInput("menu item.material", "an item material", config.material)
+        }
+        assertEquals(setOf("storage.backup"), resolved("wheel", "wheel.rewards[3]").getOrThrow().sections.keys)
+        val failure = resolved("wheel", "storage") as SculkFailure.InvalidInput
+        assertEquals("config editor menu sections storage (menu item.material)", failure.location)
+        assertEquals("clokc", failure.received)
     }
 
     @Test

@@ -218,7 +218,7 @@ public class ConfigAdmin private constructor(
         SculkFailure.InvalidInput("config editor section", "a section, list or map the editor shows", section)
 
     private fun showMenu(player: Player, file: ConfigFile<*>, title: String, section: String): SculkResult<Unit> {
-        val resolved = when (val made = look.resolve(MenuItemConfig::toSpec)) {
+        val resolved = when (val made = look.resolve({ EditorPaths.has(file, it) }, MenuItemConfig::toSpec)) {
             is SculkResult.Success -> made.value
             is SculkFailure -> return made
         }
