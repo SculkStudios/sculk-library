@@ -857,6 +857,9 @@ fails with `DatabaseFailure.SchemaRefused`, listing every reason, and the table 
 - A changed type, a `NOT NULL` column the entity no longer writes, a nullable property on a
   `NOT NULL` column and a different primary key are reported as `SchemaDrift` of kind `DIFFERENCE`
   and left alone.
+- On MySQL and MariaDB, a text column without an index that is still a `VARCHAR`, as tables made before
+  Sculk 6 have, is reported as `SchemaDrift` of kind `DIFFERENCE` too, in both schema modes. Nothing
+  fails until a value is longer than the column, so change it to the type the report names.
 - A declared index the table lacks is created; see [Indexes and unique columns](#indexes-and-unique-columns).
   A unique one over rows that already repeat fails with `ConstraintViolated` before anything runs, and
   so does one over a new column every old row would share a default in.

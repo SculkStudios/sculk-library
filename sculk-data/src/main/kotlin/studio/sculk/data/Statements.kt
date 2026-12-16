@@ -65,6 +65,9 @@ internal class Statements(private val dialect: Dialect, private val schema: Enti
     /** Whether a plan runs in one transaction on this engine, so no step of it is seen without the others. */
     val transactionalDdl: Boolean get() = dialect.transactionalDdl
 
+    /** The text type of a column no index holds. */
+    val unboundedText: String get() = dialect.columnType(ColumnType.TEXT, key = false)
+
     /** The bounded text type of an indexed column, with NOT NULL unless [nullable]. */
     fun boundedText(nullable: Boolean): String = dialect.columnType(ColumnType.TEXT, key = true) + if (nullable) "" else " NOT NULL"
 
