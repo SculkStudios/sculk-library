@@ -284,6 +284,51 @@ class PlayerStatesTest {
         assertUntouched()
     }
 
+    @Test
+    fun `a change a handler asked for never reaches a player whose game ended before their thread got to it`() {
+        val game = games.start(spec())
+        val participant = game.join(member()).getOrThrow()
+        states.change(player, participant) { state.level = 99 }
+        game.end()
+        runWaiting()
+        assertUntouched()
+    }
+
+    @Test
+    fun `a change a handler asked for waits for the player's own state to be saved, on whichever thread it asks`() {
+        val game = games.start(spec())
+        val participant = game.join(member()).getOrThrow()
+        var found: Int? = null
+        playersThread {
+            states.change(player, participant) {
+                found = state.level
+                state.level = 50
+            }
+        }
+        assertEquals(0, found)
+        assertEquals(50, state.level)
+        game.leave(state.id)
+        runWaiting()
+        assertUntouched()
+    }
+
+    @Test
+    fun `a change a handler asked for skips a player who disconnected or has joined the game anew since`() {
+        val game = games.start(spec(RejoinPolicy.Within(100)))
+        val before = game.join(member()).getOrThrow()
+        game.leave(state.id)
+        val now = game.join(member()).getOrThrow()
+        runWaiting()
+        game.transition("playing")
+        states.change(player, before) { state.level = 99 }
+        runWaiting()
+        assertEquals(0, state.level)
+        playersThread { states.quit(player) { games.disconnected(state.id) } }
+        states.change(player, now) { state.level = 99 }
+        runWaiting()
+        assertUntouched()
+    }
+
     private fun world(name: String): World = proxy(World::class.java) { method, _ ->
         when (method) {
             "getKey" -> NamespacedKey("minecraft", name)

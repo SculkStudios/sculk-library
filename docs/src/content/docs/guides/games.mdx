@@ -161,7 +161,9 @@ and flight, then clears what the game should not see; leaving, being kicked or t
 back, each step on the player's own thread. `PaperGameSettings` chooses the parts, the game modes of players and
 spectators, and how countdowns show. The location is also written into the player's data, so a player whose
 game ended while they were away, or whose server stopped mid-game, is sent back on their next join. It is
-erased only once they have arrived, so a world that is not loaded yet or a refused teleport is tried again.
+erased only once they have arrived, so a world that is not loaded yet or a refused teleport is tried again. Give
+items and effects with `game.eachPlayer(sculk) { participant, player -> }`: it runs on each player's thread after
+the game saved them, and skips whoever left in the meantime, so a kit never ends up in someone's own inventory.
 `PlayerSnapshot` is the same saving and restoring for your own use.
 
 ## Teams

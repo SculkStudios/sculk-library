@@ -93,6 +93,9 @@ internal class PaperGameHost(private val runtime: PaperRuntime, private val sett
     override fun events(game: Game<*>, scope: SculkScope): SculkEvents =
         runtime.events.node(scope) { event -> subjectOf(event)?.let(game::participant) != null }
 
+    /** Runs [change] on [player]'s thread while they are [participant], in order with what the game itself changes on them. */
+    fun change(player: Player, participant: GameParticipant, change: () -> Unit) = states.change(player, participant, change)
+
     /** Sends [player], who is in no game, back to where a game they were in found them. */
     fun sendBack(player: Player) = states.sendBack(player)
 

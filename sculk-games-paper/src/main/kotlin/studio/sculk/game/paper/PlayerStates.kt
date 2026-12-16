@@ -57,6 +57,14 @@ internal class PlayerStates(
         if (applied === participant) place(current, participant, arrival)
     }
 
+    /**
+     * Runs [change], which a game's handler asked for, while [player] has the state of [participant]'s game: after
+     * they were admitted, and not at all once they left, went offline or got their own state back.
+     */
+    fun change(player: Player, participant: GameParticipant, change: () -> Unit) = step(player) {
+        if (applied === participant && away == null && participant.isPresent) change()
+    }
+
     /** Keeps the game's state for a return and puts the player's own back, so they are saved as they were. */
     fun disconnected(player: Player, participant: GameParticipant) = step(player) { current ->
         if (applied === participant) stepOut(current)

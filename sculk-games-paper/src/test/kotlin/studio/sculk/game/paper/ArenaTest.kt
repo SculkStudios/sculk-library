@@ -32,7 +32,7 @@ class ArenaTest {
 
     @Test
     fun `players spawn at the arena's spawns in turn by the order they joined`() {
-        val arena = Arena("a", ArenaSpec("a", listOf(point(1.0), point(2.0))), world) { _, _ -> }
+        val arena = Arena("a", ArenaSpec("a", listOf(point(1.0), point(2.0))), world) { _, _, _ -> }
         GameTester(gameSpec<String>("ffa", "lobby") { players(1, 8) }).use { test ->
             val spawns = listOf("A", "B", "C").map { name -> arena.spawnFor(test.game, test.join(name)).x }
             assertEquals(listOf(1.0, 2.0, 1.0), spawns)
@@ -42,7 +42,7 @@ class ArenaTest {
     @Test
     fun `team players spawn at their team's spawns, falling back to the arena's for a team without any`() {
         val spec = ArenaSpec("a", listOf(point(0.0)), teamSpawns = mapOf("red" to listOf(point(10.0), point(11.0))))
-        val arena = Arena("a", spec, world) { _, _ -> }
+        val arena = Arena("a", spec, world) { _, _, _ -> }
         val game = gameSpec<String>("teams", "lobby") {
             players(1, 8)
             teams {

@@ -93,7 +93,7 @@ public class Arena internal constructor(
     public val spec: ArenaSpec,
     /** The world the arena is in. */
     public val world: WorldKey,
-    private val teleport: (Player, Location) -> Unit,
+    private val teleport: (GameParticipant, Player, Location) -> Unit,
 ) : GameVenue {
     /**
      * Where [participant] of [game] spawns: on a team, the team's spawns in turn by the order its
@@ -120,14 +120,15 @@ public class Arena internal constructor(
 
     /**
      * Teleports every connected player of [game] to [spawnFor] and every spectator to the spectator
-     * spawn, when the arena has one. Each teleport runs on that player's thread; returns at once.
+     * spawn, when the arena has one. Each teleport runs on that player's thread, unless they left the game
+     * by then; returns at once.
      */
     public fun sendToSpawns(game: Game<*>) {
         game.participants.filter { it.isConnected }.forEach { participant ->
             val point = if (participant.isPlaying) spawnFor(game, participant) else spec.spectatorSpawn
             val player = Bukkit.getPlayer(participant.id) ?: return@forEach
             val target = point?.let(::location) ?: return@forEach
-            teleport(player, target)
+            teleport(participant, player, target)
         }
     }
 
@@ -316,9 +317,9 @@ private class CopiedArenas(
     }
 }
 
-// Teleports a player on their own thread, as Folia requires of teleportAsync.
-private fun teleporter(runtime: PaperRuntime): (Player, Location) -> Unit =
-    { player, target -> runtime.ownerTasks.onEntity(player) { player.teleportAsync(target) } }
+// Teleports a participant on their own thread, as Folia requires of teleportAsync.
+private fun teleporter(runtime: PaperRuntime): (GameParticipant, Player, Location) -> Unit =
+    { participant, player, target -> runtime.changeParticipant(participant, player) { player.teleportAsync(target) } }
 
 // Generates nothing: a copy holds only the template's chunks, and anything past them stays void.
 private class VoidGenerator : ChunkGenerator()
