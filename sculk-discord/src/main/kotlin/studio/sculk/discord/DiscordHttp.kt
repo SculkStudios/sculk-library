@@ -49,7 +49,7 @@ public fun interface DiscordHttp {
     }
 }
 
-/** A request to Discord. Its [uri] may hold a webhook token, so [toString] shows the path's first segments only. */
+/** A request to Discord. Its [uri] may hold a webhook token, so [toString] shows nothing of the path after the webhook's id. */
 @SculkExperimental
 public class DiscordHttpRequest(
     public val method: String,
@@ -69,7 +69,19 @@ public class DiscordHttpRequest(
     /** The first value of header [name], compared without case, or null. */
     public fun header(name: String): String? = headers.firstOrNull { it.first.equals(name, ignoreCase = true) }?.second
 
-    override fun toString(): String = "DiscordHttpRequest($method ${uri.host}${uri.path.substringBeforeLast('/')}/…)"
+    override fun toString(): String = "DiscordHttpRequest($method ${uri.host}${shownPath()})"
+
+    // The token follows the id in every webhook call, whatever comes after it; any other path may hold one at its end.
+    private fun shownPath(): String {
+        val path = uri.path.orEmpty()
+        val webhook = path.indexOf(WEBHOOKS)
+        if (webhook < 0) return "${path.substringBeforeLast('/')}/…"
+        return "${path.take(webhook)}$WEBHOOKS${path.substring(webhook + WEBHOOKS.length).substringBefore('/')}/…"
+    }
+
+    private companion object {
+        const val WEBHOOKS = "/webhooks/"
+    }
 }
 
 /** Discord's answer. Header names are compared without case. */

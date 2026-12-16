@@ -184,12 +184,21 @@ internal class LinkFilter(private val allowed: Set<String>, private val block: B
         val lower = token.lowercase()
         val scheme = lower.indexOf("://")
         val rest = if (scheme > 0) lower.substring(scheme + 3) else lower.removePrefix("www.")
-        val host = rest.substringBefore('/').substringBefore('?').substringBefore('#').substringBefore('@').let { hostPort ->
-            if (hostPort.count { it == ':' } == 1) hostPort.substringBefore(':') else hostPort
-        }
+        val authority = rest.substringBefore('/').substringBefore('?').substringBefore('#')
+        // What stands before the '@' is a user name: the site opened is the one after it. A plain address like
+        // steve@mail.example opens nothing.
+        if (scheme <= 0 && authority == rest && '@' in rest && '.' !in rest.substringBefore('@')) return false
+        val hostPort = authority.substringAfterLast('@')
+        val port = hostPort.substringAfterLast(':', "")
+        if (port.all { it in '0'..'9' }) return opens(hostPort.substringBeforeLast(':'), scheme > 0 || lower.startsWith("www."))
+        // Without a scheme a colon before anything but a port joins words, and either side of it may be a link.
+        return if (scheme > 0) opens(hostPort, surely = true) else hostPort.split(':').any { opens(it, surely = false) }
+    }
+
+    /** Whether [host] is a site that is not allowed: any name after a scheme is [surely] one, another has to look like it. */
+    private fun opens(host: String, surely: Boolean): Boolean {
         if (allowed.any { host == it || host.endsWith(".$it") }) return false
-        if (scheme > 0 || lower.startsWith("www.")) return true
-        if (isIpv4(host)) return true
+        if (surely || isIpv4(host)) return true
         val labels = host.split('.')
         if (labels.size < 2 || labels.any { it.isEmpty() }) return false
         val tld = labels.last()

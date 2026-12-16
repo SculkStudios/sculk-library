@@ -44,7 +44,7 @@ jobs:
           "$RUNNER_TEMP/gitleaks" git --log-opts=--all --redact --no-banner .
 
   # What a change touches. Docs-only changes (docs/ but the Dokka stylesheet, and top-level Markdown but
-  # COMPATIBILITY.md, which checkServerMatrix reads) skip the Gradle jobs. Tooling proofs run on every pull
+  # COMPATIBILITY.md, which checkServerMatrix reads) skip the full build. Tooling proofs run on every pull
   # request and main push, and on a dev push only when build-logic, the root build, the wrapper or the tooling
   # changed (a module's own build script or the version catalog waits for the pull request); of those, the Gradle
   # and Maven plugins' functional tests run on a dev push only when the plugins or build-logic changed. The docs
@@ -59,6 +59,7 @@ jobs:
       tooling: ${{ steps.diff.outputs.tooling }}
       plugins: ${{ steps.diff.outputs.plugins }}
       site: ${{ steps.diff.outputs.site }}
+      snippets: ${{ steps.diff.outputs.snippets }}
       # The dev commit a nightly tests, so every job checks out the same one; empty otherwise.
       ref: ${{ steps.head.outputs.ref }}
     steps:
@@ -110,10 +111,12 @@ jobs:
           tooling=false
           plugins=false
           site=false
+          snippets=false
           while IFS= read -r path; do
             [ -z "$path" ] && continue
             case "$path" in
               docs/dokka/*|COMPATIBILITY.md) code=true ;;
+              docs/src/content/docs/*.mdx|README.md) snippets=true ;;
               docs/*) ;;
               */*) code=true ;;
               *.md) ;;
@@ -141,6 +144,29 @@ jobs:
           echo "tooling=$tooling" >> "$GITHUB_OUTPUT"
           echo "plugins=$plugins" >> "$GITHUB_OUTPUT"
           echo "site=$site" >> "$GITHUB_OUTPUT"
+          echo "snippets=$snippets" >> "$GITHUB_OUTPUT"
+
+  # Code changes already compile these examples as part of the full build.
+  snippets:
+    name: Compile documentation examples
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.code == 'false' && needs.changes.outputs.snippets == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: true
+      - uses: ./.github/actions/gradle
+        with:
+          arguments: :tooling:docs-snippets:classes
 
   # The site build and its checks (code width, sidebar, Markdown exports), so a pull request cannot break the
   # deploy. Not nightly, and not on a main push, where docs.yml builds the site before deploying it. No Gradle:
@@ -376,6 +402,9 @@ jobs:
           - suite: boot
             about: Boot on every Paper anchor
             task: ":integration-tests:boot:verifyBoot"
+          - suite: library-loader
+            about: A plugin whose generated loader downloads its libraries on the oldest and newest Paper anchors
+            task: ":integration-tests:library-loader:verifyLibraryLoader"
           - suite: threading
             about: Threading on the oldest and newest Paper anchors, Paper 26.4 (alpha channel), Folia at two region sizes, and Canvas
             task: ":integration-tests:threading:verifyThreading"
@@ -419,14 +448,17 @@ jobs:
             about: Required packs from the embedded host answered by real clients, configuring on 26.3 and 26.4 (alpha channel) and joining on 1.21.4
             task: ":integration-tests:resourcepacks:verifyResourcePacks"
           - suite: connection
-            about: Login gates, steps, cookies, links, transfers and the status ping with real clients on the oldest and newest Paper anchors
+            about: Login gates, steps, cookies, links, transfers and the status ping with real clients on the oldest and newest Paper anchors, Folia and Canvas
             task: ":integration-tests:connection:verifyConnection"
           - suite: packets
-            about: Packets over PacketEvents 2.15.0 on every Paper anchor, Folia and Canvas, and over ProtocolLib on the oldest and newest anchors
+            about: Packets over PacketEvents 2.15.1 on every Paper anchor, Folia and Canvas, and over ProtocolLib on the oldest and newest anchors
             task: ":integration-tests:packets:verifyPackets"
           - suite: world
             about: Game rules and world clocks on every Paper anchor, Folia and Canvas
             task: ":integration-tests:world:verifyWorld"
+          - suite: games
+            about: Copied and fixed arenas, saved and restored players, kits, rejoining, queues, the sweep and closing scopes with real clients on every Paper anchor, Folia and Canvas
+            task: ":integration-tests:games:verifyGames"
           - suite: entity
             about: Entities spawned, tracked, teleported and walked on every Paper anchor, Folia and Canvas
             task: ":integration-tests:entity:verifyEntity"

@@ -20,6 +20,7 @@ import studio.sculk.getOrThrow
 import studio.sculk.testkit.CommandTester
 import studio.sculk.testkit.FakeCommandSource
 import studio.sculk.testkit.FakeRuntime
+import studio.sculk.testkit.RecordingLog
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -90,6 +91,7 @@ class DoctorTest {
         val doctor = doctor()
         val report = runtime.executor.run { doctor.run() }
         val json = Files.readString(doctor.writeJson(report).getOrThrow())
+        assertTrue("\"audience\": \"SERVER_OWNER\"" in json, json)
         assertTrue("\"subject\": \"sculk-luckperms\", \"kind\": \"integration-absent\"" in json, json)
     }
 
@@ -156,6 +158,18 @@ class DoctorTest {
         assertTrue("WARN SD107 integrations sculk-luckperms is present, but LuckPerms is not installed." in shown, shown)
         assertTrue("fix: Install LuckPerms" in shown, shown)
         assertTrue(Files.exists(folder.resolve("doctor.json")))
+    }
+
+    @Test
+    fun `sculk doctor still shows the findings when the dump cannot be written, and the log says so once`() {
+        val notAFolder = Files.writeString(folder.resolve("plugins"), "a file where the data folder should be")
+        val doctor = Doctor(runtime, FakeFactSource(missingLuckPerms), notAFolder, DoctorOptions(runAtStartup = false))
+        val console = FakeCommandSource.console()
+        runtime.executor.run { CommandTester(doctor.command()).run(console, "sculk doctor") }.succeeds()
+        assertTrue("SD107" in console.plainMessages.single(), "${console.plainMessages}")
+        val warnings = runtime.logged.entries.filter { it.level == RecordingLog.Level.WARN }.map { it.message }
+        assertEquals(1, warnings.size, "$warnings")
+        assertTrue(warnings.single().startsWith("Sculk Doctor: ") && Doctor.JSON_FILE in warnings.single(), warnings.single())
     }
 
     @Test

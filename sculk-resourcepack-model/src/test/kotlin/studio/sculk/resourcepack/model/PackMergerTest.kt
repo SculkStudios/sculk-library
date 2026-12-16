@@ -1,10 +1,13 @@
 package studio.sculk.resourcepack.model
 
+import com.sun.management.ThreadMXBean
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.SculkFailure
 import studio.sculk.getOrThrow
+import java.lang.management.ManagementFactory
 
 class PackMergerTest {
     private fun contribution(owner: String, vararg files: Pair<String, String>) =
@@ -12,6 +15,31 @@ class PackMergerTest {
 
     private fun json(merged: MergedPack, path: String): String =
         JsonValue.parse(checkNotNull(merged.files[path])).getOrThrow().toJson(pretty = false)
+
+    @Test
+    fun `merging disjoint textures does not allocate a reference for every byte`() {
+        val owners = List(2) { PackContribution("owner$it", mapOf("assets/x/textures/$it.png" to ByteArray(1024 * 1024))) }
+        val bean = ManagementFactory.getPlatformMXBean(ThreadMXBean::class.java)
+        PackMerger.merge(owners)
+        val before = bean.currentThreadAllocatedBytes
+        val merged = PackMerger.merge(owners)
+        val allocated = bean.currentThreadAllocatedBytes - before
+        assertEquals(2, merged.files.size)
+        assertTrue(allocated < 1024 * 1024, "allocated $allocated bytes for two disjoint textures")
+    }
+
+    @Test
+    fun `identical content merges once and colliding hashes keep the first owner and report the other`() {
+        val path = "assets/x/textures/a.png"
+        val first = byteArrayOf(0, 31)
+        val second = byteArrayOf(1, 0)
+        assertEquals(first.contentHashCode(), second.contentHashCode())
+        val owners = listOf(first, first, second, second).mapIndexed { i, bytes -> PackContribution("owner$i", mapOf(path to bytes)) }
+        val merged = PackMerger.merge(owners)
+        assertSame(owners.first().files[path], merged.files[path])
+        assertEquals("owner0", merged.conflicts.single().kept)
+        assertEquals("owner2", merged.conflicts.single().dropped)
+    }
 
     @Test
     fun `equal files merge silently and pack-mcmeta is left to whoever serves the pack`() {

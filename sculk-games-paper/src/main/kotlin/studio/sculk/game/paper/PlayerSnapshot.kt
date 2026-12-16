@@ -76,7 +76,8 @@ public class PlayerSnapshot private constructor(
     /**
      * Puts the saved parts back on [player], location last and through an asynchronous teleport, so
      * the player arrives with everything else already restored. Runs on [player]'s thread. Completes
-     * with whether the player arrived, or with true at once when no location was saved.
+     * with whether the player arrived, or with true at once when no location was saved. Do not call
+     * it during the player's join event on Canvas, which refuses that teleport and every later one: wait a tick.
      */
     public fun restore(player: Player): CompletableFuture<Boolean> = restore(player, ::maxHealthOf, withLocation = true)
 

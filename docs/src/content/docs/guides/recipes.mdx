@@ -43,9 +43,14 @@ Recipes(sculk).register(bladeRecipe)
 
 Register in the global context, as a plugin's start does: on Paper the main thread, on Folia and
 Canvas the global region. Players see the recipes at once, and closing the plugin's scope removes
-them; pass `scope = ...` to tie them to a shorter one.
+them. Pass `scope = ...` to tie them to a shorter one. Closing the handle or scope on the global
+thread or during server shutdown removes recipes and potion mixes immediately. From another thread,
+removal runs on the next global tick. The keys stay registered until removal runs.
 `register` is all or nothing: a taken key, a missing tag or trim pattern, or a recipe the server
 refuses throws, and none of the recipes passed stays registered.
+
+A data pack reload, such as `/minecraft:reload`, drops every plugin's recipes, and potion mixes too on
+servers such as 1.21.4. Sculk adds yours again as the reload ends.
 
 ## Every type
 

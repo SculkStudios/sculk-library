@@ -55,10 +55,31 @@ class CronExpressionTest {
     }
 
     @Test
-    fun `a stepped day of month counts as unrestricted, as in Vixie cron`() {
-        val cron = CronExpression.parse("0 9 */2 * mon").getOrThrow()
-        assertEquals(at("2026-10-12T09:00:00"), cron.nextAfter(at("2026-10-12T00:00:00")))
-        assertEquals(at("2026-10-19T09:00:00"), cron.nextAfter(at("2026-10-12T09:00:00")))
+    fun `a day must match both fields when either starts with a star, as in Vixie cron`() {
+        // Monday 12 October 2026 is an even day; the next Monday on an odd one is the 19th.
+        val oddMondays = CronExpression.parse("0 9 */2 * mon").getOrThrow()
+        assertEquals(at("2026-10-19T09:00:00"), oddMondays.nextAfter(at("2026-10-12T00:00:00")))
+        // Sunday, Tuesday, Thursday or Saturday, and the 12th: first in November 2026, on a Thursday.
+        val twelfth = CronExpression.parse("0 9 12 * */2").getOrThrow()
+        assertEquals(at("2026-11-12T09:00:00"), twelfth.nextAfter(at("2026-10-12T00:00:00")))
+    }
+
+    @Test
+    fun `a step in a day field is kept when the other day field is open`() {
+        val oddDays = CronExpression.parse("0 9 */2 * *").getOrThrow()
+        assertEquals(at("2026-01-01T09:00:00"), oddDays.nextAfter(at("2026-01-01T00:00:00")))
+        assertEquals(at("2026-01-03T09:00:00"), oddDays.nextAfter(at("2026-01-01T09:00:00")))
+        // Sunday, Tuesday, Thursday and Saturday: 4 January 2026 is a Sunday, so Monday the 5th is skipped.
+        val everyOtherWeekday = CronExpression.parse("0 9 * * */2").getOrThrow()
+        assertEquals(at("2026-01-06T09:00:00"), everyOtherWeekday.nextAfter(at("2026-01-04T09:00:00")))
+        val both = CronExpression.parse("0 9 */2 * */2").getOrThrow()
+        assertEquals(at("2026-01-11T09:00:00"), both.nextAfter(at("2026-01-03T09:00:00").plusDays(5)))
+    }
+
+    @Test
+    fun `two open day fields match every day`() {
+        val daily = CronExpression.parse("0 9 * * *").getOrThrow()
+        assertEquals(at("2026-01-02T09:00:00"), daily.nextAfter(at("2026-01-01T09:00:00")))
     }
 
     @Test

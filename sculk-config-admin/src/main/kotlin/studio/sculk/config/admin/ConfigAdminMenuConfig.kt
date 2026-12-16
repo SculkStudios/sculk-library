@@ -16,12 +16,13 @@ import studio.sculk.item.ItemSpec
  * the editor's own.
  *
  * A setting's name and lore are trusted templates with these placeholders, never parsed as markup: `<setting>` its
- * key, `<path>` its dotted path, `<about>` the first sentence of its comment, `<comment>` all of it, `<current>` the
- * value shown (an unsaved one if there is one), `<saved>` the value in the file, `<bounds>` its range or choices, and
- * `<hint>` every action, with `<hint-0>`, `<hint-1>` and on for each one. A section, a list or a map, and an entry of
- * a list or map, has `<setting>`, `<path>`, `<about>`, `<count>` (its settings or entries), `<unsaved>` (its unsaved
- * changes), `<problem>` (what a save would refuse in it, or nothing) and the hints; an entry also has `<summary-0>` to
- * `<summary-3>`. The save and discard buttons have `<count>`, the number of unsaved changes.
+ * key, `<path>` its dotted path, `<about>` the first sentence of its comment, `<comment>` all of it, up to
+ * 2,000 characters, `<current>` the value shown (an unsaved one if there is one), `<saved>` the value in the file,
+ * `<bounds>` its range or choices, and `<hint>` every action, with `<hint-0>`, `<hint-1>` and on for each one.
+ * A section, a list or a map, and an entry of a list or map, has `<setting>`, `<path>`, `<about>`, `<count>` (its
+ * settings or entries), `<unsaved>` (its unsaved changes), `<problem>` (what a save would refuse in it, or nothing)
+ * and the hints; an entry also has `<summary-0>` to `<summary-3>`. The save and discard buttons have
+ * `<count>`, the number of unsaved changes.
  *
  * ```yaml
  * editor:
@@ -29,8 +30,12 @@ import studio.sculk.item.ItemSpec
  *   toggle-on: { material: lime_candle }
  *   save: { material: emerald_block, name: "<success>Save <count> change(s)" }
  *   filler: { material: black_stained_glass_pane, hide-tooltip: true }
+ *   sections:
+ *     wheel: { material: clock, name: "<gold>The wheel" }
  *   lines:
  *     hint: "<gray>» <hint>"
+ *   words:
+ *     open: "Klicken zum Öffnen"
  * ```
  */
 @SculkExperimental
@@ -96,6 +101,14 @@ public data class ConfigAdminMenuConfig(
     ),
     /** The lines a setting's or an entry's lore is made of, when its item has no lore of its own. */
     val lines: ConfigAdminLines = ConfigAdminLines(),
+    /** The phrases those lines show, such as what each click does, to reword or translate. */
+    val words: ConfigAdminWords = ConfigAdminWords(),
+    /**
+     * An item for one section, list or map, or an entry that opens, by its path, such as `wheel`, `wheel.rewards` or
+     * `wheel.rewards[0]`, in place of [section], [list] or [entry] and of an icon the plugin's [EntryLooks] gives it. A
+     * path the file does not have is ignored, whatever its item.
+     */
+    val sections: Map<String, MenuItemConfig> = emptyMap(),
 ) {
     @SculkExperimental
     public companion object
@@ -109,7 +122,7 @@ public data class ConfigAdminMenuConfig(
 @SculkExperimental
 @Serializable
 public data class ConfigAdminLines(
-    /** The first sentence of the comment, `<about>`. */
+    /** The first sentence of the comment, `<about>`; a long one is wrapped, each line shown through this template. */
     val about: String = "<muted><about>",
     /** The value, `<current>`, while it is the one in the file. */
     val current: String = "<muted>Current: <value><current>",
@@ -165,13 +178,19 @@ internal class EditorLook(
     val arranging: ItemSpec,
     val filler: ItemSpec?,
     val lines: ConfigAdminLines,
+    val words: ConfigAdminWords,
+    val sections: Map<String, Styled>,
 )
 
 /**
  * The look [this] describes, each item made by [make]; fails naming the item an operator must fix, or rows outside
- * 2 to 6. The server uses [MenuItemConfig.toSpec]; unit tests, which have no registries, pass their own.
+ * 2 to 6. An item in [ConfigAdminMenuConfig.sections] that cannot be made fails only for a path the file [has].
+ * The server uses [MenuItemConfig.toSpec]; unit tests, which have no registries, pass their own.
  */
-internal fun ConfigAdminMenuConfig.resolve(make: (MenuItemConfig) -> SculkResult<ItemSpec>): SculkResult<EditorLook> {
+internal fun ConfigAdminMenuConfig.resolve(
+    has: (String) -> Boolean = { true },
+    make: (MenuItemConfig) -> SculkResult<ItemSpec>,
+): SculkResult<EditorLook> {
     if (rows !in 2..6) return SculkFailure.InvalidInput("config editor menu rows", "2 to 6", "$rows")
     val made = HashMap<String, ItemSpec>()
     val items = listOf(
@@ -180,15 +199,22 @@ internal fun ConfigAdminMenuConfig.resolve(make: (MenuItemConfig) -> SculkResult
         "next" to next, "save" to save, "discard" to discard, "list" to list, "entry" to entry, "unset" to unset,
         "add" to add, "arrange" to arrange, "arranging" to arranging,
     ) + listOfNotNull(filler?.let { "filler" to it })
+    fun failed(key: String, failure: SculkFailure): SculkFailure = if (failure is SculkFailure.InvalidInput) {
+        SculkFailure.InvalidInput("config editor menu $key (${failure.location})", failure.expected, failure.received)
+    } else {
+        failure
+    }
     for ((key, item) in items) {
         when (val spec = make(item)) {
             is SculkResult.Success -> made[key] = spec.value
-
-            is SculkFailure -> return if (spec is SculkFailure.InvalidInput) {
-                SculkFailure.InvalidInput("config editor menu $key (${spec.location})", spec.expected, spec.received)
-            } else {
-                spec
-            }
+            is SculkFailure -> return failed(key, spec)
+        }
+    }
+    val placed = HashMap<String, Styled>()
+    for ((path, item) in sections) {
+        when (val spec = make(item)) {
+            is SculkResult.Success -> placed[path] = Styled(spec.value, item.name, item.lore)
+            is SculkFailure -> if (has(path)) return failed("sections $path", spec)
         }
     }
     fun styled(key: String, item: MenuItemConfig) = Styled(made.getValue(key), item.name, item.lore)
@@ -216,6 +242,8 @@ internal fun ConfigAdminMenuConfig.resolve(make: (MenuItemConfig) -> SculkResult
             made.getValue("arranging"),
             made["filler"],
             lines,
+            words,
+            placed,
         ),
     )
 }

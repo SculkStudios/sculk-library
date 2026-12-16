@@ -3,7 +3,6 @@
 package studio.sculk.presentation
 
 import net.kyori.adventure.text.Component
-import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import org.bukkit.entity.Player
 import org.bukkit.event.player.PlayerQuitEvent
 import studio.sculk.SculkHandle
@@ -54,9 +53,10 @@ public fun ActionBars(runtime: PaperRuntime, placeholders: PlaceholderRegistry? 
 public interface ActionBars {
     /**
      * Shows [template] in [player]'s action bar for [duration], from any thread, with [values] as
-     * placeholders never parsed as markup. It is drawn again as needed so the client does not fade it
-     * early, and ends when [duration] runs out, the handle closes, the player leaves or [scope] closes,
-     * the plugin's when null. A duration under a tick shows it for one tick.
+     * placeholders never parsed as markup, which win over a registered one of the same name. It is drawn
+     * again as needed so the client does not fade it early, and ends when [duration] runs out, the handle
+     * closes, the player leaves or [scope] closes, the plugin's when null. A duration under a tick shows it
+     * for one tick.
      */
     public fun show(
         player: Player,
@@ -114,7 +114,7 @@ internal class PaperActionBars(
         val handle = (scope ?: runtime.scope).resources.ownedHandle { tasks.onEntity(player, refused = release, action = release) }
         tasks.onEntity(player) {
             if (hold.released) return@onEntity
-            val resolver = TagResolver.resolver(text.placeholders(values), placeholders?.resolver(player) ?: TagResolver.empty())
+            val resolver = placeholders.beneath(text.placeholders(values), player)
             hold.text = text.render(template, resolver)
             lanes.hold(player, hold)
         }
@@ -137,7 +137,7 @@ internal class PaperActionBars(
         val handle = (scope ?: runtime.scope).resources.ownedHandle { tasks.onEntity(player, refused = release, action = release) }
         tasks.onEntity(player, refused = handle::close) {
             if (hold.released) return@onEntity
-            val resolver = TagResolver.resolver(text.placeholders(values), placeholders?.resolver(player) ?: TagResolver.empty())
+            val resolver = placeholders.beneath(text.placeholders(values), player)
             hold.text = text.render(template, resolver)
             // Its time starts when it does; the timer lets the scope go of it once it has shown.
             lanes.queue(player, hold, dropped = handle::close) { tasks.onEntity(player, delayTicks = ticks, settled = handle::close) {} }

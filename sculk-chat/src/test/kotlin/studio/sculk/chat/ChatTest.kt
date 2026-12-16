@@ -16,6 +16,9 @@ import studio.sculk.isSuccess
 import studio.sculk.permission.Permission
 import studio.sculk.testkit.FakeClock
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.seconds
 
 class ChatTest {
@@ -45,6 +48,50 @@ class ChatTest {
         assertEquals("Alex: hello", plain.serialize(delivery.seen.getValue(sam.id)))
         assertEquals("[S] Alex: hello", plain.serialize(delivery.seen.getValue(staffer.id)))
         assertEquals("Alex: hello", plain.serialize(delivery.seen.getValue(null)))
+    }
+
+    @Test
+    fun `a score change before or after a viewer reads it cannot put a different score under that cache key`() {
+        for (updateFirst in listOf(true, false)) {
+            val paused = CountDownLatch(1)
+            val resume = CountDownLatch(1)
+            var score = 5
+            val formats = mutableListOf<UUID?>()
+            val reads = mutableListOf<UUID?>()
+            val format = ChatFormat { _, viewer ->
+                formats += viewer?.id
+                "<points> <message>"
+            }
+            val channel = ChatChannel(
+                "global",
+                format,
+                values = ChatValues { _, viewer ->
+                    reads += viewer?.id
+                    val before = score
+                    if (viewer === alex) {
+                        paused.countDown()
+                        check(resume.await(5, TimeUnit.SECONDS))
+                        mapOf("points" to if (updateFirst) score else before)
+                    } else {
+                        mapOf("points" to 5)
+                    }
+                },
+            )
+            val chat = chatWith(alex, sam, chat = FakeChat(channel))
+            val delivery = CompletableFuture.supplyAsync { chat.chat(alex.id, "hi") }
+            try {
+                assertTrue(paused.await(5, TimeUnit.SECONDS))
+                score = 6
+            } finally {
+                resume.countDown()
+            }
+            val seen = delivery.get(5, TimeUnit.SECONDS).seen
+            assertEquals(if (updateFirst) "6 hi" else "5 hi", plain.serialize(seen.getValue(alex.id)))
+            assertEquals("5 hi", plain.serialize(seen.getValue(sam.id)))
+            assertEquals("5 hi", plain.serialize(seen.getValue(null)))
+            assertEquals(seen.keys.toList(), formats)
+            assertEquals(seen.keys.toList(), reads)
+        }
     }
 
     @Test
@@ -178,6 +225,8 @@ class ChatTest {
         chat.mute { player -> if (player.id == alex.id) "You are muted for 5 minutes." else null }
         assertEquals("You are muted for 5 minutes.", chat.chat(alex.id, "hi").blocked)
         assertNull(chat.chat(sam.id, "hi").blocked)
+        chat.mute { error("database down") }
+        assertEquals("Your message could not be checked.", chat.chat(sam.id, "hi").blocked)
         assertEquals("You are muted.", plain.serialize(chat.blockedNotice("You are muted.")))
     }
 
@@ -205,6 +254,14 @@ class ChatTest {
         assertEquals("see (" + "*".repeat(18) + ")", seen("see (https://x.io/a?b=c)"))
         assertEquals("docs at https://docs.sculk.studio/x", seen("docs at https://docs.sculk.studio/x"))
         assertEquals("e.g. a sentence. Fine", seen("e.g. a sentence. Fine"))
+        assertEquals("*".repeat(34), seen("https://sculk.studio@evil.example/"))
+        assertEquals("*".repeat(25), seen("sculk.studio@evil.example"))
+        assertEquals("*".repeat(15), seen("go:evil.example"))
+        assertEquals("*".repeat(17), seen("evil.example:join"))
+        assertEquals("*".repeat(25), seen("evil.example:sculk.studio"))
+        assertEquals("sculk.studio:25565 note:this", seen("sculk.studio:25565 note:this"))
+        assertEquals("mail steve@evil.example at 12:30", seen("mail steve@evil.example at 12:30"))
+        assertEquals("https://steve@sculk.studio:443/x", seen("https://steve@sculk.studio:443/x"))
     }
 
     @Test

@@ -21,8 +21,10 @@ public abstract interface class studio/sculk/placeholderapi/PlaceholderApiBridge
 	public static final field TAG Ljava/lang/String;
 	public synthetic fun export (Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;Lstudio/sculk/placeholderapi/ExportEscaping;Ljava/util/List;)Lstudio/sculk/SculkResult;
 	public abstract fun export (Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;Lstudio/sculk/placeholderapi/ExportEscaping;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
+	public fun export (Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;ZLstudio/sculk/placeholderapi/ExportEscaping;Ljava/util/List;Ljava/util/Set;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
 	public static synthetic fun export$default (Lstudio/sculk/placeholderapi/PlaceholderApiBridge;Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;Lstudio/sculk/placeholderapi/ExportEscaping;Ljava/util/List;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 	public static synthetic fun export$default (Lstudio/sculk/placeholderapi/PlaceholderApiBridge;Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;Lstudio/sculk/placeholderapi/ExportEscaping;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public static synthetic fun export$default (Lstudio/sculk/placeholderapi/PlaceholderApiBridge;Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;ZLstudio/sculk/placeholderapi/ExportEscaping;Ljava/util/List;Ljava/util/Set;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 	public abstract fun resolver (Lorg/bukkit/OfflinePlayer;)Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;
 	public abstract fun resolver (Lorg/bukkit/entity/Player;Lorg/bukkit/entity/Player;)Lnet/kyori/adventure/text/minimessage/tag/resolver/TagResolver;
 }
@@ -37,8 +39,10 @@ public final class studio/sculk/placeholderapi/PlaceholderApiBridge$Companion {
 
 public final class studio/sculk/placeholderapi/PlaceholderApiBridge$DefaultImpls {
 	public static synthetic fun export (Lstudio/sculk/placeholderapi/PlaceholderApiBridge;Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;Lstudio/sculk/placeholderapi/ExportEscaping;Ljava/util/List;)Lstudio/sculk/SculkResult;
+	public static fun export (Lstudio/sculk/placeholderapi/PlaceholderApiBridge;Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;ZLstudio/sculk/placeholderapi/ExportEscaping;Ljava/util/List;Ljava/util/Set;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
 	public static synthetic fun export$default (Lstudio/sculk/placeholderapi/PlaceholderApiBridge;Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;Lstudio/sculk/placeholderapi/ExportEscaping;Ljava/util/List;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 	public static synthetic fun export$default (Lstudio/sculk/placeholderapi/PlaceholderApiBridge;Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;Lstudio/sculk/placeholderapi/ExportEscaping;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
+	public static synthetic fun export$default (Lstudio/sculk/placeholderapi/PlaceholderApiBridge;Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;ZLstudio/sculk/placeholderapi/ExportEscaping;Ljava/util/List;Ljava/util/Set;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/SculkResult;
 }
 
 public final class studio/sculk/placeholderapi/PlaceholderApiBridgeKt {
@@ -49,6 +53,7 @@ public final class studio/sculk/placeholderapi/testing/FakePlaceholderApi : stud
 	public fun <init> ()V
 	public synthetic fun export (Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;Lstudio/sculk/placeholderapi/ExportEscaping;Ljava/util/List;)Lstudio/sculk/SculkResult;
 	public fun export (Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;Lstudio/sculk/placeholderapi/ExportEscaping;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
+	public fun export (Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;ZLstudio/sculk/placeholderapi/ExportEscaping;Ljava/util/List;Ljava/util/Set;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkResult;
 	public final fun getExported ()Ljava/util/Set;
 	public final fun request (Ljava/lang/String;Ljava/lang/String;Lnet/kyori/adventure/audience/Audience;)Ljava/lang/String;
 	public static synthetic fun request$default (Lstudio/sculk/placeholderapi/testing/FakePlaceholderApi;Ljava/lang/String;Ljava/lang/String;Lnet/kyori/adventure/audience/Audience;ILjava/lang/Object;)Ljava/lang/String;

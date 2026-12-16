@@ -1,5 +1,7 @@
 package studio.sculk.data
 
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.SerialKind
 import studio.sculk.data.ColumnFill.Source.BACKFILL
 import studio.sculk.data.ColumnFill.Source.DEFAULT
 import studio.sculk.data.ColumnFill.Source.LEFT_NULL
@@ -62,9 +64,11 @@ internal object SchemaMigrator {
 
     /**
      * Plans [schema] against its table and applies the plan unless it is refused, returning it either
-     * way; a refused plan changed nothing. A repeated unique index throws the constraint violation the
+     * way; a refused plan changed nothing, and a change that would commit the transaction [connection] is in
+     * is refused. A repeated unique index throws the constraint violation the
      * engine would. When [atomic], the plan runs in one transaction, and a plan that failed because
-     * another server made the same change first rolls back and counts as done.
+     * another server made the same change first rolls back and counts as done; [discard] then removes a
+     * connection that could not roll back from the pool.
      */
     fun migrate(
         connection: Connection,
@@ -72,14 +76,21 @@ internal object SchemaMigrator {
         statements: Statements,
         options: RepositoryOptions,
         atomic: Boolean,
+        discard: (Connection) -> Unit,
     ): SchemaPlan {
         val planned = plan(connection, schema, statements, options)
         val plan = planned.plan
         if (planned.schemaRefusals.isNotEmpty()) return plan
         planned.repeated?.let { throw SQLIntegrityConstraintViolationException(it, UNIQUE_VIOLATION) }
         if (planned.steps.isEmpty()) return plan
+        if (!connection.autoCommit && !statements.transactionalDdl) {
+            return plan.refusedFor(
+                "${schema.table} needs a schema change, which ${statements.engine} commits at once together with " +
+                    "everything written before it, so it cannot be opened for the first time inside a transaction.",
+            )
+        }
         if (atomic) {
-            applyAtomically(connection, schema, statements, options, planned.steps)
+            applyAtomically(connection, schema, statements, options, planned.steps, discard)
         } else {
             applyEach(connection, schema, statements, options, planned.steps)
         }
@@ -95,18 +106,17 @@ internal object SchemaMigrator {
         statements: Statements,
         options: RepositoryOptions,
         steps: List<SchemaStep>,
+        discard: (Connection) -> Unit,
     ) {
-        connection.autoCommit = false
         try {
-            steps.forEach { it.run(connection) }
-            connection.commit()
-        } catch (error: Throwable) {
-            runCatching { connection.rollback() }.exceptionOrNull()?.let(error::addSuppressed)
-            if (error !is SQLException || !madeElsewhere(connection, schema, statements, options)) throw error
-        } finally {
-            runCatching { connection.autoCommit = true }
+            connection.transacting(discard) { steps.forEach { it.run(connection) } }
+        } catch (error: SQLException) {
+            if (!madeElsewhere(connection, schema, statements, options)) throw error
         }
     }
+
+    private fun SchemaPlan.refusedFor(reason: String): SchemaPlan =
+        SchemaPlan(table, createsTable, addedColumns, createdIndexes, statements, drift, refusals + reason, filledColumns, possibleRenames)
 
     // MySQL and MariaDB commit each schema change on their own, so each step stands alone.
     private fun applyEach(
@@ -153,6 +163,7 @@ internal object SchemaMigrator {
         val missing = schema.columns.filter { shape.column(it.stored) == null }
         val missingIndexes = schema.indexes.filter { index -> shape.indexes.none { present(index, it) } }
         val differences = mismatches(schema, shape) + unwritten(schema, shape) + keyDifference(schema, shape)
+        val narrowed = narrowed(schema, shape, statements)
         // MySQL and MariaDB cannot index TEXT; a column made before an index was declared over it is bounded first.
         val unbounded = if (statements.boundsIndexedText) {
             missingIndexes.flatMap { it.columns }.distinct().filter { column ->
@@ -170,7 +181,7 @@ internal object SchemaMigrator {
                 unbounded.forEach { add(unindexable(schema, statements, it, shape, "the strict schema mode changes no column")) }
                 addAll(differences)
             }
-            return PlannedSchema(SchemaPlan(schema.table, false, emptyList(), emptyList(), emptyList(), emptyList(), refusals), null)
+            return PlannedSchema(SchemaPlan(schema.table, false, emptyList(), emptyList(), emptyList(), narrowed, refusals), null)
         }
         val fills = Fills(schema, shape, statements, options, rows)
         val unreadable = missing.filter { !it.nullable && !it.optional && it !in fills.backfilled }
@@ -225,7 +236,7 @@ internal object SchemaMigrator {
             addedColumns = missing.map { it.stored },
             createdIndexes = missingIndexes.map { it.name },
             statements = steps.map { it.sql },
-            drift = differences,
+            drift = differences + narrowed,
             refusals = refusals,
             filledColumns = fills.reported,
             possibleRenames = renames(schema, shape, missing),
@@ -380,6 +391,32 @@ internal object SchemaMigrator {
 
             else -> null
         }
+    }
+
+    /**
+     * The text columns an engine that bounds indexed text holds in a bounded type though nothing indexes
+     * them, as every text column was made before 6.0. Reported in every mode and refused in none: the
+     * table works until a value is longer than the column.
+     */
+    private fun narrowed(schema: EntitySchema<*>, shape: TableShape, statements: Statements): List<String> {
+        if (!statements.boundsIndexedText) return emptyList()
+        val indexed = (shape.primaryKey + shape.indexes.flatMap { it.columns }).map { it.lowercase() }.toSet()
+        return schema.columns.filter { column ->
+            val existing = shape.column(column.stored)
+            existing != null && column.type == ColumnType.TEXT && column != schema.key && column !in schema.indexedText &&
+                column.stored.lowercase() !in indexed && !holdsShortText(schema, column) &&
+                (existing.sqlType == Types.VARCHAR || existing.sqlType == Types.CHAR) && !isUnboundedText(existing)
+        }.map { column ->
+            "${schema.table}.${column.stored} is ${shape.column(column.stored)?.typeName}, but a new table keeps it as unbounded text; " +
+                "writing a value longer than the column fails. Change it to ${statements.unboundedText} in SQL, keeping its " +
+                "nullability and default."
+        }
+    }
+
+    private fun holdsShortText(schema: EntitySchema<*>, column: Column): Boolean {
+        var descriptor = schema.serializer.descriptor.getElementDescriptor(column.index)
+        while (descriptor.isInline) descriptor = descriptor.getElementDescriptor(0)
+        return descriptor.kind == SerialKind.ENUM || descriptor.kind == PrimitiveKind.CHAR
     }
 
     private fun keyDifference(schema: EntitySchema<*>, shape: TableShape): List<String> {

@@ -2,6 +2,7 @@ package studio.sculk.valkey
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -33,6 +34,7 @@ import studio.sculk.valkey.testing.FakeValkey
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -225,6 +227,90 @@ class ValkeyLocksTest {
 
         assertEquals(1, servers.valkey.entries().size)
         assertTrue(held.release().getOrThrow())
+    }
+
+    @Test
+    fun `a claim answered after its lease ran out never runs the block`() = test {
+        val servers = servers()
+        val lobby = losingReplies(servers) {
+            delay(4.seconds)
+            SculkResult.success(true)
+        }
+        var ran = false
+
+        val waiting = async { lobby.withLock("payout", 3.seconds, wait = 1.seconds) { ran = true } }
+        advanceTimeBy(3_500.milliseconds)
+        val successor = servers.survival.tryLock("payout", 30.seconds, scope).getOrThrow()
+
+        assertNotNull(successor)
+        assertInstanceOf(SculkFailure.Timeout::class.java, waiting.await())
+        assertFalse(ran)
+        assertEquals(1, servers.valkey.entries().size, "the successor's lock stays")
+    }
+
+    @Test
+    fun `a claim is not counted on for the fraction of a millisecond Valkey does not keep`() = test {
+        val servers = servers()
+        var late = 0L
+        val ticking = object : SculkClock by clock() {
+            override fun monotonicNanos(): Long = testScheduler.currentTime * 1_000_000 + late
+        }
+        val keys = servers.valkey.keys("net")
+        val slow = object : ValkeyKeys by keys {
+            override suspend fun setIfAbsent(key: String, value: String, ttl: Duration?): SculkResult<Boolean> =
+                keys.setIfAbsent(key, value, ttl).also { late = 1_000_500_000 }
+        }
+        val lobby = ValkeyLocks(slow, ticking, StandardTestDispatcher(testScheduler))
+        assertNull(lobby.tryLock("payout", 1_000_900.microseconds, scope).getOrThrow())
+    }
+
+    @Test
+    fun `a renewal confirmed only after the lease ran out loses the lock`() = test {
+        val servers = servers()
+        var late = 0L
+        val ticking = object : SculkClock by clock() {
+            override fun monotonicNanos(): Long = testScheduler.currentTime * 1_000_000 + late
+        }
+        val keys = servers.valkey.keys("net")
+        val slow = object : ValkeyKeys by keys {
+            override suspend fun compareAndExpire(key: String, expected: String, ttl: Duration): SculkResult<Boolean> =
+                keys.compareAndExpire(key, expected, ttl).also { late = 2_500_000_000 }
+        }
+        val lobby = ValkeyLocks(slow, ticking, StandardTestDispatcher(testScheduler))
+        val result = lobby.withLock("payout", 3.seconds, wait = 0.seconds) { delay(2.seconds) }
+        assertInstanceOf(SculkFailure.OperationFailed::class.java, result)
+    }
+
+    @Test
+    fun `a renewal that never answers loses the lock when its lease runs out`() = test {
+        val servers = servers()
+        val keys = servers.valkey.keys("net")
+        val stalled = object : ValkeyKeys by keys {
+            override suspend fun compareAndExpire(key: String, expected: String, ttl: Duration): SculkResult<Boolean> = awaitCancellation()
+        }
+        val lobby = ValkeyLocks(stalled, clock(), StandardTestDispatcher(testScheduler))
+        var finished = false
+
+        val result = lobby.withLock("payout", 3.seconds, wait = 0.seconds) {
+            delay(10.seconds)
+            finished = true
+        }
+
+        assertInstanceOf(SculkFailure.OperationFailed::class.java, result)
+        assertFalse(finished)
+        assertEquals(3_000L, testScheduler.currentTime)
+    }
+
+    @Test
+    fun `a block that ends after its lock changed hands does not report success`() = test {
+        val servers = servers()
+
+        val result = servers.lobby.withLock("payout", 3.seconds, wait = 0.seconds) {
+            servers.valkey.keys("net").set("lock:payout", "successor").getOrThrow()
+        }
+
+        assertInstanceOf(SculkFailure.OperationFailed::class.java, result)
+        assertEquals("successor", servers.valkey.entries()["net:lock:payout"])
     }
 
     private fun timedOut(): SculkResult<Boolean> = SculkFailure.Timeout("'claim' on Valkey", 5.seconds)

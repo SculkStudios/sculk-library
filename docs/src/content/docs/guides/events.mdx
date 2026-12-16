@@ -99,8 +99,11 @@ at once. `observe` takes the same two options.
 ## Handlers for one player or one scope
 
 `events.node(scope)` is a view of the events whose handlers belong to `scope`: closing it, a
-minigame round or a menu session, unregisters every handler made through it, and nothing stays
-behind in the plugin scope. An optional `accepts` filter applies to every handler of the node.
+minigame round or a menu session, unregisters every handler made through it and cancels its observers
+that are still running, and nothing stays behind in the plugin scope. From the moment the scope, or one
+above it, begins to close, no handler of the node is called, so an event during the round's last save
+cannot change what is being saved. An optional `accepts` filter
+applies to every handler of the node.
 
 On Paper, `PlayerScopes` gives each online player a session scope that closes when they quit, and a
 node that sees only events about that player: their player events, their entity events, their
@@ -122,7 +125,9 @@ fun startTrail(player: Player) {
 
 This replaces the commonest Bukkit leak, state and listeners kept in a map by UUID and forgotten on
 quit. The scope closes after every quit handler except this plugin's own `MONITOR` ones; asking for
-the scope of a player who is offline or quitting throws, because nothing would close it.
+the scope of a player who is offline or quitting throws, because nothing would close it. Observers run
+at `MONITOR` and end with the scope, so do not save a player from a session's `PlayerQuitEvent`
+observer: save in the session scope's `onClose { }`, or in an observer of `sculk.events`.
 
 ## Waiting for the next event
 

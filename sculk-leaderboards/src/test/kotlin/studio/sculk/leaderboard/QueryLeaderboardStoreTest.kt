@@ -233,7 +233,7 @@ class QuerySqlTest {
         )
         assertEquals(
             "SELECT COUNT(*) FROM `vote_players` WHERE `votes` IS NOT NULL AND `lastVote` IS NOT NULL " +
-                "AND (`votes` > ? OR (`votes` = ? AND (`lastVote` < ? OR (`lastVote` = ? AND `uuid` > ?))))",
+                "AND (`votes` > ? OR (`votes` = ? AND (`lastVote` < ? OR (`lastVote` = ? AND `uuid` > ?)))) AND `uuid` <> ?",
             sql.position,
         )
     }
@@ -247,7 +247,7 @@ class QuerySqlTest {
         )
         assertEquals(
             "SELECT COUNT(*) FROM \"vote_periods\" WHERE \"period\" = ? AND \"votes\" IS NOT NULL " +
-                "AND (\"votes\" < ? OR (\"votes\" = ? AND \"uuid\" < CAST(? AS uuid)))",
+                "AND (\"votes\" < ? OR (\"votes\" = ? AND \"uuid\" < CAST(? AS uuid))) AND \"uuid\" <> CAST(? AS uuid)",
             sql.at(ScoreOrder.LOWEST_FIRST, TieOrder.KEY).position,
         )
         assertNull(sql.ordering(ScoreOrder.HIGHEST_FIRST, TieOrder.LATEST_FIRST))
@@ -267,7 +267,7 @@ class QuerySqlTest {
         assertEquals("SELECT COUNT(*) FROM `vote_players` WHERE `period` = ? AND `seasonVotes` > ?", mysql.size)
         assertEquals(
             "SELECT COUNT(*) FROM \"vote_players\" WHERE \"period\" = ? AND \"seasonVotes\" > ? " +
-                "AND (\"seasonVotes\" > ? OR (\"seasonVotes\" = ? AND \"uuid\" > ?))",
+                "AND (\"seasonVotes\" > ? OR (\"seasonVotes\" = ? AND \"uuid\" > ?)) AND \"uuid\" <> ?",
             postgres.at(ScoreOrder.HIGHEST_FIRST, TieOrder.KEY).position,
         )
         assertEquals(

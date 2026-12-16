@@ -1,12 +1,16 @@
 package studio.sculk.data
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -23,9 +27,11 @@ import studio.sculk.getOrThrow
 import studio.sculk.testkit.FakeExecutor
 import java.nio.file.Path
 import java.sql.SQLException
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTimedValue
 
 /** Transaction options on real SQLite and on the fake, which must agree. */
 class TransactionOptionsTest {
@@ -151,6 +157,30 @@ class TransactionOptionsTest {
         val timeout = assertInstanceOf(SculkFailure.Timeout::class.java, outcome)
         assertEquals(200.milliseconds, timeout.limit)
         assertEquals(0L, ledger.count().getOrThrow())
+    }
+
+    @Test
+    fun `waiting for a connection counts against the transaction's timeout, and its block never starts`() = both { database ->
+        val ledger = database.repository<Entry, Long>("ledger").getOrThrow()
+        val holding = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val holder = async { database.transaction { holding.complete(Unit).also { release.await() } } }
+        holding.await()
+        val ran = AtomicBoolean()
+
+        val (outcome, took) = measureTimedValue {
+            withTimeoutOrNull(5.seconds) {
+                database.transaction(TransactionOptions(timeout = 100.milliseconds)) { ran.set(true) }
+            }
+        }
+        release.complete(Unit)
+        holder.await().getOrThrow()
+
+        val timeout = assertInstanceOf(SculkFailure.Timeout::class.java, outcome, database.name)
+        assertEquals(100.milliseconds, timeout.limit)
+        assertFalse(ran.get())
+        assertTrue(took < 3.seconds, "$database answered after $took")
+        assertEquals(0L, database.transaction { ledger.count().getOrThrow() }.getOrThrow())
     }
 
     @Test

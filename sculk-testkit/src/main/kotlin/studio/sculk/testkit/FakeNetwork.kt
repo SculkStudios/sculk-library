@@ -4,6 +4,9 @@ package studio.sculk.testkit
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
@@ -29,7 +32,6 @@ import studio.sculk.testing.Faults
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
-import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -132,7 +134,7 @@ public class FakeNetwork(
     private inner class Node(override val node: String) : Network {
         private val listeners = ConcurrentHashMap<String, Listener<*>>()
         private val responders = ConcurrentHashMap<String, Responder<*, *>>()
-        private val answers = ConcurrentHashMap<String, CompletableDeferred<Reply>>()
+        private val answers = ConcurrentHashMap<Triple<String, String, String>, CompletableDeferred<Reply>>()
         private val closing = CompletableDeferred<Unit>()
         private val sent = AtomicLong()
         private val received = AtomicLong()
@@ -293,7 +295,7 @@ public class FakeNetwork(
             }
             if (key == null) return CompletableDeferred<Reply>().also { responder.start(from, bytes, it) }
             val claimed = CompletableDeferred<Reply>()
-            val existing = answers.putIfAbsent("$from/$type/$key", claimed)
+            val existing = answers.putIfAbsent(Triple(from, type, key), claimed)
             if (existing == null) responder.start(from, bytes, claimed)
             return existing ?: claimed
         }
@@ -322,10 +324,10 @@ public class FakeNetwork(
                     } ?: return
                     try {
                         handler(from, next)
-                    } catch (cancelled: CancellationException) {
-                        synchronized(waiting) { waiting.remove(from) }
-                        throw cancelled
                     } catch (error: Exception) {
+                        // A handler's own withTimeout fails that message only, as on a server; the scope closing ends the drain.
+                        if (!currentCoroutineContext().isActive) synchronized(waiting) { waiting.remove(from) }
+                        currentCoroutineContext().ensureActive()
                         thrown += error
                     }
                 }
@@ -345,10 +347,9 @@ public class FakeNetwork(
                 scope.launch {
                     try {
                         answer.complete(reply(handler(from, request)))
-                    } catch (cancelled: CancellationException) {
-                        answer.complete(Reply.Failed("the handler was cancelled"))
-                        throw cancelled
                     } catch (error: Exception) {
+                        if (!currentCoroutineContext().isActive) answer.complete(Reply.Failed("the handler was cancelled"))
+                        currentCoroutineContext().ensureActive()
                         thrown += error
                         answer.complete(Reply.Failed(SculkFailure.OperationFailed("answer ${type.id}", error).describe()))
                     }

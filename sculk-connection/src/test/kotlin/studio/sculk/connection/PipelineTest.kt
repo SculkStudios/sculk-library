@@ -1,11 +1,18 @@
 package studio.sculk.connection
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import net.kyori.adventure.text.Component
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -87,6 +94,46 @@ class PipelineTest {
     }
 
     @Test
+    fun `a gate or preload whose own timeout fires counts as failed, so it refuses unless told to allow`() = runBlocking {
+        val bans = login.gate("bans") {
+            withTimeout(10.milliseconds) { delay(5.seconds) }
+            LoginDecision.Allow
+        }
+        assertInstanceOf(LoginDecision.Deny::class.java, login.admit(connection()))
+        bans.close()
+        val rank = login.preload(PreloadKey<String>("rank")) { withTimeout(10.milliseconds) { awaitCancellation() } }
+        assertInstanceOf(LoginDecision.Deny::class.java, login.admit(connection()))
+        rank.close()
+        login.gate("hints", onFailure = OnFailure.Allow) { withTimeout(10.milliseconds) { awaitCancellation() } }
+        assertEquals(LoginDecision.Allow, login.admit(connection()))
+        assertTrue(logged.any { "'bans'" in it && "refusing" in it }, "$logged")
+    }
+
+    @Test
+    fun `a step whose own timeout fires disconnects the player`(): Unit = runBlocking {
+        val steps = StepPipeline(scope, Dispatchers.IO, log, StepPhase.CONFIGURATION)
+        steps.step("rules") { withTimeout(10.milliseconds) { awaitCancellation() } }
+        assertInstanceOf(StepResult.Disconnect::class.java, steps.run(player()))
+    }
+
+    @Test
+    fun `a login cancelled while a gate runs releases what was preloaded, once`() = runBlocking {
+        val released = CopyOnWriteArrayList<String>()
+        val reached = CompletableDeferred<Unit>()
+        login.preload(PreloadKey<String>("profile") { released += it }) { "profile" }
+        login.gate("slow", timeout = 10.seconds) {
+            reached.complete(Unit)
+            awaitCancellation()
+        }
+        val admitting = scope.async { login.admit(connection()) }
+        reached.await()
+        admitting.cancelAndJoin()
+        login.releaseAll()
+        assertEquals(listOf("profile"), released)
+        assertEquals(0, login.heldCount)
+    }
+
+    @Test
     fun `the first refusing preload decides without waiting for slower ones and their values are released`() = runBlocking {
         val released = CopyOnWriteArrayList<String>()
         login.preload(PreloadKey<String>("quick"), timeout = 100.milliseconds) {
@@ -103,6 +150,25 @@ class PipelineTest {
         assertTrue(tookMillis < 500, "refused after $tookMillis ms")
         delay(900)
         assertEquals(listOf("slow value"), released)
+    }
+
+    @Test
+    fun `a value whose load is cancelled between returning it and finishing is released, once`() = runBlocking {
+        val released = CopyOnWriteArrayList<String>()
+        val returning = CompletableDeferred<Unit>()
+        login.preload(PreloadKey<String>("profile") { released += it }, timeout = 10.seconds) {
+            // The load's job waits for this child, so it is still unfinished once the value is out.
+            CoroutineScope(currentCoroutineContext()).launch { awaitCancellation() }
+            returning.complete(Unit)
+            "profile"
+        }
+        val admitting = scope.async { login.admit(connection()) }
+        returning.await()
+        delay(50)
+        admitting.cancelAndJoin()
+        assertEquals(listOf("profile"), released)
+        login.releaseAll()
+        assertEquals(listOf("profile"), released)
     }
 
     @Test
@@ -157,6 +223,29 @@ class PipelineTest {
         login.closed(steve)
         assertEquals(listOf("login 1", "login 2"), released)
         assertEquals(0, login.heldCount)
+    }
+
+    @Test
+    fun `a second login refused while the player is online releases only what it loaded itself`() = runBlocking {
+        val released = CopyOnWriteArrayList<String>()
+        val logins = AtomicInteger()
+        val profile = PreloadKey<String>("profile") { released += it }
+        login.preload(profile) { "login ${logins.incrementAndGet()}" }
+        login.admit(connection())
+        login.joined(steve)
+
+        // Let in here, then refused by the server, which is full; the first session plays on.
+        login.admit(connection())
+        login.closed(steve, online = true)
+        assertEquals(listOf("login 2"), released)
+        assertEquals("login 1", login.preloaded(steve, profile))
+
+        // Refused before this pipeline let it in, so nothing of it is held.
+        login.closed(steve, online = true)
+        assertEquals("login 1", login.preloaded(steve, profile))
+
+        login.closed(steve)
+        assertEquals(listOf("login 2", "login 1"), released)
     }
 
     @Test

@@ -1,6 +1,7 @@
 package studio.sculk.region
 
 import org.bukkit.entity.Player
+import org.bukkit.event.player.PlayerMoveEvent
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.diagnostics.HandlerSnapshot
@@ -13,6 +14,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.floor
 import kotlin.reflect.KClass
 
 /** Why a player entered or left a region. Only a move or a teleport can be refused; the rest have already happened. */
@@ -192,9 +194,30 @@ internal class CrossingEvents(
  * on that player's thread, where the platform delivers their events; any thread may read it.
  */
 internal class CrossingTracker(private val index: RegionIndex, private val events: CrossingEvents) {
-    private class State(@Volatile var world: WorldKey, @Volatile var regions: RegionSet)
+    private class State(@Volatile var world: WorldKey, @Volatile var regions: RegionSet) {
+        var generation = 0L
+    }
+
+    private class Destination(val world: WorldKey, val x: Double, val y: Double, val z: Double) {
+        fun isSameBlock(other: Destination): Boolean =
+            world == other.world && floor(x) == floor(other.x) && floor(y) == floor(other.y) && floor(z) == floor(other.z)
+    }
+
+    /** A move the server may still drop, and what it changes for a player in [before]. */
+    private class Proposal(
+        val to: Destination,
+        val cause: CrossingCause,
+        val generation: Long,
+        val revision: Any,
+        val before: RegionSet,
+        val after: RegionSet,
+        var crossings: List<RegionCrossing>,
+    ) {
+        var allowed: Boolean? = null
+    }
 
     private val players = ConcurrentHashMap<UUID, State>()
+    private val proposals = ConcurrentHashMap<PlayerMoveEvent, Proposal>()
 
     fun regions(player: UUID): RegionSet = players[player]?.regions ?: RegionSet.EMPTY
 
@@ -205,31 +228,126 @@ internal class CrossingTracker(private val index: RegionIndex, private val event
      * the order the player was in them, then entering. Returns false, changing nothing, when a handler
      * refused a crossing. On [CrossingCause.QUIT] the player leaves everything and is forgotten.
      */
-    fun update(player: Player, world: WorldKey, x: Double, y: Double, z: Double, cause: CrossingCause): Boolean {
-        val id = player.uniqueId
-        val state = players[id]
-        val before = state?.regions ?: RegionSet.EMPTY
-        val after = if (cause == CrossingCause.QUIT) RegionSet.EMPTY else index.at(world, x, y, z)
-        val crossings = ArrayList<RegionCrossing>(0)
-        before.forEach { if (!after.contains(it.name)) crossings += RegionLeft(player, it, cause, world, x, y, z) }
-        after.forEach { if (!before.contains(it.name)) crossings += RegionEntered(player, it, cause, world, x, y, z) }
-        for (crossing in crossings) {
-            events.decide(crossing)
-            if (crossing.isCancelled) return false
+    fun update(player: Player, world: WorldKey, x: Double, y: Double, z: Double, cause: CrossingCause, onCommit: () -> Unit = {}): Boolean {
+        val proposal = proposal(player, Destination(world, x, y, z), cause)
+        return decide(proposal) && finish(player, proposal, onCommit)
+    }
+
+    /**
+     * Asks the handlers about a move that other plugins can still refuse or redirect; false when one
+     * refused it. The player's regions change, and observers hear of it, only with [settle].
+     */
+    fun propose(event: PlayerMoveEvent, world: WorldKey, x: Double, y: Double, z: Double, cause: CrossingCause): Boolean {
+        val proposal = proposal(event.player, Destination(world, x, y, z), cause)
+        proposals[event] = proposal
+        // Even a cancelled walk can be reinstated after HIGHEST or superseded by a nested teleport.
+        return event.isCancelled || decide(proposal).also { proposal.allowed = it }
+    }
+
+    /** Returns false only when a crossing refuses the final destination. */
+    fun settle(event: PlayerMoveEvent, world: WorldKey, x: Double, y: Double, z: Double, cause: CrossingCause): Boolean {
+        val player = event.player
+        val proposed = proposals.remove(event) ?: return update(player, world, x, y, z, cause)
+        val to = Destination(world, x, y, z)
+        if (!proposed.to.isSameBlock(to)) {
+            return cause == CrossingCause.MOVE || update(player, world, x, y, z, cause)
         }
-        when {
-            cause == CrossingCause.QUIT -> players.remove(id)
+        return when (proposed.allowed) {
+            true -> finish(player, proposed)
 
-            state == null -> players[id] = State(world, after)
+            false -> false
 
-            else -> {
-                state.world = world
-                state.regions = after
+            null -> {
+                val superseded = cause == CrossingCause.MOVE && proposed.generation != (players[player.uniqueId]?.generation ?: 0L)
+                superseded || update(player, world, x, y, z, cause)
             }
         }
-        crossings.forEach(events::observe)
+    }
+
+    /** Cancelling a nested event leaves the enclosing event's decision intact. */
+    fun withdraw(event: PlayerMoveEvent) {
+        proposals.remove(event)
+    }
+
+    fun clear() {
+        players.clear()
+        proposals.clear()
+    }
+
+    private fun proposal(player: Player, to: Destination, cause: CrossingCause): Proposal {
+        val state = players[player.uniqueId]
+        val before = state?.regions ?: RegionSet.EMPTY
+        val revision = index.revision
+        val after = if (cause == CrossingCause.QUIT) RegionSet.EMPTY else index.at(to.world, to.x, to.y, to.z)
+        return Proposal(to, cause, state?.generation ?: 0L, revision, before, after, crossings(player, to, cause, before, after))
+    }
+
+    private fun finish(player: Player, proposed: Proposal, onCommit: () -> Unit = {}): Boolean {
+        var move = proposed
+        // A new decision may itself change the index or move the player.
+        while (true) {
+            val state = players[player.uniqueId]
+            val superseded = move.generation != (state?.generation ?: 0L)
+            if (superseded && move.cause == CrossingCause.MOVE) return true
+            if (!superseded && move.revision === index.revision && move.before === (state?.regions ?: RegionSet.EMPTY)) break
+            val previous = move.crossings.associateBy { it.region.name }
+            move = proposal(player, move.to, move.cause)
+            move.crossings = move.crossings.map { crossing ->
+                val earlier = previous[crossing.region.name]
+                if (earlier != null && earlier::class == crossing::class && earlier.region == crossing.region) {
+                    earlier
+                } else {
+                    events.decide(crossing)
+                    if (crossing.isCancelled) return false
+                    crossing
+                }
+            }
+        }
+        commit(player, move)
+        onCommit()
+        move.crossings.forEach(events::observe)
         return true
     }
 
-    fun clear(): Unit = players.clear()
+    private fun crossings(
+        player: Player,
+        to: Destination,
+        cause: CrossingCause,
+        before: RegionSet,
+        after: RegionSet,
+    ): List<RegionCrossing> {
+        if (before.hasSameNames(after)) return emptyList()
+        val crossings = ArrayList<RegionCrossing>()
+        val staying = after.nameCheck()
+        val known = before.nameCheck()
+        before.forEach { if (!staying(it.name)) crossings += RegionLeft(player, it, cause, to.world, to.x, to.y, to.z) }
+        after.forEach { if (!known(it.name)) crossings += RegionEntered(player, it, cause, to.world, to.x, to.y, to.z) }
+        return crossings
+    }
+
+    private fun RegionSet.hasSameNames(other: RegionSet): Boolean = size == other.size && indices.all { this[it].name == other[it].name }
+
+    // Region priorities can change between snapshots, so matching names need not be in the same order.
+    private fun RegionSet.nameCheck(): (String) -> Boolean {
+        if (size <= 1) return { name -> name in this }
+        val names = mapTo(HashSet()) { it.name }
+        return { name -> name in names }
+    }
+
+    private fun decide(proposal: Proposal): Boolean = proposal.crossings.all { crossing ->
+        events.decide(crossing)
+        !crossing.isCancelled
+    }
+
+    private fun commit(player: Player, move: Proposal) {
+        val id = player.uniqueId
+        if (move.cause == CrossingCause.QUIT) {
+            players.remove(id)
+        } else {
+            val state = players.getOrPut(id) { State(move.to.world, move.after) }
+            state.world = move.to.world
+            state.regions = move.after
+            if (move.cause != CrossingCause.REGIONS_CHANGED) state.generation++
+        }
+    }
 }

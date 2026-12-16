@@ -11,16 +11,35 @@ back, `/warps` opens a menu of every warp, a sidebar shows how many there are, a
 restart in an SQLite file. Each step lists every file it changes, in full, with its imports, and every
 step compiles: the build checks each one against Sculk.
 
-You need the project from [Create a project](/start/new-project/). The plugin runs unchanged on Paper,
-Folia and Canvas.
+You need Gradle 9.7 or newer, once, to generate the project
+([how to install it](/start/new-project/)). The plugin runs unchanged on Paper, Folia and Canvas, except for
+the sidebar: step 5 says what Folia lacks for it.
 
 ## 1. Generate the project
 
-Generate it with the modules this page uses:
+In a new, empty directory, write one settings file that applies the generator:
+
+```kotlin title="settings.gradle.kts"
+pluginManagement {
+    repositories {
+        mavenCentral() // studio.sculk.init
+        gradlePluginPortal()
+    }
+}
+
+plugins {
+    id("studio.sculk.init") version "6.4.0"
+}
+```
+
+Then generate the project, which replaces that file, with the modules this page uses:
 
 ```sh long-lines
-gradle sculkInit --name=Warps --group=com.example --modules=config,inventory,items,presentation,placeholders,world,data-sqlite
+gradle sculkInit --name=Warps --group=com.example --platform=folia --modules=config,inventory,items,presentation,placeholders,world,data-sqlite
 ```
+
+`--platform=folia` declares the plugin `folia-supported`, without which Folia and Canvas refuse to load it;
+on Paper it changes nothing.
 
 Make two changes to the generated `build.gradle.kts`. Add the serialization compiler plugin beside
 `kotlin("jvm")`: `sculkInit` leaves it out because only a plugin that stores its own classes needs it,
@@ -34,7 +53,7 @@ plugins {
     kotlin("jvm") version "2.5.0"
     // The same version as kotlin("jvm").
     kotlin("plugin.serialization") version "2.5.0"
-    id("studio.sculk") version "6.3.0"
+    id("studio.sculk") version "6.4.0"
 }
 
 sculk {
@@ -44,8 +63,8 @@ sculk {
 ```
 
 The generator wrote a plugin class that registers one command, and a test for that command. You will
-replace both files below, so delete the test now,
-`src/test/kotlin/com/example/warps/CommandsTest.kt`; it tests the `hello` command that step 2 removes:
+replace all three, so delete the test now, `src/test/kotlin/com/example/warps/CommandsTest.kt`: it tests
+the `hello` command that step 2 removes, and step 8 writes one for `/setwarp`. The two others:
 
 ```kotlin title="src/main/kotlin/com/example/warps/WarpsPlugin.kt" group=first-plugin
 package com.example.warps
@@ -372,7 +391,10 @@ fun warpMenu(
             entries = warps.all(),
             page = state.page,
             icon = { warp ->
-                item(Material.ENDER_PEARL) { name = "<white>${warp.name}" }
+                item(Material.ENDER_PEARL) {
+                    name = "<white><name>"
+                    value("name", warp.name)
+                }
             },
         ) { warp ->
             close()
@@ -390,27 +412,25 @@ fun warpMenu(
 }
 ```
 
-An icon's `name` is a MiniMessage template. Putting `warp.name` into it is safe here only because
-`/setwarp` accepts nothing but `a-z`, digits, `_` and `-`; never put free text a player typed into a
-template. A click handler is not a `suspend` function, so the teleport is launched in the plugin's scope.
+An icon's `name` is a MiniMessage template, and `value` fills `<name>` as plain text, the way `reply` does. A
+click handler is not a `suspend` function, so the teleport is launched in the plugin's scope.
 
-`/warps` opens the menu. `Menus` is created once and closes every open menu when the plugin disables:
+`/warps` opens the menu. The commands are handed a function that opens it, so a test can build them without a
+server. `Menus` is created once and closes every open menu when the plugin disables:
 
 ```kotlin title="src/main/kotlin/com/example/warps/Commands.kt" group=first-plugin
 package com.example.warps
 
+import org.bukkit.entity.Player
 import studio.sculk.command.CommandSpec
 import studio.sculk.command.command
 import studio.sculk.command.paper.player
 import studio.sculk.getOrElse
-import studio.sculk.inventory.MenuSpec
-import studio.sculk.inventory.Menus
 import studio.sculk.paper.teleportTo
 
 class WarpCommands(
     private val warps: Warps,
-    private val menus: Menus,
-    private val menu: MenuSpec<WarpPage>,
+    private val openMenu: (Player) -> Unit,
     private val settings: () -> Settings,
 ) {
     private val setWarp: CommandSpec = command("setwarp") {
@@ -454,7 +474,7 @@ class WarpCommands(
 
     private val list: CommandSpec = command("warps") {
         description = "Browse every warp"
-        player { menus.show(player, menu, WarpPage()) }
+        player { openMenu(player) }
     }
 
     val all: List<CommandSpec> = listOf(setWarp, warp, list)
@@ -478,7 +498,11 @@ class WarpsPlugin : SculkPaperPlugin() {
         val warps = Warps()
         val menu = warpMenu(warps, sculk.scope) { settings.value }
         val menus = Menus(sculk)
-        val commands = WarpCommands(warps, menus, menu) { settings.value }
+        val commands = WarpCommands(
+            warps,
+            openMenu = { menus.show(it, menu, WarpPage()) },
+            settings = { settings.value },
+        )
         sculk.commands().register(*commands.all.toTypedArray())
     }
 }
@@ -546,7 +570,11 @@ class WarpsPlugin : SculkPaperPlugin() {
         val warps = Warps()
         val menu = warpMenu(warps, sculk.scope) { settings.value }
         val menus = Menus(sculk)
-        val commands = WarpCommands(warps, menus, menu) { settings.value }
+        val commands = WarpCommands(
+            warps,
+            openMenu = { menus.show(it, menu, WarpPage()) },
+            settings = { settings.value },
+        )
         sculk.commands().register(*commands.all.toTypedArray())
 
         val placeholders = PlaceholderRegistry(sculk.scope)
@@ -618,9 +646,9 @@ data class Warp(
 }
 ```
 
-`Warps` loads every warp once when the plugin starts, answers reads from memory, and writes through to
-the database. A failed write leaves memory unchanged and returns the failure, which `/setwarp` already
-shows to the player:
+`Warps` starts empty. `open` loads every saved warp, after which reads are answered from memory and `save`
+writes through to the database. A failed write leaves memory unchanged and returns the failure, which
+`/setwarp` already shows to the player:
 
 ```kotlin title="src/main/kotlin/com/example/warps/Warps.kt" group=first-plugin
 package com.example.warps
@@ -635,12 +663,18 @@ import studio.sculk.onSuccess
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
-class Warps private constructor(
-    private val table: Repository<Warp, String>,
-    saved: List<Warp>,
-) {
-    private val warps = ConcurrentHashMap(saved.associateBy { it.name })
+class Warps {
+    private val warps = ConcurrentHashMap<String, Warp>()
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
+    private lateinit var table: Repository<Warp, String>
+
+    /** Loads the saved warps. Call it once, before anything saves a warp. */
+    suspend fun open(database: Database): SculkResult<Unit> =
+        database
+            .repository<Warp, String>("warps")
+            .onSuccess { table = it }
+            .flatMap { it.findAll() }
+            .map { saved -> warps.putAll(saved.associateBy { it.name }) }
 
     fun all(): List<Warp> = warps.values.sortedBy { it.name }
 
@@ -655,21 +689,18 @@ class Warps private constructor(
             warps[warp.name] = warp
             listeners.forEach { it() }
         }
-
-    companion object {
-        suspend fun open(database: Database): SculkResult<Warps> =
-            database
-                .repository<Warp, String>("warps")
-                .flatMap { table ->
-                    table.findAll().map { saved -> Warps(table, saved) }
-                }
-    }
 }
 ```
+
+Opening a database suspends `start()`, and the plugin has to register its commands before that: Paper
+takes commands only until `start()` first suspends. A `CommandGate` holds them back meanwhile.
+`gated(starting)` registers a command that answers "The plugin is still starting" until
+`starting.open()` says the warps are loaded:
 
 ```kotlin title="src/main/kotlin/com/example/warps/WarpsPlugin.kt" group=first-plugin
 package com.example.warps
 
+import studio.sculk.command.CommandGate
 import studio.sculk.command.paper.commands
 import studio.sculk.config.SculkConfig
 import studio.sculk.data.Database
@@ -688,14 +719,24 @@ class WarpsPlugin : SculkPaperPlugin() {
         val settings = SculkConfig
             .load<Settings>(dataPath.resolve("config.yml"))
             .getOrThrow()
+        val warps = Warps()
+        val menu = warpMenu(warps, sculk.scope) { settings.value }
+        val menus = Menus(sculk)
+        val commands = WarpCommands(
+            warps,
+            openMenu = { menus.show(it, menu, WarpPage()) },
+            settings = { settings.value },
+        )
+        val starting = CommandGate()
+        sculk.commands().register(
+            *commands.all.map { it.gated(starting) }.toTypedArray(),
+        )
+
         val database = Database
             .open(sculk.scope, Sqlite.file(dataPath.resolve("warps.db")))
             .getOrThrow()
-        val warps = Warps.open(database).getOrThrow()
-        val menu = warpMenu(warps, sculk.scope) { settings.value }
-        val menus = Menus(sculk)
-        val commands = WarpCommands(warps, menus, menu) { settings.value }
-        sculk.commands().register(*commands.all.toTypedArray())
+        warps.open(database).getOrThrow()
+        starting.open()
 
         val placeholders = PlaceholderRegistry(sculk.scope)
         val count = placeholders.global(
@@ -725,7 +766,9 @@ class WarpsPlugin : SculkPaperPlugin() {
 </Aside>
 
 The database belongs to `sculk.scope` and closes with the plugin. Every query runs on the database's own
-threads and `save` suspends until it is done, so `/setwarp` never blocks the server while it writes.
+threads and `save` suspends until it is done, so `/setwarp` never blocks the server while it writes. Do the
+same whenever a command needs something that is not there at once:
+[commands that wait for startup](/guides/commands/#commands-that-wait-for-start) has the details.
 
 ## 7. Reload the config without a restart
 
@@ -737,19 +780,17 @@ to fix. Give the commands the `ConfigFile` itself and add `/warps reload`:
 ```kotlin title="src/main/kotlin/com/example/warps/Commands.kt" group=first-plugin
 package com.example.warps
 
+import org.bukkit.entity.Player
 import studio.sculk.command.CommandSpec
 import studio.sculk.command.command
 import studio.sculk.command.paper.player
 import studio.sculk.config.ConfigFile
 import studio.sculk.getOrElse
-import studio.sculk.inventory.MenuSpec
-import studio.sculk.inventory.Menus
 import studio.sculk.paper.teleportTo
 
 class WarpCommands(
     private val warps: Warps,
-    private val menus: Menus,
-    private val menu: MenuSpec<WarpPage>,
+    private val openMenu: (Player) -> Unit,
     private val settings: ConfigFile<Settings>,
 ) {
     private val setWarp: CommandSpec = command("setwarp") {
@@ -793,7 +834,7 @@ class WarpCommands(
 
     private val list: CommandSpec = command("warps") {
         description = "Browse every warp"
-        player { menus.show(player, menu, WarpPage()) }
+        player { openMenu(player) }
         literal("reload") {
             description = "Reload config.yml"
             permission = "warps.reload"
@@ -813,12 +854,13 @@ class WarpCommands(
 }
 ```
 
-In `WarpsPlugin.kt`, the one line that builds the commands changes; the menu still reads
+In `WarpsPlugin.kt`, only the `settings` the commands are given change; the menu still reads
 `{ settings.value }`, so its next title follows the file too:
 
 ```kotlin title="src/main/kotlin/com/example/warps/WarpsPlugin.kt" group=first-plugin
 package com.example.warps
 
+import studio.sculk.command.CommandGate
 import studio.sculk.command.paper.commands
 import studio.sculk.config.SculkConfig
 import studio.sculk.data.Database
@@ -837,14 +879,24 @@ class WarpsPlugin : SculkPaperPlugin() {
         val settings = SculkConfig
             .load<Settings>(dataPath.resolve("config.yml"))
             .getOrThrow()
+        val warps = Warps()
+        val menu = warpMenu(warps, sculk.scope) { settings.value }
+        val menus = Menus(sculk)
+        val commands = WarpCommands(
+            warps,
+            openMenu = { menus.show(it, menu, WarpPage()) },
+            settings = settings,
+        )
+        val starting = CommandGate()
+        sculk.commands().register(
+            *commands.all.map { it.gated(starting) }.toTypedArray(),
+        )
+
         val database = Database
             .open(sculk.scope, Sqlite.file(dataPath.resolve("warps.db")))
             .getOrThrow()
-        val warps = Warps.open(database).getOrThrow()
-        val menu = warpMenu(warps, sculk.scope) { settings.value }
-        val menus = Menus(sculk)
-        val commands = WarpCommands(warps, menus, menu, settings)
-        sculk.commands().register(*commands.all.toTypedArray())
+        warps.open(database).getOrThrow()
+        starting.open()
 
         val placeholders = PlaceholderRegistry(sculk.scope)
         val count = placeholders.global(
@@ -870,6 +922,70 @@ class WarpsPlugin : SculkPaperPlugin() {
 The file is read away from the server thread, but the reply is sent on the sender's thread, so a large config never
 stalls the server and the command code needs no thread switch.
 
+## 8. Test it and ship it
+
+Sculk's test kit, which the generator already added, runs commands without a server. These ones name
+Bukkit's `Player`, so the tests need the Paper API as well: add it to the `dependencies { }` block of
+`build.gradle.kts`, at the version of the `compileOnly` line there.
+
+```kotlin title="build.gradle.kts"
+dependencies {
+    testImplementation(
+        "io.papermc.paper:paper-api:1.21.4-R0.1-20250925.065901-231",
+    )
+}
+```
+
+```kotlin title="src/test/kotlin/com/example/warps/SetWarpTest.kt" group=first-plugin
+package com.example.warps
+
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import studio.sculk.command.CommandResult
+import studio.sculk.config.SculkConfig
+import studio.sculk.getOrThrow
+import studio.sculk.testkit.CommandTester
+import studio.sculk.testkit.FakeCommandSource
+import java.nio.file.Path
+
+class SetWarpTest {
+    @TempDir
+    lateinit var folder: Path
+
+    @Test
+    fun `setwarp needs its permission and a lower-case name`() = runTest {
+        val commands = WarpCommands(
+            Warps(),
+            openMenu = { },
+            settings = SculkConfig
+                .load<Settings>(folder.resolve("config.yml"))
+                .getOrThrow(),
+        )
+        val tester = CommandTester(*commands.all.toTypedArray())
+        val visitor = FakeCommandSource("Visitor")
+        val owner = FakeCommandSource("Owner", permissions = setOf("warps.set"))
+
+        tester.run(visitor, "setwarp spawn")
+            .endsAs(CommandResult.UnknownCommand::class)
+        tester.run(owner, "setwarp Spawn!")
+            .endsAs(CommandResult.InvalidArgument::class)
+    }
+}
+```
+
+What a real player does, such as the teleport, needs a real server. [Testing](/concepts/testing/) says what
+the fakes cover.
+
+```sh
+./gradlew build
+```
+
+compiles the plugin, runs the test and lets the [Doctor](/guides/doctor/) check the jar, which is
+`build/libs/warps-1.0.0.jar`. Copy it into the `plugins` folder of any Paper, Folia or Canvas server from
+1.21.4 on and restart that server. On its first start there the server downloads Sculk and Kotlin, which the
+jar names instead of carrying. `./gradlew runFolia` tries the same jar on Folia first.
+
 ## What you have
 
 | Feature | Where | Read more |
@@ -880,6 +996,7 @@ stalls the server and the command code needs no thread switch.
 | A sidebar fed by a placeholder, shown to every player who joins | `WarpsPlugin.kt` | [Scoreboards and HUD](/guides/hud/), [Placeholders](/guides/placeholders/) |
 | Saved data | `Warps.kt` | [Databases](/guides/databases/) |
 | A config reload without a restart | `Commands.kt` | [Configs](/guides/config/) |
+| A test without a server | `SetWarpTest.kt` | [Testing](/concepts/testing/) |
 
 Every piece runs on the thread that owns what it touches, which is what makes the same jar correct on
 Folia: [Threading](/concepts/execution/) explains how.

@@ -12,7 +12,8 @@ import studio.sculk.execution.SculkScope
  * Every member is called under the calling game's lock, from whichever thread changed the game:
  * it must not block, and world work for a player goes to that player's own thread. Calls for one
  * participant arrive in order: admitted, then any role changes, disconnects and reconnects, then
- * released exactly once.
+ * released exactly once. A member's next game admits them only after [released] returned for this one, and
+ * so does this one: until then a join is refused with [GameRefused.Reason.ALREADY_JOINED].
  */
 @SculkExperimental
 public interface GameHost {

@@ -84,18 +84,6 @@ internal val papi: PlaceholderApiBridge get() = unreachable()
 /** A player's stored vote count, read without the player online. */
 internal fun storedVotes(player: UUID): Int = unreachable()
 
-/** A plugin's own points, one row per player. */
-internal interface PointsTable {
-    /** Subtracts [amount] in one guarded update when the row holds that many; false when it does not. */
-    suspend fun spend(player: UUID, amount: Long): Boolean
-
-    suspend fun add(player: UUID, amount: Long)
-
-    suspend fun points(player: UUID): Long
-}
-
-internal val pointsTable: PointsTable get() = unreachable()
-
 /** A field of the entry at [rank] of a vote leaderboard for [period]. */
 internal fun topEntry(period: String, rank: Int, field: String): String = unreachable()
 

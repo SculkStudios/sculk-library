@@ -139,7 +139,8 @@ public abstract class AbstractSculkRuntime(
     private inline fun step(what: String, action: () -> Unit) {
         try {
             action()
-        } catch (failure: Exception) {
+        } catch (failure: Throwable) {
+            // An Error too: a class missing from one step must not keep the later ones from closing anything.
             log.error("$what failed; shutdown continued.", failure)
         }
     }

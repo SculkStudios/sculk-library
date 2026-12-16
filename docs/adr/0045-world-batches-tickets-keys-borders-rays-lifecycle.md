@@ -45,20 +45,24 @@ dispatch, and loading chunks before a batch edits them. Reading the jars with `j
   ADR-0034 are: they hold no state, and a fake would only restate Bukkit.
 - **Batches are partitioned by region and bounded per tick.** `Worlds.edit` groups the chunks of a
   `BlockEdits` by `SectionPosition` at the runtime's `regionShift` on Folia and Canvas, and into one
-  part on Paper. Parts run concurrently. Each part loads its chunks with `getChunkAtAsync`, with a
-  lookahead of four. It then moves to the region owning each chunk (`withContext(Region(...))`, the
-  per-chunk dispatch `THREADING.md` asked for). It holds the chunk with a ticket while it writes, and
-  writes at most `blocksPerTick` blocks before yielding a tick. The handle shows `progress` as a
-  `StateFlow` and is owned by a `ResourceScope`. Closing the handle stops the batch at the latest at
-  the end of the current tick slice, when the part yields or moves to its next chunk. `await` returns
-  the final progress, `BatchCancelled` or `OperationFailed`. A batch is not atomic: there is no undo,
-  and the docs say so.
-- **Tickets are reference-counted by Sculk.** A `TicketLedger` counts holds per (world, chunk). It
-  adds Bukkit's ticket on the first hold and removes it on the last release. It removes only tickets
-  it added, so a ticket another part of the plugin added by hand survives. `Worlds.ticket` loads
-  every chunk asynchronously first. It then adds the tickets on each chunk's owning region, which
-  avoids the synchronous load on 1.21.4. The ticket is owned by a `ResourceScope`, so it is released
-  on close and, through Paper, on disable. Areas are capped at 1024 chunks (`InvalidInput`).
+  part on Paper. A batch over more than 1,024 chunks is split on an async thread, because sorting and
+  grouping a map-sized fill would stall the tick that asked for it. Parts run concurrently. Each part
+  loads its chunks with `getChunkAtAsync`, with a lookahead of four. It then moves to the region
+  owning each chunk (`withContext(Region(...))`, the per-chunk dispatch `THREADING.md` asked for). It
+  holds the chunk with a ticket while it writes, and writes at most `blocksPerTick` blocks before
+  yielding a tick. The handle shows `progress` as a `StateFlow` and is owned by a `ResourceScope`.
+  Closing the handle stops the batch at the latest at the end of the current tick slice, when the
+  part yields or moves to its next chunk. `await` returns the final progress, `BatchCancelled` or
+  `OperationFailed`. A batch is not atomic: there is no undo, and the docs say so.
+- **Tickets are reference-counted by Sculk.** A `TicketLedger` counts holds per (world load, chunk):
+  a world loaded again under the same key is another load, so a hold from before neither counts there
+  nor releases anything there, and a batch fails once the load it began in is gone. Bukkit's ticket
+  itself belongs to `PaperRuntime.chunkTickets`, which every module that keeps a chunk loaded goes
+  through, so an NPC and a batch on one chunk never end each other's. It adds the ticket on the first
+  hold, removes it on the last release, and removes only tickets it added, so a ticket another part
+  of the plugin added by hand survives. `Worlds.ticket` loads every chunk asynchronously first. It then adds the tickets on each chunk's owning region, which avoids the
+  synchronous load on 1.21.4. The ticket is owned by a `ResourceScope`, so it is released on close
+  and, through Paper, on disable. Areas are capped at 1024 chunks (`InvalidInput`).
 - **Worlds are addressed by key; names are a fallback.** `WorldKeys.resolve(text)` accepts a key, a
   Bukkit name, a bare key in the `minecraft` namespace, and the pre-26 default folder names
   (`world_nether`, `world_the_end`), in that order. Configurations written for either layout

@@ -76,8 +76,9 @@ public interface Entities {
     /**
      * Puts [modifier] on [entity]'s [attribute] until the returned handle closes, [scope] closes, the
      * player leaves, or the entity leaves the world. The modifier is transient, so Minecraft never
-     * saves it; a modifier already there under the same key is replaced. Call from a coroutine in a
-     * Sculk scope, on any thread: it is added and removed on the thread that owns [entity].
+     * saves it; a modifier already there under the same key is replaced, and the handle that added it
+     * ends. Call from a coroutine in a Sculk scope, on any thread: it is added and removed on the
+     * thread that owns [entity].
      *
      * Fails with [SculkFailure.UnsupportedCapability] for an attribute the server does not have, and
      * [SculkFailure.InvalidInput] when [entity] is gone. Throws [IllegalStateException] for a closed [scope].

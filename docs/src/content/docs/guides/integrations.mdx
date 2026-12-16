@@ -160,12 +160,14 @@ sculk.scope.launch {
 VaultUnlocked providers that offer an async API are awaited. Every other provider call runs on the
 global context, which is what providers expect and what keeps them safe on Folia. A provider's
 refusal comes back as an `EconomyFailure` carrying its reason. On the legacy API, `transfer`
-withdraws, deposits and refunds the withdrawal if the deposit fails. `economy.api` says which API is
+withdraws, deposits and refunds the withdrawal if the deposit is refused. `economy.api` says which API is
 in use; pass `EconomyApi.VAULT` or `VAULT_UNLOCKED` to require one.
 
 A provider that has not answered within `providerTimeout` (30 s) fails the call with
-`SculkFailure.Timeout`. The outcome is then unknown, since the provider may still apply it, so a
-legacy `transfer` whose deposit timed out is not refunded; check the balances before retrying.
+`SculkFailure.Timeout`, and one that threw fails it with `SculkFailure.OperationFailed`. The outcome of a
+money call is then unknown, since the provider may have applied it or may still do so; only an
+`EconomyFailure` says it was refused. So a legacy `transfer` whose deposit timed out or threw is not
+refunded: it fails with a hint naming both accounts and the amount. Check the balances before retrying.
 
 Money calls complete and report. Once `deposit`, `withdraw` or `transfer` starts, it runs to the end
 even if the coroutine that called it is cancelled, for example because the player quit, and it
@@ -180,23 +182,63 @@ then enter the player's context to hand over what they bought. If that context r
 one you name. It withdraws the price from `ExecutionContext.Async`, runs the delivery on the player's
 own thread, and deposits the price back when the player is gone before it runs or the delivery throws:
 
-```kotlin
-val economy = economy(sculk).getOrThrow()
-sculk.scope.launch {
-    val bought = economy.toBalance().purchase(player, price) {
-        player.inventory.addItem(ItemStack(Material.DIAMOND_SWORD))
-    }
-    if (bought is UndeliveredPurchase<*> && !bought.refunded) {
-        sculk.log.error(bought.message, bought.cause)
+```kotlin title="src/main/kotlin/com/example/shop/SwordShop.kt" group=shop
+package com.example.shop
+
+import org.bukkit.Material
+import org.bukkit.entity.Player
+import studio.sculk.SculkFailure
+import studio.sculk.economy.UndeliveredPurchase
+import studio.sculk.item.Inventories
+import studio.sculk.item.item
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.purchase
+import studio.sculk.text.send
+import studio.sculk.vault.Economy
+import studio.sculk.vault.EconomyFailure
+import studio.sculk.vault.toBalance
+import java.math.BigDecimal
+
+class SwordShop(
+    private val sculk: PaperRuntime,
+    private val economy: Economy,
+) {
+    private val sword = item(Material.DIAMOND_SWORD)
+
+    /** Call it from a coroutine, such as a command's body. */
+    suspend fun sell(buyer: Player, price: BigDecimal) {
+        val bought = economy.toBalance().purchase(buyer, price) {
+            Inventories.give(buyer, sword)
+        }
+        when {
+            bought is EconomyFailure -> buyer.send(
+                "<danger>You cannot pay <price>: <reason>",
+                "price" to price,
+                "reason" to bought.reason,
+            )
+            bought is UndeliveredPurchase<*> && bought.refunded -> Unit
+            bought is SculkFailure ->
+                sculk.log.error(bought.message, bought.cause)
+        }
     }
 }
 ```
+
+**Hand items over with `Inventories.give`.** It drops at the player's feet what does not fit, as `/give`
+does. `player.inventory.addItem` does not: it returns what did not fit, and a delivery that ignores the
+answer takes the money and destroys the item when the inventory is full. To refuse the sale instead, hand
+over a single item with `Inventories.tryGive` and throw when it returns 0: nothing was given, and the
+price goes back.
 
 A refused withdrawal comes back as the provider's failure, and nothing is delivered. A delivery that
 did not happen comes back as an `UndeliveredPurchase`, whose `refund` says whether the money went back;
 a refund the provider refused leaves the player charged, so log it. The delivery block does not
 suspend, so it either runs whole or not at all. Once it has started nothing is refunded, even if the
 calling coroutine is cancelled. A purchase is never both delivered and refunded.
+
+A coroutine cancelled before the delivery gets the money back and stays cancelled, so there is no result
+to say when that refund failed. The failure goes to the scope's failure handler instead, which writes the
+account and the price to your plugin's log, and is suppressed on the cancellation.
 
 A withdrawal whose answer came back after the caller's own context was gone, such as a caller running
 on a player who left while the provider worked, is still known: the purchase goes on and refunds it
@@ -209,36 +251,91 @@ the money was taken is unknown, so nothing is refunded. Log it and check the bal
 The same flow works for anything players spend: a plugin's own coins, tokens or vote points. Implement
 `Balance` (`studio.sculk.economy`, in `sculk-coroutines`, so it never brings Vault) over your own table,
 with the amount type your ledger keeps, and call `purchase` on it: with a `Player`, as above, or with
-the account's UUID and the `EntityRef` whose thread delivers, from a service that holds no `Player`:
+the account's UUID and the `EntityRef` whose thread delivers, from a service that holds no `Player`. Both
+calls refuse zero and less: a withdrawal of -30 from a table that subtracts would add 30 points.
 
-```kotlin
+```kotlin title="src/main/kotlin/com/example/shop/VotePoints.kt" group=shop
+package com.example.shop
+
+import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
+import studio.sculk.economy.Balance
+import studio.sculk.economy.InsufficientFunds
+import java.util.UUID
+
+/** Your own storage, one row per player. */
+interface PointsTable {
+    /** Subtracts in one guarded update; false when the row holds fewer. */
+    suspend fun spend(player: UUID, amount: Long): Boolean
+
+    suspend fun add(player: UUID, amount: Long)
+
+    suspend fun points(player: UUID): Long
+}
+
 class VotePoints(private val table: PointsTable) : Balance<Long> {
     override suspend fun withdraw(
         account: UUID,
         amount: Long,
-    ): SculkResult<Long?> =
-        if (table.spend(account, amount)) {
-            SculkResult.success(null)
-        } else {
-            InsufficientFunds(account, amount, table.points(account))
-        }
+    ): SculkResult<Long?> {
+        if (amount <= 0) return notPositive(amount)
+        if (table.spend(account, amount)) return SculkResult.success(null)
+        return InsufficientFunds(account, amount, table.points(account))
+    }
 
     override suspend fun deposit(
         account: UUID,
         amount: Long,
     ): SculkResult<Long?> {
+        if (amount <= 0) return notPositive(amount)
         table.add(account, amount)
         return SculkResult.success(null)
     }
-}
 
-val points = VotePoints(pointsTable)
-sculk.scope.launch {
-    val bought = points.purchase(player.uniqueId, player.ref, price = 30L) {
-        player.inventory.addItem(ItemStack(Material.DIAMOND))
+    private fun notPositive(amount: Long) =
+        SculkFailure.InvalidInput("Amount", "a positive amount", "$amount")
+}
+```
+
+```kotlin title="src/main/kotlin/com/example/shop/DiamondShop.kt" group=shop
+package com.example.shop
+
+import org.bukkit.Material
+import org.bukkit.entity.Player
+import studio.sculk.SculkFailure
+import studio.sculk.economy.InsufficientFunds
+import studio.sculk.economy.UndeliveredPurchase
+import studio.sculk.economy.purchase
+import studio.sculk.item.Inventories
+import studio.sculk.item.item
+import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.ref
+import studio.sculk.text.send
+
+class DiamondShop(
+    private val sculk: PaperRuntime,
+    private val points: VotePoints,
+) {
+    private val diamond = item(Material.DIAMOND)
+
+    suspend fun sell(buyer: Player) {
+        val bought = points.purchase(buyer.uniqueId, buyer.ref, PRICE) {
+            Inventories.give(buyer, diamond)
+        }
+        when {
+            bought is InsufficientFunds<*> -> buyer.send(
+                "<danger>A diamond costs <price> points; you have <held>.",
+                "price" to PRICE,
+                "held" to bought.available,
+            )
+            bought is UndeliveredPurchase<*> && bought.refunded -> Unit
+            bought is SculkFailure ->
+                sculk.log.error(bought.message, bought.cause)
+        }
     }
-    if (bought is UndeliveredPurchase<*> && !bought.refunded) {
-        sculk.log.error(bought.message, bought.cause)
+
+    private companion object {
+        const val PRICE = 30L
     }
 }
 ```
@@ -288,7 +385,8 @@ Nothing is paid twice, and a purchase is never both delivered and refunded. The 
 cancelling the coroutine never cuts it off. The delivery runs at most once, after a charge that
 succeeded, and cancelling the coroutine does not stop it either. The refund runs at most once, and
 only when the purchase knows nothing was delivered: the delivery returned a failure or threw, which
-comes back as an `UndeliveredPurchase`, or the coroutine was cancelled before the delivery started.
+comes back as an `UndeliveredPurchase`, or the coroutine was cancelled before the delivery started. A
+refund that fails after a cancellation is logged through the scope's failure handler with the receipt.
 So write the delivery to hand over everything or nothing, and return a failure only when it handed
 over nothing.
 
@@ -337,6 +435,18 @@ value by default: a nickname of `<click:run_command:'/op Eve'>Eve` reaches them 
 Pass `ExportEscaping.NONE` only for a namespace whose values no player writes and whose readers never
 parse MiniMessage: with escaping on, a plugin that shows the raw string shows the backslashes too.
 
+When single values are MiniMessage on purpose, such as a title for chat plugins that parse it, name those
+placeholders and keep the rest escaped. No player may write any part of such a value:
+
+```kotlin
+papi.export(
+    placeholders,
+    "daisyvotes",
+    ignoreCase = false,
+    unescaped = setOf("title_mini"),
+).getOrThrow()
+```
+
 ### Keeping PlaceholderAPI names
 
 A plugin moving to Sculk keeps the names servers already put in their scoreboards, holograms and
@@ -381,8 +491,22 @@ other than `_` and `:`, so a value with an underscore, `all_time` here, gets its
 out, listed before the general one. A registered name always wins; then the aliases are tried in
 order, and a name none answers is left for PlaceholderAPI to show as written.
 
+When the values come from a file and may hold underscores, write that hole as `{hole+}`. The rest of the
+name decides where it ends, so a name has at most one:
+
+```kotlin
+// %daisyvotes_goal_big_one_votes% asks for the goal big_one
+PlaceholderAlias("goal_{id+}_votes", "goal:{id}:votes")
+```
+
+Names match exactly by default. Pass `ignoreCase = true` to `export` for older scoreboards that
+use mixed case. This also applies to literal parts of aliases. Arguments and text captured by
+alias holes keep their original case. The export namespace must still contain only lower-case
+ASCII letters, digits or hyphens, with at least one character.
+
 A plugin whose old expansion answered those cases itself keeps that output with two fallbacks.
-`unknown` gets what followed `daisyvotes_` when no name or alias matches it, and `noAudience` gets
+`unknown` gets what followed `daisyvotes_` when no name or alias matches it or a matched
+placeholder refuses its arguments. `noAudience` gets
 the key of an audience placeholder asked with no player, or for an offline player it does not answer
 offline:
 
@@ -396,17 +520,18 @@ papi.export(
 ```
 
 A fallback that returns null keeps "shown as written", which is what both do by default. What a
-fallback returns is escaped like any value. A placeholder that matched but failed, such as one given
-an argument it refuses, is still shown as written: the fallbacks answer only for a missing name or a
-missing player. Both run on the thread that asks, so they must not block.
+fallback returns is escaped like any value. A refused argument passes the original name and arguments to
+`unknown`, even for an alias. Other failures still leave the placeholder as written. Both callbacks run on
+the thread that asks, so they must not block.
 
 ## MiniPlaceholders
 
 `miniPlaceholders()` exports a namespace of Sculk placeholders as a MiniPlaceholders expansion:
 `shop:open` becomes `<shop_open>`, and a relational `team:pair` becomes `<team_rel_pair>`. Its
 `resolver(audience)` and `resolver(viewer, target)` read every other expansion's placeholders in
-Sculk templates. MiniPlaceholders fixes an expansion's names when it is built, so export after
-registering the namespace's placeholders.
+Sculk templates. Placeholders registered later join the export. MiniPlaceholders fixes an expansion's
+names when it is built, so a new name replaces the expansion, while one closed and registered again, as
+on a reload, does not. A namespace needs one placeholder to be exported.
 
 Another expansion's values often carry what a player wrote, so they are inserted as values: markup a
 tag would splice into the template is shown as text, and click, hover and shift-click insertion are

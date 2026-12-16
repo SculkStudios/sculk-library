@@ -2,6 +2,7 @@
 
 package studio.sculk.config.admin
 
+import kotlinx.coroutines.Job
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
 import studio.sculk.SculkFailure
@@ -9,7 +10,9 @@ import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.config.ConfigCollection
 import studio.sculk.config.ConfigEdit
+import studio.sculk.config.ConfigField
 import studio.sculk.config.ConfigFile
+import studio.sculk.config.WithheldFailure
 import studio.sculk.inventory.MenuClick
 import studio.sculk.inventory.MenuSpec
 import studio.sculk.prompt.TextQuestion
@@ -45,10 +48,7 @@ internal data class EditorState(val trail: List<Stop> = listOf(Stop("", 0)), val
  */
 internal class Draft {
     private var edits: List<ConfigEdit> = emptyList()
-    private val guards = LinkedHashMap<String, ConfigEdit>()
-
-    // Written on the player's thread, read when the menu closes, so a close the editor caused discards nothing.
-    @Volatile var asking: Boolean = false
+    private var guards: Map<String, ConfigEdit> = emptyMap()
 
     @Volatile var saving: Boolean = false
 
@@ -59,37 +59,40 @@ internal class Draft {
     /** The guards, then the edits: what a save applies. */
     @Synchronized fun all(): List<ConfigEdit> = guards.values + edits
 
-    /** The guards alone. */
-    @Synchronized fun guardEdits(): List<ConfigEdit> = guards.values.toList()
+    /** The guards alone, with [added] beside those held. */
+    @Synchronized fun guardEdits(added: Map<String, ConfigEdit> = emptyMap()): List<ConfigEdit> = (added + guards).values.toList()
 
     /** The edits without their guards. */
     @Synchronized fun changes(): List<ConfigEdit> = edits
 
-    /** What [all] would be with [next] for the edits and [added] guards beside those held. */
-    @Synchronized fun with(next: List<ConfigEdit>, added: Map<String, ConfigEdit>): List<ConfigEdit> =
-        guards.values + added.filterKeys { it !in guards }.values + next
+    /** What [all] would be once [commit] takes the same. */
+    @Synchronized fun with(next: List<ConfigEdit>, added: Map<String, ConfigEdit>): List<ConfigEdit> = guarding(next, added).values + next
+
+    // A guard outlives no edit it was taken for: a list nothing in the draft reaches into any more may change freely.
+    private fun guarding(next: List<ConfigEdit>, added: Map<String, ConfigEdit>): Map<String, ConfigEdit> =
+        (added + guards).filterKeys { list -> next.any { it.touches(list) } }
+
+    private fun ConfigEdit.touches(outer: String): Boolean =
+        EditorPaths.within(path, outer) || (this is ConfigEdit.Copy && EditorPaths.within(from, outer))
 
     @Synchronized fun guarded(path: String): Boolean = path in guards
 
-    /** Makes [next] the edits, keeping the guards held and adding [added]. */
+    /** Makes [next] the edits, with the guards held and [added], a held one first, for the lists and maps they reach into. */
     @Synchronized fun commit(next: List<ConfigEdit>, added: Map<String, ConfigEdit>) {
-        added.forEach { (path, guard) -> guards.putIfAbsent(path, guard) }
+        guards = guarding(next, added)
         edits = next.toList()
-        if (edits.isEmpty()) guards.clear()
         version++
     }
 
     /** Drops every edit and guard, returning how many edits there were. */
     @Synchronized fun clear(): Int = edits.size.also {
         edits = emptyList()
-        guards.clear()
+        guards = emptyMap()
         version++
     }
 
     /** How many edits touch [prefix] or something inside it; every edit for the empty prefix. */
-    @Synchronized fun count(prefix: String = ""): Int = edits.count { edit ->
-        EditorPaths.within(edit.path, prefix) || (edit is ConfigEdit.Copy && EditorPaths.within(edit.from, prefix))
-    }
+    @Synchronized fun count(prefix: String = ""): Int = edits.count { it.touches(prefix) }
 }
 
 /**
@@ -115,7 +118,7 @@ internal interface EditorHost {
     suspend fun ask(player: Player, question: TextQuestion): Answer<String>
 
     /** Starts [block] on the clicking player's thread, outliving the menu, as [MenuClick.launch] does. */
-    fun launch(click: MenuClick<EditorState>, block: suspend () -> Unit)
+    fun launch(click: MenuClick<EditorState>, block: suspend () -> Unit): Job
 
     /** Shows [spec] at [state] to [player] again, after a question closed it. */
     fun reopen(player: Player, spec: MenuSpec<EditorState>, state: EditorState)
@@ -151,7 +154,18 @@ internal class Saves(
     private val schedule: (work: () -> Unit, refused: () -> Unit) -> Unit,
     private val owner: String,
     private val messages: ConfigAdminMessages = ConfigAdminMessages(),
+    private val editable: (ConfigField) -> Boolean = { true },
+    private val words: ConfigAdminWords = ConfigAdminWords(),
 ) {
+    /**
+     * [failure], one the file gave for this editor's filter, as the player reads it. The file withholds what may name or
+     * quote a setting the editor keeps out, and the operator's words say so in its place.
+     */
+    fun reason(failure: SculkFailure): String {
+        if (failure is WithheldFailure && words.problemElsewhere.isNotEmpty()) return words.problemElsewhere
+        return listOfNotNull(failure.message, failure.hint).joinToString(" ")
+    }
+
     /** Saves [changes], each a path from [ConfigFile.fields] to its new value, after [guards], as [save] with edits does. */
     fun save(player: Player, file: ConfigFile<*>, changes: Map<String, String>, guards: List<ConfigEdit>, then: (Boolean) -> Unit = {}) =
         save(player, file, changes.map { (path, value) -> ConfigEdit.Set(path, value) }, guards, then)
@@ -178,23 +192,47 @@ internal class Saves(
         }
         schedule({
             var saved = false
+            var unheard: Exception? = null
             try {
-                when (val result = Savers.by(player) { file.update(guards + edits) }) {
+                val result = update(player, file, guards + edits) { failure -> unheard = failure }
+                when (result) {
                     is SculkResult.Success -> {
                         saved = true
                         text.tell(player, messages.saved, "count" to edits.size)
                         onSaved?.invoke(ConfigAdminEdit(player, file, edits.map { it.path }.distinct()))
                     }
 
-                    is SculkFailure -> {
-                        val reason = listOfNotNull(result.message, result.hint).joinToString(" ")
-                        text.tell(player, messages.notSaved, "reason" to reason)
-                    }
+                    is SculkFailure -> text.tell(player, messages.notSaved, "reason" to reason(result))
                 }
             } finally {
                 then(saved)
             }
+            unheard?.let { throw it }
         }, refused)
+    }
+
+    /**
+     * Saves [edits] as [player]. The file throws what a change listener threw after the new value was written: that goes
+     * to [listenerFailed], and the save still counts as the success it is.
+     */
+    private fun update(
+        player: Player,
+        file: ConfigFile<*>,
+        edits: List<ConfigEdit>,
+        listenerFailed: (Exception) -> Unit,
+    ): SculkResult<Any?> {
+        val worker = Thread.currentThread()
+        var written = false
+        val heard = file.onChange { if (Thread.currentThread() === worker) written = true }
+        return try {
+            Savers.by(player) { file.update(edits, editable) }
+        } catch (failure: Exception) {
+            if (!written) throw failure
+            listenerFailed(failure)
+            SculkResult.success(null)
+        } finally {
+            heard.close()
+        }
     }
 }
 

@@ -4,6 +4,7 @@ import studio.sculk.command.CommandNode
 import studio.sculk.command.CommandSpec
 import studio.sculk.command.Confirmation
 import studio.sculk.diagnostics.Finding
+import studio.sculk.diagnostics.FindingAudience
 import studio.sculk.diagnostics.Severity
 
 /** The SD110 audit of one command tree; see [RuntimeChecks.commandTree]. */
@@ -27,6 +28,7 @@ internal object CommandAudit {
                             "Set a permission on the '${node.name}' branch, such as permission = \"${spec.name}.admin\".",
                             subject = usage,
                             kind = "unguarded",
+                            audience = FindingAudience.DEVELOPER,
                         ),
                     )
                 }
@@ -39,6 +41,7 @@ internal object CommandAudit {
                             "Add confirm(10.seconds) to the '${node.name}' branch, so a slip of the keyboard cannot run it.",
                             subject = usage,
                             kind = "unconfirmed",
+                            audience = FindingAudience.DEVELOPER,
                         ),
                     )
                 }
@@ -52,6 +55,7 @@ internal object CommandAudit {
                         "Give the branch an executes { } block, or remove it.",
                         subject = usage,
                         kind = "dead-end",
+                        audience = FindingAudience.DEVELOPER,
                     ),
                 )
             }
@@ -60,9 +64,13 @@ internal object CommandAudit {
         visit(spec.root, emptyList())
     }
 
-    /** Every executor at or below [node] asks for confirmation. */
+    /** An executable `confirm` child confirms the bare branch, never a different path below it. */
     private fun confirms(node: CommandNode): Boolean {
+        val confirmation = node.children.filterIsInstance<CommandNode.Literal>().firstOrNull { it.name == "confirm" && it.executor != null }
         val own = node.executor?.let { executor -> executor.middleware.any { it is Confirmation } } ?: true
-        return own && node.children.all(::confirms)
+        if (!own && confirmation == null) return false
+        return node.children.all { child ->
+            if (child === confirmation) child.children.all(::confirms) else confirms(child)
+        }
     }
 }

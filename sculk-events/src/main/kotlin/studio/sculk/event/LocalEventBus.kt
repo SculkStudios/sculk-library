@@ -2,7 +2,9 @@
 
 package studio.sculk.event
 
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
@@ -23,8 +25,8 @@ import kotlin.time.Duration
  * waits, every handler kind is available: [listen] and [await] handlers run one after another in
  * priority order, then [observe] handlers start in the firer's context.
  *
- * A handler registered for a type also receives its subtypes. Handlers belong to [scope] and stop
- * when it closes. An event is cancelled when it is a [Cancellable] or a Bukkit
+ * A handler registered for a type also receives its subtypes. Handlers belong to [scope]; once it, or a
+ * scope above it, begins to close, none is called or registered any more. An event is cancelled when it is a [Cancellable] or a Bukkit
  * `org.bukkit.event.Cancellable` that a handler cancelled, or a Velocity `ResultedEvent` whose result
  * is set and not allowed, so Paper and Velocity code tested here sees what the server decides.
  * Thread-safe.
@@ -78,6 +80,7 @@ public class LocalEventBus(
     }
 
     private fun add(handler: Handler): SculkHandle {
+        check(!scope.isClosed) { "Scope '${scope.name}' is closed; the handler was not registered." }
         handlers += handler
         return scope.resources.ownedHandle { handlers -= handler }
     }
@@ -89,7 +92,7 @@ public class LocalEventBus(
     public suspend fun <E : Any> fire(event: E): E {
         val matching = handlers.filter { it.type.isInstance(event) }.sortedWith(compareBy(Handler::priority, Handler::order))
         for (handler in matching) {
-            if (handler is Handler.Observer || skips(handler, event)) continue
+            if (handler is Handler.Observer || scope.isClosed || skips(handler, event)) continue
             when (handler) {
                 is Handler.Immediate -> report(event) { handler.run(event) }
 
@@ -103,9 +106,12 @@ public class LocalEventBus(
                 is Handler.Observer -> Unit
             }
         }
+        if (scope.isClosed) return event
         val home = currentCoroutineContext()[ContinuationInterceptor] ?: EmptyCoroutineContext
+        // The extension rather than SculkScope.launch, which throws into the firer when the scope closes meanwhile.
+        val observing: CoroutineScope = scope
         matching.filterIsInstance<Handler.Observer>().filterNot { skips(it, event) }.forEach { observer ->
-            scope.launch(home) { report(event) { observer.run(event) } }
+            observing.launch(home) { report(event) { observer.run(event) } }
         }
         return event
     }

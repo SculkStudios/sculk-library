@@ -291,6 +291,33 @@ class TableIndexTest {
     }
 
     @Test
+    fun `a text column narrower than a new table's is reported in every mode and refused in none`() {
+        fun votes(indexes: List<IndexShape> = emptyList()) = TableShape(
+            "votes",
+            unindexedVotes.columns.map { column ->
+                if (column.typeName != "TEXT") column else ColumnShape(column.name, Types.VARCHAR, "VARCHAR", column.isNullable, null)
+            },
+            listOf("id"),
+            indexes,
+        )
+
+        fun plan(shape: TableShape, mode: SchemaMode, dialect: Dialect = mysqlLike, schema: EntitySchema<*> = voteSchema) =
+            SchemaMigrator.plan(shape, schema, Statements(dialect, schema), RepositoryOptions(schema = mode), rows(overlong = false)).plan
+
+        for (mode in SchemaMode.entries) {
+            val plan = plan(votes(), mode)
+            assertEquals(listOf("votes.player", "votes.site"), plan.drift.map { it.substringBefore(" is ") }, mode.name)
+            assertTrue(plan.isCurrent, plan.toString())
+        }
+        val byHand = votes(listOf(IndexShape("by_hand", listOf("PLAYER"), isUnique = false)))
+        assertEquals(listOf("votes.site"), plan(byHand, SchemaMode.EVOLVE).drift.map { it.substringBefore(" is ") })
+        val declared = voteSchema.withIndexes(tableIndexes { index("player", "site") })
+        assertEquals(emptyList<String>(), plan(votes(), SchemaMode.EVOLVE, schema = declared).drift)
+        assertEquals(emptyList<String>(), plan(votes(), SchemaMode.EVOLVE, dialect = AnsiDialect).drift)
+        assertEquals(emptyList<String>(), plan(unindexedVotes, SchemaMode.EVOLVE).drift)
+    }
+
+    @Test
     fun `a database that does not create indexes says so rather than ignoring them`() = runTest {
         val plain = object : Database by FakeDatabase() {
             override suspend fun <T : Any, K : Any> repository(

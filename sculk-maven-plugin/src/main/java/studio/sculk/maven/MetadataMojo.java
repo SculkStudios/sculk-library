@@ -5,8 +5,11 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -112,7 +115,13 @@ public class MetadataMojo extends AbstractSculkMojo {
         requireSupportedPackaging();
         String main = requireMainClass();
         SculkModules modules = modules();
-        List<String> libraries = loadedLibraries(modules).stream().map(artifact -> coordinates(artifact).toString()).toList();
+        List<String> libraries = loadedLibraries(modules).stream().map(artifact -> {
+            String classifier = artifact.getClassifier();
+            if (classifier == null || classifier.isEmpty()) {
+                return coordinates(artifact).toString();
+            }
+            return artifact.getGroupId() + ":" + artifact.getArtifactId() + ":jar:" + classifier + ":" + artifact.getBaseVersion();
+        }).toList();
         boolean velocity = flavour == PluginFlavour.VELOCITY;
         String loader = flavour == PluginFlavour.PAPER && !libraries.isEmpty() ? loaderClass(main) : null;
         List<studio.sculk.tooling.PluginDependency> dependencies = pluginDependencies == null
@@ -151,8 +160,11 @@ public class MetadataMojo extends AbstractSculkMojo {
         }
 
         Path metadataFile = outputDirectory.toPath().resolve(flavour.getMetadataFile());
+        Path record = Path.of(project.getBuild().getDirectory(), "sculk", "descriptor.sha256");
+        removePreviousDescriptor(record);
         recreate(outputDirectory.toPath());
         write(metadataFile, PluginMetadataFiles.INSTANCE.write(metadata));
+        write(record, flavour.getMetadataFile() + " " + digest(metadataFile));
         addResourceDirectory(outputDirectory);
         getLog().info("Wrote " + flavour.getMetadataFile() + " with " + metadata.getLibraries().size() + " libraries.");
 
@@ -163,6 +175,41 @@ public class MetadataMojo extends AbstractSculkMojo {
             write(source, PaperLoaderSource.INSTANCE.write(loader, libraries, repositories));
             project.addCompileSourceRoot(sourceOutputDirectory.getAbsolutePath());
             getLog().info("Wrote " + loader + ", which loads " + libraries.size() + " libraries.");
+        }
+    }
+
+    // The resources phase can leave an old generated descriptor in classes when the flavour changes without a clean.
+    private void removePreviousDescriptor(Path record) throws MojoExecutionException, MojoFailureException {
+        if (!Files.isRegularFile(record)) {
+            return;
+        }
+        try {
+            String previous = Files.readString(record);
+            for (PluginFlavour candidate : PluginFlavour.values()) {
+                String name = candidate.getMetadataFile();
+                if (candidate == flavour || !previous.startsWith(name + " ")) {
+                    continue;
+                }
+                Path destination = Path.of(project.getBuild().getOutputDirectory(), name);
+                if (!Files.exists(destination)) {
+                    return;
+                }
+                if (!previous.equals(name + " " + digest(destination))) {
+                    throw new MojoFailureException("The previous descriptor " + destination
+                        + " was modified. Save any edits in src/main/resources and run mvn clean package.");
+                }
+                Files.delete(destination);
+            }
+        } catch (IOException exception) {
+            throw new MojoExecutionException("Cannot check the previous plugin descriptor. Run mvn clean package.", exception);
+        }
+    }
+
+    private static String digest(Path file) throws MojoExecutionException {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file)));
+        } catch (IOException | NoSuchAlgorithmException exception) {
+            throw new MojoExecutionException("Cannot fingerprint " + file, exception);
         }
     }
 

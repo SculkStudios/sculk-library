@@ -42,7 +42,7 @@ public class Field<V>(public val property: String, private val serializer: KSeri
         return Condition.Compare(property, type, Comparison.NE, encoded)
     }
 
-    /** Rows where the property is below [value]. Text and enum names compare by code point, `false` before `true`. */
+    /** Rows where the property is below [value]. Text and enum names use the repository's text order. Booleans sort `false` first. */
     public infix fun lt(value: V): Condition = ordered(Comparison.LT, value)
 
     /** Rows where the property is at most [value]. */
@@ -76,6 +76,14 @@ public class Field<V>(public val property: String, private val serializer: KSeri
 
     /** Sorts by the property, largest first and nulls after every value. */
     public fun descending(): Order = Order(property, type, descending = true)
+
+    /**
+     * How many different non-null values of this property each group has, or zero when it has none.
+     * Like other [Repository] equality comparisons, this uses the text column's collation. On an
+     * existing case-insensitive column, `Steve` and `steve` count as one. For exact matches, migrate
+     * the column to `utf8mb4_0900_bin` on MySQL or `utf8mb4_nopad_bin` on MariaDB.
+     */
+    public fun countDistinct(): Aggregate<Long> = Aggregate(AggregateFunction.COUNT_DISTINCT, this, ColumnType.BIGINT)
 
     /**
      * The largest value of the property among the rows [Repository.aggregate] reads, compared as [gt]
@@ -118,7 +126,6 @@ public class Field<V>(public val property: String, private val serializer: KSeri
     override fun toString(): String = "Field($property)"
 
     private companion object {
-        const val MAX_IN = 1000
         val NUMERIC = setOf(ColumnType.INTEGER, ColumnType.BIGINT, ColumnType.REAL, ColumnType.DOUBLE)
     }
 }
@@ -136,7 +143,8 @@ public inline fun <reified V> field(property: String): Field<V> = Field(property
 public inline fun <T, reified V> field(property: KProperty1<T, V>): Field<V> = Field(property.name, serializer())
 
 /**
- * Rows whose text property matches [pattern] exactly in case: `%` matches any run of characters, `_`
+ * Rows whose text property matches [pattern]. Matching is case-sensitive on columns Sculk creates.
+ * An existing MySQL or MariaDB column uses its own collation. `%` matches any run of characters, `_`
  * one character, and `\` makes the next character literal. Pass text from players through
  * [likeLiteral] first. Throws [IllegalArgumentException] for a pattern that ends in a lone `\`.
  */
@@ -154,6 +162,29 @@ public fun likeLiteral(text: String): String = buildString {
         append(char)
     }
 }
+
+/**
+ * Rows whose text property equals [value] whatever the case of the letters A to Z, so `Steve` finds
+ * `steve`; never a null property. Other letters follow the engine: SQLite, and
+ * PostgreSQL in the `C` locale, tell `É` from `é`, while MySQL and MariaDB do not.
+ *
+ * Compares `LOWER(property)`, which no index on the property itself serves, so every row is read. For
+ * names looked up often, keep a lower-case copy in an indexed property and use [Field.eq] on that.
+ */
+@SculkExperimental
+public infix fun Field<out String?>.eqIgnoreCase(value: String): Condition = Condition.SameText(property, listOf(value))
+
+/**
+ * Rows whose text property equals one of [values], compared as [eqIgnoreCase] does; none match an
+ * empty collection. Throws [IllegalArgumentException] for more than 1000 values, as [Field.isIn] does.
+ */
+@SculkExperimental
+public infix fun Field<out String?>.isInIgnoreCase(values: Collection<String>): Condition {
+    require(values.size <= MAX_IN) { "isInIgnoreCase takes at most $MAX_IN values, but got ${values.size}; split the query." }
+    return Condition.SameText(property, values.distinct())
+}
+
+private const val MAX_IN = 1000
 
 internal enum class Comparison(val sql: String) {
     EQ("="),
@@ -181,6 +212,7 @@ public sealed class Condition {
         is Compare -> setOf(property)
         is In -> setOf(property)
         is Like -> setOf(property)
+        is SameText -> setOf(property)
         is IsNull -> setOf(property)
         is Both -> left.properties + right.properties
         is Either -> left.properties + right.properties
@@ -196,6 +228,11 @@ public sealed class Condition {
 
     internal class Like(val property: String, val pattern: String) : Condition() {
         override fun toString(): String = "$property LIKE ?"
+    }
+
+    /** Rows whose text equals one of [values] but for the case of its letters. */
+    internal class SameText(val property: String, val values: List<String>) : Condition() {
+        override fun toString(): String = "LOWER($property) IN (${values.size})"
     }
 
     internal class IsNull(val property: String, val type: ColumnType, val negated: Boolean) : Condition() {

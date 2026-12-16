@@ -26,6 +26,15 @@ data class Limits(
     val byMode: Map<Mode, Int> = mapOf(Mode.SURVIVAL to 1),
 )
 
+@Serializable
+private data class MutablePort(var port: Int = 0)
+
+@Serializable
+private data class District(val rows: Int = 2)
+
+@Serializable
+private data class Districts(val east: District = District(), val west: District = District())
+
 class ConfigSaveTest {
     @TempDir
     lateinit var directory: Path
@@ -36,6 +45,58 @@ class ConfigSaveTest {
         options: ConfigOptions<Settings>.() -> Unit = {
         },
     ): ConfigFile<Settings> = SculkConfig.load<Settings>(file, options).getOrThrow()
+
+    @Test
+    fun `changing a mutable value in place still replaces its old placeholder`() {
+        file.writeText("port: '\${PORT}' # custom\n")
+        val config = SculkConfig.load<MutablePort>(file) { environment = { "025565" } }.getOrThrow()
+        config.value.port = 25566
+        config.save(config.value).getOrThrow()
+        assertTrue("port: 25566 # custom" in file.readText(), file.readText())
+        assertEquals(25566, config.reload().getOrThrow().port)
+    }
+
+    @Test
+    fun `a divergent edit of either side of an anchor leaves both sections untouched`() {
+        file.writeText("east: &base {rows: 2}\nwest: *base\n")
+        val config = SculkConfig.load<Districts>(file).getOrThrow()
+        val before = file.readText()
+        for (requested in listOf(Districts(east = District(4)), Districts(west = District(4)))) {
+            assertTrue(config.save(requested) is InvalidConfig)
+            assertEquals(before, file.readText())
+            assertEquals(Districts(), config.value)
+            assertEquals(Districts(), config.reload().getOrThrow())
+        }
+    }
+
+    @Test
+    fun `a save keeps the spelling and order of unchanged typed placeholders`() {
+        val original = "mode: '\${MODE}' # game\nmax-players: \"\${LIMIT}\" # cap\n"
+        file.writeText(original)
+        var limit = "0025"
+        val config = load { environment = { if (it == "MODE") "Hard_Core" else limit } }
+        assertEquals(25, config.value.maxPlayers)
+        config.save(config.value.copy(welcomeMessage = "Hi")).getOrThrow()
+        assertTrue(file.readText().startsWith(original), file.readText())
+        limit = "42"
+        assertEquals(42, config.reload().getOrThrow().maxPlayers)
+        config.save(config.value.copy(maxPlayers = 27)).getOrThrow()
+        assertTrue("max-players: 27 # cap" in file.readText())
+        assertEquals(27, config.reload().getOrThrow().maxPlayers)
+    }
+
+    @Test
+    fun `a load and a save both refuse a change made during validation`() {
+        val edit = "# operator\nmax-players: 8\n"
+        file.writeText("legacy: true\n")
+        assertTrue(SculkConfig.load<Settings>(file) { onUnknownKey = { _, _ -> file.writeText(edit) } } is ConfigConflict)
+        assertEquals(edit, file.readText())
+
+        val config = load { validate { if (it.maxPlayers == 30) file.writeText(edit) } }
+        assertTrue(config.save(config.value.copy(maxPlayers = 30)) is ConfigConflict)
+        assertEquals(edit, file.readText())
+        assertEquals(8, config.value.maxPlayers)
+    }
 
     @Test
     fun `a save that breaks an annotation check is refused and changes nothing`() {

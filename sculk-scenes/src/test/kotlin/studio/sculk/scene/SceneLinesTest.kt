@@ -1,5 +1,6 @@
 package studio.sculk.scene
 
+import net.kyori.adventure.text.Component
 import org.bukkit.entity.Display
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -26,6 +27,16 @@ class SceneLinesTest {
         val shorter = board.with { lines("board", listOf("A", "Z")) }
         assertEquals(listOf("board.0", "board.1"), shorter.nodes.map { it.id })
         assertEquals(board.requireNode("board.0"), shorter.requireNode("board.0"), "an unchanged line is the same node, so nothing is sent")
+    }
+
+    @Test
+    fun `a value reaches every line and every page of a stack`() {
+        val owner = mapOf("owner" to Component.text("Alex"))
+        val board = scene {
+            lines("info", listOf("<owner>", "Shop of <owner>")) { value("owner", "Alex") }
+            page("help", listOf(listOf("Ask <owner>")), page = 0) { value("owner", "Alex") }
+        }
+        assertEquals(List(3) { owner }, board.nodes.map { (it as TextNode).values })
     }
 
     @Test

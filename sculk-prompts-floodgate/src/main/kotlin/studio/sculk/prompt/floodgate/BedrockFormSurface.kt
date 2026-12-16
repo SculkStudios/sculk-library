@@ -20,6 +20,7 @@ import studio.sculk.prompt.TextQuestion
 import studio.sculk.task.Answer
 import studio.sculk.task.AnswerOnce
 import studio.sculk.text.Text
+import studio.sculk.text.TypedText
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -111,7 +112,7 @@ internal class BedrockFormSurface(
                 initial = typed,
             )
             typed = when (val answer = ask<String>(player, forms) { id, done -> forms.text(id, form, done) }) {
-                is Answer.Given -> answer.value
+                is Answer.Given -> if (answer.value == question.initial) answer.value else TypedText.clean(answer.value)
                 is Answer.Cancelled -> return answer
             }
             problem = question.problem(typed) ?: return Answer.Given(typed)
@@ -162,13 +163,14 @@ internal class BedrockFormSurface(
     }
 
     private suspend fun <T : Any> ask(player: Player, forms: BedrockForms, send: (UUID, (T?) -> Unit) -> Boolean): Answer<T> {
-        if (closed) return Answer.Cancelled(Answer.Reason.SHUT_DOWN)
         val id = player.uniqueId
         val asked = AnswerOnce<T>()
         asking.put(id, asked)?.cancel(Answer.Reason.REPLACED)
-        val sent = send(id) { value -> if (value == null) asked.cancel(Answer.Reason.CLOSED) else asked.answer(value) }
-        if (!sent) asked.settle(PromptSurfaceAdapter.UNSUPPORTED)
         return try {
+            // Read after the ask is listed: a shutdown either finds it there and settles it, or is seen here.
+            if (closed) return Answer.Cancelled(Answer.Reason.SHUT_DOWN)
+            val sent = send(id) { value -> if (value == null) asked.cancel(Answer.Reason.CLOSED) else asked.answer(value) }
+            if (!sent) asked.settle(PromptSurfaceAdapter.UNSUPPORTED)
             asked.await { forms.close(id) }
         } finally {
             asking.remove(id, asked)

@@ -28,6 +28,7 @@ registerServerSuite(
         "shadow-and-glow-reach-the-client",
         "only-chosen-players-see-it",
         "per-viewer-text-reaches-each-viewer-alone",
+        "a-texts-own-values-are-text-and-a-changed-one-rewrites-that-text-alone",
         "an-animation-hands-each-linear-segment-to-the-client",
         "clicks-on-an-interaction-run-on-the-players-thread-once-each",
         "a-click-flood-from-both-hands-runs-a-handler-once-per-cooldown",
@@ -35,6 +36,7 @@ registerServerSuite(
         "it-waits-for-its-chunk-to-load",
         "it-comes-back-after-its-chunk-unloads",
         "it-follows-across-a-far-teleport",
+        "placed-scenes-follow-a-world-that-loads-late-unloads-and-loads-again",
         "closing-the-scope-removes-everything",
     ),
 )

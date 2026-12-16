@@ -87,6 +87,8 @@ val runBenchmarks = tasks.register<JavaExec>("benchmarks") {
 tasks.register<CompareBenchmarks>("compareBenchmarks") {
     group = "benchmark"
     description = "Fails when a benchmark in -Pbenchmarks.baseline=<file, from the repository root> got more than 20% slower or allocates more than 20% more."
+    val recordOnly = providers.gradleProperty("benchmarks.recordOnly").isPresent
+    onlyIf("Comparison was requested without -Pbenchmarks.recordOnly") { !recordOnly }
     mustRunAfter(runBenchmarks)
     results = resultsFile
     baseline = providers.gradleProperty("benchmarks.baseline").map { layout.settingsDirectory.file(it) }

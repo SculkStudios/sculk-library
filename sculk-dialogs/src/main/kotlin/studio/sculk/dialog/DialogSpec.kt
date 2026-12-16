@@ -6,10 +6,13 @@ import net.kyori.adventure.key.Key
 import org.bukkit.entity.Player
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
 import studio.sculk.item.ItemSpec
 import studio.sculk.text.Amounts
+import studio.sculk.text.TypedText
 import java.math.BigDecimal
+import kotlin.math.abs
 
 /** One field of a dialog's form. [key] names it in the [DialogResponse]; [label] is a template. */
 @SculkStable
@@ -56,7 +59,8 @@ public sealed class DialogInput(public val key: String, public val label: String
 
     /**
      * An amount typed plainly or compactly, `250`, `1.5k` or `2m`, read exactly by [amounts] and kept
-     * from [min] to [max] where given. It shows as a text field holding [initial] in compact form.
+     * from [min] to [max] where given. It shows as a text field holding [initial], in compact form where
+     * that reads back as the same amount.
      */
     @SculkExperimental
     public class Amount(
@@ -76,6 +80,29 @@ public sealed class DialogInput(public val key: String, public val label: String
 
         /** The most characters the field takes: room for any amount, compact or written out. */
         public val maxLength: Int get() = MAX_AMOUNT_LENGTH
+
+        /** What the field starts with: [initial] written compactly, or in full when compact form would round it. */
+        @SculkInternal
+        public val initialText: String = initial?.let(::written).orEmpty()
+
+        // Every way to write an amount this long needs about its digits and zeros in characters, so a huge exponent stops here.
+        private fun written(amount: BigDecimal): String {
+            val exact = amount.stripTrailingZeros()
+            val fits = exact.precision() + abs(exact.scale().toLong()) <= 2L * MAX_AMOUNT_LENGTH
+            val forms = if (fits) sequenceOf({ amounts.compact(exact) }, { exact.toPlainString() }) else emptySequence()
+            val text = forms.mapNotNull { form ->
+                try {
+                    form()
+                } catch (_: ArithmeticException) {
+                    // Compact form, where the rounding mode refuses to round.
+                    null
+                }
+            }.firstOrNull { it.length <= MAX_AMOUNT_LENGTH && reads(it, amount) }
+            return requireNotNull(text) { "$key: initial $amount cannot be written exactly in $MAX_AMOUNT_LENGTH characters" }
+        }
+
+        private fun reads(text: String, amount: BigDecimal): Boolean =
+            (amounts.parse(text) as? SculkResult.Success)?.value?.compareTo(amount) == 0
     }
 
     /** One of [options], given as id to label template; [initial] is an id. */
@@ -115,12 +142,15 @@ public class DialogResponse internal constructor(
     public val button: DialogButton = button
 
     /**
-     * What the player typed in the text input [key], plain text and never markup; null when it is
-     * missing or longer than the input allows. Throws when the dialog has no text input [key].
+     * What the player typed in the text input [key], plain text and never markup: `§`, control
+     * characters and, in an input of one line, line breaks are removed. An initial text left as it was
+     * comes back unchanged. Null when it is missing or longer than the input allows. Throws when the
+     * dialog has no text input [key].
      */
     public fun text(key: String): String? {
         val input = spec.input<DialogInput.Text>(key)
-        return (values[key] as? String)?.takeIf { it.length <= input.maxLength }
+        val typed = (values[key] as? String)?.takeIf { it.length <= input.maxLength } ?: return null
+        return if (typed == input.initial) typed else TypedText.clean(typed, multiline = input.lines > 1)
     }
 
     /** Whether the checkbox [key] is ticked; null when missing. Throws when the dialog has no toggle [key]. */

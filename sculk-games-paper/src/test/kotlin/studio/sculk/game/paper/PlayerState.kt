@@ -2,9 +2,11 @@ package studio.sculk.game.paper
 
 import org.bukkit.GameMode
 import org.bukkit.Location
+import org.bukkit.NamespacedKey
 import org.bukkit.entity.Player
 import org.bukkit.inventory.ItemStack
 import org.bukkit.inventory.PlayerInventory
+import org.bukkit.persistence.PersistentDataContainer
 import org.bukkit.potion.PotionEffect
 import java.lang.reflect.Proxy
 import java.util.UUID
@@ -32,6 +34,23 @@ class PlayerState(val name: String = "Alice") {
     var remainingAir = 300
     val teleports = mutableListOf<Location>()
 
+    /** What each teleport answers; arrived at once unless a test says otherwise. */
+    var teleportResult: () -> CompletableFuture<Boolean> = { CompletableFuture.completedFuture(true) }
+
+    /** Runs while the player's game mode changes, where a server fires its event. */
+    var onGameMode: () -> Unit = {}
+
+    val data = mutableMapOf<NamespacedKey, Any?>()
+
+    private val container: PersistentDataContainer = proxy(PersistentDataContainer::class.java) { method, args ->
+        when (method) {
+            "get" -> data[args[0]]
+            "set" -> set { data[args[0] as NamespacedKey] = args[2] }
+            "remove" -> set { data.remove(args[0]) }
+            else -> unsupported(method)
+        }
+    }
+
     val inventory: PlayerInventory = proxy(PlayerInventory::class.java) { method, args ->
         when (method) {
             "getContents" -> contents.copyOf()
@@ -54,43 +73,86 @@ class PlayerState(val name: String = "Alice") {
     val player: Player = proxy(Player::class.java) { method, args ->
         when (method) {
             "getUniqueId" -> id
+
             "getName" -> name
+
             "getLocation" -> location.clone()
+
             "getGameMode" -> gameMode
-            "setGameMode" -> set { gameMode = args[0] as GameMode }
+
+            "setGameMode" -> set {
+                gameMode = args[0] as GameMode
+                onGameMode()
+            }
+
+            "getPersistentDataContainer" -> container
+
             "getInventory" -> inventory
+
             "getHealth" -> health
+
             "setHealth" -> set { health = args[0] as Double }
+
             "getFoodLevel" -> foodLevel
+
             "setFoodLevel" -> set { foodLevel = args[0] as Int }
+
             "getSaturation" -> saturation
+
             "setSaturation" -> set { saturation = args[0] as Float }
+
             "getExhaustion" -> exhaustion
+
             "setExhaustion" -> set { exhaustion = args[0] as Float }
+
             "getLevel" -> level
+
             "setLevel" -> set { level = args[0] as Int }
+
             "getExp" -> exp
+
             "setExp" -> set { exp = args[0] as Float }
+
             "getTotalExperience" -> totalExperience
+
             "setTotalExperience" -> set { totalExperience = args[0] as Int }
+
             "getActivePotionEffects" -> effects.toList()
+
             "clearActivePotionEffects" -> clearEffects()
+
             "addPotionEffects" -> addEffects(args[0])
+
             "getAllowFlight" -> allowFlight
+
             "setAllowFlight" -> set { allowFlight = args[0] as Boolean }
+
             "isFlying" -> flying
+
             "setFlying" -> set { flying = args[0] as Boolean }
+
             "getFireTicks" -> fireTicks
+
             "setFireTicks" -> set { fireTicks = args[0] as Int }
+
             "getFallDistance" -> fallDistance
+
             "setFallDistance" -> set { fallDistance = args[0] as Float }
+
             "getRemainingAir" -> remainingAir
+
             "setRemainingAir" -> set { remainingAir = args[0] as Int }
+
             "getMaximumAir" -> MAX_AIR
+
             "teleportAsync" -> teleport(args[0] as Location)
+
             "hashCode" -> id.hashCode()
+
             "equals" -> (args[0] as? Player)?.uniqueId == id
+
             "toString" -> "Player($name)"
+
             else -> unsupported(method)
         }
     }
@@ -110,7 +172,7 @@ class PlayerState(val name: String = "Alice") {
 
     private fun teleport(to: Location): CompletableFuture<Boolean> {
         teleports += to
-        return CompletableFuture.completedFuture(true)
+        return teleportResult()
     }
 
     private inline fun set(change: () -> Unit): Any? {
@@ -123,7 +185,7 @@ class PlayerState(val name: String = "Alice") {
     }
 }
 
-private fun <T> proxy(type: Class<T>, answer: (String, Array<out Any?>) -> Any?): T =
+internal fun <T> proxy(type: Class<T>, answer: (String, Array<out Any?>) -> Any?): T =
     type.cast(Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, args -> answer(method.name, args ?: emptyArray()) })
 
-private fun unsupported(method: String): Nothing = throw UnsupportedOperationException("The fake player does not model $method.")
+internal fun unsupported(method: String): Nothing = throw UnsupportedOperationException("The fake player does not model $method.")

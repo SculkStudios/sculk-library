@@ -18,6 +18,9 @@ public object BStats {
     /** The package the client is published in and relocated from. */
     public const val PACKAGE: String = "org.bstats"
 
+    /** Where a jar that shades bStats carries [licence]. */
+    public const val LICENCE_PATH: String = "META-INF/LICENSE-bstats.txt"
+
     /** The simple name of the generated class. */
     public const val DEFAULT_SIMPLE_NAME: String = "SculkMetrics"
 
@@ -26,6 +29,11 @@ public object BStats {
 
     /** `org.bstats:bstats-bukkit` for Paper and Bukkit-style plugins, `bstats-velocity` for Velocity, at [version]. */
     public fun coordinates(flavour: PluginFlavour, version: String = VERSION): String = "org.bstats:bstats-${platform(flavour)}:$version"
+
+    /** bStats' licence as its repository publishes it: its jars carry none, and MIT asks for it in every copy. */
+    public fun licence(): String = checkNotNull(BStats::class.java.getResourceAsStream("LICENSE-bstats.txt")) {
+        "sculk-tooling-core is missing bStats' licence text"
+    }.use { it.readBytes().decodeToString() }
 
     /** Moves [PACKAGE] to `bstats` under the relocation [prefix], where the plugin's other shaded libraries go. */
     public fun relocation(prefix: String): Relocation {

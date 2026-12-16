@@ -103,10 +103,14 @@ internal class StoreBackedLeaderboard<K : Any>(
         period().flatMap { store.position(board, it, member(key), settings.order, settings.ties) }.map { it?.plus(1) }
 
     override suspend fun entry(key: K): SculkResult<LeaderboardEntry<K>?> = period().flatMap { id ->
-        val member = member(key)
-        store.position(board, id, member, settings.order, settings.ties).flatMap { position ->
+        ranked(id, member(key)).map { ranked -> ranked?.let { LeaderboardEntry(it.position + 1, key, it.score) } }
+    }
+
+    private suspend fun ranked(period: String, member: String): SculkResult<RankedScore?> {
+        if (store is ScoreLookup) return store.ranked(board, period, member, settings.order, settings.ties)
+        return store.position(board, period, member, settings.order, settings.ties).flatMap { position ->
             if (position == null) return@flatMap SculkResult.success(null)
-            store.score(board, id, member).map { score -> score?.let { LeaderboardEntry(position + 1, key, it) } }
+            store.score(board, period, member).map { score -> score?.let { RankedScore(position, it) } }
         }
     }
 

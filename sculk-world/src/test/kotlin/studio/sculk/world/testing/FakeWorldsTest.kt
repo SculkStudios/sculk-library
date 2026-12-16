@@ -1,5 +1,6 @@
 package studio.sculk.world.testing
 
+import kotlinx.coroutines.runBlocking
 import org.bukkit.block.data.BlockData
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -11,7 +12,10 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
+import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
+import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.SculkExecutor
 import studio.sculk.execution.SculkScope
 import studio.sculk.execution.WorldKey
 import studio.sculk.getOrThrow
@@ -22,9 +26,14 @@ import studio.sculk.world.BlockBox
 import studio.sculk.world.BlockEdits
 import studio.sculk.world.ChunkArea
 import studio.sculk.world.ChunkPosition
+import studio.sculk.world.TicketLedger
+import studio.sculk.world.WorldLoad
 import studio.sculk.world.WorldSpec
 import studio.sculk.world.WorldUnloadRefused
 import java.lang.reflect.Proxy
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CyclicBarrier
 
 class FakeWorldsTest {
     private val overworld = WorldKey("minecraft:overworld")
@@ -191,6 +200,95 @@ class FakeWorldsTest {
         assertTrue(worlds.heldChunks(arena).isEmpty())
     }
 
+    // A lookup can be overtaken after reading the registry, before its caller acts on the result.
+    private fun intercept(worlds: FakeWorlds, onRead: (WorldLoad) -> Unit): WorldLoad {
+        val field = FakeWorlds::class.java.getDeclaredField("worlds").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val original = field.get(worlds) as Map<WorldKey, WorldLoad>
+        val gated = object : ConcurrentHashMap<WorldKey, WorldLoad>(original) {
+            override fun get(key: WorldKey): WorldLoad? = super.get(key)?.also { if (key == arena) onRead(it) }
+        }
+        field.set(worlds, gated)
+        return original.getValue(arena)
+    }
+
+    @Test
+    fun `a second unload and a replacement can overtake an unload without losing the replacement`() {
+        val worlds = worlds()
+        var paused = false
+        val area = ChunkArea(0, 0, 0, 0)
+        intercept(worlds) {
+            if (!paused) {
+                paused = true
+                runBlocking {
+                    worlds.unload(arena).getOrThrow()
+                    worlds.create(WorldSpec(arena)).getOrThrow()
+                    worlds.ticket(arena, area).getOrThrow()
+                }
+            }
+        }
+        runBlocking { worlds.unload(arena).getOrThrow() }
+        assertTrue(paused)
+        assertEquals(listOf(overworld, arena), worlds.loaded())
+        assertEquals(mapOf(ChunkPosition(0, 0) to 1), worlds.heldChunks(arena))
+        runBlocking { worlds.unload(arena).getOrThrow() }
+        assertEquals(worlds.ticketsAdded, worlds.ticketsRemoved)
+    }
+
+    @Test
+    fun `unloading after the first chunk rolls back every partial hold before the ticket returns`() {
+        val worlds = worlds()
+        val owner = sculk.resources
+        val baseline = owner.snapshot().resources
+        val ledger = FakeWorlds::class.java.getDeclaredField("ledger").apply { isAccessible = true }.get(worlds) as TicketLedger
+        var unloaded = false
+        val old = intercept(worlds) { load ->
+            if (!unloaded && ledger.holds(load).size == 1) {
+                unloaded = true
+                runBlocking { worlds.unload(arena).getOrThrow() }
+            }
+        }
+        val result = runBlocking { worlds.ticket(arena, ChunkArea(0, 0, 1, 0), owner) }
+        assertTrue(unloaded)
+        assertTrue(result is SculkFailure.OperationFailed, "gave $result")
+        assertEquals(1, worlds.ticketsAdded)
+        assertEquals(1, worlds.ticketsRemoved)
+        assertTrue(ledger.holds(old).isEmpty())
+        assertEquals(baseline, owner.snapshot().resources)
+    }
+
+    @Test
+    fun `a world unloaded while chunks are being held fails the ticket and leaves no hold behind`() {
+        repeat(50) {
+            val worlds = worlds()
+            val start = CyclicBarrier(2)
+            val unloading = CompletableFuture.runAsync {
+                start.await()
+                runBlocking { worlds.unload(arena, save = false).getOrThrow() }
+            }
+            start.await()
+            val result = runBlocking { worlds.ticket(arena, ChunkArea(0, 0, 31, 31)) }
+            unloading.join()
+            if (result is SculkFailure) {
+                assertTrue(
+                    result is SculkFailure.OperationFailed || result is SculkFailure.InvalidInput,
+                    "gave $result",
+                )
+            }
+            assertEquals(worlds.ticketsAdded, worlds.ticketsRemoved)
+        }
+    }
+
+    @Test
+    fun `a closed ticket is no longer owned by the scope it was taken in`() {
+        val worlds = worlds()
+        val scope = ResourceScope.root("arena-session")
+        repeat(3) { executor.run { worlds.ticket(arena, ChunkArea(0, 0, 1, 1), scope).getOrThrow() }.close() }
+        assertEquals(0, scope.snapshot().resources)
+        assertTrue(worlds.heldChunks(arena).isEmpty())
+    }
+
     @Test
     fun `a ticket refuses more chunks than the limit, a world that is not loaded and a closed scope`() {
         val worlds = worlds()
@@ -201,6 +299,95 @@ class FakeWorldsTest {
             assertThrows<IllegalStateException> { worlds.ticket(arena, ChunkArea.of(ChunkPosition(0, 0)), closed) }
         }
         assertTrue(worlds.heldChunks(arena).isEmpty())
+    }
+
+    @Test
+    fun `a ticket accepts exactly the limit and refuses an area whose size no int holds`() {
+        val worlds = worlds()
+        executor.run {
+            assertEquals(1024, worlds.ticket(arena, ChunkArea(0, 0, 31, 31)).getOrThrow().area.size)
+            val everything = ChunkArea(Int.MIN_VALUE, Int.MIN_VALUE, Int.MAX_VALUE, Int.MAX_VALUE)
+            assertTrue(worlds.ticket(arena, everything) is SculkFailure.InvalidInput)
+            assertTrue(worlds.ticket(arena, ChunkArea(Int.MIN_VALUE, 0, Int.MAX_VALUE, 0)) is SculkFailure.InvalidInput)
+        }
+        assertEquals(1024, worlds.heldChunks(arena).size)
+    }
+
+    @Test
+    fun `a ticket from before a world was unloaded holds and releases nothing in the one loaded next`() {
+        val worlds = worlds()
+        val area = ChunkArea(0, 0, 1, 1)
+        executor.run {
+            val old = worlds.ticket(arena, area).getOrThrow()
+            worlds.unload(arena).getOrThrow()
+            assertEquals(worlds.ticketsAdded, worlds.ticketsRemoved)
+            worlds.create(WorldSpec(arena)).getOrThrow()
+            assertTrue(worlds.heldChunks(arena).isEmpty())
+            val new = worlds.ticket(arena, area).getOrThrow()
+            assertEquals(8, worlds.ticketsAdded)
+            old.close()
+            assertEquals(4, worlds.heldChunks(arena).size)
+            new.close()
+        }
+        assertEquals(8, worlds.ticketsRemoved)
+    }
+
+    @Test
+    fun `a batch fails when its world is unloaded and writes nothing in the one loaded next`() {
+        val worlds = worlds()
+        val batch = worlds.edit(
+            arena,
+            BlockEdits.fill(BlockBox(0, 0, 0, 15, 99, 15), stone),
+            BatchOptions(blocksPerTick = 64),
+        ).getOrThrow()
+        executor.tick(5)
+        assertTrue(batch.progress.value.applied > 0)
+        val result = executor.run {
+            worlds.unload(arena).getOrThrow()
+            worlds.create(WorldSpec(arena)).getOrThrow()
+            batch.await()
+        }
+        assertTrue(result is SculkFailure.OperationFailed, "gave $result")
+        assertEquals(0, worlds.writtenBlocks(arena))
+        assertTrue(worlds.heldChunks(arena).isEmpty())
+    }
+
+    @Test
+    fun `a batch one of whose regions the server refuses fails instead of reporting success`() {
+        val refusing = object : SculkExecutor by executor {
+            override fun schedule(context: ExecutionContext, delayTicks: Int, work: SculkExecutor.Work): SculkHandle {
+                check((context as? ExecutionContext.Region)?.chunkX != 16) { "The region's world is not loaded." }
+                return executor.schedule(context, delayTicks, work)
+            }
+        }
+        val scope = SculkScope.root("refusing", refusing) { failures += it }
+        val worlds = FakeWorlds(scope, 4).add(overworld).add(arena, minY = 0, maxY = 128)
+        val batch = worlds.edit(arena, BlockEdits.fill(BlockBox(0, 0, 0, 16 * 17 - 1, 0, 15), stone)).getOrThrow()
+        val result = executor.run { batch.await() }
+        assertTrue(result is SculkFailure.OperationFailed, "gave $result")
+        assertTrue(worlds.heldChunks(arena).isEmpty())
+        scope.close()
+    }
+
+    @Test
+    fun `a large batch is split after it started, not by the caller, and writes everything`() {
+        val worlds = worlds()
+        val chunks = 1_025
+        val batch = worlds.edit(arena, BlockEdits.fill(BlockBox(0, 0, 0, 16 * chunks - 1, 0, 0), stone)).getOrThrow()
+        assertEquals(0, batch.progress.value.parts)
+        val result = executor.run(maxTicks = 10_000) { batch.await() }.getOrThrow()
+        assertEquals(chunks * 16L, result.applied)
+        assertEquals(65, result.parts)
+        assertEquals(65, result.partsDone)
+    }
+
+    @Test
+    fun `closing a large batch before it was split cancels it`() {
+        val worlds = worlds()
+        val batch = worlds.edit(arena, BlockEdits.fill(BlockBox(0, 0, 0, 16 * 2_000 - 1, 0, 0), stone)).getOrThrow()
+        batch.close()
+        assertTrue(executor.run { batch.await() } is BatchCancelled)
+        assertEquals(0, worlds.writtenBlocks(arena))
     }
 
     @Test

@@ -47,6 +47,11 @@ change what crosses the wire. What was established for this decision (2026-12-07
   Virtual entities take ids from Paper's counter, so they never collide with real entities; they
   spawn, update, move and destroy per viewer, return after their chunk is sent again, and route a
   click to the viewer's own entity context, consuming the packet.
+- **One line per connection.** Both are sent by the thread that owns the viewer, the only one that
+  moves them to another world. Work from another thread waits in a line that belongs to one connection
+  and exists only while something waits. What is about a world is checked against the viewer's world
+  where it is sent, and client blocks are read there, so what waits is never outdated. Changes take
+  their place in the line under their own lock and are sent after it is released.
 - **Metadata by field, not by index.** `EntityField`s are mapped to wire indices by an internal
   layout checked on every anchor. Base fields (flags, name, silent, gravity) are stable; the display
   billboard (15) and text (23) are verified by the suite from 1.21.4 to 26.3.

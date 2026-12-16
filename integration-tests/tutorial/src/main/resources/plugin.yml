@@ -1,0 +1,5 @@
+name: Warps
+version: "${version}"
+main: com.example.warps.WarpsPlugin
+api-version: "1.21"
+folia-supported: true

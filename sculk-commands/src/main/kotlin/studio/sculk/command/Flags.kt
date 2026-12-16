@@ -1,7 +1,11 @@
+@file:OptIn(SculkExperimental::class)
+
 package studio.sculk.command
 
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
 
 /**
@@ -24,6 +28,30 @@ public class FlagsArgument internal constructor() : ArgumentType<FlagValues> {
         check(definitions.none { it.name == definition.name }) { "--${definition.name} is declared twice." }
         definition.short?.let { short -> check(definitions.none { it.short == short }) { "-$short is declared twice." } }
         definitions += definition
+    }
+
+    /**
+     * Whether [text] starts with one of these flags, such as `--amount 5` or `-sa`, valid or not: input that does is never
+     * read as the optional arguments it was written in place of.
+     */
+    @SculkInternal
+    public fun opens(text: String): Boolean {
+        val token = text.substringBefore(' ')
+        return when {
+            token.startsWith("--") -> definitions.any { it.name == token.removePrefix("--") }
+            token.startsWith("-") && token.length > 1 -> token.drop(1).all { short -> definitions.any { it.short == short } }
+            else -> false
+        }
+    }
+
+    /** These flags with every choice worked out from the sender behind [gate]. */
+    internal fun gated(gate: CommandGate): FlagsArgument = FlagsArgument().also { copy ->
+        definitions.forEach { flag ->
+            val type = flag.type
+            copy.add(
+                if (type is DynamicChoiceArgument<*>) FlagDefinition(flag.name, flag.short, type.gated(gate), flag.description) else flag,
+            )
+        }
     }
 
     override val shape: ArgumentShape get() = ArgumentShape.GREEDY
@@ -104,6 +132,9 @@ public class FlagDefinition internal constructor(
 /** The flags a sender wrote, by name. */
 @SculkStable
 public class FlagValues internal constructor(private val values: Map<String, Any>) {
+    /** True when a value was left unresolved because the command's gate was closed when it was read. */
+    internal fun holdsUnresolved(): Boolean = values.values.any { it === UnresolvedArgument }
+
     /** Whether the sender wrote [flag], with or without a value. */
     public operator fun contains(flag: String): Boolean = flag in values
 

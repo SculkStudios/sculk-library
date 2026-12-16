@@ -32,6 +32,7 @@ import studio.sculk.data.TableRenames
 import studio.sculk.data.TableShape
 import studio.sculk.data.TransactionOptions
 import studio.sculk.data.TransactionRuns
+import studio.sculk.data.withinOrNot
 import studio.sculk.flatMap
 import studio.sculk.map
 import studio.sculk.testing.Faults
@@ -59,7 +60,7 @@ import kotlin.time.TimeMark
  * [SculkFailure.Closed]. A unique index declared over rows that already repeat fails the repository.
  * Transactions commit or roll back as [Database.transaction] describes, one at a time.
  *
- * Queries match, sort and page as on the engines: text by code point, nulls first ascending, `ne`
+ * Queries match, sort and page as on tables Sculk creates, with text by code point, nulls first ascending and `ne`
  * matching null columns; rows that tie on every sort key keep insertion order, where an engine's is
  * arbitrary. Generated keys count up from the largest key used and are never reused.
  *
@@ -74,7 +75,9 @@ import kotlin.time.TimeMark
  * [migrate] checks and records versions and checksums exactly as an engine does but runs no
  * statement, so what a script does, additive migration, column types and engine collations are
  * tested on a real engine. Migration history is stamped with [clock]. [engine] is what [Database.engine] reports,
- * none by default; pass the engine the code under test branches on. Thread-safe.
+ * none by default; pass the engine the code under test branches on. As [DatabaseEngine.MYSQL] or
+ * [DatabaseEngine.MARIADB] it refuses, as they do, to open a repository inside a transaction when its
+ * table or an index of it is not there yet. Thread-safe.
  */
 @SculkExperimental
 public class FakeDatabase(
@@ -105,6 +108,8 @@ public class FakeDatabase(
     private val retried = AtomicLong()
     private val waiting = AtomicInteger()
 
+    private val commitsSchemaChanges = engine == DatabaseEngine.MYSQL || engine == DatabaseEngine.MARIADB
+
     override val isClosed: Boolean get() = closed.get()
 
     override suspend fun <T : Any, K : Any> repository(
@@ -121,23 +126,24 @@ public class FakeDatabase(
     ): SculkResult<Repository<T, K>> {
         val schema = EntitySchema.of(entity, id, table, options.columnNames).withIndexes(options.indexes)
         options.backfills(schema)
-        if (isClosed) return SculkFailure.Closed("Database $name")
+        if (isClosed) return refuse(SculkFailure.Closed("Database $name"))
+        if (inTransaction() && commitsSchemaChanges && tables[table.lowercase()]?.missing(schema.indexes)?.isEmpty() != true) {
+            val reason = "$table needs a schema change, which $engine commits at once, so it cannot be opened inside a transaction."
+            return refuse(DatabaseFailure.SchemaRefused(name, table, listOf(reason)))
+        }
         val stored = tables.computeIfAbsent(table.lowercase()) { FakeTable(entity.descriptor.serialName, schema) }
         checkModelled(stored, schema)
         if (options.schema == SchemaMode.STRICT) {
             val missing = stored.missing(schema.indexes)
             if (missing.isNotEmpty()) {
-                return DatabaseFailure.SchemaRefused(
-                    name,
-                    table,
-                    missing.map { "$table has no index ${it.name} over ${it.columns.map { column -> column.stored }}." },
-                )
+                val reasons = missing.map { "$table has no index ${it.name} over ${it.columns.map { column -> column.stored }}." }
+                return refuse(DatabaseFailure.SchemaRefused(name, table, reasons))
             }
         }
         try {
             stored.index(schema.indexes)
         } catch (duplicates: SQLException) {
-            return DatabaseFailure.ConstraintViolated(name, "migrate table $table", duplicates)
+            return refuse(DatabaseFailure.ConstraintViolated(name, "migrate table $table", duplicates))
         }
         return SculkResult.success(FakeRepository(this, schema, id, stored))
     }
@@ -251,11 +257,12 @@ public class FakeDatabase(
         if (isClosed) return SculkFailure.Closed("Database $name")
         injected("begin a transaction")?.let { return it }
         waiting.incrementAndGet()
-        try {
-            transactions.lock()
+        val began = try {
+            withinOrNot(TransactionRuns.left(deadline), { transactions.lock() }, { transactions.unlock() })
         } finally {
             waiting.decrementAndGet()
         }
+        if (!began) return TransactionRuns.neverBegan(name, options)
         try {
             val transaction = FakeTransaction(key, snapshot(), options.readOnly)
             open.set(transaction)
@@ -271,7 +278,7 @@ public class FakeDatabase(
 
     /**
      * One connection, as the fake runs one transaction at a time: active while a transaction is open,
-     * with [DatabaseStats.waiting] the transactions queued behind it. Nothing times out waiting.
+     * with [DatabaseStats.waiting] the transactions queued behind it. Only [TransactionOptions.timeout] ends a wait.
      */
     override fun stats(): DatabaseStats {
         val active = if (open.get() != null) 1 else 0
@@ -284,43 +291,44 @@ public class FakeDatabase(
         deadline: TimeMark?,
         block: suspend () -> R,
     ): SculkResult<R> {
-        val value = try {
+        var committed = false
+        try {
             val ran = TransactionRuns.bounded(deadline) { withContext(transaction) { block() } }
-            if (ran == null) {
-                restore(transaction.snapshot)
-                return TransactionRuns.timeout(name, options)
-            }
-            ran.value
+                ?: return TransactionRuns.timeout(name, options)
+            transaction.failure?.let { return it }
+            committed = true
+            return SculkResult.success(ran.value)
         } catch (cancelled: CancellationException) {
-            restore(transaction.snapshot)
             throw cancelled
         } catch (error: Exception) {
-            restore(transaction.snapshot)
             return blockFailure(error)
+        } finally {
+            if (!committed) restore(transaction.snapshot)
         }
-        transaction.failure?.let { failure ->
-            restore(transaction.snapshot)
-            return failure
-        }
-        return SculkResult.success(value)
     }
 
     private suspend fun <R> join(transaction: FakeTransaction, block: suspend () -> R): SculkResult<R> {
         val value = try {
             block()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            return blockFailure(error).also(transaction::fail)
+        } catch (error: Throwable) {
+            val failure = blockFailure(error).also(transaction::fail)
+            if (error is CancellationException || error !is Exception) throw error
+            return failure
         }
         return transaction.failure ?: SculkResult.success(value)
     }
 
     internal suspend fun inTransaction(): Boolean = currentCoroutineContext()[key] != null
 
+    /** Returns [failure] of a refused call, and fails the open transaction with it when there is one. */
+    internal suspend fun <F : SculkFailure> refuse(failure: F): F {
+        currentCoroutineContext()[key]?.fail(failure)
+        return failure
+    }
+
     /** Runs [block] as one repository operation, refusing it from outside an open transaction. */
     internal suspend fun <R> access(operation: String, write: Boolean = false, block: () -> R): SculkResult<R> {
-        if (isClosed) return SculkFailure.Closed("Database $name")
+        if (isClosed) return refuse(SculkFailure.Closed("Database $name"))
         val inside = currentCoroutineContext()[key]
         injected(operation)?.let { failure -> return failure.also { inside?.fail(it) } }
         if (write && inside?.readOnly == true) {
@@ -337,6 +345,9 @@ public class FakeDatabase(
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             failureOf(operation, error).also { failure -> inside?.fail(failure) }
+        } catch (error: Error) {
+            inside?.fail(SculkFailure.OperationFailed(operation, error))
+            throw error
         }
     }
 
@@ -350,7 +361,7 @@ public class FakeDatabase(
     }
 
     // A block that throws is the caller's code failing, not a statement.
-    private fun blockFailure(error: Exception): SculkFailure =
+    private fun blockFailure(error: Throwable): SculkFailure =
         (error as? SculkFailureException)?.failure ?: SculkFailure.OperationFailed("run a transaction on database $name", error)
 
     private fun failureOf(operation: String, error: Exception): SculkFailure = when (error) {

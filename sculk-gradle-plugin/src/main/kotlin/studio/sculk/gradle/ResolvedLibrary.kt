@@ -1,5 +1,6 @@
 package studio.sculk.gradle
 
+import org.gradle.api.GradleException
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.result.ResolvedArtifactResult
 import org.gradle.api.artifacts.result.ResolvedComponentResult
@@ -8,7 +9,7 @@ import studio.sculk.tooling.PluginLayout
 import studio.sculk.tooling.SculkModules
 import java.io.File
 
-/** A resolved module artifact as `group:name:version` and its file. */
+/** A resolved module artifact as Maven coordinates and its file. */
 internal data class ResolvedLibrary(val coordinates: String, val file: File) {
     /** The `coordinates<TAB>path` form tasks take as an input. */
     fun encode(): String = "$coordinates\t${file.absolutePath}"
@@ -27,10 +28,27 @@ internal data class ResolvedLibrary(val coordinates: String, val file: File) {
          * modules that must be shaded, which are resolved only so their own libraries are listed.
          */
         fun toLoad(artifacts: Collection<ResolvedArtifactResult>, modules: SculkModules): List<ResolvedLibrary> =
-            of(artifacts).filterNot { library ->
-                val (group, name) = library.coordinates.split(':')
-                !PluginLayout.isLoadable(group, name, modules)
+            artifacts.mapNotNull { artifact ->
+                val id = artifact.id.componentIdentifier as? ModuleComponentIdentifier ?: return@mapNotNull null
+                if (!PluginLayout.isLoadable(id.group, id.module, modules)) return@mapNotNull null
+                ResolvedLibrary(loaderCoordinates(id, artifact.file), artifact.file)
+            }.distinctBy { it.coordinates }
+
+        // ResolvedArtifactResult exposes the file but no classifier. Accept only Maven jar names for this exact component.
+        private fun loaderCoordinates(id: ModuleComponentIdentifier, file: File): String {
+            val version = if (id.version.endsWith("-SNAPSHOT")) {
+                Regex.escape(id.version.removeSuffix("SNAPSHOT")) + """(?:SNAPSHOT|\d{8}\.\d{6}-\d+)"""
+            } else {
+                Regex.escape(id.version)
             }
+            val pattern = Regex("""${Regex.escape(id.module)}-$version(?:-([\w.+-]+))?\.jar""")
+            val match = pattern.matchEntire(file.name) ?: throw GradleException(
+                "Cannot identify the Maven jar for $id from ${file.name}. Move it from sculkLibrary to implementation to shade it.",
+            )
+            val classifier = match.groupValues[1]
+            val suffix = if (classifier.isEmpty()) "" else ":jar:$classifier"
+            return "${id.group}:${id.module}$suffix:${id.version}"
+        }
 
         /** `group:name` of every module component reachable from [root], without its version. */
         fun components(root: ResolvedComponentResult): Set<String> {

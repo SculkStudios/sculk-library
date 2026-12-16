@@ -2,7 +2,6 @@ package studio.sculk.paper
 
 import org.bukkit.Bukkit
 import org.bukkit.entity.Player
-import org.bukkit.event.player.PlayerChangedWorldEvent
 import org.bukkit.event.player.PlayerGameModeChangeEvent
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkStable
@@ -77,7 +76,7 @@ public class PaperPermissions internal constructor(private val runtime: PaperRun
         check.contextKeys.filter(followed::add).forEach { key ->
             when (key) {
                 PermissionContext.WORLD ->
-                    runtime.events.listen<PlayerChangedWorldEvent>(EventPriority.MONITOR) { updateCommandsNextTick(it.player) }
+                    runtime.arrivals.follow(runtime.scope.resources) { player, _ -> updateCommandsNextTick(player) }
 
                 // Fired before the game mode changes, so the tree is resent a tick later.
                 PermissionContext.GAME_MODE ->

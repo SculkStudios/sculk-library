@@ -1,7 +1,6 @@
 package studio.sculk.command
 
 import net.kyori.adventure.text.Component
-import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
@@ -89,29 +88,11 @@ public class CommandDispatcher(
         val label = if (labelCase == LabelCase.IGNORE_CASE) typed.lowercase(Locale.ROOT) else typed
         val spec = byLabel[label]?.takeIf { it.root.requirement.test(source) }
             ?: return CommandResult.UnknownCommand(input, 0, closestWord(label, labels(source))?.let { replaceWord(input, 0, it) })
-        return when (val match = match(spec.root, reader, source, LinkedHashMap())) {
-            is Match.Complete -> match.executor.run(
-                CommandContext(source, input, label, match.values, text, messages.of(source), clock),
-                errors,
-            )
-
-            is Match.Incomplete -> CommandResult.Incomplete(usage(spec, source).firstOrNull() ?: "/$label")
-
-            is Match.Invalid ->
-                CommandResult.InvalidArgument(match.argument, match.failure.expected, match.failure.received, input, match.position)
-
-            is Match.Unknown -> {
-                val typed = CommandReader(input, match.position).readWord()
-                val closest = closestWord(typed, match.node?.let { words(it, source) }.orEmpty())
-                CommandResult.UnknownCommand(input, match.position, closest?.let { replaceWord(input, match.position, it) })
-            }
-        }
+        val reading = CommandMatcher.read(spec, input, source)
+        val executor = reading.executor ?: return checkNotNull(reading.refusal) { "Input that runs nothing is refused." }
+        val values = reading.path.entries.associateTo(HashMap()) { (argument, value) -> argument.handle.declaration to value }
+        return executor.run(CommandContext(source, input, label, values, text, messages.of(source), clock), errors)
     }
-
-    // Worked out only for input that fails: a command that runs never pays for the suggestion.
-    private fun words(node: CommandNode, source: CommandSource): List<String> = node.children.filterIsInstance<CommandNode.Literal>()
-        .filter { it.requirement.test(source) }
-        .flatMap { listOf(it.name) + it.aliases }
 
     /** The labels [source] may use. */
     private fun labels(source: CommandSource): Set<String> = byLabel.filterValues { it.root.requirement.test(source) }.keys
@@ -141,14 +122,14 @@ public class CommandDispatcher(
         val partial = reader.remaining
         return node.routes.filter { it.requirement.test(source) }.flatMap { child ->
             reader.reset(start)
-            val quoted = reader.atQuote()
-            val token = read(child, reader) ?: return@flatMap emptyList()
+            val quoted = CommandMatcher.atQuote(reader)
+            val token = CommandMatcher.read(child, reader) ?: return@flatMap emptyList()
             when {
                 !reader.canRead -> offers(child, partial, source, reader.input)
 
                 child is CommandNode.Literal && child.matches(token) -> completions(child, reader, source)
 
-                child is CommandNode.Argument<*> && parse(
+                child is CommandNode.Argument<*> && CommandMatcher.parse(
                     child,
                     token,
                     quoted,
@@ -177,101 +158,6 @@ public class CommandDispatcher(
 
     /** One line per runnable path that [source] may use; see [CommandSpec.usage]. */
     public fun usage(spec: CommandSpec, source: CommandSource): List<String> = spec.usage(source)
-
-    /**
-     * Reads input below [node] into [values], which holds what the path so far parsed. A branch that does not complete takes
-     * its own value out again, so one map serves the whole walk and the complete match hands it on.
-     */
-    private fun match(
-        node: CommandNode,
-        reader: CommandReader,
-        source: CommandSource,
-        values: MutableMap<ArgumentDeclaration, Any?>,
-    ): Match {
-        if (!reader.canRead) {
-            val executor = node.executor ?: return Match.Incomplete(reader.cursor)
-            return Match.Complete(executor, values)
-        }
-        if (!reader.skipSeparator()) return Match.Unknown(reader.cursor, null)
-        val start = reader.cursor
-        var best: Match = Match.Unknown(start, node)
-        for (child in node.parseOrder) {
-            if (!child.requirement.test(source)) continue
-            reader.reset(start)
-            val quoted = reader.atQuote()
-            val token = read(child, reader) ?: continue
-            val next = when (child) {
-                is CommandNode.Literal -> if (child.matches(token)) {
-                    match(child, reader, source, values)
-                } else {
-                    continue
-                }
-
-                is CommandNode.Argument<*> -> when (val parsed = parse(child, token, quoted, source)) {
-                    is SculkResult.Success -> {
-                        val declaration = child.handle.declaration
-                        val previous = values.put(declaration, parsed.value)
-                        match(child, reader, source, values).also {
-                            if (it !is Match.Complete) {
-                                if (previous == null) values.remove(declaration) else values[declaration] = previous
-                            }
-                        }
-                    }
-
-                    is SculkFailure.InvalidInput -> Match.Invalid(start, child.name, parsed)
-
-                    is SculkFailure -> Match.Invalid(
-                        start,
-                        child.name,
-                        SculkFailure.InvalidInput("argument", child.type.expected, "'$token'"),
-                    )
-                }
-            }
-            if (next is Match.Complete) return next
-            if (next.position >= best.position) best = next
-        }
-        return best
-    }
-
-    /** The text [node] would consume at the cursor, or null when it cannot (an unclosed quote). */
-    private fun read(node: CommandNode, reader: CommandReader): String? = when (node) {
-        is CommandNode.Literal -> reader.readWord()
-
-        is CommandNode.Argument<*> -> when (node.type.shape) {
-            ArgumentShape.WORD -> reader.readWord()
-            ArgumentShape.QUOTABLE -> reader.readQuotable()
-            ArgumentShape.GREEDY -> reader.readRest()
-        }
-    }
-
-    /**
-     * Parses [token] as a server would. A platform reads a word, and the unquoted form of a quotable
-     * string, with Brigadier's unquoted reader, which stops at any character outside `A-Z a-z 0-9 _ - . +`.
-     */
-    private fun parse(node: CommandNode.Argument<*>, token: String, quoted: Boolean, source: CommandSource): SculkResult<Any> {
-        val type = node.type
-        val unquoted = type.shape == ArgumentShape.WORD || (type.shape == ArgumentShape.QUOTABLE && !quoted)
-        if (unquoted && !type.readsNatively() && !token.all(::isUnquotedChar)) {
-            return SculkFailure.InvalidInput("argument", "${type.expected}, using only letters, digits and _ - . +", "'$token'")
-        }
-        return type.parse(token, source)
-    }
-
-    // Paper reads keys natively, `minecraft:stone` included; Velocity's word refuses the colon (see KeyArgument).
-    private fun ArgumentType<*>.readsNatively(): Boolean = this is NativeArgument || this is BuiltinArgument.KeyArgument
-
-    private fun CommandReader.atQuote(): Boolean = canRead && (peek() == '"' || peek() == '\'')
-
-    private sealed class Match(val position: Int) {
-        class Complete(val executor: CommandExecutor, val values: Map<ArgumentDeclaration, Any?>) : Match(Int.MAX_VALUE)
-
-        class Incomplete(position: Int) : Match(position)
-
-        class Invalid(position: Int, val argument: String, val failure: SculkFailure.InvalidInput) : Match(position)
-
-        /** Nothing reads the input at [position]; the literals of [node] are what the sender could have meant there. */
-        class Unknown(position: Int, val node: CommandNode?) : Match(position)
-    }
 }
 
 /** What happened when a command ran. Every outcome except [Success] has a message for the sender. */

@@ -210,9 +210,16 @@ val result = batch.await()
   large edits want. Turn it on for a few blocks that must behave as if placed by hand.
 - `batch.close()`, or closing the scope that owns it (`edit(..., scope = myScope)`), stops it within
   a tick, and `await` returns `BatchCancelled` with how far it got.
+- A batch whose world is unloaded fails with `OperationFailed`. It never writes to a world you load
+  under the same key afterwards.
+- Count each chunk once per edit. Two fills over the same 100 chunks count as 200 visits.
+  Above 1,024 visits the batch is split off the tick threads and `progress.value.parts` is 0 until
+  that is done. Above 262,144 visits `edit` returns `SculkFailure.InvalidInput` before planning.
+  Split larger edits into smaller batches.
 
 <Aside type="caution" title="Not atomic">
-  A batch that is cancelled or fails leaves what it wrote. Run it again or undo it yourself. For
+  A batch that is cancelled or fails leaves what it wrote. `batch.progress.value.applied` includes
+  completed writes in the last partial tick. Run it again or undo it yourself. For
   schematics, undo and edits of millions of blocks, use WorldEdit or FastAsyncWorldEdit through
   `sculk-worldedit`.
 </Aside>
@@ -317,7 +324,8 @@ ticket.close()
 `ticket` loads the chunks asynchronously, then adds a plugin ticket to each. The ticket belongs to
 your plugin's scope unless you pass another, so it is released when that scope closes, and Paper
 releases it when your plugin is disabled. Two tickets over the same chunk keep it loaded until both
-are closed. An area is at most 1024 chunks.
+are closed. An area is at most 1024 chunks. A ticket ends with its world: if you unload the world and
+load it again, take a new one.
 
 ## Worlds by key
 

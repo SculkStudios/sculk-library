@@ -1,5 +1,7 @@
 package studio.sculk.scene
 
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.ComponentLike
 import org.bukkit.Color
 import org.bukkit.block.data.BlockData
 import org.bukkit.entity.Display
@@ -7,6 +9,7 @@ import org.bukkit.entity.ItemDisplay
 import org.bukkit.entity.TextDisplay
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.item.ItemSpec
+import studio.sculk.text.TagNames
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -89,7 +92,8 @@ public sealed class SceneNode {
 }
 
 /**
- * A text display. [text] is a trusted MiniMessage template; values reach it only as placeholders.
+ * A text display. [text] is a trusted MiniMessage template; values reach it only as placeholders: this node's own
+ * [values], which `<key>` shows as built and which win over a placeholder of the same name, and the scenes' placeholders.
  * Shared text is rendered once for every viewer; with [perViewer] each viewer gets their own
  * rendering: one entity per chosen viewer for `Visibility.only`, or for everyone one shared entity
  * whose text is rewritten per viewer by a [ViewerTexts] such as `sculk-scenes-packets`.
@@ -101,9 +105,11 @@ public data class TextNode(
     public val style: TextStyle = TextStyle(),
     override val display: DisplayOptions = DisplayOptions(billboard = Display.Billboard.CENTER),
     public val perViewer: Boolean = false,
+    public val values: Map<String, Component> = emptyMap(),
 ) : SceneNode() {
     init {
         SceneNode.requireId(id)
+        values.keys.forEach { TagNames.requireValid(it, "A text value's key") }
     }
 
     override fun withDisplay(display: DisplayOptions): SceneNode = copy(display = display)
@@ -224,7 +230,7 @@ public class SceneSpec internal constructor(nodes: Collection<SceneNode>, public
     /** A copy with [change] applied: nodes added under an existing id replace it in place. */
     public fun with(change: SceneBuilder.() -> Unit): SceneSpec = SceneBuilder(nodes, teleportTicks).apply(change).build()
 
-    /** A copy whose text node [id] shows [text]. Throws when there is no text node [id]. */
+    /** A copy whose text node [id] shows [text], with the node's own values kept. Throws when there is no text node [id]. */
     public fun withText(id: String, text: String): SceneSpec = change<TextNode>(id) { it.copy(text = text) }
 
     /** A copy whose node [id] is drawn with [transform]. Throws when there is no node [id]. */
@@ -280,7 +286,8 @@ public class SceneBuilder internal constructor(nodes: List<SceneNode>, teleportT
 
     /** Adds [node], or replaces the node with its id where it stands. */
     public fun node(node: SceneNode) {
-        nodes[node.id] = node
+        // Other threads draw what a spec holds, so a map the caller can still change stays out of it.
+        nodes[node.id] = if (node is TextNode) node.copy(values = node.values.toMap()) else node
     }
 
     /** Removes the node [id], if there is one. */
@@ -408,8 +415,20 @@ public class TextNodeBuilder internal constructor() : DisplayBuilder(Display.Bil
     public var alignment: TextDisplay.TextAlignment = TextDisplay.TextAlignment.CENTER
     public var lineWidth: Int = TextStyle.DEFAULT_LINE_WIDTH
 
+    private val values = LinkedHashMap<String, Component>()
+
+    /**
+     * Gives the template `<key>` as [value]'s text, unparsed, so a player's name or a number can appear in it
+     * without becoming markup: `text("title", "<primary><owner>'s shop") { value("owner", owner.name) }`. A
+     * [ComponentLike], such as an item's name, is inserted as built. The last value given for a [key] counts, and it
+     * wins over a placeholder of the same name.
+     */
+    public fun value(key: String, value: Any) {
+        values[key] = if (value is ComponentLike) value.asComponent() else Component.text(value.toString())
+    }
+
     internal fun build(id: String, text: String, perViewer: Boolean): TextNode =
-        TextNode(id, text, TextStyle(background, shadow, seeThrough, alignment, lineWidth), options(), perViewer)
+        TextNode(id, text, TextStyle(background, shadow, seeThrough, alignment, lineWidth), options(), perViewer, values)
 }
 
 /** Builds an [ItemNode]. */

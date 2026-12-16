@@ -3,6 +3,7 @@
 package studio.sculk.command
 
 import kotlinx.coroutines.test.runTest
+import net.kyori.adventure.text.Component
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -41,6 +42,23 @@ class CommandGateTest {
             confirm(10.seconds)
             executes { runs.incrementAndGet() }
         }
+    }
+
+    @Test
+    fun `a gate keeps its no-argument constructor and accepts a template lambda by reference`() {
+        val constructor: ((CommandSource) -> String) -> CommandGate = ::CommandGate
+        assertEquals("Steve", constructor { it.name }.reply(steve))
+        assertEquals(CommandGate.STARTING, CommandGate::class.java.getConstructor().newInstance().reply(steve))
+    }
+
+    @Test
+    fun `a component gate sends the exact reply for this sender without parsing it as a template`() = runTest {
+        val prefix = Component.text("<red>Votes")
+        val gate = CommandGate.component { source -> prefix.append(Component.text(source.name)) }
+        val tester = CommandTester(vote.gated(gate))
+        val result = tester.dispatcher.execute(steve, "vote") as CommandResult.Failed
+        assertEquals(prefix.append(Component.text("Steve")), result.reason)
+        assertEquals(0, runs.get())
     }
 
     @Test
@@ -95,6 +113,30 @@ class CommandGateTest {
         gate.open()
         tester.run(steve, "vote site planet").succeeds().replies("Vote at https://planet.example")
         tester.run(steve, "vote site nowhere").endsAs(CommandResult.InvalidArgument::class)
+    }
+
+    @Test
+    fun `a choice inside a flag waits for the gate like any other`() = runTest {
+        val gate = CommandGate()
+        var asked = 0
+        val warp = command("warp") {
+            val world = flag(
+                "world",
+                Arguments.choice {
+                    asked++
+                    mapOf("lobby" to 1)
+                },
+            )
+            executes { reply("World <world>", "world" to this[world]) }
+        }
+        val tester = CommandTester(warp.gated(gate))
+
+        tester.run(steve, "warp --world lobby").fails("The plugin is still starting. Try again in a moment.")
+        tester.suggest(steve, "warp --world ").excludes("--world lobby")
+        assertEquals(0, asked)
+        gate.open()
+        tester.suggest(steve, "warp --world ").exactly("--world lobby")
+        tester.run(steve, "warp --world lobby").succeeds().replies("World 1")
     }
 
     @Test

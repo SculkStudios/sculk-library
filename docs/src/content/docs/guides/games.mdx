@@ -102,9 +102,17 @@ fun GameContext<Phase, Phase>.crownTheLastOne() {
 The initial state takes joins and no other does, unless a state sets `joinable = true`. A handler runs on the
 thread that changed the game and must not block; a `transition`, `end` or join asked for inside a handler
 happens once it returns, so handlers never interleave. `events` in a state are the events about the game's
-participants, registered for as long as the state lasts. `after(ticks) { }` runs once later in the state,
+participants, registered for as long as the state lasts; a `listen` handler is a handler like the others, so it
+never runs once the state was left, and a transition it asks for waits until it has decided its event.
+`after(ticks) { }` runs once later in the state,
 `every(ticks) { }` repeatedly, and `launch { }` starts a coroutine in the state's scope: leaving the state
 cancels all three.
+
+A handler may change another game as well, and never waits for it. A game that is free changes at once; one that
+another thread is changing right then changes as soon as the handler's own game is free again, in the order you
+asked. Only `join`, `spectate` and `chooseTeam` need their answer now, and fail in that case with
+`SculkFailure.OperationFailed`: ask again a tick later, or queue the member in a pool. Closing a pool inside a
+handler turns new members away at once and ends its games after the handler.
 
 A countdown counts down where players see it and runs its block at zero. While fewer than the minimum of
 players are connected, `belowMinimum` decides: `Pause` (the default) holds it, `Restart` holds it and starts
@@ -152,7 +160,10 @@ On joining, `PaperGames` saves the player's location, game mode, inventory, heal
 and flight, then clears what the game should not see; leaving, being kicked or the game ending puts it all
 back, each step on the player's own thread. `PaperGameSettings` chooses the parts, the game modes of players and
 spectators, and how countdowns show. The location is also written into the player's data, so a player whose
-game ended while they were away, or whose server stopped mid-game, is sent back on their next join.
+game ended while they were away, or whose server stopped mid-game, is sent back on their next join. It is
+erased only once they have arrived, so a world that is not loaded yet or a refused teleport is tried again. Give
+items and effects with `game.eachPlayer(sculk) { participant, player -> }`: it runs on each player's thread after
+the game saved them, and skips whoever left in the meantime, so a kit never ends up in someone's own inventory.
 `PlayerSnapshot` is the same saving and restoring for your own use.
 
 ## Teams
@@ -227,10 +238,10 @@ pool.enqueue(player).fold(
 ```
 
 A queued member is placed in the fullest game still taking joins; when none has room the pool opens another
-venue, up to `maxGames`, and keeps `idleGames` open and waiting. A game that ends gives its venue back and the
-queue moves on. `Arenas.fixed(sculk, arena, worlds)` uses worlds that are already loaded, one arena per world;
-`Arenas.copies` copies a template world folder for every game, loads it, and unloads and deletes it when the game
-ends.
+venue, up to `maxGames`, and keeps `idleGames` open and waiting. Whoever has to wait is placed from the next
+tick on, in the order they queued. A game that ends gives its venue back and the queue moves on.
+`Arenas.fixed(sculk, arena, worlds)` uses worlds that are already loaded, one arena per world; `Arenas.copies`
+copies a template world folder for every game, loads it, and unloads and deletes it when the game ends.
 
 <Aside type="caution" title="Folia">
 Folia cannot load or unload worlds while it runs, so `Arenas.copies` fails there with `UnsupportedCapability`:
@@ -243,7 +254,9 @@ A copy runs on Paper and Canvas: the template is copied off the tick threads wit
 `session.lock`, and created on the global thread with a void generator, so terrain outside the template stays
 empty. On 26.1 and later, where one level holds every dimension, the template is a dimension folder (`region`,
 `entities`, `poi`) and each copy a dimension of the server's level. Copies a crash left behind are deleted
-before the first new one.
+before the first new one; a copy made since the server started, or whose world is loaded, is kept, and so is a
+template of yours that lies in the same folder. Only the world made for the game is unloaded and deleted: if
+something else loaded another world under its key, that world and the folder stay.
 
 ## Test a game without a server
 

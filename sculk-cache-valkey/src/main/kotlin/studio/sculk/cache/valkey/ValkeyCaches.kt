@@ -163,7 +163,15 @@ public class ValkeyCaches private constructor(
         /** Tells the other servers at once, then deletes what Valkey holds in the background. */
         fun invalidatedAll(cacheScope: CoroutineScope) {
             publish(INVALIDATE_ALL, ByteArray(0), ByteArray(0))
-            background(cacheScope) { scan { batch -> report(commands.async().unlink(*batch.toTypedArray())) } }
+            background(cacheScope) {
+                scan { batch ->
+                    commands.async().unlink(*batch.toTypedArray()).awaitBounded(valkey.settings.commandTimeout)
+                    true
+                }
+                // A copy opened after the first event can still read keys pending deletion. Keep its live writes.
+                caches[name]?.discardSeeds()
+                publish(DISCARD_SEEDS, ByteArray(0), ByteArray(0))
+            }
         }
 
         fun invalidatedIf(cacheScope: CoroutineScope, predicate: (K) -> Boolean) {
@@ -177,30 +185,34 @@ public class ValkeyCaches private constructor(
                             publish(INVALIDATE, keyBytes, ByteArray(0))
                         }
                     }
+                    true
                 }
             }
         }
 
-        /** Hands every entry Valkey holds for this cache, up to [limit], with its write time in epoch millis, to [accept] in the background. */
-        fun bootstrap(cacheScope: CoroutineScope, limit: Long, accept: (K, V, Long) -> Unit) {
-            background(cacheScope) { entries(limit, accept) }
+        fun bootstrap(cacheScope: CoroutineScope, store: ReplicaStore<K, V>) {
+            background(cacheScope) {
+                try {
+                    entries(store)
+                } finally {
+                    store.seeded()
+                }
+            }
         }
 
         fun decodeKey(bytes: ByteArray): K? = decodeOrNull { keys.decode(bytes) }
 
-        private suspend fun entries(limit: Long, accept: (K, V, Long) -> Unit) {
-            var taken = 0L
-            scan { batch ->
-                if (taken >= limit) return@scan
+        private suspend fun entries(store: ReplicaStore<K, V>) {
+            scan(store::seeding) { batch ->
                 val found = commands.async().mget(*batch.toTypedArray()).awaitBounded(valkey.settings.commandTimeout)
                 found.forEach { pair ->
-                    if (taken >= limit || !pair.hasValue()) return@forEach
+                    if (!pair.hasValue()) return@forEach
                     val keyBytes = pair.key.copyOfRange(keyPrefix.size, pair.key.size)
                     val key = decodeOrNull { keys.decode(keyBytes) } ?: return@forEach
                     val entry = decodeEntry(keyBytes, pair.value) ?: return@forEach
-                    accept(key, entry.first, entry.second)
-                    taken++
+                    if (!store.seed(key, entry.first, entry.second)) return@scan false
                 }
+                true
             }
         }
 
@@ -233,12 +245,14 @@ public class ValkeyCaches private constructor(
             return null
         }
 
-        private suspend fun scan(each: suspend (List<ByteArray>) -> Unit) {
+        /** Hands this cache's keys in Valkey to [each], a batch at a time, until it returns false. */
+        private suspend fun scan(keepGoing: () -> Boolean = { true }, each: suspend (List<ByteArray>) -> Boolean) {
+            if (!keepGoing()) return
             val match = ScanArgs.Builder.matches(keyPrefix + "*".toByteArray()).limit(SCAN_BATCH)
             var cursor = commands.async().scan(match).awaitBounded(valkey.settings.commandTimeout)
             while (true) {
-                if (cursor.keys.isNotEmpty()) each(cursor.keys)
-                if (cursor.isFinished) return
+                if (cursor.keys.isNotEmpty() && !each(cursor.keys)) return
+                if (cursor.isFinished || !keepGoing()) return
                 cursor = commands.async().scan(cursor, match).awaitBounded(valkey.settings.commandTimeout)
             }
         }
@@ -317,6 +331,7 @@ public class ValkeyCaches private constructor(
         internal const val WRITE: Byte = 1
         internal const val INVALIDATE: Byte = 2
         internal const val INVALIDATE_ALL: Byte = 3
+        internal const val DISCARD_SEEDS: Byte = 4
         private const val SCAN_BATCH = 200L
 
         /** How far an event's send time may be from this server's clock: transit plus clock skew between servers. */
@@ -350,12 +365,17 @@ public class ValkeyCaches private constructor(
             var commands: StatefulRedisConnection<ByteArray, ByteArray>? = null
             var events: StatefulRedisPubSubConnection<ByteArray, ByteArray>? = null
             return try {
-                // Lettuce connects synchronously; Dispatchers.IO keeps that off the caller's thread.
-                commands = withContext(Dispatchers.IO) { valkey.client.connect(ByteArrayCodec.INSTANCE) }
-                events = withContext(Dispatchers.IO) { valkey.client.connectPubSub(ByteArrayCodec.INSTANCE) }
-                val caches = ValkeyCaches(scope, valkey, commands, events, prefix, signing, clock, onFailure)
+                // Lettuce connects synchronously; Dispatchers.IO keeps that off the caller's thread. Each connection is
+                // noted inside the block: a cancelled withContext drops what its block returned.
+                val writing = withContext(Dispatchers.IO) {
+                    valkey.client.connect(ByteArrayCodec.INSTANCE).also { commands = it }
+                }
+                val listening = withContext(Dispatchers.IO) {
+                    valkey.client.connectPubSub(ByteArrayCodec.INSTANCE).also { events = it }
+                }
+                val caches = ValkeyCaches(scope, valkey, writing, listening, prefix, signing, clock, onFailure)
                 caches.subscribe()
-                events.async().subscribe(caches.channel).awaitBounded(valkey.settings.commandTimeout)
+                listening.async().subscribe(caches.channel).awaitBounded(valkey.settings.commandTimeout)
                 scope.resources.own(caches)
                 SculkResult.success(caches)
             } catch (cancelled: CancellationException) {

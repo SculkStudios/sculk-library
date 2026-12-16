@@ -9,6 +9,7 @@ import studio.sculk.execution.SculkScope
 import studio.sculk.execution.delayTicks
 import studio.sculk.testkit.FakeClock
 import studio.sculk.testkit.FakeExecutor
+import java.util.concurrent.CopyOnWriteArrayList
 
 class TasksTest {
     private val executor = FakeExecutor()
@@ -127,6 +128,73 @@ class TasksTest {
         job.cancel()
         assertEquals(emptyList<Int>(), players)
         assertEquals(emptyList<Throwable>(), failures)
+    }
+
+    @Test
+    fun `a walk of a whole list reads each item once, wherever each tick starts`() {
+        val chunks = CountingList((0 until 1_000).toList())
+        val seen = mutableListOf<Int>()
+        val job = scope.batches(perTick = 100, source = { chunks }) { seen += it }
+        executor.tick(10)
+        job.cancel()
+        assertEquals((0 until 1_000).toList(), seen)
+        assertEquals(1_000, chunks.read)
+    }
+
+    @Test
+    fun `a collection without an index is walked in the same order`() {
+        val seen = mutableListOf<Int>()
+        val job = scope.batches(perTick = 2, source = { linkedSetOf(1, 2, 3) }) { seen += it }
+        executor.tick(3)
+        job.cancel()
+        assertEquals(listOf(1, 2, 3, 1, 2), seen)
+    }
+
+    @Test
+    fun `a list that shrinks below where the walk stands starts over, and an empty one runs nothing`() {
+        val seen = mutableListOf<Int>()
+        val players = mutableListOf(1, 2, 3, 4, 5)
+        val job = scope.batches(perTick = 2, source = { players }) { seen += it }
+        executor.tick(2)
+        players.removeAll(listOf(3, 4, 5))
+        executor.tick()
+        players.clear()
+        executor.tick(2)
+        players += 9
+        executor.tick()
+        job.cancel()
+        assertEquals(listOf(1, 2, 3, 4, 1, 2, 9), seen)
+        assertEquals(emptyList<Throwable>(), failures)
+    }
+
+    @Test
+    fun `a concurrent list that shrinks as a tick begins reading it starts over`() {
+        val players = object : CopyOnWriteArrayList<Int>(listOf(1, 2, 3, 4)) {
+            var shrink = false
+
+            override fun listIterator(index: Int): MutableListIterator<Int> {
+                if (shrink) removeAll(listOf(2, 3, 4))
+                return super.listIterator(index)
+            }
+        }
+        val seen = mutableListOf<Int>()
+        val job = scope.batches(perTick = 2, source = { players }) { seen += it }
+        executor.tick()
+        players.shrink = true
+        executor.tick()
+        job.cancel()
+        assertEquals(listOf(1, 2, 1), seen)
+        assertEquals(emptyList<Throwable>(), failures)
+    }
+
+    private class CountingList(private val items: List<Int>) :
+        AbstractList<Int>(),
+        RandomAccess {
+        var read = 0
+
+        override val size: Int get() = items.size
+
+        override fun get(index: Int): Int = items[index].also { read++ }
     }
 
     private class CountingCollection(private val items: List<Int>) : AbstractCollection<Int>() {

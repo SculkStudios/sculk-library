@@ -75,6 +75,7 @@ public object Obfuscation {
                             named += METADATA_CLASS_KEYS.mapNotNull(metadata.values::get)
                         }
                         if (entry.name.startsWith(SERVICES) && entry.name.count { it == '/' } == 2) {
+                            named += entry.name.removePrefix(SERVICES)
                             named +=
                                 bytes.toString(Charsets.UTF_8).lineSequence().map { it.substringBefore('#').trim() }.filter {
                                     it.isNotEmpty()
@@ -135,6 +136,7 @@ public object Obfuscation {
         entryPoints.forEach { appendLine("-keep class $it { <init>(...); }") }
         probe?.let { appendLine("-keep class $it { *** run(...); public static ** INSTANCE; }") }
         append(BUILT_IN_RULES)
+        append(serializationRules("kotlinx"))
         IntegrationUpstreams.dontWarn(upstreams).forEach(::appendLine)
         keeps.forEach { appendLine("-keep class $it { *; }") }
         rules.forEach(::appendLine)
@@ -195,18 +197,23 @@ public object Obfuscation {
             java.lang.Object writeReplace();
             java.lang.Object readResolve();
         }
-        -keepclassmembers @kotlinx.serialization.Serializable class ** {
-            public static ** INSTANCE;
-        }
-        -keepclassmembernames @kotlinx.serialization.Serializable class ** {
-            static ** *;
-        }
-        -keepnames @kotlinx.serialization.internal.NamedCompanion class **
-        -keepclassmembers class ** {
-            kotlinx.serialization.KSerializer serializer(...);
-        }
         -keepclassmembers public class **${'$'}${'$'}serializer {
             private ** descriptor;
+        }
+
+    """.trimIndent()
+
+    /** Rules for the serialization descriptors after relocating kotlinx to [kotlinx]. */
+    public fun serializationRules(kotlinx: String): String = """
+        -keepclassmembers @$kotlinx.serialization.Serializable class ** {
+            public static ** INSTANCE;
+        }
+        -keepclassmembernames @$kotlinx.serialization.Serializable class ** {
+            static ** *;
+        }
+        -keepnames @$kotlinx.serialization.internal.NamedCompanion class **
+        -keepclassmembers class ** {
+            $kotlinx.serialization.KSerializer serializer(...);
         }
 
     """.trimIndent()

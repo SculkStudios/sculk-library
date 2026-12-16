@@ -180,7 +180,8 @@ webServer.addHealthCheck("database") { database.ping() }
 ```
 
 Any check that fails, throws or takes longer than 5 seconds makes the answer 503 with that check
-`down`. Only names and up or down are shown, never an error. Move the endpoint or protect it with
+`down`. Requests that arrive together share one run of the checks, and a check that timed out stays
+`down`, without being started again, until it returns. Only names and up or down are shown, never an error. Move the endpoint or protect it with
 `WebSettings(health = WebHealth("/status", WebAuth.bearer(token)))`, or remove it with
 `health = null`.
 

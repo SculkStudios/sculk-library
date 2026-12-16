@@ -5,34 +5,17 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.EmptyCoroutineContext
 
-/** The parts of an NPC that need no server: chunk tickets, head targets and skin lookups. */
+/** The parts of an NPC that need no server: head targets and skin lookups. */
 class NpcLogicTest {
     private val ada = UUID.randomUUID()
     private val bob = UUID.randomUUID()
-
-    @Test
-    fun `only the first NPC in a chunk adds its ticket and only the last one out removes it`() {
-        val tickets = ChunkTickets()
-        val chunk = ChunkKey(UUID.randomUUID(), 3, -7)
-        val other = chunk.copy(x = 4)
-        assertTrue(tickets.acquire(chunk))
-        assertFalse(tickets.acquire(chunk))
-        assertTrue(tickets.acquire(other))
-        assertFalse(tickets.release(chunk))
-        assertTrue(tickets.release(chunk))
-        assertEquals(0, tickets.count(chunk))
-        assertFalse(tickets.release(chunk), "releasing a chunk nobody holds removes nothing")
-        assertEquals(1, tickets.count(other))
-    }
 
     @Test
     fun `the nearest player within range is the one an NPC looks at`() {

@@ -42,13 +42,17 @@ public suspend fun LeaderboardStore.Companion.valkey(
     val keys = ValkeyLeaderboardKeys(prefix)
     check(!scope.isClosed) { "Scope '${scope.name}' is closed; a store opened in it would never close." }
     if (valkey.isClosed) return SculkFailure.Closed("The Valkey connection")
+    var opened: StatefulRedisConnection<String, String>? = null
     return try {
-        // Lettuce connects synchronously; Dispatchers.IO keeps that off the caller's thread.
-        val connection = withContext(Dispatchers.IO) { valkey.client.connect(StringCodec.UTF8) }
+        // Lettuce connects synchronously; Dispatchers.IO keeps that off the caller's thread. The connection is noted
+        // inside the block: a cancelled withContext drops what its block returned.
+        val connection = withContext(Dispatchers.IO) { valkey.client.connect(StringCodec.UTF8).also { opened = it } }
         SculkResult.success(scope.resources.own(ValkeyLeaderboardStore(valkey, connection, keys)))
     } catch (cancelled: CancellationException) {
+        opened?.close()
         throw cancelled
     } catch (error: Exception) {
+        opened?.close()
         SculkFailure.OperationFailed("connect to Valkey for leaderboards", error)
     }
 }

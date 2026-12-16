@@ -11,6 +11,7 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.text.Text
+import studio.sculk.text.TypedText
 import studio.sculk.time.SculkClock
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -48,15 +49,18 @@ internal class Prepared(
     val mentioned: Map<UUID, Pattern>,
     /** Paper's signature of the original message, for deletion; null when unsigned. */
     val signature: Any?,
-    private val render: (Prepared, ChatPlayer?) -> Component,
+    private val render: (Prepared, RenderKey) -> Component,
 ) {
-    private val rendered = ConcurrentHashMap<Any, Component>()
+    data class RenderKey(val template: String, val values: Map<String, Any?>, val mention: Pattern?)
+
+    private val rendered = ConcurrentHashMap<RenderKey, Component>()
 
     // Viewers who see the same template and values share one render; a mentioned viewer gets their own.
     fun render(viewer: ChatPlayer?): Component {
-        val mention = viewer?.id?.takeIf { it in mentioned }
-        val key = listOf(channel.format.template(sender, viewer), channel.values.values(sender, viewer), mention)
-        return rendered.getOrPut(key) { render(this, viewer) }
+        val template = channel.format.template(sender, viewer)
+        val values = channel.values.values(sender, viewer).toMap()
+        val key = RenderKey(template, values, viewer?.let { mentioned[it.id] })
+        return rendered.getOrPut(key) { render(this, key) }
     }
 }
 
@@ -207,9 +211,9 @@ internal class ChatEngine(
     override fun receive(message: RelayedChat): SculkResult<Unit> {
         val channel = channel(message.channel)?.takeIf { it.crossServer }
             ?: return SculkFailure.InvalidInput("relayed chat", "a cross-server channel", message.channel)
-        val clean = sanitize(message.text).take(settings.maxLength)
+        val clean = TypedText.clean(message.text).take(settings.maxLength)
         if (clean.isBlank()) return SculkFailure.InvalidInput("relayed chat", "text", "nothing")
-        val sender = RemotePlayer(message.sender, sanitize(message.senderName).take(MAX_NAME))
+        val sender = RemotePlayer(message.sender, TypedText.clean(message.senderName).take(MAX_NAME))
         val prepared = Prepared(sender, channel, clean, false, emptyList(), readers(sender, channel), emptyMap(), null, ::build)
         deliverAsSystem(prepared)
         return SculkResult.ok()
@@ -237,10 +241,10 @@ internal class ChatEngine(
             channel(channelName) ?: return Decision.Blocked("There is no channel $channelName.")
         }
         if (raw.length > settings.maxLength) return Decision.Blocked("Your message is longer than ${settings.maxLength} characters.")
-        var text = sanitize(raw)
+        var text = TypedText.clean(raw)
         if (text.isBlank()) return Decision.Blocked("Your message is empty.")
         for (check in mutes) {
-            val reason = guarded("mute check", { check.muted(sender) }) { null }
+            val reason = guarded("mute check", { check.muted(sender) }) { UNCHECKED }
             if (reason != null) return Decision.Blocked(reason)
         }
         if (sender.id !in members[channel.name].orEmpty()) return Decision.Blocked("You are not in ${channel.name}.")
@@ -250,7 +254,7 @@ internal class ChatEngine(
         for (entry in filters) {
             val started = clock.monotonicNanos()
             val result = guarded("filter ${entry.filter.javaClass.name}", { entry.filter.check(FilterInput(sender, channel, text)) }) {
-                FilterResult.Block("Your message could not be checked.")
+                FilterResult.Block(UNCHECKED)
             }
             val took = clock.monotonicNanos() - started
             if (took > settings.slowFilter.inWholeNanoseconds) {
@@ -265,7 +269,7 @@ internal class ChatEngine(
                 }
 
                 is FilterResult.Rewrite -> {
-                    text = sanitize(result.text).take(settings.maxLength)
+                    text = TypedText.clean(result.text).take(settings.maxLength)
                     rewritten = true
                 }
 
@@ -351,14 +355,14 @@ internal class ChatEngine(
         }
     }
 
-    private fun build(message: Prepared, viewer: ChatPlayer?): Component {
+    private fun build(message: Prepared, key: Prepared.RenderKey): Component {
         val sender = message.sender
         var body = if (settings.formatting?.let { sender.hasPermission(it.node) } == true) {
             playerMini.deserialize(message.text)
         } else {
             Component.text(message.text)
         }
-        val mention = viewer?.let { message.mentioned[it.id] }
+        val mention = key.mention
         if (mention != null) {
             body = body.replaceText(
                 TextReplacementConfig.builder()
@@ -369,12 +373,12 @@ internal class ChatEngine(
         }
         val values = LinkedHashMap<String, Any?>()
         values.putAll(this.values.of(sender.id))
-        values.putAll(message.channel.values.values(sender, viewer))
+        values.putAll(key.values)
         values["sender"] = sender.displayName
         values["sender_name"] = sender.name
         values["message"] = body
         values["channel"] = message.channel.name
-        return text.render(message.channel.format.template(sender, viewer), values)
+        return text.render(key.template, values)
     }
 
     private fun canRead(player: ChatPlayer, channel: ChatChannel): Boolean = channel.read?.let { player.hasPermission(it.node) } ?: true
@@ -412,29 +416,8 @@ internal class ChatEngine(
         private const val NANOS_PER_MICRO = 1_000
         private const val MAX_NAME = 32
 
-        /**
-         * [raw] without control characters, the `§` formatting sign or lone surrogates: the client would
-         * obey a `§` inside plain text, and the others break lines or rendering.
-         */
-        fun sanitize(raw: String): String {
-            val out = StringBuilder(raw.length)
-            var index = 0
-            while (index < raw.length) {
-                val char = raw[index]
-                when {
-                    char.isHighSurrogate() && index + 1 < raw.length && raw[index + 1].isLowSurrogate() -> {
-                        out.append(char).append(raw[index + 1])
-                        index++
-                    }
-
-                    char.isSurrogate() || char.isISOControl() || char == '§' -> {}
-
-                    else -> out.append(char)
-                }
-                index++
-            }
-            return out.toString()
-        }
+        // A check that failed has not passed the message, so it blocks.
+        private const val UNCHECKED = "Your message could not be checked."
 
         private fun tagsOf(tag: PlayerTag): TagResolver = when (tag) {
             PlayerTag.COLOR -> StandardTags.color()

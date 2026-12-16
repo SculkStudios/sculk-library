@@ -30,11 +30,15 @@ and the plain Bukkit way is usually the wrong one here. Look things up instead o
 ### Do
 
 - Commands: `command("name") { executes { reply("<green>Hi <name>", "name" to source.name) } }`,
-  registered with `sculk.commands().register(spec)`.
+  registered with `sculk.commands().register(spec)` in `start()` before its first suspending call, such as
+  opening a database. A command that needs what comes later registers as `spec.gated(gate)`, with `gate.open()`
+  once it exists.
 - Events: `sculk.events.listen<E> { }` decides an event on its own thread; `observe<E> { }` runs suspending
   work after the event is decided.
 - Text: MiniMessage templates with values as placeholders: `player.send("<gray>Balance: <amount>", "amount" to balance)`.
 - Fallible I/O and user input return `SculkResult`: use `fold`, `getOrElse` or `onFailure`.
+- Log a problem that repeats once with `QuietLog`, and an outage when it starts and ends with `Outage`, not with
+  an `AtomicBoolean` of your own.
 - Everything you start (listeners, tasks, menus) belongs to a scope and stops when the scope closes.
 - APIs marked `@SculkExperimental` need `@OptIn(SculkExperimental::class)` and may change in a minor release.
 - Tests use the fakes in `sculk-testkit` (`FakeRuntime`, `FakeExecutor`), not mocks.

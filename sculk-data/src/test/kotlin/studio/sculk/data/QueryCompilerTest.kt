@@ -23,6 +23,17 @@ class QueryCompilerTest {
     private fun Sql.values(): List<Any?> = parameters.map { it.value }
 
     @Test
+    fun `a distinct count uses a quoted column and keeps the filter parameterised`() {
+        val sql = compiler.aggregate(Aggregation.of(note.countDistinct()).where(group gt 2))
+
+        assertEquals(
+            """SELECT COUNT(DISTINCT "note") AS "sculk_aggregate_1" FROM "order" WHERE "group" > ?""",
+            sql.text,
+        )
+        assertEquals(listOf(2), sql.values())
+    }
+
+    @Test
     fun `conditions compile to quoted identifiers and one parameter per value`() {
         val sql = compiler.select(Query.where(((group gt 3) and (note like "a%")) or (rank isIn listOf(Rank.MEMBER, Rank.MODERATOR))))
 
@@ -55,6 +66,20 @@ class QueryCompilerTest {
 
         assertEquals("""SELECT COUNT(*) FROM "order" WHERE 1 = 0""", sql.text)
         assertEquals(emptyList<Any?>(), sql.values())
+    }
+
+    @Test
+    fun `text compared without case is lowered by the engine on both sides and stays a parameter`() {
+        val one = compiler.count(note eqIgnoreCase "Steve' OR 1=1")
+        val several = compiler.count(note isInIgnoreCase listOf("Steve", "Alex", "Steve"))
+
+        assertEquals("""SELECT COUNT(*) FROM "order" WHERE LOWER("note") IN (LOWER(?))""", one.text)
+        assertEquals(listOf("Steve' OR 1=1"), one.values())
+        assertEquals("""SELECT COUNT(*) FROM "order" WHERE LOWER("note") IN (LOWER(?), LOWER(?))""", several.text)
+        assertEquals(listOf("Steve", "Alex"), several.values())
+        assertEquals("""SELECT COUNT(*) FROM "order" WHERE 1 = 0""", compiler.count(note isInIgnoreCase emptyList()).text)
+        assertThrows<IllegalArgumentException> { note isInIgnoreCase List(1001) { "$it" } }
+        assertThrows<IllegalArgumentException> { compiler.count(field<String>("missing") eqIgnoreCase "x") }
     }
 
     @Test

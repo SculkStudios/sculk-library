@@ -12,6 +12,7 @@ import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.data.Database
 import studio.sculk.data.DatabaseFailure
+import studio.sculk.data.DriverSupport
 import studio.sculk.data.Field
 import studio.sculk.data.Id
 import studio.sculk.data.Repository
@@ -39,6 +40,8 @@ internal class SqlPlayerStore<T : Any>(
 ) : PlayerStore<T>,
     SqlBacked {
     override val table: String get() = rows.table
+
+    override suspend fun refuseInTransaction(failure: () -> SculkFailure): SculkFailure? = DriverSupport.refuseInTransaction(rows, failure)
 
     override suspend fun load(playerId: UUID): SculkResult<T?> = rows.findById(playerId.toString()).flatMap { row ->
         if (row == null) SculkResult.success(null) else codec.decode(row.profileJson)
@@ -96,6 +99,9 @@ internal class RowPlayerStore<T : Any, K : Any>(
     CountingStore<T> {
     override val table: String get() = repository.table
 
+    override suspend fun refuseInTransaction(failure: () -> SculkFailure): SculkFailure? =
+        DriverSupport.refuseInTransaction(repository, failure)
+
     override suspend fun load(playerId: UUID): SculkResult<T?> = repository.findById(key(playerId))
 
     override suspend fun save(playerId: UUID, profile: T): SculkResult<Unit> = checkKey(playerId, profile) ?: repository.upsert(profile)
@@ -106,7 +112,7 @@ internal class RowPlayerStore<T : Any, K : Any>(
         val where = checkNotNull(keyField) { "Counters need the key column." } eq key(playerId)
         repeat(ATTEMPTS) {
             // The first update locks the row, so the counters read next stay current until the upsert commits.
-            val written = database.transaction {
+            val written = database.transaction(SAVE_TRANSACTION) {
                 val exists = counters.all { counter ->
                     repository.update(where, counter.field plus counter.get(profile) - counter.get(base)).getOrThrow() > 0
                 }

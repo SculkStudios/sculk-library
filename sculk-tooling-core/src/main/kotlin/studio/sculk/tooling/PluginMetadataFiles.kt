@@ -11,7 +11,7 @@ public object PluginMetadataFiles {
     private val BUKKIT_NAME = Regex("^[A-Za-z0-9 _.-]+$")
     private val VELOCITY_ID = Regex("^[a-z][a-z0-9-_]{0,63}$")
     private val CLASS_NAME = Regex("""^([\p{L}_$][\p{L}\p{N}_$]*\.)*[\p{L}_$][\p{L}\p{N}_$]*$""")
-    private val COORDINATES = Regex("^[^:\\s]+:[^:\\s]+:[^:\\s]+(:[^:\\s]+)?$")
+    private val COORDINATES = Regex("^[^:\\s]+:[^:\\s]+:[^:\\s]+(:[^:\\s]+){0,2}$")
 
     /** A Velocity plugin id derived from a display name: lower case, other characters replaced by `-`. */
     public fun velocityId(name: String): String =

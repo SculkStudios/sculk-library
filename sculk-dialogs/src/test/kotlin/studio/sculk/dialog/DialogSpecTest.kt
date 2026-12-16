@@ -44,6 +44,20 @@ class DialogSpecTest {
     }
 
     @Test
+    fun `typed text loses formatting signs and line breaks, and an initial text left alone is untouched`() {
+        val notes = dialog("Notes") {
+            text("title", "Title", initial = "§aOld\ntitle")
+            text("body", "Body", lines = 3)
+            button("Save")
+        }
+        fun read(vararg typed: Pair<String, String>) = DialogResponse(player, notes, typed.toMap(), notes.buttons.first())
+
+        assertEquals("a4b", read("title" to "a\n§4b\u001b").text("title"))
+        assertEquals("a\n4b", read("body" to "a\r\n§4b").text("body"))
+        assertEquals("§aOld\ntitle", read("title" to "§aOld\ntitle").text("title"))
+    }
+
+    @Test
     fun `asking for an input the dialog does not have is a programming error`() {
         val answer = DialogResponse(player, form, emptyMap(), form.buttons.first())
         assertThrows<IllegalArgumentException> { answer.text("missing") }

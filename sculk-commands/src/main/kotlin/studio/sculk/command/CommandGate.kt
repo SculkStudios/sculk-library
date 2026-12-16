@@ -2,6 +2,8 @@
 
 package studio.sculk.command
 
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.minimessage.MiniMessage
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import java.util.IdentityHashMap
@@ -26,6 +28,11 @@ import java.util.IdentityHashMap
  */
 @SculkExperimental
 public class CommandGate(private val template: (CommandSource) -> String = { STARTING }) {
+    // Only explicit calls to the original String accessor need a serialised view of a component.
+    private class ComponentReply(val render: (CommandSource) -> Component) : (CommandSource) -> String {
+        override fun invoke(source: CommandSource): String = MiniMessage.miniMessage().serialize(render(source))
+    }
+
     @Volatile
     private var opened = false
 
@@ -37,13 +44,21 @@ public class CommandGate(private val template: (CommandSource) -> String = { STA
         opened = true
     }
 
-    /** The template [source] is answered with while the gate is closed. */
+    /** The template for [source], or the MiniMessage representation of a [component] reply. */
     public fun reply(source: CommandSource): String = template(source)
+
+    internal fun refuse(context: CommandContext): Nothing {
+        if (template is ComponentReply) throw CommandFailedException(template.render(context.source))
+        context.fail(reply(context.source))
+    }
 
     override fun toString(): String = if (opened) "CommandGate(open)" else "CommandGate(closed)"
 
     @SculkExperimental
     public companion object {
+        /** Answers on the sender's owner with [reply] as supplied, without parsing its text as markup. */
+        public fun component(reply: (CommandSource) -> Component): CommandGate = CommandGate(ComponentReply(reply))
+
         /** What a gated command answers until its gate opens, unless the gate names another template. */
         public const val STARTING: String = "<warning>The plugin is still starting. Try again in a moment."
     }
@@ -63,7 +78,7 @@ public val CommandExecutor.waitsForGate: Boolean get() = middleware.any { it is 
 /** Answers the gate's reply instead of running, while the gate is closed or a value was read while it was. */
 internal class GateMiddleware(val gate: CommandGate) : CommandMiddleware {
     override suspend fun intercept(context: CommandContext, proceed: suspend () -> Unit) {
-        if (!gate.isOpen || context.holdsUnresolved()) context.fail(gate.reply(context.source))
+        if (!gate.isOpen || context.holdsUnresolved()) gate.refuse(context)
         proceed()
     }
 }
@@ -91,7 +106,7 @@ internal class GatedTree(private val gate: CommandGate) {
         val type = node.type
         return CommandNode.Argument(
             node.handle,
-            if (type is DynamicChoiceArgument<T>) type.gated(gate) else type,
+            gated(type),
             node.suggestions?.let(::suggestions),
             node.children.map(::node),
             node.executor?.let(::executor),
@@ -100,11 +115,25 @@ internal class GatedTree(private val gate: CommandGate) {
         )
     }
 
+    // The flags' copy is the same type: FlagsArgument reads FlagValues and nothing else.
+    @Suppress("UNCHECKED_CAST")
+    private fun <T : Any> gated(type: ArgumentType<T>): ArgumentType<T> = when (type) {
+        is DynamicChoiceArgument<T> -> type.gated(gate)
+        is FlagsArgument -> type.gated(gate) as ArgumentType<T>
+        else -> type
+    }
+
     private fun suggestions(provider: SuggestionProvider): SuggestionProvider = SuggestionProvider { suggestions ->
         if (gate.isOpen) provider.suggest(suggestions)
     }
 
     private fun executor(executor: CommandExecutor): CommandExecutor = executors.getOrPut(executor) {
-        CommandExecutor(listOf(GateMiddleware(gate)) + executor.middleware, executor.handlers, executor.origin, executor.errorHandlers)
+        CommandExecutor(
+            listOf(GateMiddleware(gate)) + executor.middleware,
+            executor.handlers,
+            executor.origin,
+            executor.errorHandlers,
+            executor.requirement,
+        )
     }
 }

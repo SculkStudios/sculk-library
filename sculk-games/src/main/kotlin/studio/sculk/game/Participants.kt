@@ -80,12 +80,17 @@ public class GameKey<T : Any>(public val name: String, internal val initial: () 
  */
 @SculkExperimental
 public class GameParticipant internal constructor(
-    public val member: GameMember,
+    member: GameMember,
     public val game: Game<*>,
     /** Closes when the participant leaves the game or it ends: for their own tasks, listeners and HUDs. */
     public val scope: SculkScope,
     internal val order: Long,
 ) {
+    /** Who takes part, as they last joined: a player who came back to their place is here as they are now, not as they left. */
+    @Volatile
+    public var member: GameMember = member
+        internal set
+
     public val id: UUID get() = member.id
 
     public val name: String get() = member.name

@@ -95,7 +95,7 @@ public abstract class AbstractSculkMojo extends AbstractMojo {
     /** Every resolved dependency that is a jar, in resolution order, test scope excluded. */
     protected final List<Artifact> jars() {
         return project.getArtifacts().stream()
-            .filter(artifact -> "jar".equals(artifact.getType()) && artifact.getFile() != null)
+            .filter(artifact -> "jar".equals(artifact.getArtifactHandler().getExtension()) && artifact.getFile() != null)
             .toList();
     }
 
@@ -113,14 +113,23 @@ public abstract class AbstractSculkMojo extends AbstractMojo {
      * The libraries the server loads: under {@code LIBRARY_LOADER}, every compile- and runtime-scope jar except
      * what the server provides and the Sculk modules that link against another plugin, which are shaded.
      */
-    protected final List<Artifact> loadedLibraries(SculkModules modules) {
+    protected final List<Artifact> loadedLibraries(SculkModules modules) throws MojoFailureException {
         if (PluginLayout.INSTANCE.shadesEverything(flavour, packaging())) {
             return List.of();
         }
-        return jars().stream()
+        List<Artifact> libraries = project.getArtifacts().stream()
             .filter(AbstractSculkMojo::isShipped)
+            .filter(artifact -> !"pom".equals(artifact.getArtifactHandler().getExtension()))
             .filter(artifact -> PluginLayout.INSTANCE.isLoadable(artifact.getGroupId(), artifact.getArtifactId(), modules))
             .toList();
+        for (Artifact artifact : libraries) {
+            String classifier = artifact.getClassifier();
+            if (!"jar".equals(artifact.getArtifactHandler().getExtension()) || artifact.getFile() == null
+                    || (classifier != null && !classifier.matches("[\\w.+-]*"))) {
+                throw new MojoFailureException("Cannot load " + artifact + " as a Maven jar. Use SHADE with maven-shade-plugin.");
+            }
+        }
+        return libraries;
     }
 
     /** The Sculk modules that must be inside the jar under {@code LIBRARY_LOADER}. */
@@ -146,7 +155,7 @@ public abstract class AbstractSculkMojo extends AbstractMojo {
         return PluginLayout.INSTANCE.relocations(prefix);
     }
 
-    /** {@code group:name:version}, with a snapshot's base version, as metadata and the Doctor name it. */
+    /** {@code group:name:version}, with a snapshot's base version, as the Doctor names the component. */
     protected static Coordinates coordinates(Artifact artifact) {
         return new Coordinates(artifact.getGroupId(), artifact.getArtifactId(), artifact.getBaseVersion());
     }

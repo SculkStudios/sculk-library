@@ -2,13 +2,13 @@ package studio.sculk.resourcepack.testing
 
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
-import studio.sculk.resourcepack.Attempt
 import studio.sculk.resourcepack.HostedPack
 import studio.sculk.resourcepack.JoinPack
 import studio.sculk.resourcepack.PackAttempt
 import studio.sculk.resourcepack.PackDelivery
 import studio.sculk.resourcepack.PackDescriptor
 import studio.sculk.resourcepack.PackHost
+import studio.sculk.resourcepack.PackOperations
 import studio.sculk.resourcepack.PackStack
 import studio.sculk.resourcepack.PackState
 import studio.sculk.resourcepack.ResourcePacks
@@ -53,47 +53,36 @@ public class FakeResourcePacks(
 /** A [PackStack] whose client is the test. */
 @SculkExperimental
 public class FakePackStack internal constructor(override val playerId: UUID) : PackStack {
-    private val latest = LinkedHashMap<UUID, Attempt>()
-
-    @Volatile private var gone = false
+    private val removals = ArrayList<UUID>()
+    private val operations = PackOperations(
+        active = { true },
+        dispatch = { it() },
+        send = {},
+        remove = { id -> synchronized(removals) { removals += id } },
+    )
 
     /** Every pack id the client was told to drop, in order. */
-    public val removed: List<UUID> get() = synchronized(latest) { removals.toList() }
-    private val removals = ArrayList<UUID>()
+    public val removed: List<UUID> get() = synchronized(removals) { removals.toList() }
 
-    override val attempts: List<PackAttempt> get() = synchronized(latest) { latest.values.toList() }
+    override val attempts: List<PackAttempt> get() = operations.attempts
 
-    override fun attempt(id: UUID): PackAttempt? = synchronized(latest) { latest[id] }
+    override fun attempt(id: UUID): PackAttempt? = operations.attempt(id)
 
-    override fun offer(pack: PackDescriptor): PackAttempt {
-        val attempt = Attempt(pack)
-        if (gone) {
-            attempt.advance(PackState.DISCONNECTED)
-            return attempt
-        }
-        val previous = synchronized(latest) { latest.put(pack.id, attempt) }
-        previous?.advance(PackState.DISCARDED)
-        return attempt
-    }
+    override fun offer(pack: PackDescriptor): PackAttempt = operations.offer(pack)
 
-    override fun remove(id: UUID): Boolean {
-        val attempt = synchronized(latest) { latest[id]?.also { removals += id } } ?: return false
-        attempt.advance(PackState.REMOVED)
-        return true
-    }
+    override fun remove(id: UUID): Boolean = operations.remove(id)
 
     /**
      * Answers for the client: each of [states] in turn for pack [id], as a client's status packets.
      * Returns whether the last one was applied. Answering a pack never offered throws [IllegalArgumentException].
      */
     public fun answer(id: UUID, vararg states: PackState): Boolean {
-        val attempt = requireNotNull(synchronized(latest) { latest[id] }) { "Pack $id was never offered to $playerId." }
+        val attempt = requireNotNull(operations.attempt(id)) { "Pack $id was never offered to $playerId." }
         return states.map { attempt.advance(it) }.lastOrNull() ?: false
     }
 
     internal fun disconnect() {
-        gone = true
-        synchronized(latest) { latest.values.toList() }.forEach { it.advance(PackState.DISCONNECTED) }
+        operations.end(PackState.DISCONNECTED)
     }
 
     override fun toString(): String = "FakePackStack($playerId, ${attempts.size} packs)"

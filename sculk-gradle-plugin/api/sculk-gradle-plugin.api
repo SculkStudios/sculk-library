@@ -40,6 +40,8 @@ public abstract class studio/sculk/gradle/DoctorSpec {
 	public abstract fun getAllowedPackages ()Lorg/gradle/api/provider/SetProperty;
 	public abstract fun getForbiddenPackages ()Lorg/gradle/api/provider/SetProperty;
 	public abstract fun getForbiddenStrings ()Lorg/gradle/api/provider/SetProperty;
+	public abstract fun getIncludeResources ()Lorg/gradle/api/provider/Property;
+	public abstract fun getIncludeVersioned ()Lorg/gradle/api/provider/Property;
 	public abstract fun getKeptClasses ()Lorg/gradle/api/provider/SetProperty;
 	public abstract fun getMaxClassVersion ()Lorg/gradle/api/provider/Property;
 	public abstract fun getMetadataVersion ()Lorg/gradle/api/provider/Property;

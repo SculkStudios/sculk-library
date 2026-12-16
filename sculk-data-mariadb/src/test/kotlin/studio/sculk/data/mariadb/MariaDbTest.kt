@@ -15,6 +15,12 @@ import java.nio.file.Path
 
 class MariaDbTest {
     @Test
+    fun `a snapshot write conflict is retryable without treating every general error as a conflict`() {
+        assertTrue(MariaDbDialect.isConflict(java.sql.SQLException("Record has changed since last read", "HY000", 1020)))
+        assertEquals(false, MariaDbDialect.isConflict(java.sql.SQLException("Other error", "HY000", 1021)))
+    }
+
+    @Test
     fun `the driver class is the one MariaDB Connector J ships`() {
         assertTrue(java.sql.Driver::class.java.isAssignableFrom(Class.forName(MariaDb.driverClassName)))
     }
@@ -42,7 +48,8 @@ class MariaDbTest {
     @Test
     fun `the upsert uses VALUES because MariaDB has no row alias`() {
         assertEquals(
-            "INSERT INTO `t` (`id`, `a`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `a` = VALUES(`a`)",
+            "INSERT INTO `t` (`id`, `a`) VALUES (?, ?) ON DUPLICATE KEY UPDATE " +
+                "`id` = IF(`t`.`id` = VALUES(`id`), `t`.`id`, (SELECT 1 UNION ALL SELECT 2)), `a` = VALUES(`a`)",
             MariaDbDialect.upsert("t", listOf("id", "a"), "id"),
         )
     }

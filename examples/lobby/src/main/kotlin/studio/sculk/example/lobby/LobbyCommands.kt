@@ -12,11 +12,12 @@ import studio.sculk.text.Text
 
 /**
  * The lobby's commands, built from its parts and nothing from the server, so `/coins` runs in unit
- * tests through `CommandDispatcher` exactly as on Paper. [top] holds the coins board's placeholders.
+ * tests through `CommandDispatcher` exactly as on Paper. [coins] and [top], the coins board's placeholders,
+ * are functions because they exist only once the database is open, after the commands are registered.
  */
 class LobbyCommands(
-    private val coins: Coins,
-    private val top: LeaderboardPlaceholders,
+    private val coins: () -> Coins,
+    private val top: () -> LeaderboardPlaceholders,
     private val placeholders: PlaceholderRegistry,
     private val spawn: SpawnTeleport,
     private val settings: ConfigFile<LobbySettings>,
@@ -25,15 +26,15 @@ class LobbyCommands(
         description = "Show your coins and the richest players"
         executes {
             val id = source.uniqueId ?: fail("<danger>Only players have coins; try /coins top.")
-            val balance = coins.balance(id).getOrElse { fail("<danger>Your coins could not be read. Try again in a moment.") }
+            val balance = coins().balance(id).getOrElse { fail("<danger>Your coins could not be read. Try again in a moment.") }
             reply("<primary>You have <value><coins></value> coins.", "coins" to balance)
         }
         literal("top") {
             executes {
-                val filled = coins.board.snapshot.entries.size
+                val filled = coins().board.snapshot.entries.size
                 if (filled == 0) fail("<muted>Nobody has coins yet. Vote for the server to be the first!")
                 // Each line is a template of the board's position tags, rendered with the registry like any HUD line.
-                top.lines("<muted><rank>.</muted> <name> <value><score></value>").take(filled).forEach { line ->
+                top().lines("<muted><rank>.</muted> <name> <value><score></value>").take(filled).forEach { line ->
                     reply(Text.DEFAULT.render(line, placeholders.resolver()))
                 }
             }

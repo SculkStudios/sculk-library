@@ -52,9 +52,13 @@ copy.
 
 - `name` and `lore` are trusted MiniMessage templates rendered with your [theme](/guides/text/).
   Pass a resolver to `create(text, resolver)` to fill [placeholders](/guides/placeholders/) for a
-  viewer. Lore lines are not italic unless the template says so.
+  viewer; a `value` of the item's own wins over a placeholder of the same name. Lore lines are not
+  italic unless the template says so.
+- A lore line that sets no colour is gray. Minecraft's own default is dark purple, which is hard to
+  read on a tooltip.
 - `name` sets the item's own name (`item_name`), which an anvil rename overrides and which is
-  never italic.
+  never italic. Minecraft names heads, potions, written books and some other items from what they
+  hold; on those `name` is written as `custom_name` too, so it is the name that shows.
 - Also available: `amount`, `glint`, `hideTooltip`, `model` (an item model key), `customModel`
   (floats, flags, strings and colours for 1.21.4+ model definitions), `maxStackSize`, `maxDamage`,
   `damage`, `rarity` and `dyedColor`.
@@ -69,7 +73,47 @@ also reports a combat component the server does not have, as described under
 ### Hiding tooltip parts
 
 `hide(...)` takes enchantments, attributes, the unbreakable line and the dye colour, and
-`hideTooltip = true` hides the whole tooltip. On 1.21.4 Sculk sets each component's own
+`hideTooltip = true` hides the whole tooltip, your name and lore included, which suits a filler pane.
+In the creative inventory Minecraft still shows the name of such an item, and on 1.21.4 its lore.
+
+For a menu button, set `hideVanillaLines = true` instead: your name and lore stay, and the lines
+Minecraft adds go. That covers attack damage, enchantments, potion effects, armour trim and bundle
+contents. In a config it is `hide-vanilla-lines: true`. On a copy of a stack that hid its tooltip or
+its lore, the flag shows them again; `hideTooltip = true` beside it still hides the whole tooltip.
+Adding `hide(Key.key("minecraft:lore"))` hides the lore from 1.21.5. On 1.21.4, which cannot hide lore
+alone, the lore still shows.
+
+A few items write text that Minecraft gives no way to hide:
+
+| Material | Text that stays | Versions |
+| --- | --- | --- |
+| Every `*_SMITHING_TEMPLATE` | What it applies to and its ingredients | 1.21.5 and later |
+| `DISC_FRAGMENT_5` | The name of the disc | 1.21.5 and later |
+| `OMINOUS_BOTTLE` | The Bad Omen effect | 1.21.4 |
+| `SUSPICIOUS_STEW` | Its effects, for players in creative mode | 1.21.4 |
+
+To show one of these in a menu, take a plain material and give it the item's model. It looks the
+same and has no text of its own:
+
+```kotlin
+import net.kyori.adventure.key.Key
+import org.bukkit.Material
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.item.item
+
+@OptIn(SculkExperimental::class)
+val upgrades = item(Material.PAPER) {
+    name = "<primary>Netherite upgrades"
+    model = Key.key("minecraft:netherite_upgrade_smithing_template")
+    hideVanillaLines = true
+}
+```
+
+On 1.21.4 a numbered map also gets its name as a custom name, the only way to hide its number there.
+Two things show on every version: what a player turns on with F3+H, and the warning an operator sees
+on a block that carries commands.
+
+On 1.21.4 Sculk sets each component's own
 `showInTooltip` flag; from 1.21.5 it writes one `tooltip_display` component. Hidden attribute
 modifiers keep working: only their lines disappear.
 
@@ -252,6 +296,7 @@ val hammer = item(Material.IRON_PICKAXE) {
 | `tooltipStyle` | `tooltip_style` | The tooltip's background and frame sprites |
 | `hide(key, ...)` | `tooltip_display` | Hides any component's tooltip lines, by key |
 | `mapColor` | `map_color` | A filled map's ink colour, until 26.3 |
+| `hideVanillaLines` | `tooltip_display` | Hides the lines Minecraft adds and keeps the name and lore |
 | `splitLines` | `tooltip_display` | Whether the client wraps tooltip lines too long for the screen, from 26.4 |
 
 Writing any attribute modifier replaces the material's own, as in Minecraft: a sword given luck loses
@@ -338,7 +383,8 @@ item(Material.IRON_SWORD) {
 `ItemSpec.from(stack)` returns a spec that recreates the stack exactly: every component it carries,
 including those Sculk does not model, those Paper does not expose (another plugin's custom data) and
 its persistent data. Its properties start unset, so `with { }` changes the item on top and keeps the
-rest; a Nexo or ItemsAdder item stays that item.
+rest; a Nexo or ItemsAdder item stays that item. A `name` you set always shows, so it also replaces a
+name the stack was given in an anvil.
 
 ```kotlin
 val tagged = ItemSpec.from(stack).getOrThrow().with {
@@ -346,6 +392,9 @@ val tagged = ItemSpec.from(stack).getOrThrow().with {
     value("seller", seller.name)
 }.create()
 ```
+
+A `value` is inserted as plain text, so a player's name never becomes markup. Given a component, such as
+another item's name, it is inserted as built and keeps its own colours.
 
 `ItemComponents.of(stack)` reads a stack back through the same types a spec writes (`food`,
 `equippable`, `tool`, `attributes`, `profile`, `potion` and so on), plus `get(type)` for any of
@@ -586,6 +635,10 @@ nexoSource.onLoad(sculk.scope) {
     logger.info("Nexo items: ${nexoSource.ids().size}")
 }
 ```
+
+If items are already loaded, `onLoad` calls you immediately on the registering thread. If that call
+throws, the listener is removed. Each later load calls listeners on the plugin's event thread, in
+registration order. A listener failure is reported after the remaining listeners run.
 
 Before the first load `isLoaded` is false, `ids()` is empty, and `items.create` returns an
 `ItemsNotLoaded` failure. A source may also expose `blocks` and `furniture` (`CustomBlocks` and

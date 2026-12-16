@@ -119,7 +119,11 @@ public class DiscordWebhook private constructor(
     private val gate = Any()
     private val waiting = ArrayDeque<CompletableDeferred<Boolean>>()
     private var holder: CompletableDeferred<Boolean>? = null
-    private var blockedUntil: TimeSource.Monotonic.ValueTimeMark? = null
+
+    // Set and read only by the send whose turn it is: until when Discord answers 429, and whether that is for the whole bot.
+    private var blocked: Blocked? = null
+
+    private class Blocked(val until: TimeSource.Monotonic.ValueTimeMark, val global: Boolean)
 
     /** Sends [message]. Fails with [DiscordFailure.Invalid] before any request when Discord would reject it. */
     public suspend fun send(message: DiscordMessage, options: WebhookOptions = WebhookOptions()): SculkResult<SentMessage> {
@@ -235,8 +239,9 @@ public class DiscordWebhook private constructor(
     private suspend fun attempts(request: DiscordHttpRequest): SculkResult<DiscordHttpResponse> {
         var attempt = 0
         while (true) {
-            blockedUntil?.let { mark ->
-                val wait = -mark.elapsedNow()
+            blocked?.let { block ->
+                val wait = -block.until.elapsedNow()
+                if (wait > settings.maxRetryWait) return DiscordFailure.RateLimited(wait, block.global)
                 if (wait.isPositive()) delay(wait)
             }
             val response = try {
@@ -254,9 +259,10 @@ public class DiscordWebhook private constructor(
                     val global = (body?.get("global") as? JsonPrimitive)?.booleanOrNull == true ||
                         response.header("X-RateLimit-Global") != null
                     val wait = retryAfter(response, body)
+                    // Kept for the sends after this one too, also when this one gives up or its caller leaves.
+                    block(wait, global)
                     if (attempt >= settings.maxRetries || wait > settings.maxRetryWait) return DiscordFailure.RateLimited(wait, global)
                     attempt++
-                    delay(wait)
                 }
 
                 response.status >= 500 -> {
@@ -283,8 +289,13 @@ public class DiscordWebhook private constructor(
         val remaining = response.header("X-RateLimit-Remaining")?.toIntOrNull()
         val resetAfter = response.header("X-RateLimit-Reset-After")?.toDoubleOrNull()
         if (remaining == 0 && resetAfter != null && resetAfter > 0) {
-            blockedUntil = TimeSource.Monotonic.markNow() + secondsOf(resetAfter)
+            block(secondsOf(resetAfter), global = false)
         }
+    }
+
+    private fun block(wait: Duration, global: Boolean) {
+        val until = TimeSource.Monotonic.markNow() + wait
+        if (blocked?.let { it.until >= until } != true) blocked = Blocked(until, global)
     }
 
     private fun retryAfter(response: DiscordHttpResponse, body: JsonObject?): Duration {

@@ -2,13 +2,19 @@ package studio.sculk.game
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import studio.sculk.event.Cancellable
 import studio.sculk.event.listen
 import studio.sculk.game.testing.GameTester
 
 class GameTesterTest {
     class Scored(val player: String)
+
+    class Decided : Cancellable {
+        override var isCancelled = false
+    }
 
     private val scoring = plainGame {
         state(Phase.Playing) {
@@ -32,6 +38,50 @@ class GameTesterTest {
             test.fire(Scored("Alice"))
             assertEquals(2, alice.score)
         }
+    }
+
+    @Test
+    fun `a transition a listener asks for happens once the listener has decided its event`() {
+        val order = mutableListOf<String>()
+        val spec = plainGame {
+            state(Phase.Playing) {
+                onEnter {
+                    events.listen<Decided> { event ->
+                        transition(Phase.Ending(null))
+                        order += "still in ${game.state}, scope closed: ${scope.isClosed}"
+                        event.isCancelled = true
+                    }
+                }
+                onExit { order += "exit" }
+            }
+            state<Phase.Ending> { onEnter { order += "enter" } }
+        }
+        GameTester(spec).use { test ->
+            test.join("Alice")
+            test.game.transition(Phase.Playing)
+            assertTrue(test.fire(Decided()).isCancelled)
+            assertEquals(listOf("still in Playing, scope closed: false", "exit", "enter"), order)
+        }
+    }
+
+    @Test
+    fun `a listener that throws still gets the transition it asked for, and fails the test`() {
+        val spec = plainGame {
+            state(Phase.Playing) {
+                onEnter {
+                    events.listen<Decided> {
+                        transition(Phase.Ending(null))
+                        error("broken listener")
+                    }
+                }
+            }
+        }
+        val test = GameTester(spec)
+        test.join("Alice")
+        test.game.transition(Phase.Playing)
+        assertThrows<AssertionError> { test.fire(Decided()) }
+        assertEquals(Phase.Ending(null), test.game.state)
+        test.close()
     }
 
     @Test

@@ -1,7 +1,12 @@
 package studio.sculk.itest.harness
 
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -74,6 +79,22 @@ class ScenariosTest {
         assertTrue(results.getValue("slow").startsWith("FAIL: TimeoutCancellationException"), results["slow"])
         assertEquals("FAIL: timed out after 20ms", results["slow-verdict"])
         assertEquals("FAIL: arithmetic", results["checked"])
+    }
+
+    @Test
+    fun `an inner timeout retains its own duration and parent cancellation records no verdict`() = runBlocking {
+        val results = Scenarios()
+        results.suspendingVerdict("inner", 150_000.milliseconds) {
+            withTimeout(20.milliseconds) { awaitCancellation() }
+        }
+        val failure = results.getValue("inner")
+        assertTrue("TimeoutCancellationException" in failure && "20" in failure, failure)
+
+        val parent = launch(start = CoroutineStart.UNDISPATCHED) {
+            results.suspendingVerdict("cancelled", 150_000.milliseconds) { awaitCancellation() }
+        }
+        parent.cancelAndJoin()
+        assertNull(results["cancelled"])
     }
 
     @Test

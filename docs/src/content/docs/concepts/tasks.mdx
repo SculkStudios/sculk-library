@@ -132,7 +132,9 @@ fun dailyRestartWarning(scope: SculkScope) {
 
 `CronExpression.parse` takes five fields (minute, hour, day of month, month, day of week) with `*`,
 numbers, ranges, `/n` steps, comma lists, and three-letter month and weekday names; weekday 7 is
-Sunday like 0. When both day fields are restricted, a day matches if either does, as in Vixie cron.
+Sunday like 0. When neither day field starts with `*`, a day matches if either does. When either starts
+with `*`, with a step or without, a day must match both, as in Vixie cron: `0 9 */2 * *` is every odd day
+of the month, and `0 9 */2 * mon` every Monday that falls on one.
 It returns a `SculkResult`: an invalid field, or an expression that can never match such as
 `0 0 31 feb *`, is an `InvalidInput` failure explaining which field is wrong.
 
@@ -217,7 +219,8 @@ fun auditPlayers(scope: SculkScope, server: Server) {
 ```
 
 The source is read again every tick, so additions and removals are picked up. An item whose action
-throws is reported and skipped.
+throws is reported and skipped. Hand a large collection over as a list: a tick reads a list from where
+the last one left off, and steps through any other collection from its start to get there.
 
 ## Debouncer
 

@@ -11,7 +11,9 @@ import org.junit.jupiter.params.provider.MethodSource
 import org.w3c.dom.Element
 import java.io.File
 import java.util.concurrent.TimeUnit
+import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
@@ -184,19 +186,35 @@ class SculkMavenPluginFunctionalTest {
         zip.getInputStream(zip.getEntry(entry) ?: error("$entry is not in the jar")).readBytes().toString(Charsets.UTF_8)
     }
 
+    /** Sculk's licence is in the jar once, word for word, however many modules brought it, and no test fake is. */
+    private fun assertShipsWithoutFakesAndWithSculksLicence() = ZipFile(jar()).use { zip ->
+        val fakes = zip.entries().asSequence().map { it.name }.filter { "/testing/" in it }.toList()
+        assertTrue(fakes.isEmpty(), fakes.toString())
+        val texts = zip.entries().asSequence().filter { "sculk-studio" in it.name }
+            .map { zip.getInputStream(it).readBytes().decodeToString().trim() }.toList()
+        assertEquals(listOf(File(System.getProperty("sculk.licence")).readText().trim()), texts)
+    }
+
     @ParameterizedTest(name = "Maven {0}")
     @MethodSource("mavens")
-    fun `a Bukkit-style plugin lists its libraries in plugin yml and shades only the integration`(maven: Maven) {
+    fun `a Bukkit-style plugin lists its libraries in plugin yml and shades the integrations`(maven: Maven) {
         write("src/main/java/com/example/hud/HudPlugin.java", bukkitMain)
         val printed = buildWithPrintedShadeConfiguration(maven.launcher) { shade ->
             pom(
-                listOf(paperApi, dependency("sculk-paper"), dependency("sculk-config"), dependency("sculk-luckperms")).joinToString("\n"),
+                listOf(
+                    paperApi,
+                    dependency("sculk-paper"),
+                    dependency("sculk-config"),
+                    dependency("sculk-luckperms"),
+                    dependency("sculk-votifier-paper"),
+                ).joinToString("\n"),
                 """
                 <mainClass>com.example.hud.HudPlugin</mainClass>
                 <foliaSupported>true</foliaSupported>
                 <authors><author>Daisy</author></authors>
                 <pluginDependencies>
                     <pluginDependency><name>LuckPerms</name><required>false</required></pluginDependency>
+                    <pluginDependency><name>Votifier</name><required>false</required></pluginDependency>
                 </pluginDependencies>
                 """,
                 extraPlugins = shade,
@@ -217,15 +235,100 @@ class SculkMavenPluginFunctionalTest {
         assertTrue(yml.contains("  - \"studio.sculk:sculk-core:$sculkVersion\""), yml)
         assertTrue(yml.contains("  - \"org.jetbrains.kotlin:kotlin-stdlib:"), yml)
         assertFalse(yml.contains("sculk-luckperms"), yml)
+        assertTrue(yml.contains("  - \"Votifier\""), yml)
+        assertTrue(yml.contains("studio.sculk:sculk-votifier:$sculkVersion"), yml)
+        assertFalse(yml.contains("sculk-votifier-paper"), yml)
         assertFalse(yml.contains("io.papermc"), yml)
 
         val entries = jarEntries()
         assertTrue("com/example/hud/HudPlugin.class" in entries)
+        assertTrue("studio/sculk/votifier/paper/PaperVotifierAdapter.class" in entries)
         assertTrue(entries.any { it.startsWith("studio/sculk/luckperms/") }, "sculk-luckperms is shaded unrelocated")
         assertFalse(entries.any { it == "studio/sculk/SculkResult.class" }, "sculk-core is loaded, not shaded")
         assertFalse(entries.any { it.startsWith("kotlin/") }, "Kotlin is loaded, not shaded")
         assertFalse(entries.any { it.startsWith("net/luckperms/") })
+        assertShipsWithoutFakesAndWithSculksLicence()
         assertTrue(projectDir.resolve("target/sculk/doctor.json").readText().contains("\"errors\": 0"))
+    }
+
+    @Test
+    fun `Bukkit libraries select both classified jars and leave the main jar out`() {
+        val base = "repo/com/example/variants/1/variants-1"
+        write(
+            "$base.pom",
+            """
+            <project><modelVersion>4.0.0</modelVersion><groupId>com.example</groupId>
+            <artifactId>variants</artifactId><version>1</version></project>
+            """,
+        )
+        val variants =
+            mapOf("" to TempDir::class.java, "-linux-x86_64" to MethodSource::class.java, "-win" to ParameterizedTest::class.java)
+        variants.forEach { (suffix, type) ->
+            val entry = type.name.replace('.', '/') + ".class"
+            ZipOutputStream(projectDir.resolve("$base$suffix.jar").outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry(entry))
+                checkNotNull(type.getResourceAsStream("/$entry")).use { it.copyTo(zip) }
+            }
+        }
+        val dependencies = listOf("linux-x86_64", "win").joinToString("\n") {
+            dependency("variants", group = "com.example", version = "1")
+                .replace("</dependency>", "<classifier>$it</classifier></dependency>")
+        }
+        pom(dependencies, "<mainClass>com.example.Hud</mainClass>")
+        val pom = projectDir.resolve("pom.xml")
+        val repo = "<repository><id>variants</id><url>${projectDir.resolve("repo").toURI()}</url></repository>"
+        pom.writeText(pom.readText().replace("<repositories>", "<repositories>$repo"))
+        build(mavens().first().launcher, "generate-resources")
+        val text = projectDir.resolve("target/generated-resources/sculk/plugin.yml").readText()
+        val selected = Regex("com.example:variants:jar:([^:]+):1").findAll(text).map { it.groupValues[1] }.toList()
+        assertFalse(text.contains("com.example:variants:1"), text)
+        assertEquals(listOf("linux-x86_64", "win"), selected.sorted(), text)
+        selected.forEach { classifier ->
+            val expected = variants.getValue("-$classifier").name.replace('.', '/') + ".class"
+            ZipFile(projectDir.resolve("$base-$classifier.jar")).use { assertTrue(it.getEntry(expected) != null, expected) }
+        }
+    }
+
+    @ParameterizedTest(name = "Maven {0}")
+    @MethodSource("mavens")
+    fun `switching flavours removes only the previous generated descriptor without cleaning`(maven: Maven) {
+        write("src/main/java/com/example/hud/HudPlugin.java", bukkitMain)
+        fun assemble(flavour: String) {
+            pom(paperApi + dependency("sculk-paper"), "<mainClass>com.example.hud.HudPlugin</mainClass><flavour>$flavour</flavour>")
+            build(maven.launcher, "package")
+        }
+        for (flavour in listOf("BUKKIT", "PAPER", "BUKKIT")) {
+            assemble(flavour)
+            for (descriptor in listOf("plugin.yml", "paper-plugin.yml")) {
+                val expected = (flavour == "PAPER") == (descriptor == "paper-plugin.yml")
+                assertEquals(expected, projectDir.resolve("target/classes/$descriptor").exists(), "$flavour output $descriptor")
+                assertEquals(expected, descriptor in jarEntries(), "$flavour jar $descriptor")
+            }
+        }
+        write("src/main/resources/plugin.yml", "name: Custom")
+        assemble("PAPER")
+        assertEquals("name: Custom\n", jarText("plugin.yml"))
+        assertTrue("paper-plugin.yml" in jarEntries())
+
+        write("target/classes/paper-plugin.yml", "name: Edited")
+        pom(paperApi, "<mainClass>com.example.hud.HudPlugin</mainClass>")
+        val conflict = mvn(maven.launcher, "generate-resources")
+        assertFalse(conflict.success, conflict.output)
+        assertTrue(conflict.output.contains("clean package"), conflict.output)
+        assertEquals("name: Edited\n", projectDir.resolve("target/classes/paper-plugin.yml").readText())
+    }
+
+    @Test
+    fun `Doctor rejects missing jars and directories before reporting success`() {
+        write("src/main/java/com/example/hud/HudPlugin.java", bukkitMain)
+        pom("$paperApi\n${dependency("sculk-paper")}", "<mainClass>com.example.hud.HudPlugin</mainClass>")
+        for (path in listOf("missing.jar", "src")) {
+            val file = projectDir.resolve(path)
+            val result = mvn(mavens().first().launcher, "verify", "-Dsculk.pluginJar=$file")
+            assertFalse(result.success, result.output)
+            assertTrue(result.output.contains("There is no plugin jar at $file"), result.output)
+            assertFalse(projectDir.resolve("target/sculk/doctor.json").exists())
+        }
     }
 
     @ParameterizedTest(name = "Maven {0}")
@@ -285,9 +388,19 @@ class SculkMavenPluginFunctionalTest {
             """,
         )
         val velocityApi = dependency("velocity-api", "provided", "com.velocitypowered", System.getProperty("sculk.velocityApi"))
+        val licensed = listOf("one", "two").onEach { name ->
+            val base = "repo/com/example/$name/1/$name-1"
+            val pom = "<project><modelVersion>4.0.0</modelVersion><groupId>com.example</groupId>" +
+                "<artifactId>$name</artifactId><version>1</version></project>"
+            write("$base.pom", pom)
+            ZipOutputStream(projectDir.resolve("$base.jar").outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("META-INF/LICENSE"))
+                zip.write("Licence of $name\n".toByteArray())
+            }
+        }.map { dependency(it, group = "com.example", version = "1") }
         val printed = buildWithPrintedShadeConfiguration(maven.launcher) { shade ->
             pom(
-                listOf(velocityApi, dependency("sculk-velocity")).joinToString("\n"),
+                (listOf(velocityApi, dependency("sculk-velocity")) + licensed).joinToString("\n"),
                 """
                 <flavour>VELOCITY</flavour>
                 <pluginName>Network Hub</pluginName>
@@ -299,6 +412,9 @@ class SculkMavenPluginFunctionalTest {
                 release = 25,
                 extraPlugins = shade,
             )
+            val pom = projectDir.resolve("pom.xml")
+            val repo = "<repository><id>licensed</id><url>${projectDir.resolve("repo").toURI()}</url></repository>"
+            pom.writeText(pom.readText().replace("<repositories>", "<repositories>$repo"))
         }
         assertTrue(printed.contains("<shadedPattern>com.example.hub.libs.kotlin</shadedPattern>"), printed)
         build(maven.launcher, "verify")
@@ -315,6 +431,9 @@ class SculkMavenPluginFunctionalTest {
         assertTrue(entries.any { it.startsWith("com/example/hub/libs/kotlinx/coroutines/") })
         assertFalse(entries.any { it.startsWith("studio/") || it.startsWith("kotlin/") || it.startsWith("kotlinx/") })
         assertFalse(entries.any { it.startsWith("com/velocitypowered/") })
+        assertShipsWithoutFakesAndWithSculksLicence()
+        val merged = jarText("META-INF/LICENSE")
+        listOf("Licence of one", "Licence of two").forEach { assertEquals(2, merged.split(it).size, merged) }
         assertTrue(projectDir.resolve("target/sculk/doctor.json").readText().contains("\"errors\": 0"))
     }
 

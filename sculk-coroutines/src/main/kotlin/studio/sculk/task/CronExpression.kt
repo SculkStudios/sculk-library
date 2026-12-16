@@ -13,8 +13,11 @@ import java.util.BitSet
  * A five-field cron schedule: minute, hour, day of month, month, day of week.
  *
  * Fields accept `*`, numbers, `a-b` ranges, `/n` steps and comma lists; months and days of the
- * week also accept three-letter English names, and day of week 7 is Sunday like 0. When both day
- * fields are restricted (neither starts with `*`), a day matches if either does, as in Vixie cron.
+ * week also accept three-letter English names, and day of week 7 is Sunday like 0.
+ *
+ * When both day fields name days, a day matches if either field does. When either starts with `*`, with a
+ * step or without, a day must match both, as in Vixie cron: a step of 2 in the day of month is every odd day
+ * of the month beside a bare `*`, and the Mondays among them beside `mon`.
  *
  * Times are wall-clock times in the zone of the time passed to [nextAfter]. A time skipped by a
  * daylight-saving jump runs that many minutes after the jump; a time repeated when the clocks go
@@ -33,9 +36,14 @@ public class CronExpression private constructor(
     private val dayOfWeekRestricted: Boolean,
 ) {
     /** The first matching time strictly after [time], or null when none exists within five years. */
-    public fun nextAfter(time: ZonedDateTime): ZonedDateTime? {
+    public fun nextAfter(time: ZonedDateTime): ZonedDateTime? = nextWithin(time, SEARCH_YEARS)
+
+    /** [nextAfter] however far away: dates and weekdays repeat every 400 years, so what [parse] accepts matches within them. */
+    internal fun nextEver(time: ZonedDateTime): ZonedDateTime? = nextWithin(time, CALENDAR_CYCLE_YEARS)
+
+    private fun nextWithin(time: ZonedDateTime, years: Long): ZonedDateTime? {
         var candidate = time.toLocalDateTime().truncatedTo(ChronoUnit.MINUTES).plusMinutes(1)
-        val limit = candidate.plusYears(SEARCH_YEARS)
+        val limit = candidate.plusYears(years)
         while (candidate.isBefore(limit)) {
             candidate = when {
                 !months[candidate.monthValue] -> candidate.withDayOfMonth(1).truncatedTo(ChronoUnit.DAYS).plusMonths(1)
@@ -59,12 +67,7 @@ public class CronExpression private constructor(
     private fun dayMatches(time: LocalDateTime): Boolean {
         val dom = daysOfMonth[time.dayOfMonth]
         val dow = daysOfWeek[time.dayOfWeek.value % 7]
-        return when {
-            dayOfMonthRestricted && dayOfWeekRestricted -> dom || dow
-            dayOfMonthRestricted -> dom
-            dayOfWeekRestricted -> dow
-            else -> true
-        }
+        return if (dayOfMonthRestricted && dayOfWeekRestricted) dom || dow else dom && dow
     }
 
     /** False when only day-of-month is restricted and no selected month has any selected day. */
@@ -82,6 +85,7 @@ public class CronExpression private constructor(
     @SculkStable
     public companion object {
         private const val SEARCH_YEARS = 5L
+        private const val CALENDAR_CYCLE_YEARS = 400L
         private val MONTH_NAMES = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
         private val DAY_NAMES = listOf("sun", "mon", "tue", "wed", "thu", "fri", "sat")
 

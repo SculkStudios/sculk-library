@@ -1,16 +1,21 @@
-@file:OptIn(SculkExperimental::class)
+@file:OptIn(SculkExperimental::class, SculkInternal::class)
 
 package studio.sculk.presentation
 
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.entity.Player
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
+import studio.sculk.text.Text
 import java.lang.reflect.Proxy
 import java.util.UUID
 
@@ -32,6 +37,7 @@ class HudEngineTest {
     private class Recorder : HudSink {
         val sent = mutableListOf<String>()
         var yieldSidebar = false
+        var sidebarCalls = 0
         private val plain = PlainTextComponentSerializer.plainText()
 
         override fun actionBar(text: Component) {
@@ -61,6 +67,7 @@ class HudEngineTest {
         }
 
         override fun sidebar(shown: Shown.Sidebar?): Boolean {
+            sidebarCalls++
             if (yieldSidebar && shown != null) return false
             sent += "side:${shown?.lines?.joinToString("|") { plain.serialize(it) } ?: "hidden"}"
             return true
@@ -68,6 +75,8 @@ class HudEngineTest {
     }
 
     private val sink = Recorder()
+
+    private class Viewer(override val id: UUID = UUID.randomUUID()) : BoardViewer
 
     private fun engine(build: HudBuilder.() -> Unit) = HudEngine(hud(build), player, ::render, sink)
 
@@ -106,6 +115,172 @@ class HudEngineTest {
         val plainHud = HudEngine(hud { nametag(prefix = "Coins <coins>") }, player, ::render, perViewer, renderFor)
         plainHud.wake(0)
         assertEquals(listOf("shared", "shared"), seen, "without a relational tag every viewer gets the shared text")
+    }
+
+    @Test
+    fun `a viewer who appears is rendered the names that differ per viewer, unless those are about to draw for everyone`() {
+        val viewers = mutableListOf(UUID.randomUUID(), UUID.randomUUID())
+        val joiner = Viewer()
+        val late = joiner.id
+        val rendered = mutableListOf<Pair<UUID, String>>()
+        val handed = mutableListOf<String>()
+        val boards = object : HudSink by sink {
+            override val perViewer: Boolean get() = true
+
+            override fun nametag(shown: Shown.Nametag?, perViewer: PerViewer<NametagText>?): Boolean {
+                viewers.forEach { perViewer?.forViewer(it) }
+                return true
+            }
+
+            override fun belowName(shown: Shown.BelowName?, perViewer: PerViewer<Component>?): Boolean {
+                viewers.forEach { perViewer?.forViewer(it) }
+                return true
+            }
+
+            override fun nametagFor(viewer: BoardViewer, text: NametagText): Boolean =
+                handed.add("${viewer.id} ${PlainTextComponentSerializer.plainText().serialize(text.prefix)}")
+
+            override fun belowNameFor(viewer: BoardViewer, text: Component) = error("the below-name line is the same for everyone")
+        }
+        val renderFor: ViewerRender = { viewer, template ->
+            rendered += viewer to template
+            if ("<rel>" in template) {
+                Rendered(Component.text(template.replace("<rel>", "ally")), setOf("rel"))
+            } else {
+                Rendered(Component.text(template), emptySet())
+            }
+        }
+        val layout = hud {
+            nametag(prefix = "<rel> ")
+            belowName("Same")
+            sidebar("Title", "Coins <coins>")
+        }
+        val hud = HudEngine(layout, player, ::render, boards, renderFor)
+        hud.appeared(listOf(joiner))
+        assertTrue(rendered.isEmpty(), "nothing has been drawn yet, so the first draw covers them")
+        hud.wake(0)
+        sink.sent.clear()
+        rendered.clear()
+
+        viewers += late
+        hud.appeared(listOf(joiner))
+        assertEquals(listOf(late to "<rel> ", late to ""), rendered)
+        assertEquals(listOf("$late ally "), handed)
+        hud.wake(1)
+        assertTrue(sink.sent.isEmpty(), "the sidebar did not draw again: ${sink.sent}")
+
+        rendered.clear()
+        assertTrue(hud.mark("rel"))
+        hud.appeared(listOf(joiner))
+        assertTrue(rendered.isEmpty(), "the draw that is due renders for them too")
+        hud.wake(2)
+        assertEquals(viewers, rendered.filter { it.second == "<rel> " }.map { it.first })
+    }
+
+    @Test
+    fun `a render that fails for one viewer who appears keeps no other from their own text`() {
+        val (broken, healthy) = List(2) { Viewer() }
+        val handed = mutableListOf<Pair<BoardViewer, Component>>()
+        val boards = object : HudSink by sink {
+            override val perViewer: Boolean get() = true
+
+            override fun nametag(shown: Shown.Nametag?, perViewer: PerViewer<NametagText>?): Boolean {
+                perViewer?.forViewer(healthy.id)
+                return true
+            }
+
+            override fun belowName(shown: Shown.BelowName?, perViewer: PerViewer<Component>?): Boolean {
+                perViewer?.forViewer(healthy.id)
+                return true
+            }
+
+            override fun nametagFor(viewer: BoardViewer, text: NametagText): Boolean = handed.add(viewer to text.prefix)
+
+            override fun belowNameFor(viewer: BoardViewer, text: Component): Boolean = handed.add(viewer to text)
+        }
+        var fails = true
+        val layout = hud {
+            nametag(prefix = "<rel> ")
+            belowName("<rel>")
+        }
+        val failures = mutableListOf<Exception>()
+        val renderFor: ViewerRender = { viewer, template ->
+            if (viewer == broken.id && fails) {
+                fails = false
+                error("relation unknown")
+            }
+            Rendered(Component.text(template), setOf("rel"))
+        }
+        val hud = HudEngine(layout, player, ::render, boards, renderFor, failures::add)
+        hud.wake(0)
+
+        assertFalse(hud.appeared(listOf(broken, healthy)))
+        assertEquals(listOf("relation unknown"), failures.map { it.message })
+        val line = Component.text("<rel>")
+        assertEquals(listOf(healthy to Component.text("<rel> "), broken to line, healthy to line), handed)
+    }
+
+    @Test
+    fun `a surface that failed as it was drawn is drawn again, though it is back to what was there before`() {
+        var breaks = false
+        val failing = object : HudSink by sink {
+            override fun sidebar(shown: Shown.Sidebar?): Boolean {
+                check(!breaks) { "sent in part" }
+                return sink.sidebar(shown)
+            }
+        }
+        val hud = HudEngine(hud { sidebar("Title", "Coins <coins>") }, player, ::render, failing)
+        hud.wake(0)
+        values["coins"] = "11"
+        hud.mark("coins")
+        breaks = true
+        assertThrows<IllegalStateException> { hud.wake(1) }
+        breaks = false
+        values["coins"] = "10"
+        hud.mark("coins")
+        hud.wake(2)
+        assertEquals(listOf("side:Coins 10", "side:Coins 10"), sink.sent)
+    }
+
+    @Test
+    fun `per-viewer nametags and below-name lines resolve each animation frame with the viewer's values`() {
+        val layout = hud {
+            animation("spin", 5, "A", "B")
+            animation("nested", 5, "X<relation>", "Y<relation>")
+            nametag("<spin>", "<relation>")
+            belowName("<nested>")
+        }
+        var now = 0L
+        val renderer = HudRenderer(layout, Text.DEFAULT, { now })
+        val viewers = mapOf(UUID.randomUUID() to "ally", UUID.randomUUID() to "enemy")
+        val seen = mutableListOf<String>()
+        val plain = PlainTextComponentSerializer.plainText()
+        val board = object : HudSink by sink {
+            override val perViewer: Boolean get() = true
+
+            override fun nametag(shown: Shown.Nametag?, perViewer: PerViewer<NametagText>?): Boolean {
+                viewers.keys.forEach { viewer ->
+                    val tag = requireNotNull(perViewer?.forViewer(viewer))
+                    seen += plain.serialize(tag.prefix) + plain.serialize(tag.suffix)
+                }
+                return true
+            }
+
+            override fun belowName(shown: Shown.BelowName?, perViewer: PerViewer<Component>?): Boolean {
+                viewers.keys.forEach { seen += plain.serialize(requireNotNull(perViewer?.forViewer(it))) }
+                return true
+            }
+        }
+        val pair: ViewerRender = { viewer, template ->
+            renderer.render(template, Placeholder.unparsed("relation", viewers.getValue(viewer)))
+        }
+        val engine = HudEngine(layout, player, { renderer.render(it, TagResolver.empty()) }, board, pair)
+        assertEquals(5L, engine.wake(now))
+        assertEquals(listOf("Aally", "Aenemy", "Xally", "Xenemy"), seen)
+        seen.clear()
+        now = 5
+        assertEquals(10L, engine.wake(now))
+        assertEquals(listOf("Bally", "Benemy", "Yally", "Yenemy"), seen)
     }
 
     @Test
@@ -153,6 +328,30 @@ class HudEngineTest {
         engine.wake(20)
         assertEquals("side:VIP|Own|" + List(13) { "Line $it" }.joinToString("|"), sink.sent.single())
         assertThrows<IllegalArgumentException> { SidebarSection("empty", emptyList()) }
+    }
+
+    @Test
+    fun `lines returning from a hidden section or beyond the line limit show the current value immediately`() {
+        var visible = true
+        val sections = mutableListOf(SidebarSection("coins", listOf("<coins>"), showWhen = { visible }))
+        val engine = HudEngine(hud { sidebar("Title", "Own") }, player, ::render, sink) { sections }
+        engine.wake(0)
+        assertEquals("side:Own|10", sink.sent.last())
+        visible = false
+        engine.wake(20)
+        values["coins"] = "20"
+        assertEquals(false, engine.mark("coins"))
+        visible = true
+        engine.wake(40)
+        assertEquals("side:Own|20", sink.sent.last())
+
+        sections += SidebarSection("event", List(15) { "Event $it" }, priority = 1)
+        engine.wake(41)
+        values["coins"] = "30"
+        assertEquals(false, engine.mark("coins"))
+        sections.removeLast()
+        engine.wake(42)
+        assertEquals("side:Own|30", sink.sent.last())
     }
 
     @Test
@@ -325,6 +524,26 @@ class HudEngineTest {
         sink.yieldSidebar = false
         assertNull(hud.wake(20))
         assertEquals(listOf("side:Coins 10"), sink.sent)
+    }
+
+    @Test
+    fun `a yielded sidebar retries even when its value returns to the last accepted draw`() {
+        val hud = engine { sidebar("Title", "Coins <coins>") }
+        hud.wake(0)
+        sink.yieldSidebar = true
+        values["coins"] = "11"
+        hud.mark("coins")
+        assertEquals(21L, hud.wake(1))
+        values["coins"] = "10"
+        hud.mark("coins")
+        assertEquals(22L, hud.wake(2))
+        assertEquals(3, sink.sidebarCalls)
+        sink.yieldSidebar = false
+        assertNull(hud.wake(22))
+        assertEquals(listOf("side:Coins 10", "side:Coins 10"), sink.sent)
+        hud.mark("coins")
+        assertNull(hud.wake(23))
+        assertEquals(4, sink.sidebarCalls)
     }
 
     @Test

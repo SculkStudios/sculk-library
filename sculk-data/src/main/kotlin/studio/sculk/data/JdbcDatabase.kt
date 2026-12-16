@@ -12,7 +12,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.KSerializer
 import studio.sculk.FailureReporter
 import studio.sculk.ResourceScope
@@ -32,6 +31,7 @@ import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 
@@ -99,9 +99,9 @@ internal class JdbcDatabase private constructor(
         // Inside a caller's transaction the plan runs in it; rolling back there would undo the caller's work too.
         val atomic = dialect.transactionalDdl && !inTransaction()
         return withConnection("migrate table $table", write = true) { connection ->
-            SchemaMigrator.migrate(connection, schema, statements, options, atomic)
+            SchemaMigrator.migrate(connection, schema, statements, options, atomic, pool::evictConnection)
         }.flatMap { plan ->
-            if (plan.isRefused) return@flatMap DatabaseFailure.SchemaRefused(name, table, plan.refusals)
+            if (plan.isRefused) return@flatMap refuse(DatabaseFailure.SchemaRefused(name, table, plan.refusals))
             plan.drift.forEach { onFailure.report(DatabaseFailure.SchemaDrift(name, it)) }
             plan.possibleRenames.forEach { rename ->
                 onFailure.report(DatabaseFailure.SchemaDrift(name, rename, DatabaseFailure.SchemaDrift.Kind.POSSIBLE_RENAME))
@@ -150,9 +150,11 @@ internal class JdbcDatabase private constructor(
         }
         val combined = dialect.renameTables(steps)
         if (combined == null && !dialect.transactionalDdl && steps.size > 1) {
-            return SculkFailure.UnsupportedCapability(
-                "atomic table renames",
-                "${dialect.name} renames one table per statement and cannot roll a schema change back",
+            return refuse(
+                SculkFailure.UnsupportedCapability(
+                    "atomic table renames",
+                    "${dialect.name} renames one table per statement and cannot roll a schema change back",
+                ),
             )
         }
         val operation = "rename tables ${steps.joinToString { "${it.first} to ${it.second}" }}"
@@ -190,64 +192,54 @@ internal class JdbcDatabase private constructor(
 
     private suspend fun <R> once(options: TransactionOptions, deadline: TimeMark?, block: suspend () -> R): SculkResult<R> {
         if (isClosed) return SculkFailure.Closed("Database $name")
-        if (!acquire()) return exhausted()
+        val left = TransactionRuns.left(deadline)
+        if (!acquire(left)) return if (left < settings.connectionTimeout) TransactionRuns.neverBegan(name, options) else exhausted()
         try {
             // Non-cancellable so a connection taken from the pool always reaches the finally that returns it.
-            val connection = when (val opened = onDispatcher("begin a transaction", NonCancellable) { begin(options) }) {
+            val transaction = when (val opened = onDispatcher("begin a transaction", NonCancellable) { begin(options) }) {
                 is SculkResult.Success -> opened.value
                 is SculkFailure -> return opened
             }
             try {
-                return run(ActiveTransaction(transactionKey, connection), options, deadline, block)
+                return run(transaction, options, deadline, block)
             } finally {
-                withContext(NonCancellable + dispatcher) {
-                    // A connection still refusing writes must not serve the next caller.
-                    if (options.readOnly) runCatching { dialect.endReadOnly(connection) }.onFailure { pool.evictConnection(connection) }
-                    closeQuietly(connection)
-                }
+                onDispatcher("end a transaction", NonCancellable) { transaction.connection.use { transaction.end() } }
             }
         } finally {
             permits.release()
         }
     }
 
+    /** Runs [block] in [transaction] and commits it when nothing failed; the caller ends it, which rolls back anything else. */
     private suspend fun <R> run(
-        transaction: ActiveTransaction,
+        transaction: JdbcTransaction,
         options: TransactionOptions,
         deadline: TimeMark?,
         block: suspend () -> R,
     ): SculkResult<R> {
+        val active = ActiveTransaction(transactionKey, transaction.connection)
         val value = try {
-            val ran = TransactionRuns.bounded(deadline) { withContext(transaction) { block() } }
-            if (ran == null) {
-                rollback(transaction.connection)
-                return TransactionRuns.timeout(name, options)
-            }
+            val ran = TransactionRuns.bounded(deadline) { withContext(active) { block() } }
+                ?: return TransactionRuns.timeout(name, options)
             ran.value
         } catch (cancelled: CancellationException) {
-            rollback(transaction.connection)
             throw cancelled
         } catch (error: Exception) {
-            rollback(transaction.connection)
             return blockFailure(error)
         }
-        transaction.failure?.let { failure ->
-            rollback(transaction.connection)
-            return failure
-        }
+        active.failure?.let { return it }
         // A commit that ran is reported as committed, even if the caller was cancelled meanwhile.
-        return onDispatcher("commit a transaction", NonCancellable) { transaction.connection.commit() }
-            .onFailure { rollback(transaction.connection) }
-            .map { value }
+        return onDispatcher("commit a transaction", NonCancellable) { transaction.commit() }.map { value }
     }
 
     private suspend fun <R> join(transaction: ActiveTransaction, block: suspend () -> R): SculkResult<R> {
         val value = try {
             block()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            return blockFailure(error).also(transaction::fail)
+        } catch (error: Throwable) {
+            // However the block ended it ended part-way, so the transaction it joined must not commit that part.
+            val failure = blockFailure(error).also(transaction::fail)
+            if (error is CancellationException || error !is Exception) throw error
+            return failure
         }
         return transaction.failure ?: SculkResult.success(value)
     }
@@ -264,6 +256,12 @@ internal class JdbcDatabase private constructor(
 
     internal suspend fun inTransaction(): Boolean = currentCoroutineContext()[transactionKey] != null
 
+    /** Returns [failure] of a call refused before any statement ran, and fails the open transaction with it when there is one. */
+    internal suspend fun <F : SculkFailure> refuse(failure: F): F {
+        currentCoroutineContext()[transactionKey]?.fail(failure)
+        return failure
+    }
+
     /**
      * Runs [block] with a connection: the open transaction's when there is one, which a failure then
      * marks for rollback, or a pooled one in auto-commit otherwise. A [write] in auto-commit, once it
@@ -272,9 +270,13 @@ internal class JdbcDatabase private constructor(
      */
     internal suspend fun <R> withConnection(operation: String, write: Boolean = false, block: (Connection) -> R): SculkResult<R> {
         currentCoroutineContext()[transactionKey]?.let { transaction ->
-            if (isClosed) return SculkFailure.Closed("Database $name")
-            return transaction.lock.withLock { onDispatcher(operation) { block(transaction.connection) } }
-                .onFailure(transaction::fail)
+            if (isClosed) return refuse(SculkFailure.Closed("Database $name"))
+            return try {
+                transaction.lock.withLock { onDispatcher(operation) { block(transaction.connection) } }.onFailure(transaction::fail)
+            } catch (error: Error) {
+                transaction.fail(SculkFailure.OperationFailed(operation, error))
+                throw error
+            }
         }
         if (isClosed) return SculkFailure.Closed("Database $name")
         if (!acquire()) return exhausted()
@@ -292,23 +294,16 @@ internal class JdbcDatabase private constructor(
     internal suspend fun <R> atomically(operation: String, block: (Connection) -> R): SculkResult<R> {
         if (currentCoroutineContext()[transactionKey] != null) return withConnection(operation, write = true, block)
         return withConnection(operation, write = true) { connection ->
-            connection.autoCommit = false
-            try {
-                block(connection).also { connection.commit() }
-            } catch (error: Throwable) {
-                runCatching { connection.rollback() }.exceptionOrNull()?.let(error::addSuppressed)
-                throw error
-            } finally {
-                runCatching { connection.autoCommit = true }
-            }
+            connection.transacting(pool::evictConnection) { block(connection) }
         }
     }
 
-    private suspend fun acquire(): Boolean {
+    /** Takes a permit, waiting at most [limit] and never past the connection timeout; false without one. */
+    private suspend fun acquire(limit: Duration = Duration.INFINITE): Boolean {
         if (permits.tryAcquire()) return true
         waiting.incrementAndGet()
         try {
-            return withTimeoutOrNull(settings.connectionTimeout) { permits.acquire() } != null
+            return withinOrNot(minOf(limit, settings.connectionTimeout), permits::acquire, permits::release)
         } finally {
             waiting.decrementAndGet()
         }
@@ -336,27 +331,19 @@ internal class JdbcDatabase private constructor(
         )
     }
 
-    private fun begin(options: TransactionOptions): Connection {
+    private fun begin(options: TransactionOptions): JdbcTransaction {
         val connection = pool.connection
         try {
-            options.isolation?.let { connection.transactionIsolation = dialect.isolationLevel(it) }
-            connection.autoCommit = false
-            if (options.readOnly) dialect.beginReadOnly(connection)
-        } catch (error: SQLException) {
-            closeQuietly(connection)
+            return JdbcTransaction.begin(
+                connection,
+                pool::evictConnection,
+                isolation = options.isolation?.let(dialect::isolationLevel),
+                readOnly = dialect.takeIf { options.readOnly },
+            )
+        } catch (error: Throwable) {
+            runCatching { connection.close() }
             throw error
         }
-        return connection
-    }
-
-    private suspend fun rollback(connection: Connection) {
-        withContext(NonCancellable + dispatcher) { runCatching { connection.rollback() } }
-    }
-
-    // Restores auto-commit so the pool hands the connection out clean; the pool resets it too.
-    private fun closeQuietly(connection: Connection) {
-        runCatching { connection.autoCommit = true }
-        runCatching { connection.close() }
     }
 
     private suspend fun <R> onDispatcher(
@@ -374,7 +361,7 @@ internal class JdbcDatabase private constructor(
     }
 
     // A block that throws is the caller's code failing, not a statement.
-    private fun blockFailure(error: Exception): SculkFailure =
+    private fun blockFailure(error: Throwable): SculkFailure =
         (error as? SculkFailureException)?.failure ?: SculkFailure.OperationFailed("run a transaction on database $name", error)
 
     private fun failureOf(operation: String, error: Exception): SculkFailure = when {

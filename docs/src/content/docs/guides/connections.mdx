@@ -114,7 +114,8 @@ connections.steps.step("rules", order = 10, timeout = 2.minutes) { player ->
 `connections.steps.phase` says where they run. On Paper 1.21.7 and later, and on Velocity, it is
 `CONFIGURATION`: the client waits on its loading screen, so a step may show a dialog or ask for a pack.
 Paper 1.21.4 has no configuration hook: steps run right after join (`JOIN`), the player is already in the
-world, and a `Disconnect` kicks them. Sculk's resource-pack join packs are offered before your steps.
+world, and a `Disconnect` kicks them. A client older than 1.20.2 has no configuration phase: on Velocity its
+steps run before its first server is chosen. Sculk's resource-pack join packs are offered before your steps.
 
 ## Cookies
 

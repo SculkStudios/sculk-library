@@ -101,6 +101,8 @@ internal class WorldEditAdapter(private val runtime: PaperRuntime, override val 
     override suspend fun paste(schematic: Schematic, at: Location, options: PasteOptions): SculkResult<EditResult> {
         val clipboard = clipboardOf(schematic) ?: return foreign()
         val world = at.world ?: return SculkFailure.InvalidInput("paste location", "a location in a world", at.toString())
+        // Read once: a Location can change while the paste waits for its thread, and the blocks must land in the box checked.
+        val target = BlockVector3.at(at.blockX, at.blockY, at.blockZ)
         val origin = clipboard.origin
         val low = clipboard.region.minimumPoint
         val high = clipboard.region.maximumPoint
@@ -109,9 +111,9 @@ internal class WorldEditAdapter(private val runtime: PaperRuntime, override val 
             intArrayOf(low.x() - origin.x(), low.y() - origin.y(), low.z() - origin.z()),
             intArrayOf(high.x() - origin.x(), high.y() - origin.y(), high.z() - origin.z()),
             options.quarterTurns,
-            at.blockX,
-            at.blockY,
-            at.blockZ,
+            target.x(),
+            target.y(),
+            target.z(),
         )
         return edit(world, bounds, "paste a schematic at $bounds") {
             val holder = ClipboardHolder(clipboard)
@@ -119,7 +121,7 @@ internal class WorldEditAdapter(private val runtime: PaperRuntime, override val 
             val session = worldEdit.newEditSession(BukkitAdapter.adapt(world))
             session.use {
                 val operation = holder.createPaste(session)
-                    .to(BlockVector3.at(at.blockX, at.blockY, at.blockZ))
+                    .to(target)
                     .ignoreAirBlocks(options.ignoreAir)
                     .copyEntities(options.entities)
                     .build()

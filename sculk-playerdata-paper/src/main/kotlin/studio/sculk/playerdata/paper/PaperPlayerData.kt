@@ -31,9 +31,9 @@ import java.util.UUID
  * Each profile loads in `AsyncPlayerPreLoginEvent`, through [PaperConnections]' login preloads, so the
  * player waits on the login screen and no server thread is held; a load that fails or runs past
  * [PlayerDataSettings.loadTimeout] refuses the login with [PlayerDataSettings.kickMessage]. From the
- * `PlayerJoinEvent` at `LOWEST` to the `PlayerQuitEvent` at `MONITOR`, `profiles[player]` is the
- * player's profile on every thread, so other join and quit handlers may read and change it. On quit it
- * is saved if it changed. Players already online when it opens, after a reload, are loaded before this
+ * `PlayerJoinEvent` at `LOWEST` until every `PlayerQuitEvent` handler has run, `profiles[player]` is the
+ * player's profile on every thread, so other join and quit handlers, observers among them, may read and
+ * change it. It is then saved if it changed. Players already online when it opens, after a reload, are loaded before this
  * returns. With [PlayerDataSettings.handoff], profiles move between servers as [studio.sculk.playerdata.PlayerHandoff]
  * describes, and a server id left null is the network's node name or `<host>:<server port>`.
  *
@@ -90,7 +90,12 @@ public suspend fun <T : Any> PlayerData.Companion.open(
         },
     )
     own.resources.own(
-        runtime.events.listen<PlayerQuitEvent>(EventPriority.MONITOR, includeCancelled = true) { event -> sessions.detach(event.player) },
+        runtime.events.listen<PlayerQuitEvent>(EventPriority.MONITOR, includeCancelled = true) { event ->
+            val player = event.player
+            // Other handlers at MONITOR, such as observers, may still run after this one and change the profile, which nothing
+            // else holds for a player adopted below. Settled rather than the work: their scheduler usually retires first.
+            runtime.ownerTasks.onEntity(player, delayTicks = 1, settled = { sessions.detach(player) }) {}
+        },
     )
     for (player in runtime.plugin.server.onlinePlayers.toList()) {
         val adopted = sessions.adopt(player, player.uniqueId) { player.isOnline }

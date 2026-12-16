@@ -41,7 +41,7 @@ tests that on real Paper, Folia, Canvas and Velocity in its integration suite.
 | --- | --- | --- |
 | `SINGLE_THREAD` | Paper | One main thread owns `Global`, every region and every entity. |
 | `REGIONIZED` (default) | Folia and Canvas | Every region section, every entity and the global region are separate owners. |
-| `PROXY` | Velocity | Only `Proxy` and `Async` exist; regions and entities are unsupported. |
+| `PROXY` | Velocity | Only `Proxy` and `Async` exist, and work in either owns both; regions and entities are unsupported. |
 
 | Member | What it does |
 | --- | --- |
@@ -192,7 +192,10 @@ capabilities and diagnostics, over a `FakeExecutor` whose thread model follows t
 | `clock` | `SculkClock.SYSTEM` | Pass a `FakeClock` for time-dependent code. |
 | trailing lambda | none | Resolves capabilities on a `Capabilities.Builder`. |
 
-`start()` walks the lifecycle to `READY`, as a server does on enable. `close()` stops it.
+`start()` walks the lifecycle to `READY`, as a server does on enable. `close()` stops it and shuts its
+executor down, as a server does on disable: work still pending is retired rather than run, and
+scheduling more throws. A coroutine the close cancelled finishes its `finally` blocks on a background
+thread, so wait for what they do with `executor.tickUntil { }`, not with `tick()`.
 
 ```kotlin
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -237,9 +240,11 @@ code that only works because Paper has one main thread fails on the Folia model.
 ### Leak audits
 
 A plugin that leaks keeps tasks, coroutines and scopes alive after the thing that made them has
-ended. `assertClean()` closes the runtime as a disabling plugin would, ticks so cancelled coroutines
-unwind, then fails with everything still alive: an open scope, a running coroutine, a pending task
-with the line that scheduled it, and every violation the development thread checker recorded.
+ended. `assertClean()` closes the runtime as a disabling plugin would, waits briefly for cancelled
+coroutines to unwind, then fails with everything that outlived the scope: an open scope, a running
+coroutine, a task that was still pending, with the line that scheduled it, and every violation the
+development thread checker recorded. A stray task is reported, never run, not even while the close
+runs the plugin's `onClose` actions, as a disabling server's game threads take no more work.
 
 ```kotlin
 @OptIn(SculkExperimental::class)

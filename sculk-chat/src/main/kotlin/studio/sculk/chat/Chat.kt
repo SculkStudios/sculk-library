@@ -63,7 +63,7 @@ public interface Chat {
     /** Adds [filter] to the pipeline; lower [order] runs first, equal orders in the order added. */
     public fun filter(filter: ChatFilter, order: Int = 0): SculkHandle
 
-    /** Adds a mute check, asked before every filter. */
+    /** Adds a mute check, asked before every filter. One that throws blocks the message, as a filter that throws does. */
     public fun mute(check: MuteCheck): SculkHandle
 
     /** Runs [handler] for every message a filter flagged, after it was delivered or blocked. */
@@ -71,7 +71,7 @@ public interface Chat {
 
     /**
      * Loads values for each player who joins with [loader], off the tick threads, into [values], so a
-     * format never waits on a database. Values loaded for a player who already left are dropped.
+     * format never waits on a database. A load belongs to one login and is discarded after quit, even if the player rejoins.
      */
     public fun prefetch(loader: suspend (UUID) -> Map<String, Any?>): SculkHandle
 

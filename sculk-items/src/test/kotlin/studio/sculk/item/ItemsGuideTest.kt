@@ -46,6 +46,18 @@ class ItemsGuideTest {
 
     @Test
     @OptIn(SculkExperimental::class)
+    fun `the guide's icon for a smithing template borrows its model for a material without text of its own`() {
+        val upgrades = item(Material.PAPER) {
+            name = "<primary>Netherite upgrades"
+            model = Key.key("minecraft:netherite_upgrade_smithing_template")
+            hideVanillaLines = true
+        }
+        assertEquals(Material.PAPER, upgrades.type)
+        assertEquals(Material.NETHERITE_UPGRADE_SMITHING_TEMPLATE.key(), upgrades.model)
+    }
+
+    @Test
+    @OptIn(SculkExperimental::class)
     fun `the guide's halberd and buckler are plain data, refused by a server without the combat components`() {
         val halberd = item(Material.IRON_AXE) {
             name = "<primary>Warden's Halberd"

@@ -80,8 +80,24 @@ internal class Slot(
 
     val comment: List<String> get() = annotations.filterIsInstance<Comment>().flatMap { it.lines.toList() }
 
-    /** The same type, ignoring whether it may be null, so a copied entry can be checked against its new place. */
-    fun sameType(other: Slot): Boolean = descriptor.serialName.removeSuffix("?") == other.descriptor.serialName.removeSuffix("?")
+    /** Only the outer value can change nullability when copied. Nested values must have the declared types. */
+    fun sameType(other: Slot, module: SerializersModule): Boolean {
+        val seen = IdentityHashMap<SerialDescriptor, MutableSet<SerialDescriptor>>()
+        fun matches(left: SerialDescriptor, right: SerialDescriptor, outer: Boolean): Boolean {
+            if (left === right) return true
+            if (!outer && left.isNullable != right.isNullable) return false
+            val a = ConfigSchema.resolve(left, module)
+            val b = ConfigSchema.resolve(right, module)
+            if (a.kind != b.kind || a.elementsCount != b.elementsCount) return false
+            if (a.serialName.removeSuffix("?") != b.serialName.removeSuffix("?")) return false
+            // A recursive section can reach the same pair again through a nullable child.
+            if (!seen.getOrPut(a) { Collections.newSetFromMap(IdentityHashMap()) }.add(b)) return true
+            return (0 until a.elementsCount).all { index ->
+                matches(a.getElementDescriptor(index), b.getElementDescriptor(index), false)
+            }
+        }
+        return matches(declared, other.declared, true)
+    }
 }
 
 /** Walks a configuration type along a path, without any value. */
@@ -89,10 +105,11 @@ internal object ConfigSchema {
     fun root(descriptor: SerialDescriptor, module: SerializersModule): Slot = slot(descriptor, emptyList(), module)
 
     // A @Contextual property is edited as the serializer the module gives it, such as a duration as text.
-    fun slot(declared: SerialDescriptor, annotations: List<Annotation>, module: SerializersModule, concealed: Boolean = false): Slot {
-        val read = if (declared.kind == SerialKind.CONTEXTUAL) module.getContextualDescriptor(declared) ?: declared else declared
-        return Slot(declared, read, annotations, concealed)
-    }
+    fun resolve(declared: SerialDescriptor, module: SerializersModule): SerialDescriptor =
+        if (declared.kind == SerialKind.CONTEXTUAL) module.getContextualDescriptor(declared) ?: declared else declared
+
+    fun slot(declared: SerialDescriptor, annotations: List<Annotation>, module: SerializersModule, concealed: Boolean = false): Slot =
+        Slot(declared, resolve(declared, module), annotations, concealed)
 
     /** What [step] reaches from [slot], or null when the type has nothing there. */
     fun child(slot: Slot, step: Step, module: SerializersModule): Slot? {

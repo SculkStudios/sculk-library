@@ -109,8 +109,10 @@ packets.guard(PacketType.CHAT_COMMAND, PacketPriority.HIGH) { event ->
 
 Guards run from `LOWEST` to `HIGHEST` and may cancel any packet. They may replace one only when its
 type is rewritable: block changes, entity metadata and unsigned commands. A signed command cannot
-be changed without breaking its signature, so replacing it throws. Observers run after every guard,
-see what they decided and change nothing.
+be changed without breaking its signature, so replacing it throws. A replacement keeps the entity or
+the positions of the original: giving it another entity id, another position, or more or fewer
+positions in a multi-block change throws, so send a packet of your own for those. Observers run after
+every guard, see what they decided and change nothing.
 
 A guard that throws is contained. With `GuardFailure.PASS` (the default) the packet carries on as
 it was before that guard; with `DROP` it is cancelled, which suits a guard that protects something.
@@ -220,8 +222,12 @@ backend:
 ## Threads and cleanup
 
 `send`, `observe`, `guard` and every client-block and virtual-entity call work from any thread and
-return at once. Everything ends with the scope that owns it: handlers detach, client blocks are
-restored and virtual entities destroyed for their viewers.
+return at once. Virtual entities and client blocks are sent on each viewer's own thread, at once when
+you call from it and otherwise by their next tick, so a player who is changing worlds is never sent
+something from the world they left; what you `send` after them keeps its place, and is dropped with
+them when it is about that world or the player left the server. Everything ends with
+the scope that owns it: handlers detach, client blocks are restored and virtual entities destroyed
+for their viewers.
 
 ## Testing
 

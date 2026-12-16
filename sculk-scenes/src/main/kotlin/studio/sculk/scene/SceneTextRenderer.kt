@@ -3,6 +3,7 @@ package studio.sculk.scene
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import studio.sculk.text.RecordingResolver
+import studio.sculk.text.Text
 import java.util.UUID
 
 /**
@@ -22,7 +23,7 @@ internal class SceneTextRenderer(private val scenes: PaperScenes, private val an
     fun render(slot: SceneSlot, node: TextNode): Component? {
         val used = HashSet<String>()
         val resolver = resolver(slot.key.viewer)?.let { RecordingResolver(it, used, ::watch) } ?: TagResolver.empty()
-        val rendered = scenes.text.render(node.text, resolver)
+        val rendered = scenes.text.render(node, resolver)
         slot.tags = used
         if (rendered == slot.sent) return null
         slot.sent = rendered
@@ -33,7 +34,7 @@ internal class SceneTextRenderer(private val scenes: PaperScenes, private val an
     fun renderFor(slot: SceneSlot, viewer: UUID): Component {
         val node = slot.node as? TextNode ?: return Component.empty()
         val resolver = resolver(viewer)?.let { RecordingResolver(it, slot.viewerTags, ::watch) } ?: TagResolver.empty()
-        return scenes.text.render(node.text, resolver)
+        return scenes.text.render(node, resolver)
     }
 
     private fun resolver(viewer: UUID?): TagResolver? {
@@ -53,3 +54,7 @@ internal class SceneTextRenderer(private val scenes: PaperScenes, private val an
         synchronized(lock) { watched = watched + tag }
     }
 }
+
+/** [node]'s text, its own values winning over [outside]: the last resolver that has a tag answers it. */
+internal fun Text.render(node: TextNode, outside: TagResolver): Component =
+    render(node.text, if (node.values.isEmpty()) outside else TagResolver.resolver(outside, placeholders(node.values)))

@@ -7,8 +7,8 @@ Do not open a public issue. Expect an acknowledgement within 72 hours and a fix 
 plan within 14 days for anything rated high or critical. Reporters are credited in the release
 notes unless they ask otherwise.
 
-Supported for security fixes: the latest 6.x minor and, until 6.0 ships, the latest 5.x release
-on `main`.
+Supported for security fixes: the latest 6.x release. The 5.x line takes fixes on its own `5.x`
+branch, so report a weakness there too.
 
 ## Threat model
 

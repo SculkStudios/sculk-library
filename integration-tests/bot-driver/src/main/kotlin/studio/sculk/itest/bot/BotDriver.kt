@@ -15,6 +15,132 @@ class BotEvent(val kind: String, val fields: List<String>, val receivedNanos: Lo
     override fun toString(): String = (listOf(kind) + fields).joinToString(" ")
 }
 
+/** The single consumer of the client's event stream. A terminal event ends every subsequent observation. */
+open class BotEvents internal constructor(private val name: String, private val now: () -> Long = System::nanoTime) {
+    private val events = LinkedBlockingQueue<BotEvent>()
+    private val seen = mutableListOf<BotEvent>()
+
+    // The newest event per kind and first field, for events that report a state rather than a change.
+    private val latest = HashMap<String, BotEvent>()
+
+    // What each window shows as the client was told, by window id, from every CONTENT and SLOT event seen.
+    private var openWindow: String? = null
+    private val windows = HashMap<String, MutableMap<Int, String>>()
+    private val eof = BotEvent("EOF", emptyList())
+    private var terminal: String? = null
+
+    internal fun receive(event: BotEvent) {
+        events.put(event)
+    }
+
+    internal fun end() = receive(eof)
+
+    protected open fun exitFailure(): String? = null
+
+    private fun poll(nanos: Long): BotEvent? {
+        terminal?.let { error(it) }
+        val event = events.poll(nanos, TimeUnit.NANOSECONDS)
+        if (event === eof || event == null) {
+            val failure = exitFailure() ?: if (event === eof) "$name closed its output" else return null
+            terminal = failure
+            error(failure)
+        }
+        see(event)
+        if (event.kind == "DISCONNECTED") terminal = "$name was disconnected: ${event.fields}"
+        return event
+    }
+
+    private fun observe(deadline: Long, matches: (BotEvent) -> Boolean): BotEvent? {
+        while (true) {
+            val left = deadline - now()
+            if (left <= 0) {
+                terminal?.let { error(it) }
+                exitFailure()?.let { error(it) }
+                return null
+            }
+            val event = poll(minOf(left, TimeUnit.SECONDS.toNanos(1))) ?: continue
+            if (matches(event)) return event
+            terminal?.let { error(it) }
+        }
+    }
+
+    /** The next event matching [kind] and [matches] within [seconds], skipping others. */
+    fun await(kind: String, seconds: Long = 30, matches: (BotEvent) -> Boolean = { true }): BotEvent =
+        observe(now() + TimeUnit.SECONDS.toNanos(seconds)) { it.kind == kind && matches(it) }
+            ?: error("$name saw no $kind within ${seconds}s; it saw ${seen.takeLast(12)}")
+
+    /**
+     * Waits until the state that [kind] events report for [key], their first field, matches: at once
+     * when the newest such event already did, even if an earlier wait skipped past it.
+     */
+    fun awaitState(kind: String, key: String, seconds: Long = 30, matches: (BotEvent) -> Boolean): BotEvent {
+        latest["$kind\t$key"]?.takeIf(matches)?.let { return it }
+        return await(kind, seconds) { it.fields.firstOrNull() == key && matches(it) }
+    }
+
+    private fun see(event: BotEvent) {
+        seen += event
+        event.fields.firstOrNull()?.let { latest["${event.kind}\t$it"] = event }
+        when (event.kind) {
+            "WINDOW" -> {
+                openWindow = event.fields.first()
+                windows.remove(event.fields.first())
+            }
+            "CLOSED" -> if (openWindow == event.fields.first()) openWindow = null
+            "CONTENT" -> windows[event.fields[0]] = event.slots().toMutableMap()
+            "SLOT" -> windows.getOrPut(event.fields[0]) { mutableMapOf() }[event.fields[2].toInt()] = event.fields.getOrElse(3) { "" }
+        }
+    }
+
+    /**
+     * Waits until [window], as the client has been told so far, satisfies [matches], and returns its slots by
+     * name. Every slot event, including those earlier waits skipped past,
+     * goes into the view.
+     */
+    fun awaitView(window: String, seconds: Long = 30, matches: (Map<Int, String>) -> Boolean): Map<Int, String> {
+        windows[window]?.let { if (matches(it)) return it.toMap() }
+        observe(now() + TimeUnit.SECONDS.toNanos(seconds)) { windows[window]?.let(matches) == true }
+            ?: error("window $window never matched; the client shows ${windows[window]}; last ${seen.takeLast(6)}")
+        return windows.getValue(window).toMap()
+    }
+
+    /** Passes over every event received so far, so a later [sees] watches only what arrives after this call. */
+    fun skipPending() {
+        while (events.isNotEmpty()) poll(0)
+    }
+
+    /** How many events received so far, including those earlier waits skipped past, match [kind] and [matches]. */
+    fun count(kind: String, matches: (BotEvent) -> Boolean = { true }): Int {
+        skipPending()
+        return seen.count { it.kind == kind && matches(it) }
+    }
+
+    /** Whether an event matching [kind] and [matches] arrives within [millis]; for proving something did not happen. */
+    fun sees(kind: String, millis: Long, matches: (BotEvent) -> Boolean = { true }): Boolean =
+        observe(now() + TimeUnit.MILLISECONDS.toNanos(millis)) { it.kind == kind && matches(it) } != null
+
+    /**
+     * Waits until the open window shows [name] in [slot], whether the server sent that slot alone or
+     * the whole window, as it does when it resynchronises after a refused click.
+     */
+    fun awaitSlot(slot: Int, name: String, seconds: Long = 30): BotEvent {
+        val window = checkNotNull(openWindow) { "No window is open for slot $slot" }
+        awaitView(window, seconds) { it[slot] == name }
+        return seen.last { it.shows(window, slot, name) }
+    }
+
+    /** Waits for a fresh slot or content packet for [window], even if the current view already matches. */
+    fun awaitSlotPacket(window: String, slot: Int, name: String, seconds: Long = 30): BotEvent =
+        observe(now() + TimeUnit.SECONDS.toNanos(seconds)) { it.shows(window, slot, name) }
+            ?: error("$name never showed in window $window slot $slot; last ${seen.takeLast(6)}")
+
+    private fun BotEvent.shows(window: String, slot: Int, name: String): Boolean = fields.firstOrNull() == window && when (kind) {
+        "SLOT" -> fields[2].toInt() == slot && fields.getOrElse(3) { "" } == name
+        "CONTENT" -> slots()[slot] == name
+        else -> false
+    }
+}
+
 /**
  * A real Minecraft client joining this server as [name], driven line by line (ADR-0029). The jar
  * and the Java that runs it come from the system properties the build sets on servers that ask for
@@ -28,15 +154,7 @@ class BotDriver(
     port: Int,
     packs: String? = null,
     cookies: Map<String, ByteArray> = emptyMap(),
-) : AutoCloseable {
-    private val events = LinkedBlockingQueue<BotEvent>()
-    private val seen = mutableListOf<BotEvent>()
-
-    // The newest event per kind and first field, for events that report a state rather than a change.
-    private val latest = HashMap<String, BotEvent>()
-
-    // What each window shows as the client was told, by window id, from every CONTENT and SLOT event seen.
-    private val windows = HashMap<String, MutableMap<Int, String>>()
+) : BotEvents(name), AutoCloseable {
     private val process: Process
     private val input: PrintStream
     private val log = File("bot-$name.log")
@@ -53,127 +171,25 @@ class BotDriver(
             .start()
         input = PrintStream(process.outputStream, true, Charsets.UTF_8)
         thread(name = "bot-$name", isDaemon = true) {
-            process.inputStream.bufferedReader(Charsets.UTF_8).forEachLine { line ->
-                val parts = line.split('\t')
-                events.put(BotEvent(parts.first(), parts.drop(1)))
+            try {
+                process.inputStream.bufferedReader(Charsets.UTF_8).forEachLine { line ->
+                    val parts = line.split('\t')
+                    receive(BotEvent(parts.first(), parts.drop(1)))
+                }
+            } finally {
+                end()
             }
         }
     }
 
-    /** The next event matching [kind] and [matches] within [seconds], skipping others. */
-    fun await(kind: String, seconds: Long = 30, matches: (BotEvent) -> Boolean = { true }): BotEvent {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds)
-        while (true) {
-            val left = deadline - System.nanoTime()
-            val event = events.poll(minOf(left.coerceAtLeast(0), TimeUnit.SECONDS.toNanos(1)), TimeUnit.NANOSECONDS)
-            if (event == null) {
-                if (!process.isAlive && events.isEmpty()) error("$name exited with ${process.exitValue()}: ${log.readLines().takeLast(5)}")
-                if (System.nanoTime() >= deadline) error("$name saw no $kind within ${seconds}s; it saw ${seen.takeLast(12)}")
-                continue
-            }
-            see(event)
-            if (event.kind == "DISCONNECTED" && kind != "DISCONNECTED") error("$name was disconnected: ${event.fields}")
-            if (event.kind == kind && matches(event)) return event
-        }
-    }
-
-    /**
-     * Waits until the state that [kind] events report for [key], their first field, matches: at once
-     * when the newest such event already did, even if an earlier wait skipped past it.
-     */
-    fun awaitState(kind: String, key: String, seconds: Long = 30, matches: (BotEvent) -> Boolean): BotEvent {
-        latest["$kind\t$key"]?.takeIf(matches)?.let { return it }
-        return await(kind, seconds) { it.fields.firstOrNull() == key && matches(it) }
-    }
-
-    private fun see(event: BotEvent) {
-        seen += event
-        event.fields.firstOrNull()?.let { latest["${event.kind}\t$it"] = event }
-        when (event.kind) {
-            "CONTENT" -> windows[event.fields[0]] = event.slots().toMutableMap()
-            "SLOT" -> windows.getOrPut(event.fields[0]) { mutableMapOf() }[event.fields[2].toInt()] = event.fields.getOrElse(3) { "" }
-        }
-    }
-
-    /**
-     * Waits until [window], as the client has been told so far, satisfies [matches], and returns its slots by
-     * name. Unlike [awaitSlot] it loses no update: every slot event, including those earlier waits skipped past,
-     * goes into the view.
-     */
-    fun awaitView(window: String, seconds: Long = 30, matches: (Map<Int, String>) -> Boolean): Map<Int, String> {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds)
-        while (true) {
-            windows[window]?.let { if (matches(it)) return it.toMap() }
-            val left = deadline - System.nanoTime()
-            if (left <= 0) error("window $window never matched; the client shows ${windows[window]}")
-            val event = events.poll(minOf(left, TimeUnit.SECONDS.toNanos(1)), TimeUnit.NANOSECONDS)
-            if (event == null) {
-                if (!process.isAlive && events.isEmpty()) error("$name exited with ${process.exitValue()}: ${log.readLines().takeLast(5)}")
-                continue
-            }
-            see(event)
-            if (event.kind == "DISCONNECTED") error("$name was disconnected: ${event.fields}")
-        }
-    }
+    override fun exitFailure(): String? =
+        if (process.isAlive) null else "$name exited with ${process.exitValue()}: ${log.readLines().takeLast(5)}"
 
     /** Types [text] into the open anvil's rename field. */
     fun rename(text: String) = send("RENAME", text)
 
     /** Selects the open merchant's offer at [index], which moves its ingredients into place. */
     fun selectTrade(index: Int) = send("TRADE", index.toString())
-
-    /** Passes over every event received so far, so a later [sees] watches only what arrives after this call. */
-    fun skipPending() {
-        while (true) see(events.poll() ?: return)
-    }
-
-    /** How many events received so far, including those earlier waits skipped past, match [kind] and [matches]. */
-    fun count(kind: String, matches: (BotEvent) -> Boolean = { true }): Int {
-        skipPending()
-        return seen.count { it.kind == kind && matches(it) }
-    }
-
-    /** Whether an event matching [kind] and [matches] arrives within [millis]; for proving something did not happen. */
-    fun sees(kind: String, millis: Long, matches: (BotEvent) -> Boolean = { true }): Boolean {
-        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis)
-        while (true) {
-            val left = deadline - System.nanoTime()
-            if (left <= 0) return false
-            val event = events.poll(left, TimeUnit.NANOSECONDS) ?: return false
-            see(event)
-            if (event.kind == kind && matches(event)) return true
-        }
-    }
-
-    /**
-     * Waits until the open window shows [name] in [slot], whether the server sent that slot alone or
-     * the whole window, as it does when it resynchronises after a refused click.
-     */
-    fun awaitSlot(slot: Int, name: String, seconds: Long = 30): BotEvent {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds)
-        while (true) {
-            val left = TimeUnit.NANOSECONDS.toSeconds(deadline - System.nanoTime()).coerceAtLeast(1)
-            val event = awaitAny(setOf("SLOT", "CONTENT"), left)
-            val shown = if (event.kind == "SLOT") event.fields[2].toInt() == slot && event.fields[3] == name else event.slots()[slot] == name
-            if (shown) return event
-            if (System.nanoTime() >= deadline) error("$name never showed in slot $slot; last ${seen.takeLast(6)}")
-        }
-    }
-
-    private fun awaitAny(kinds: Set<String>, seconds: Long): BotEvent {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds)
-        while (true) {
-            val event = events.poll(1, TimeUnit.SECONDS)
-            if (event == null) {
-                if (!process.isAlive && events.isEmpty()) error("$name exited with ${process.exitValue()}: ${log.readLines().takeLast(5)}")
-                if (System.nanoTime() >= deadline) error("$name saw none of $kinds within ${seconds}s; it saw ${seen.takeLast(12)}")
-                continue
-            }
-            see(event)
-            if (event.kind == "DISCONNECTED") error("$name was disconnected: ${event.fields}")
-            if (event.kind in kinds) return event
-        }
-    }
 
     fun click(slot: Int, kind: String = "LEFT", hotbar: Int? = null) {
         send("CLICK", slot.toString(), kind, *listOfNotNull(hotbar?.toString()).toTypedArray())

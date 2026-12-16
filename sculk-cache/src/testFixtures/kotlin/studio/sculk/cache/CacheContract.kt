@@ -466,6 +466,78 @@ public abstract class CacheContract {
     }
 
     @Test
+    public fun `getAll over stale values returns them at once and refreshes them in one batch`(): Unit = runTest {
+        val cache = cache(CacheSettings(maximumSize = 100, expireAfterWrite = 1.hours, refreshAfterWrite = 1.seconds))
+        val asked = CopyOnWriteArrayList<Set<String>>()
+        val old = mapOf("a" to 1, "b" to 2, "c" to 3)
+        old.forEach(cache::put)
+        pass(2.seconds)
+        cache.put("fresh", 9)
+
+        val answer = cache.getAll(old.keys + "fresh") { keys ->
+            asked += keys
+            SculkResult.success(keys.associateWith { 7 })
+        }
+
+        assertEquals(SculkResult.success(old + ("fresh" to 9)), answer)
+        runCurrent()
+        assertEquals(listOf(setOf("a", "b", "c")), asked.toList())
+        assertEquals(CacheLookup.Present(7), cache.getIfPresent("b"))
+        assertEquals(3L, cache.stats().refreshes)
+    }
+
+    @Test
+    public fun `a refresh cancelled before dispatch can be claimed by a later batch`(): Unit = runTest {
+        val dispatcher = AbandoningDispatcher(StandardTestDispatcher(testScheduler))
+        val cache = create<String, Int>(owner, CacheSettings(10, refreshAfterWrite = 1.seconds), clock, dispatcher)
+        cache.put("a", 1)
+        pass(2.seconds)
+        dispatcher.abandon = true
+        cache.getAll(setOf("a")) { error("a cancelled refresh must not run") }
+        runCurrent()
+        dispatcher.abandon = false
+        cache.getAll(setOf("a")) { SculkResult.success(mapOf("a" to 2)) }
+        runCurrent()
+        assertEquals(CacheLookup.Present(2), cache.getIfPresent("a"))
+    }
+
+    @Test
+    public fun `a thrown batch refresh is reported once and later refreshes can replace or remove the stale values`(): Unit = runTest {
+        val cache = cache(CacheSettings(10, refreshAfterWrite = 1.seconds))
+        val old = mapOf("a" to 1, "b" to 2)
+        old.forEach(cache::put)
+        pass(2.seconds)
+        val error = IllegalStateException("loader unavailable")
+        assertEquals(SculkResult.success(old), cache.getAll(old.keys) { throw error })
+        runCurrent()
+        assertEquals(2L, cache.stats().loadFailures)
+        val cause = (reported.single() as SculkFailureException).failure.cause
+        assertEquals(error.message, assertInstanceOf(IllegalStateException::class.java, cause).message)
+        reported.clear()
+        assertEquals(SculkResult.success(old), cache.getAll(old.keys) { SculkResult.success(mapOf("a" to 3)) })
+        runCurrent()
+        assertEquals(CacheLookup.Present(3), cache.getIfPresent("a"))
+        assertEquals(CacheLookup.Missing, cache.getIfPresent("b"))
+    }
+
+    @Test
+    public fun `a batch refresh that fails keeps every value and is reported once`(): Unit = runTest {
+        val cache = cache(CacheSettings(maximumSize = 100, refreshAfterWrite = 1.seconds))
+        val old = mapOf("a" to 1, "b" to 2)
+        old.forEach(cache::put)
+        pass(2.seconds)
+        val failure = SculkFailure.InvalidInput("profiles", "stored profiles", "a corrupt table")
+
+        assertEquals(SculkResult.success(old), cache.getAll(old.keys) { failure })
+        runCurrent()
+
+        assertEquals(CacheLookup.Present(1), cache.getIfPresent("a"))
+        assertEquals(CacheLookup.Present(2), cache.getIfPresent("b"))
+        assertEquals(listOf<SculkFailure>(failure), reported.map { (it as SculkFailureException).failure })
+        reported.clear()
+    }
+
+    @Test
     public fun `a refresh that fails keeps the value it was replacing and reports the failure`(): Unit = runTest {
         val cache = cache(CacheSettings(maximumSize = 100, refreshAfterWrite = 1.seconds))
         cache.put("a", 1)

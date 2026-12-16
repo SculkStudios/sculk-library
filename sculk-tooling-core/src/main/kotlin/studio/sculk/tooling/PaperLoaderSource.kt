@@ -7,17 +7,27 @@ import studio.sculk.annotation.SculkInternal
  * `MavenLibraryResolver`. It is Java because it runs before Kotlin, itself one of the libraries, is loaded.
  *
  * Central is reached only through `MavenLibraryResolver.MAVEN_CENTRAL_DEFAULT_MIRROR`, never `repo1.maven.org`:
- * Paper's terms forbid using Central as a CDN, and the constant honours the operator's mirror override.
+ * Paper's terms forbid using Central as a CDN, and the constant honours the operator's mirror override. Servers up to
+ * Paper 1.21.5 lack the constant although the 1.21.4 API has it, so there the loader reads what it would hold. That mirror
+ * can trail Central by a day or more after a release, so a plugin that loads Sculk's own modules also tries
+ * [SCULK_REPOSITORY], which holds every release from the start; the server asks it only for what the mirror lacks.
  */
 @SculkInternal
 public object PaperLoaderSource {
     /** The default simple name of the generated class. */
     public const val DEFAULT_SIMPLE_NAME: String = "SculkLibraryLoader"
 
+    /** Where every Sculk release is served as soon as it is published, with the files Maven Central has. */
+    public const val SCULK_REPOSITORY: String = "https://repo.sculk.studio"
+
+    private const val SCULK_REPOSITORY_ID = "sculk-studio"
+    private const val SCULK_GROUP = "studio.sculk:"
+
     /**
      * Writes the class [className] that resolves [libraries] (`group:artifact:version`, already the full
-     * resolved set, so the server picks the versions the build compiled against) from the Central mirror and
-     * then from [repositories] (id to URL), in order.
+     * resolved set, so the server picks the versions the build compiled against) from the Central mirror, then
+     * [repositories] (id to URL), in order, and last [SCULK_REPOSITORY] when one of them is Sculk's and
+     * [repositories] does not name it already.
      */
     public fun write(className: String, libraries: List<String>, repositories: Map<String, String> = emptyMap()): String {
         // javac expands \u escapes before parsing, so an escaped control character could end a string literal.
@@ -53,9 +63,9 @@ public object PaperLoaderSource {
             append("        MavenLibraryResolver resolver = new MavenLibraryResolver();\n")
             append(
                 "        resolver.addRepository(new RemoteRepository.Builder(\"central\", \"default\", " +
-                    "MavenLibraryResolver.MAVEN_CENTRAL_DEFAULT_MIRROR).build());\n",
+                    "centralMirror()).build());\n",
             )
-            repositories.forEach { (id, url) ->
+            (repositories + sculkRepository(libraries, repositories)).forEach { (id, url) ->
                 append(
                     "        resolver.addRepository(new RemoteRepository.Builder(${JsonText.string(id)}, \"default\", " +
                         "${JsonText.string(url)}).build());\n",
@@ -66,7 +76,31 @@ public object PaperLoaderSource {
             append("        }\n")
             append("        classpathBuilder.addLibrary(resolver);\n")
             append("    }\n")
-            append("}\n")
+            append(
+                """
+                |
+                |    private static String centralMirror() {
+                |        try {
+                |            return MavenLibraryResolver.MAVEN_CENTRAL_DEFAULT_MIRROR;
+                |        } catch (NoSuchFieldError missing) {
+                |            // Paper 1.21.5 and older lack the field; these are the places a newer server takes it from.
+                |            String mirror = System.getenv("PAPER_DEFAULT_CENTRAL_REPOSITORY");
+                |            if (mirror == null) mirror = System.getProperty("org.bukkit.plugin.java.LibraryLoader.centralURL");
+                |            return mirror != null ? mirror : "https://maven-central.storage-download.googleapis.com/maven2";
+                |        }
+                |    }
+                |}
+                |
+                """.trimMargin(),
+            )
         }
+    }
+
+    private fun sculkRepository(libraries: List<String>, repositories: Map<String, String>): Map<String, String> {
+        val named = repositories.values.any { it.trimEnd('/').equals(SCULK_REPOSITORY, ignoreCase = true) }
+        if (named || libraries.none { it.startsWith(SCULK_GROUP) }) return emptyMap()
+        // Maven's resolver tells repositories apart by id, so the author's own use of this one must not be replaced.
+        val id = generateSequence(SCULK_REPOSITORY_ID) { "$it-releases" }.first { it !in repositories }
+        return mapOf(id to SCULK_REPOSITORY)
     }
 }

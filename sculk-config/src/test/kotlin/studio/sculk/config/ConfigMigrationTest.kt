@@ -68,6 +68,52 @@ class ConfigMigrationTest {
     }
 
     @Test
+    fun `an invalid version never falls back to an assumed migration`() {
+        var calls = 0
+        val options: ConfigOptions<MenuSettings>.() -> Unit = {
+            version = 2
+            migration(1) {
+                transform("rows") {
+                    calls++
+                    it
+                }
+            }
+        }
+        for (version in listOf("2x", "-1", "null", "{old: 1}", "3")) {
+            val original = "rows: 2\nconfig-version: $version\n"
+            file.writeText(original)
+            for (result in listOf(SculkConfig.plan(file, options), SculkConfig.load(file, options))) {
+                assertEquals("config-version", (result as InvalidConfig).path)
+                assertEquals(2, result.line)
+                assertEquals("config.yml", result.file)
+                assertEquals(0, calls)
+                assertEquals(original, file.readText())
+            }
+        }
+        file.writeText("rows: 2\n")
+        SculkConfig.load(file, options).getOrThrow()
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun `duplicate keys report the second line and path before any upgrade`() {
+        for ((original, path, line) in listOf(
+            Triple("rows: 2\n'rows': 3\n", "rows", 2),
+            Triple("rewards:\n  points: 1\n  points: 2\n", "rewards.points", 3),
+            Triple("config-version: 1\nconfig-version: 2\n", "config-version", 2),
+            Triple("list:\n  - rows: 1\n    rows: 2\n", "list[0].rows", 3),
+        )) {
+            file.writeText(original)
+            for (failure in listOf(SculkConfig.plan<VoteSettings>(file), SculkConfig.load<VoteSettings>(file))) {
+                assertEquals(path, (failure as InvalidConfig).path)
+                assertEquals(line, failure.line)
+                assertEquals("config.yml", failure.file)
+                assertEquals(original, file.readText())
+            }
+        }
+    }
+
+    @Test
     fun `a file without a version key runs the migration from the assumed version and keeps its comments and placeholders`() {
         file.writeText(legacy)
         val config = SculkConfig.load(file, fromLegacy).getOrThrow()

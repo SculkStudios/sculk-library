@@ -25,7 +25,7 @@ dependencyResolutionManagement {
 }
 ```
 
-Without it Gradle reports `Plugin [id: 'studio.sculk', version: '6.3.0'] was not found`. The mirror
+Without it Gradle reports `Plugin [id: 'studio.sculk', version: '6.4.0'] was not found`. The mirror
 `maven("https://repo.sculk.studio")` serves the same plugin in either block.
 
 The `studio.sculk` plugin replaces the hand-written parts of a plugin build: the metadata file, the
@@ -42,7 +42,7 @@ import studio.sculk.tooling.PluginFlavour
 
 plugins {
     kotlin("jvm") version "2.5.0"
-    id("studio.sculk") version "6.3.0"
+    id("studio.sculk") version "6.4.0"
 }
 
 dependencies {
@@ -101,7 +101,7 @@ fails the build with the reason.
 | Flavour | `LIBRARY_LOADER` | `SHADE` |
 | --- | --- | --- |
 | `BUKKIT` | `libraries:` in `plugin.yml`; Paper downloads them from its Maven Central mirror | Shaded and relocated |
-| `PAPER` | A generated `PluginLoader` hands them to Paper's `MavenLibraryResolver` through `MAVEN_CENTRAL_DEFAULT_MIRROR` | Shaded and relocated |
+| `PAPER` | A generated `PluginLoader` hands them to Paper's `MavenLibraryResolver` through `MAVEN_CENTRAL_DEFAULT_MIRROR`, then repo.sculk.studio for a Sculk release the mirror does not have yet | Shaded and relocated |
 | `VELOCITY` | Not available: Velocity has no library loader | Shaded and relocated (the default) |
 
 A Velocity plugin can instead set `packaging = Packaging.VELOCITY_RUNTIME` (experimental): its jar leaves out
@@ -118,6 +118,9 @@ dependencies {
     sculkLibrary("net.dv8tion:JDA:6.7.0")
 }
 ```
+
+For a classified jar such as `sculkLibrary("com.example:variants:1:linux")`, both loaders request
+`com.example:variants:jar:linux:1`. If the file has no unambiguous Maven jar name, move it to `implementation` to shade it.
 
 `libraries:` in `plugin.yml` can only name artifacts on Maven Central, and the server never relocates them. A
 Paper plugin can add more repositories to its loader with
@@ -137,7 +140,12 @@ Under `SHADE`, `studio.sculk`, `kotlin` and `kotlinx` are relocated under `reloc
 merged, and nothing is minimised unless you ask. Every packaging leaves out files no server reads (the Android
 shrinker rules under `META-INF/proguard` and `META-INF/com.android.tools`, and coroutines' `DebugProbesKt.bin`), and
 keeps every distinct licence and notice text the shaded libraries carry: a library's `META-INF/LICENSE` that differs
-from the others is added to the same file instead of being dropped.
+from the others is added to the same file instead of being dropped. Sculk's own is at
+`META-INF/LICENSE-sculk-studio.txt`, and bStats' at `META-INF/LICENSE-bstats.txt` when you shade it, so the
+jar you sell already carries the notices both ask for.
+
+The fakes Sculk publishes for your tests, in the `testing` packages of its modules, stay out of the jar too. If
+the plugin's own classes use one on the server, such as a demo economy, all of them are kept.
 
 ### Use experimental API without `@OptIn`
 
@@ -210,15 +218,19 @@ sculk {
 }
 ```
 
+Raw `rule(...)` and `rulesFile(...)` options can read other files recursively. With either option,
+`sculkObfuscate` runs again on each build and skips the build cache so that changes to included files
+reach both the jar and the mapping. Simple `keep(...)` declarations remain cacheable.
+
 `./gradlew build` then writes two jars: `build/libs/<name>-<version>.jar`, obfuscated, which `sculkDoctor`, the
 publishing tasks and `sculkProbe` use, and `<name>-<version>-unobfuscated.jar`, which `runServer` starts so stack traces
 stay readable while you develop. Sculk keeps, without being asked:
 
 - the main class, a Paper `bootstrapper` and `loader` (the generated `SculkLibraryLoader` too): everything
-  `plugin.yml`, `paper-plugin.yml` or `velocity-plugin.json` names, and every class your `META-INF/services` files list;
+  `plugin.yml`, `paper-plugin.yml` or `velocity-plugin.json` names, and both the service types and providers named by `META-INF/services`;
 - `@EventHandler` methods of Bukkit listeners and `@Subscribe` methods on Velocity;
 - enum constants, `values()` and `valueOf()`, because configs and kotlinx.serialization read enums by name;
-- what kotlinx.serialization looks up by reflection: the names of the static fields of every `@Serializable` class
+- what kotlinx.serialization looks up by reflection, including under a custom `SHADE` prefix: the names of the static fields of every `@Serializable` class
   (its `Companion`, and a named companion, whose class keeps its name too), an `object`'s `INSTANCE`, every
   `serializer()` that returns a `KSerializer`, and the runtime annotations themselves; the classes, the generated
   `$$serializer` classes and the properties are renamed with the rest, and the serial form is unaffected because the
@@ -379,10 +391,21 @@ sculk {
 | `relocated(from, to)` | `sculk:relocated` | Nothing lies under `to`, or something still lies under `from` |
 | `maxClassVersion` | `sculk:class-version` | A class is newer than that class-file version (SD001 already holds every class to your servers' Java) |
 | `requireMetadataVersion()` | `sculk:metadata-version` | A metadata file in the jar, `paper-plugin.yml` or a `plugin.yml` beside it, declares another version than `pluginVersion` |
-| `metadataVersionNot(...)` | `sculk:stale-metadata-version` | A metadata file still names an earlier release, as its version or anywhere in its text, such as a description |
-| `keptNames(...)` | `sculk:kept-name` | A class is not in the jar under its own name, or a Bukkit event among them lost its static `getHandlerList()`; `com.example.api.*` names every class in a package and below |
+| `metadataVersionNot(...)` | `sculk:stale-metadata-version` | A metadata file still names an earlier release, as its version or anywhere in its text, including `v2.9.0` and `2.9.0-SNAPSHOT` for `2.9.0` |
+| `keptNames(...)` | `sculk:kept-name` | A class is not in the jar under its own name, or a Bukkit event among them lost its static `getHandlerList()`; `com.example.api.*` names every class in that package and below in the plain plugin jar, including nested and generated classes, before shading and obfuscation |
 | `renamed(...)` | `sculk:renamed` | A class still lies under a package that obfuscation should have emptied, with ProGuard's `-repackageclasses` |
 | `onlyPackages(...)` | `sculk:unexpected-package` | A class lies outside your own packages and the shaded ones you allow |
+
+Two switches in `sculk { doctor { } }` widen these checks. Both default to false.
+
+- `includeVersioned.set(true)` checks classes and package paths under `META-INF/versions/<java>/`
+  too. For each name selected by `keptNames`, the finished jar must contain the base class and
+  every override present in the plain plugin jar at their original paths. The string and class
+  version checks also include module descriptors. A library
+  can legitimately ship an override for a newer Java release than your server runs.
+- `includeResources.set(true)` also searches non-class entries as UTF-8 for both string checks.
+  A licence notice can mention a forbidden URL, and a resource can satisfy a required string
+  even when obfuscation removed it from the code.
 
 A check of your own has a namespaced id, `yourplugin:what-it-checks`, in lower case; `sculk:` is Sculk's. Its lambda
 gets a read-only `PluginJar` and returns one message per problem, each an error, or pass a `Severity`
@@ -391,7 +414,7 @@ gets a read-only `PluginJar` and returns one message per problem, each an error,
 
 | Member | Gives |
 | --- | --- |
-| `entries`, `classNames` | Every file entry; the binary name of every class |
+| `entries`, `classNames` | Every file entry and the binary names of base classes (excluding module descriptors) |
 | `bytes(entry)`, `text(entry)` | An entry's contents, or null |
 | `strings(className)` | Every string in a class's constant pool: literals, names, descriptors, annotation values |
 | `classVersion(className)` | Its class-file major version |
@@ -489,7 +512,7 @@ sculk {
 because bStats refuses to run unrelocated; `org.bstats` is relocated to `bstats` under `relocationPrefix`.
 `generateSculkMetrics` writes `metricsClass`, a Java class with `SERVICE_ID` and `start(plugin)` (on Velocity,
 `start(factory, plugin)` with the injected `Metrics.Factory`). Call it from your plugin; see
-[Metrics](/guides/updates/#metrics).
+[Metrics](/guides/updates/#metrics). The jar also carries bStats' licence, which bStats' own jars leave out.
 
 ## Translations
 

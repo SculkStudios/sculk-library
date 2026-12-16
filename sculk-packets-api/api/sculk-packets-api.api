@@ -773,6 +773,7 @@ public final class studio/sculk/packet/VirtualClick {
 
 public abstract interface class studio/sculk/packet/VirtualEntities : studio/sculk/SculkHandle {
 	public abstract fun byId (I)Lstudio/sculk/packet/VirtualEntity;
+	public fun byId-WQclf08 (Ljava/lang/String;I)Lstudio/sculk/packet/VirtualEntity;
 	public abstract fun close ()V
 	public abstract fun getAll ()Ljava/util/Collection;
 	public abstract fun spawn-cfFdbs4 (Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/packet/EntityPosition;Lstudio/sculk/packet/EntityValues;Ljava/util/Collection;)Lstudio/sculk/packet/VirtualEntity;
@@ -780,6 +781,7 @@ public abstract interface class studio/sculk/packet/VirtualEntities : studio/scu
 }
 
 public final class studio/sculk/packet/VirtualEntities$DefaultImpls {
+	public static fun byId-WQclf08 (Lstudio/sculk/packet/VirtualEntities;Ljava/lang/String;I)Lstudio/sculk/packet/VirtualEntity;
 	public static synthetic fun spawn-cfFdbs4$default (Lstudio/sculk/packet/VirtualEntities;Ljava/lang/String;Ljava/lang/String;Lstudio/sculk/packet/EntityPosition;Lstudio/sculk/packet/EntityValues;Ljava/util/Collection;ILjava/lang/Object;)Lstudio/sculk/packet/VirtualEntity;
 }
 

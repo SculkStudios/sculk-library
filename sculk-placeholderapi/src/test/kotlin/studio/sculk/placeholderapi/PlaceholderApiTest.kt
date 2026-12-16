@@ -31,6 +31,47 @@ class PlaceholderApiTest {
     private val steve = Viewer(UUID.randomUUID())
 
     @Test
+    fun `export rejects invalid namespaces even when matching names without case`() {
+        for (namespace in listOf("Shop", "", "shop_name", "shop.name")) {
+            for (ignoreCase in listOf(false, true)) {
+                val failure = assertThrows<IllegalArgumentException> { papi.export(registry, namespace, ignoreCase = ignoreCase) }
+                assertEquals(
+                    "PlaceholderAPI identifier '$namespace' must be a Sculk placeholder namespace: lower-case letters, digits or '-'.",
+                    failure.message,
+                )
+            }
+        }
+        assertTrue(papi.exported.isEmpty())
+        papi.export(registry, "shop-2").getOrThrow().use { assertEquals(setOf("shop-2"), papi.exported) }
+    }
+
+    @Test
+    fun `case folding matches names and alias literals only when requested and preserves arguments`() {
+        val name = PlaceholderArgument.text("name")
+        registry.global("shop:price", arguments = listOf(name)) { get(name) }
+        papi.export(registry, "shop").getOrThrow().use {
+            assertNull(papi.request("shop", "Price:Steve"))
+        }
+        val aliases = listOf(PlaceholderAlias("old_{name}", "price:{name}"))
+        papi.export(registry, "shop", ignoreCase = true, aliases = aliases, unknown = { it }).getOrThrow()
+        assertEquals("Steve", papi.request("shop", "PRICE:Steve"))
+        assertEquals("Steve", papi.request("shop", "Old_Steve"))
+        assertEquals("PRICE", papi.request("shop", "PRICE"))
+    }
+
+    @Test
+    fun `a refused alias or relational argument keeps the original request for unknown`() {
+        val rank = PlaceholderArgument.integer("rank", min = 1)
+        registry.global("votes:top", arguments = listOf(rank)) { 1 }
+        registry.relational("votes:common", arguments = listOf(rank)) { 2 }
+        val aliases = listOf(PlaceholderAlias("top_{rank}", "top:{rank}"))
+        papi.export(registry, "votes", aliases = aliases, unknown = { it }).getOrThrow()
+        assertEquals("top_0", papi.request("votes", "top_0"))
+        assertEquals("common:0", papi.requestRelational("votes", "common:0", steve, steve))
+        assertNull(papi.request("votes", "common:1", steve))
+    }
+
+    @Test
     fun `a PlaceholderAPI value is inserted as a component and never parsed as MiniMessage`() {
         papi.set("player_name", "<red>Steve</red>")
         val line = text.render("Hi <papi:'player_name'>", papi.resolver(null))
@@ -165,6 +206,26 @@ class PlaceholderApiTest {
     }
 
     @Test
+    fun `a hole that may hold an underscore ends where the rest of the name begins`() {
+        val id = PlaceholderArgument.text("id")
+        val field = PlaceholderArgument.text("field")
+        registry.global("votes:goal", arguments = listOf(id, field)) { "${get(id)}/${get(field)}" }
+        val aliases = listOf(PlaceholderAlias("goal_{id+}_{field}", "goal:{id}:{field}"))
+        papi.export(registry, "votes", aliases = aliases).getOrThrow()
+
+        assertEquals("big_one/votes", papi.request("votes", "goal_big_one_votes"))
+        assertEquals("first/votes", papi.request("votes", "goal_first_votes"))
+        assertEquals("a__b_/votes", papi.request("votes", "goal_a__b__votes"))
+        assertNull(papi.request("votes", "goal_votes"))
+        assertNull(papi.request("votes", "goal_a:b_votes"))
+        assertThrows<IllegalArgumentException> { PlaceholderAlias("{a+}_{b+}", "goal:{a}:{b}") }
+        assertThrows<IllegalArgumentException> { PlaceholderAlias("goal_{id+}", "goal:{id+}") }
+        assertThrows<IllegalArgumentException> { PlaceholderAlias("{a}_{a+}", "goal:{a}") }
+        assertThrows<IllegalArgumentException> { PlaceholderAlias("{a}{b+}", "goal:{a}:{b}") }
+        assertThrows<IllegalArgumentException> { PlaceholderAlias("{a+}{b}_{c}", "goal:{a}:{b}") }
+    }
+
+    @Test
     fun `an alias whose placeholder uses a hole its name lacks is refused`() {
         assertThrows<IllegalArgumentException> { PlaceholderAlias("top_{rank}", "top:{period}:{rank}") }
         assertThrows<IllegalArgumentException> { PlaceholderAlias("top_{rank}_{rank}", "top:{rank}") }
@@ -205,10 +266,29 @@ class PlaceholderApiTest {
     }
 
     @Test
-    fun `a fallback leaves a placeholder that failed for PlaceholderAPI to show`() {
+    fun `a placeholder named as unescaped keeps its markup while the others and the fallbacks are escaped`() {
+        registry.global("votes:title_mini") { "<red>Vote" }
+        registry.audience("votes:name") { "<red>Eve" }
+        val both = setOf("title_mini", "name")
+        papi.export(registry, "votes", ignoreCase = true, unescaped = both, noAudience = { "<red>?" }, unknown = { "<red>" })
+            .getOrThrow()
+            .use {
+                assertEquals("<red>Vote", papi.request("votes", "title_mini"))
+                assertEquals("<red>Vote", papi.request("votes", "Title_Mini"))
+                assertEquals("<red>Eve", papi.request("votes", "name", steve))
+                assertEquals("\\<red>?", papi.request("votes", "name"))
+                assertEquals("\\<red>", papi.request("votes", "missing"))
+            }
+        papi.export(registry, "votes", ignoreCase = false, unescaped = setOf("title_mini")).getOrThrow()
+        assertEquals("\\<red>Eve", papi.request("votes", "name", steve))
+    }
+
+    @Test
+    fun `unknown answers a refused argument with the original parameters and the export escapes the answer`() {
         registry.global("votes:price", arguments = listOf(PlaceholderArgument.integer("count", 1, 64))) { 1 }
-        papi.export(registry, "votes", unknown = { "" }, noAudience = { "0" }).getOrThrow()
-        assertNull(papi.request("votes", "price:many"))
+        papi.export(registry, "votes", unknown = { "<red>$it" }, noAudience = { "0" }).getOrThrow()
+        assertEquals("\\<red>price:many", papi.request("votes", "price:many"))
+        assertEquals("\\<red>price:0", papi.requestOffline("votes", "price:0", steve.uniqueId))
     }
 
     @Test

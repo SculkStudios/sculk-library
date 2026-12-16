@@ -95,8 +95,10 @@ val sell = dialog("<primary>Sell") {
 }
 ```
 
-The field starts with the initial value written compactly (`10k`); `answer.amount("price")` is null
-for text that is not an amount or falls outside the range. The suffixes are those of
+The field starts with the initial value written compactly (`10k`), or in full where the short form
+would change it (`1999`). An initial value that cannot be written exactly in 64 characters is refused
+where the dialog is declared. `answer.amount("price")` is null for text that is not an amount or
+falls outside the range. The suffixes are those of
 [compact numbers](/guides/text/#compact-numbers), and an `Amounts` of your own can replace them.
 
 ## Answers are checked
@@ -105,6 +107,9 @@ A client may send anything back, so every getter checks the value against the in
 declaration: text longer than `maxLength`, a number or amount outside the range, an option id that
 was not offered or a value of the wrong kind reads as `null`. Asking for an input the dialog does not have
 is a programming error and throws.
+
+Typed text is cleaned: `§`, control characters and, in an input of one line, line breaks are removed. An
+initial text the player left alone comes back unchanged.
 
 ## Asking from a coroutine
 

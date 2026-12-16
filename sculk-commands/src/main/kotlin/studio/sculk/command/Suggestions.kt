@@ -78,7 +78,7 @@ public class Suggestions internal constructor(
 /**
  * Completes an argument from what only the server knows: homes, warps, offline players. It may
  * suspend, for a database or a network call; each platform runs it on Async, drops it when the same
- * sender asks again before it answered, and stops waiting for it after a few seconds.
+ * sender types on before it answered, and stops waiting for it after a few seconds.
  */
 @SculkStable
 public fun interface SuggestionProvider {
@@ -87,8 +87,10 @@ public fun interface SuggestionProvider {
 }
 
 /**
- * Runs suggestion providers for a platform: each request in [scope] on [context], at most one at a
- * time per sender, since a sender who typed further no longer reads the older answer. A request that
+ * Runs suggestion providers for a platform: each request in [scope] on [context]. A platform asks
+ * every argument that fits the input at once, so a sender's requests for one input run together, one
+ * per provider, and the first for another input drops them: a sender who typed further no longer
+ * reads the older answers. A request that
  * is superseded or outlives [timeout] answers with nothing, so the client never waits on it; one that
  * throws answers with nothing and hands the error to [onFailure].
  */
@@ -99,7 +101,7 @@ public class SuggestionRunner(
     private val timeout: Duration = 5.seconds,
     private val onFailure: (Throwable) -> Unit = {},
 ) {
-    private val running = ConcurrentHashMap<String, Job>()
+    private val running = ConcurrentHashMap<String, Keystroke>()
 
     /** Senders with a request still running. */
     internal val pending: Int get() = running.size
@@ -111,14 +113,35 @@ public class SuggestionRunner(
             withTimeoutOrNull(timeout) { provider.suggest(suggestions) }
             suggestions.offered
         }
+        var superseded: Collection<Job> = emptyList()
         // Registered before it starts, so a request that finishes at once never leaves its entry behind.
-        running.put(key, request)?.cancel()
+        running.compute(key) { _, current ->
+            if (current?.input == suggestions.input) {
+                superseded = listOfNotNull(current.jobs.put(provider, request))
+                current
+            } else {
+                superseded = current?.jobs?.values.orEmpty()
+                Keystroke(suggestions.input).apply { jobs[provider] = request }
+            }
+        }
+        superseded.forEach { it.cancel() }
+        // Tied to the request, not to the answer: a platform may drop the answer's future before the provider is done.
+        request.invokeOnCompletion {
+            running.computeIfPresent(key) { _, current ->
+                current.jobs.remove(provider, request)
+                current.takeIf { it.jobs.isNotEmpty() }
+            }
+        }
         request.start()
         return request.asCompletableFuture().handle { offered, error ->
-            running.remove(key, request)
             if (error != null && error.rootCause() !is CancellationException) onFailure(error.rootCause())
             offered.orEmpty()
         }
+    }
+
+    /** The requests of one sender for one [input]. [jobs] changes only inside [running]'s own compute. */
+    private class Keystroke(val input: String) {
+        val jobs = HashMap<SuggestionProvider, Job>()
     }
 
     private fun Throwable.rootCause(): Throwable = if (this is CompletionException) cause ?: this else this

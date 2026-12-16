@@ -16,7 +16,7 @@ public object LibraryLoading {
     private val TIMESTAMPED_SNAPSHOT = Regex("""-\d{8}\.\d{6}-\d+$""")
 
     /**
-     * [libraries] are `group:artifact:version` coordinates; [notModules] names every library that is not a Maven
+     * [libraries] are Maven Resolver coordinates; [notModules] names every library that is not a Maven
      * artifact at all, such as a project or a file; [extraRepositories] says whether the author added repositories
      * for the loader. Fixes are worded for [tool].
      */
@@ -53,9 +53,9 @@ public object LibraryLoading {
         return LibraryFindings(errors, warnings)
     }
 
-    /** Whether the version of `group:artifact:version` is a snapshot, written as `-SNAPSHOT` or timestamped. */
+    /** Whether the last segment of the Maven coordinates is a snapshot, written as `-SNAPSHOT` or timestamped. */
     public fun isSnapshot(coordinates: String): Boolean {
-        val version = coordinates.split(':').getOrNull(2) ?: return false
+        val version = coordinates.split(':').takeIf { it.size >= 3 }?.last() ?: return false
         return version.endsWith("-SNAPSHOT") || TIMESTAMPED_SNAPSHOT.containsMatchIn(version)
     }
 }

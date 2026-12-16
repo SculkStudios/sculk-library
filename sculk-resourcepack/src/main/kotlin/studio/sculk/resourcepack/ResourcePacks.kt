@@ -43,11 +43,12 @@ public interface PackStack {
     /**
      * Offers [pack] beside the player's other packs and returns the new attempt. An earlier attempt for
      * the same id that is not terminal ends [PackState.DISCARDED], as the client drops it. When the
-     * player has left, the attempt is already [PackState.DISCONNECTED].
+     * player has left, the attempt is already [PackState.DISCONNECTED]. A queued send or removal
+     * superseded by this offer is skipped on the player thread.
      */
     public fun offer(pack: PackDescriptor): PackAttempt
 
-    /** Tells the client to drop pack [id]; its attempt ends [PackState.REMOVED] unless terminal. False when it was never offered. */
+    /** Tells the client to drop pack [id]; its attempt ends [PackState.REMOVED] unless terminal. False for a missing id or closed stack. */
     public fun remove(id: UUID): Boolean
 }
 
@@ -74,7 +75,10 @@ public class JoinPack(public val pack: PackDescriptor, public val policy: Requir
     override fun toString(): String = "JoinPack(${pack.id}, $policy)"
 }
 
-/** What happens to a player while and after a join pack is applied. */
+/**
+ * What happens to a player while and after a join pack is applied. Each timeout starts at that
+ * pack's offer, so waits overlap. Policies are evaluated in the order the packs were declared.
+ */
 @SculkExperimental
 public sealed class RequiredPackPolicy {
     /** Sends the pack and lets the player in at once, whatever they answer. */

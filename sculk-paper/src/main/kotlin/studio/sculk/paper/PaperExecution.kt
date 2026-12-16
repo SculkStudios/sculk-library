@@ -27,6 +27,9 @@ public suspend fun <T> withRegion(location: Location, block: suspend CoroutineSc
  * The caller resumes in its own context afterwards, not at the destination. To keep working on the
  * entity where it arrived, enter it again with [withEntity]: on Folia and Canvas it is usually owned
  * by a different region from where it started.
+ *
+ * Canvas cannot teleport a player during their join event: it throws [IllegalStateException] and refuses
+ * every later teleport of them too. Wait a tick first, as with `delayTicks(1)`.
  */
 @SculkStable
 public suspend fun Entity.teleportTo(

@@ -60,6 +60,20 @@ class FakeSceneInteractionTest {
     }
 
     @Test
+    fun `a click of a player the scene is hidden from runs nothing`() {
+        val scene = FakeScenes(placeholders, perViewerForEveryone = true).spawn(kiosk, anchor).getOrThrow() as FakeScene
+        var clicks = 0
+        scene.onClick("button") { clicks++ }
+        val click = SceneClick(scene, "button", alex, SceneClick.Action.ATTACK, null)
+        scene.hide(alex)
+        assertFalse(scene.click(click))
+        assertEquals(0, clicks)
+        scene.show(alex)
+        assertTrue(scene.click(click))
+        assertEquals(1, clicks)
+    }
+
+    @Test
     fun `a new animation of a node replaces the old one and closing the scene ends them all`() {
         val scene = FakeScenes(placeholders, perViewerForEveryone = true).spawn(kiosk, anchor).getOrThrow() as FakeScene
         val first = scene.animate("label", Track.constant(Transform.IDENTITY))

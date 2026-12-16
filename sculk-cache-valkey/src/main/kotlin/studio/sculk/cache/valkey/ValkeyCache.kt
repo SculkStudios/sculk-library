@@ -21,7 +21,7 @@ import kotlin.coroutines.CoroutineContext
  */
 internal class ValkeyCache<K : Any, V : Any>(
     private val scope: SculkScope,
-    private val settings: CacheSettings,
+    settings: CacheSettings,
     clock: SculkClock,
     loadContext: CoroutineContext?,
     onFailure: FailureReporter,
@@ -67,6 +67,8 @@ internal class ValkeyCache<K : Any, V : Any>(
         when (kind) {
             ValkeyCaches.INVALIDATE_ALL -> inner.invalidateAll()
 
+            ValkeyCaches.DISCARD_SEEDS -> discardSeeds()
+
             ValkeyCaches.INVALIDATE -> shared.decodeKey(key)?.let { decoded -> store.fromElsewhere(null) { inner.invalidate(decoded) } }
 
             ValkeyCaches.WRITE -> {
@@ -78,11 +80,9 @@ internal class ValkeyCache<K : Any, V : Any>(
     }
 
     /** Fills this server's copy from Valkey without replacing anything it already holds. */
-    fun bootstrap() {
-        shared.bootstrap(scope, settings.maximumSize) { key, value, writtenAt ->
-            if (inner.getIfPresent(key) == CacheLookup.Missing) store.fromElsewhere(writtenAt) { inner.put(key, value) }
-        }
-    }
+    fun bootstrap() = shared.bootstrap(scope, store)
+
+    fun discardSeeds() = store.discardSeeds()
 }
 
 /**
@@ -95,13 +95,17 @@ internal class ReplicaStore<K : Any, V : Any>(
     private val clock: SculkClock,
     private val shared: ValkeyCaches.Shared<K, V>,
 ) : CacheStore<K, V> {
-    private class Entry<V : Any>(val value: V?, val writtenAt: Long, var accessedAt: Long)
+    private class Entry<V : Any>(val value: V?, val writtenAt: Long, var accessedAt: Long, val seeded: Boolean = false)
 
     private class Elsewhere(val writtenAtMillis: Long?)
 
     private val lock = Any()
     private val entries = LinkedHashMap<K, Entry<V>>(16, 0.75f, true)
     private var evicted = 0L
+
+    // The keys changed here since this copy began filling from Valkey, so a value read there before the change never
+    // comes back; null once the filling has ended.
+    private var changedWhileSeeding: HashSet<K>? = HashSet()
 
     // The coordinator calls write and remove on the thread that called put or invalidate, so a
     // thread-local tells this store which changes came from another server.
@@ -115,6 +119,38 @@ internal class ReplicaStore<K : Any, V : Any>(
             elsewhere.remove()
         }
     }
+
+    fun seeding(): Boolean = synchronized(lock) { changedWhileSeeding != null && entries.size < settings.maximumSize }
+
+    /** Skipped candidates cost no space. A seed may never evict an entry written during bootstrap. */
+    fun seed(key: K, value: V, writtenAtMillis: Long): Boolean = synchronized(lock) {
+        val changed = changedWhileSeeding ?: return false
+        if (entries.size >= settings.maximumSize) return false
+        if (key in changed || key in entries) return true
+        val now = clock.monotonicNanos()
+        val writtenAt = now - ageNanos(writtenAtMillis)
+        if (settings.remainingNanos(true, writtenAt, now, now) > 0) entries[key] = Entry(value, writtenAt, now, seeded = true)
+        entries.size < settings.maximumSize
+    }
+
+    // Forgetting even one changed key could bring it back. Stop filling instead of growing past the cache bound.
+    private fun changed(key: K) {
+        val changes = changedWhileSeeding ?: return
+        if (changes.size >= settings.maximumSize && key !in changes) changedWhileSeeding = null else changes.add(key)
+    }
+
+    fun discardSeeds() {
+        synchronized(lock) {
+            changedWhileSeeding = null
+            entries.values.removeIf { it.seeded }
+        }
+    }
+
+    fun seeded() {
+        synchronized(lock) { changedWhileSeeding = null }
+    }
+
+    private fun ageNanos(writtenAtMillis: Long): Long = (shared.nowMillis() - writtenAtMillis).coerceAtLeast(0) * NANOS_PER_MILLI
 
     override fun read(key: K): CacheLookup<V> = synchronized(lock) {
         val entry = entries[key] ?: return CacheLookup.Missing
@@ -132,48 +168,56 @@ internal class ReplicaStore<K : Any, V : Any>(
         val now = clock.monotonicNanos()
         val remote = elsewhere.get()
         if (remote == null) {
-            store(key, Entry(value, now, now))
+            synchronized(lock) { store(key, Entry(value, now, now)) }
             if (value != null) shared.written(key, value, shared.nowMillis())
             return
         }
-        val ageNanos = (shared.nowMillis() - (remote.writtenAtMillis ?: shared.nowMillis())).coerceAtLeast(0) * NANOS_PER_MILLI
-        val writtenAt = now - ageNanos
+        val writtenAt = now - (remote.writtenAtMillis?.let(::ageNanos) ?: 0)
         synchronized(lock) {
             val held = entries[key]
             // Another server's older write must not replace a newer value here.
             if (held?.value != null && held.writtenAt > writtenAt) return
             if (settings.remainingNanos(value != null, writtenAt, now, now) <= 0) {
                 entries.remove(key)
+                changed(key)
                 return
             }
+            store(key, Entry(value, writtenAt, now))
         }
-        store(key, Entry(value, writtenAt, now))
     }
 
     private fun store(key: K, entry: Entry<V>) {
-        synchronized(lock) {
-            entries[key] = entry
-            val oldest = entries.values.iterator()
-            while (entries.size > settings.maximumSize) {
-                oldest.next()
-                oldest.remove()
-                evicted++
-            }
+        entries[key] = entry
+        changed(key)
+        val oldest = entries.values.iterator()
+        while (entries.size > settings.maximumSize) {
+            oldest.next()
+            oldest.remove()
+            evicted++
         }
     }
 
     override fun remove(key: K) {
-        synchronized(lock) { entries.remove(key) }
+        synchronized(lock) {
+            entries.remove(key)
+            changed(key)
+        }
         if (elsewhere.get() == null) shared.invalidated(key)
     }
 
     // Also called when the cache's scope closes, so it never touches what Valkey holds.
     override fun removeAll() {
-        synchronized(lock) { entries.clear() }
+        synchronized(lock) {
+            entries.clear()
+            changedWhileSeeding = null
+        }
     }
 
     override fun removeIf(predicate: (K) -> Boolean) {
-        synchronized(lock) { entries.keys.removeIf(predicate) }
+        synchronized(lock) {
+            entries.keys.removeIf(predicate)
+            changedWhileSeeding = null
+        }
     }
 
     override fun estimatedSize(): Long = synchronized(lock) { entries.size.toLong() }

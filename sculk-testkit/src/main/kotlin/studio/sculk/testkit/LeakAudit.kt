@@ -3,12 +3,16 @@ package studio.sculk.testkit
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.diagnostics.RuntimeSnapshot
 import studio.sculk.diagnostics.ScopeSnapshot
+import studio.sculk.lifecycle.LifecyclePhase
 import studio.sculk.runtime.SculkRuntime
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
- * The scope close audit for tests: closes this runtime as a disabling plugin would, ticks a few times so
- * cancelled coroutines unwind, then fails with everything still alive: an open scope, a running
- * coroutine, a pending task and a thread violation the development checker recorded.
+ * The scope close audit for tests: closes this runtime as a disabling plugin would, which retires its
+ * pending tasks, advances [unwindTicks] ticks and waits briefly for cancelled coroutines to unwind. It then
+ * fails with everything that outlived the scope: an open scope, a coroutine still running, a task that was
+ * still pending and a thread violation the development checker recorded.
  *
  * ```kotlin
  * val runtime = FakeRuntime().also { it.start() }
@@ -19,12 +23,12 @@ import studio.sculk.runtime.SculkRuntime
 @SculkExperimental
 public fun FakeRuntime.assertClean(unwindTicks: Int = DEFAULT_UNWIND_TICKS) {
     close()
-    executor.tick(unwindTicks)
+    unwind(unwindTicks)
     val live = inspect()
     val problems = buildList {
         live.scopes.all().filterNot(ScopeSnapshot::closed).forEach { add("scope ${it.name} is still open") }
         live.scopes.all().filter { it.coroutines > 0 }.forEach { add("${it.coroutines} coroutines of ${it.name} are still running") }
-        live.tasks.forEach { add("a task is still pending: $it") }
+        strays.forEach { add("a task is still pending: ${it.snapshot()}") }
         live.violations.forEach { add("thread violation: $it") }
     }
     if (problems.isNotEmpty()) throw AssertionError(problems.joinToString("\n", "$name leaked after closing:\n"))
@@ -54,7 +58,7 @@ public class LeakAudit internal constructor(private val runtime: SculkRuntime, p
      * that was cancelled can finish.
      */
     public fun assertClean(unwindTicks: Int = DEFAULT_UNWIND_TICKS) {
-        (runtime as? FakeRuntime)?.executor?.tick(unwindTicks)
+        (runtime as? FakeRuntime)?.unwind(unwindTicks)
         val now = runtime.inspect()
         val before = baseline.scopes.all().filterNot(ScopeSnapshot::closed).mapTo(HashSet(), ScopeSnapshot::name)
         val problems = buildList {
@@ -73,4 +77,15 @@ public class LeakAudit internal constructor(private val runtime: SculkRuntime, p
     }
 }
 
+// A closed runtime has no ticks left to unwind its coroutines on, so they finish on a background thread.
+@OptIn(SculkExperimental::class)
+private fun FakeRuntime.unwind(ticks: Int) {
+    executor.tick(ticks)
+    if (!lifecycle.hasReached(LifecyclePhase.STOPPED)) return
+    val deadline = TimeSource.Monotonic.markNow() + UNWIND_WAIT
+    while (inspect().scopes.all().any { it.coroutines > 0 } && !deadline.hasPassedNow()) Thread.sleep(UNWIND_STEP_MILLIS)
+}
+
 private const val DEFAULT_UNWIND_TICKS = 5
+private const val UNWIND_STEP_MILLIS = 5L
+private val UNWIND_WAIT = 2.seconds

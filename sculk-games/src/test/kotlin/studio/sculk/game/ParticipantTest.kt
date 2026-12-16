@@ -229,4 +229,74 @@ class ParticipantTest {
             assertEquals(3, alice.score)
         }
     }
+
+    @Test
+    fun `a returning player's participant shows the member they came back as, through a rejoin and through a join`() {
+        val returns = mapOf<String, (GameTester<Phase>, GameMember) -> Unit>(
+            "rejoin" to { test, member -> test.games.reconnected(member) },
+            "join" to { test, member -> test.game.join(member) },
+        )
+        returns.forEach { (name, comeBack) ->
+            val seen = mutableListOf<Pair<GameMember, String>>()
+            val spec = plainGame {
+                rejoin = RejoinPolicy.UntilEnd
+                onRejoin { seen += it.member to it.name }
+            }
+            GameTester(spec).use { test ->
+                val alice = test.join("Alice")
+                test.game.transition(Phase.Playing)
+                test.disconnect("Alice")
+                val renamed = GameMember.of(alice.id, "Alicia")
+                comeBack(test, renamed)
+                assertSame(renamed, seen.single().first, name)
+                assertEquals("Alicia", seen.single().second, name)
+                assertSame(alice, test.game.participant(alice.id))
+                assertSame(renamed, alice.member)
+                assertFalse(alice.scope.isClosed)
+            }
+        }
+    }
+
+    @Test
+    fun `another game admits a member only after the platform heard of their release`() {
+        val attempts = mutableListOf<GameRefused.Reason?>()
+        GameTester(plainGame()).use { test ->
+            lateinit var next: Game<Phase>
+            val platform = object : GameHost by test.host {
+                override fun released(game: Game<*>, participant: GameParticipant, reason: LeaveReason) {
+                    attempts += next.join(participant.member).refusal()
+                }
+            }
+            val games = Games(test.scope, platform)
+            next = games.start(plainGame())
+            val alice = test.member("Alice")
+            val left = games.start(plainGame()).also { it.join(alice) }
+            left.leave(alice.id)
+            val ended = games.start(plainGame()).also { it.join(alice) }
+            ended.end()
+            assertEquals(listOf(GameRefused.Reason.ALREADY_JOINED, GameRefused.Reason.ALREADY_JOINED), attempts.toList())
+            assertNull(next.join(alice).refusal())
+        }
+    }
+
+    @Test
+    fun `a member being released from a game joins neither it nor another until that is done, and then one at most`() {
+        val attempts = mutableListOf<GameRefused.Reason?>()
+        GameTester(plainGame()).use { test ->
+            val platform = object : GameHost by test.host {
+                override fun released(game: Game<*>, participant: GameParticipant, reason: LeaveReason) {
+                    attempts += game.join(participant.member).refusal()
+                }
+            }
+            val games = Games(test.scope, platform)
+            val (left, next) = List(2) { games.start(plainGame()) }
+            val alice = test.member("Alice")
+            left.join(alice)
+            left.leave(alice.id)
+            assertEquals(listOf<GameRefused.Reason?>(GameRefused.Reason.ALREADY_JOINED), attempts.toList())
+            assertNull(next.join(alice).refusal())
+            assertEquals(emptyList<GameParticipant>(), left.participants)
+            assertSame(next, games.gameOf(alice.id))
+        }
+    }
 }

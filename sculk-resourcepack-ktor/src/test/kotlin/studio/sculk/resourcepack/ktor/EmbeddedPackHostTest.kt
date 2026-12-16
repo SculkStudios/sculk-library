@@ -47,6 +47,24 @@ class EmbeddedPackHostTest {
     }
 
     @Test
+    fun `aliases share one body until the last name is replaced or unpublished`() = runTest {
+        val settings = PackHostSettings(WebSettings(port = 0), maxTotalBytes = pack.size.toLong())
+        val host = EmbeddedPackHost.open(scope, settings, FakeWebEngine()).getOrThrow()
+        for ((first, last) in listOf("ui" to "copy", "copy" to "ui")) {
+            val hash = host.publish("ui", pack).getOrThrow().sha1.hex
+            val body = host.download(hash, "client", true, null).body
+            host.publish("copy", pack.copyOf()).getOrThrow()
+            assertSame(body, host.download(hash, "client", true, null).body)
+            assertInstanceOf(SculkFailure.InvalidInput::class.java, host.publish(last, byteArrayOf(1)))
+            assertTrue(host.unpublish(first))
+            assertSame(body, host.download(hash, "client", true, null).body)
+            host.publish(last, byteArrayOf(1)).getOrThrow()
+            assertEquals(404, host.download(hash, "client", true, null).status)
+            assertTrue(host.unpublish(last))
+        }
+    }
+
+    @Test
     fun `a published pack is served with its SHA-1 as the entity tag and 304 when the client has it`() = runTest {
         val host = EmbeddedPackHost.open(scope, PackHostSettings(WebSettings(port = 0))).getOrThrow()
         val hosted = host.publish("ui", pack).getOrThrow()

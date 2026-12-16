@@ -14,6 +14,7 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.map
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.LongAdder
 import kotlin.coroutines.CoroutineContext
@@ -53,7 +54,9 @@ internal class StoreBackedCache<K : Any, V : Any>(
         }
     }
 
-    private inner class Flight(val key: K, val refresh: Boolean) {
+    /** A refresh tells [refreshFailed] why it failed, as nobody awaits it; it is null for a load. */
+    private inner class Flight(val key: K, val refreshFailed: FailureReporter?) {
+        val refresh: Boolean get() = refreshFailed != null
         lateinit var result: Deferred<SculkResult<V?>>
 
         // Zero is final: a flight every caller has left is being cancelled and nobody may join it.
@@ -69,7 +72,7 @@ internal class StoreBackedCache<K : Any, V : Any>(
         }
 
         fun leave() {
-            if (waiters.decrementAndGet() == 0 && !result.isCompleted) {
+            if (waiters.decrementAndGet() == 0 && (!result.isCompleted || result.isCancelled)) {
                 flights.remove(key, this)
                 result.cancel()
             }
@@ -91,6 +94,13 @@ internal class StoreBackedCache<K : Any, V : Any>(
         }
 
         fun value(key: K): suspend (K) -> SculkResult<V?> = { result.await().map { it[key] } }
+
+        private val reported = AtomicBoolean()
+
+        // Every key's flight fails with the batch; one report says it.
+        fun report(failure: SculkFailure) {
+            if (reported.compareAndSet(false, true)) onFailure.report(failure)
+        }
 
         fun seal() {
             asked.complete(keys.toSet())
@@ -123,7 +133,7 @@ internal class StoreBackedCache<K : Any, V : Any>(
                 cached = store.read(key)
                 if (cached != CacheLookup.Missing) return@compute null
                 startedHere = true
-                start(key, caller, timedLoad, refresh = false)
+                start(key, caller, timedLoad)
             } ?: return checkNotNull(found(cached))
             try {
                 // Started outside compute: a dispatcher that runs it inline must not re-enter the map's lock.
@@ -149,11 +159,21 @@ internal class StoreBackedCache<K : Any, V : Any>(
         val waiting = LinkedHashMap<K, Flight>()
         val started = ArrayList<Flight>()
         val batch = Batch(context(caller), loadAll)
+        val refreshing = ArrayList<Flight>()
+        val refresh = Batch(context(caller), loadAll)
+        var collected = false
         try {
             for (key in keys.toSet()) {
                 val lookup = store.read(key)
-                if (hit(key, lookup, one, caller) != null) {
-                    if (lookup is CacheLookup.Present) values[key] = lookup.value
+                if (lookup != CacheLookup.Missing) {
+                    hits.increment()
+                    if (lookup is CacheLookup.Present) {
+                        values[key] = lookup.value
+                        claimRefresh(key, caller, refresh.value(key), refresh::report)?.let {
+                            refresh.keys += key
+                            refreshing += it
+                        }
+                    }
                     continue
                 }
                 misses.increment()
@@ -163,7 +183,7 @@ internal class StoreBackedCache<K : Any, V : Any>(
                     cached = store.read(key)
                     if (cached != CacheLookup.Missing) return@compute null
                     batch.keys += key
-                    start(key, caller, batch.value(key), refresh = false).also { started += it }
+                    start(key, caller, batch.value(key)).also { started += it }
                 }
                 if (flight == null) {
                     (cached as? CacheLookup.Present)?.let { values[key] = it.value }
@@ -171,8 +191,12 @@ internal class StoreBackedCache<K : Any, V : Any>(
                     waiting[key] = flight
                 }
             }
+            refresh.follow(refreshing)
+            refresh.seal()
             batch.follow(started)
             batch.seal()
+            collected = true
+            refreshing.forEach { it.result.start() }
             if (started.isNotEmpty()) batch.result.start()
             started.forEach { it.result.start() }
             for ((key, flight) in waiting) {
@@ -190,7 +214,11 @@ internal class StoreBackedCache<K : Any, V : Any>(
             }
             return SculkResult.success(values)
         } finally {
-            batch.seal()
+            if (!collected) {
+                refreshing.forEach { it.result.cancel() }
+                refresh.result.cancel()
+                batch.result.cancel()
+            }
             waiting.values.forEach { it.leave() }
         }
     }
@@ -204,23 +232,39 @@ internal class StoreBackedCache<K : Any, V : Any>(
     }
 
     private fun refreshIfStale(key: K, load: suspend (K) -> SculkResult<V?>, caller: CoroutineContext) {
-        val after = settings.refreshAfterWrite ?: return
-        if (!loads.isActive) return
-        val age = store.ageNanos(key) ?: return
-        if (age < after.inWholeNanoseconds) return
+        claimRefresh(key, caller, load, onFailure)?.result?.start()
+    }
+
+    /** The flight refreshing [key] when its value is stale and nothing is loading it yet; the caller starts it. */
+    private fun claimRefresh(key: K, caller: CoroutineContext, load: suspend (K) -> SculkResult<V?>, failed: FailureReporter): Flight? {
+        val after = settings.refreshAfterWrite ?: return null
+        if (!loads.isActive) return null
+        val age = store.ageNanos(key) ?: return null
+        if (age < after.inWholeNanoseconds) return null
         var started: Flight? = null
-        // A key already loading or refreshing gets no second load; the running one replaces the value.
-        flights.computeIfAbsent(key) { start(it, caller, load, refresh = true).also { started = it } }
-        started?.let {
+        flights.compute(key) { _, current ->
+            if (current != null) return@compute current
+            // A put or invalidation can win between the stale read and this claim.
+            val currentAge = store.ageNanos(key) ?: return@compute null
+            if (currentAge < after.inWholeNanoseconds) return@compute null
+            start(key, caller, load, failed).also { started = it }
+        }
+        return started?.also { flight ->
+            // A dispatcher can cancel a lazy flight before fly enters its finally block.
+            flight.result.invokeOnCompletion { cause -> if (cause != null) flights.remove(key, flight) }
             refreshes.increment()
-            it.result.start()
         }
     }
 
     private fun context(caller: CoroutineContext): CoroutineContext = (loadContext ?: caller).minusKey(Job) + loads
 
-    private fun start(key: K, caller: CoroutineContext, load: suspend (K) -> SculkResult<V?>, refresh: Boolean): Flight {
-        val flight = Flight(key, refresh)
+    private fun start(
+        key: K,
+        caller: CoroutineContext,
+        load: suspend (K) -> SculkResult<V?>,
+        refreshFailed: FailureReporter? = null,
+    ): Flight {
+        val flight = Flight(key, refreshFailed)
         flight.result = CoroutineScope(context(caller)).async(start = CoroutineStart.LAZY) { fly(flight, load) }
         return flight
     }
@@ -232,10 +276,14 @@ internal class StoreBackedCache<K : Any, V : Any>(
             } catch (stray: CancellationException) {
                 currentCoroutineContext().ensureActive()
                 SculkFailure.OperationFailed("load a cache entry", stray)
+            } catch (error: Exception) {
+                loadFailures.increment()
+                flight.refreshFailed?.report(SculkFailure.OperationFailed("refresh a cache entry", error))
+                throw error
             }
             if (result is SculkFailure) {
                 loadFailures.increment()
-                if (flight.refresh) onFailure.report(result)
+                flight.refreshFailed?.report(result)
             } else {
                 loadSuccesses.increment()
             }

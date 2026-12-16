@@ -22,6 +22,7 @@ import studio.sculk.execution.withGlobal
 import studio.sculk.itest.harness.Scenarios
 import studio.sculk.itest.harness.passIf
 import studio.sculk.itest.harness.scenario
+import studio.sculk.paper.Sculk
 import studio.sculk.paper.SculkPaperPlugin
 import java.io.File
 import java.util.UUID
@@ -185,6 +186,12 @@ class CommandsPlugin : SculkPaperPlugin() {
                 } catch (_: IllegalStateException) {
                     "PASS"
                 }
+            }
+            results.scenario("commands-first-asked-for-after-enabling-say-what-to-do") {
+                // Never closed: a close also releases what this runtime shares with the plugin's own.
+                val late = Sculk.attach(this@CommandsPlugin)
+                val said = runCatching { late.commands() }.exceptionOrNull()?.message.orEmpty()
+                passIf("before it first suspends" in said && "gated()" in said) { "commands() said '$said'" }
             }
             results.scenario("paper-and-interpreter-agree") { conformance(commands.labelCase) }
             results.scenario("native-world-argument") {

@@ -39,8 +39,10 @@ dependencies {
 ## What you get
 
 - **`playerData[player]` is never missing while the player is online.** The profile loads while they
-  log in, so from the first `PlayerJoinEvent` handler to the last `PlayerQuitEvent` handler it is in
-  memory, on every thread. A plain event listener reads and changes it without suspending. The one
+  log in, so from the first `PlayerJoinEvent` handler to the last `PlayerQuitEvent` handler, a
+  `sculk.events` observer included, it is in memory, on every thread. A change made in a quit handler
+  is saved with the quit, so change the profile before the handler suspends. A plain event listener
+  reads and changes it without suspending. The one
   exception is a player [switching backends](#switching-servers) with handoff on, whose profile follows
   them a moment after they join; [`onReady`](#when-a-profile-is-ready) runs join logic at the right
   moment on one server and on a network alike.
@@ -176,6 +178,10 @@ playerData.edit(uuid) { it.copy(coins = it.coins + 100) }.getOrThrow()
   first, then saves before returning. A player who logs in while an edit runs sees the edit.
 - `save(uuid)` and `saveAll()` save now, for a `/save` command or before a backup. Neither is needed
   for correctness.
+- None of `edit`, `save`, `saveAll` and `increment` may be called inside `database.transaction { }` on
+  the database the profiles are in: the transaction could still roll back what the copy in memory
+  counts as saved. They change nothing there and fail, and the transaction with them. Call them once
+  it has returned.
 
 ## A complete example
 
@@ -289,7 +295,7 @@ copy in memory and costs nothing to render; for an offline player it is left as 
 | Moment | What happens |
 | --- | --- |
 | Login | The profile loads, through `sculk-connection`'s [login preloads](/guides/connections/#login-gates-and-preloads), while the player waits on "Logging in"; no server thread is held. Past `loadTimeout` (5 s), or on a failed or unreadable load, the login is refused with `kickMessage`. With handoff, a profile another server still holds follows just after the join instead ([switching servers](#switching-servers)). |
-| Join to quit | The profile is in memory: `PlayerJoinEvent` at `LOWEST` to `PlayerQuitEvent` at `MONITOR` on Paper, `PostLoginEvent` to `DisconnectEvent` on Velocity. |
+| Join to quit | The profile is in memory: `PlayerJoinEvent` at `LOWEST` until every `PlayerQuitEvent` handler has run on Paper, `PostLoginEvent` to `DisconnectEvent` on Velocity. |
 | Every `autosaveEvery` (5 min) | Every changed profile is saved. |
 | Quit | The profile is saved if it changed. |
 | `unloadAfter` (1 min) after the last save | The profile leaves memory. One that could not be saved stays until a save succeeds. |
@@ -308,6 +314,12 @@ A save that fails is reported to the plugin's log as `ProfilesNotSaved`, once pe
 once per autosave, naming every player affected; the profiles stay in memory and are tried again. A
 failure while closing names the players whose changes were lost.
 
+An autosave, `saveAll` and closing write several players at once when the store has the connections for it: up to
+four, and at most half the pool, for a SQL store that knows its database. SQLite has one connection, so it writes
+one player after another, as do file stores and stores of your own. `savesAtOnce` in the settings sets the number
+yourself; a store of your own that may write different players side by side gains from it at a stop with many
+players online, where every save must fit in `closeTimeout`. One player's saves never overlap.
+
 ## Stores
 
 | Store | Keeps | Use it for |
@@ -318,8 +330,8 @@ failure while closing names the players whose changes were lost.
 | `PlayerStore.files<Profile>(folder)` | `<uuid>.json` per player | A small server with no database |
 
 The SQL store's profile is JSON in a text column, so a profile of any shape fits, but SQL cannot query
-inside it, and a profile may be at most 64 KiB (MySQL's `TEXT`), on every engine alike. Keep large or
-growing data, such as a purchase history, in a table of its own.
+inside it. The encoded JSON may contain at most 65,535 UTF-8 bytes (MySQL's `TEXT` limit) on every
+engine. Keep large or growing data, such as a purchase history, in a table of its own.
 
 The row store maps a flat profile to columns, as [repositories](/guides/databases/#use-a-repository)
 do. Its profile carries its own key, so the default must set it, and the store refuses to save a profile
@@ -433,7 +445,8 @@ With handoff on:
   player sees it.
 - **A stale server cannot overwrite.** Every save checks, in the same transaction as the write, that
   its server still holds the lease it took. One that does not fails with `ProfileOwnedElsewhere`,
-  writes nothing, and is reported to your log, so the newer copy is kept.
+  writes nothing, and is reported to your log, so the newer copy is kept. `saveAll()` then fails too,
+  with `ProfilesNotSaved` naming those players and `kept` false.
 - **A crashed server does not lock players out for long.** Leases are renewed every third of `lease`
   (30 s by default). A server that stops renewing loses its players after `lease`; a server that
   restarts with the same id frees what it held at once.

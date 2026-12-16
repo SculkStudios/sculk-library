@@ -2,10 +2,10 @@ package studio.sculk.connection
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import net.kyori.adventure.text.Component
@@ -20,6 +20,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -85,6 +86,9 @@ public class LoginPipeline(
     private val lock = Any()
     private val admissions = HashMap<UUID, MutableList<Admission>>()
 
+    /** True while nothing is loaded and nobody is asked, so every login is let in. */
+    public val isEmpty: Boolean get() = gates.isEmpty() && preloads.isEmpty()
+
     /** How many admissions have loaded values held, joined or not; for tests and diagnostics. */
     public val heldCount: Int get() = synchronized(lock) { admissions.values.sumOf { it.size } }
 
@@ -118,6 +122,22 @@ public class LoginPipeline(
     /** Runs every preload and gate for [connection]; on [LoginDecision.Allow], holds what was loaded until [connection] closes. */
     public suspend fun admit(connection: LoginConnection): LoginDecision {
         val values = ConcurrentHashMap<PreloadKey<*>, Any>()
+        var held = false
+        try {
+            val decision = decide(connection, values)
+            if (decision == LoginDecision.Allow) {
+                val admission = Admission(connection, HashMap(values), clock.monotonicNanos())
+                synchronized(lock) { admissions.getOrPut(connection.playerId) { mutableListOf() } += admission }
+                held = true
+            }
+            return decision
+        } finally {
+            // Refused, cancelled or failed part way: nothing else knows these values, so they are let go here.
+            if (!held) release(connection.name, values)
+        }
+    }
+
+    private suspend fun decide(connection: LoginConnection, values: ConcurrentHashMap<PreloadKey<*>, Any>): LoginDecision {
         val attempt = Attempt(connection, values)
         // The first refusal decides: the other loads are cancelled rather than waited for.
         val refused = coroutineScope {
@@ -131,10 +151,7 @@ public class LoginPipeline(
             pending.forEach { it.cancel() }
             first
         }
-        if (refused != null) {
-            release(connection.name, values)
-            return refused
-        }
+        if (refused != null) return refused
         for (gate in gates.toList()) {
             val decision = when (
                 val outcome =
@@ -146,13 +163,8 @@ public class LoginPipeline(
                 is Guarded.Skipped -> LoginDecision.Allow
                 is Guarded.Refused -> LoginDecision.Deny(outcome.reason)
             }
-            if (decision is LoginDecision.Deny) {
-                release(connection.name, values)
-                return decision
-            }
+            if (decision is LoginDecision.Deny) return decision
         }
-        val admission = Admission(connection, HashMap(values), clock.monotonicNanos())
-        synchronized(lock) { admissions.getOrPut(connection.playerId) { mutableListOf() } += admission }
         return LoginDecision.Allow
     }
 
@@ -175,12 +187,15 @@ public class LoginPipeline(
     /**
      * A connection of [playerId] ended, for a platform whose close event names only the player: releases
      * their oldest joined admission, or their oldest one when none joined. A second login joins only once
-     * the session it replaces has closed, so a close while one of their admissions is in the world is that one's.
+     * the session it replaces has closed, so a close that leaves nobody [online] is the joined one's. While
+     * their session plays on, what closed is a login refused after it was let in here, as a full server does:
+     * their oldest admission that has not joined is released, or nothing when there is none.
      */
-    public fun closed(playerId: UUID, name: String = playerId.toString()) {
+    public fun closed(playerId: UUID, name: String = playerId.toString(), online: Boolean = false) {
         val admission = synchronized(lock) {
             val list = admissions[playerId] ?: return
-            (list.firstOrNull { it.joined } ?: list.first()).also(::remove)
+            val ended = if (online) list.firstOrNull { !it.joined } ?: return else list.firstOrNull { it.joined } ?: list.first()
+            ended.also(::remove)
         }
         release(name, admission)
     }
@@ -288,7 +303,7 @@ internal sealed interface Guarded<out R> {
  * Runs [block] in [scope] on [work] and waits at most [timeout] for it; a throw or a timeout is logged and resolved by
  * [onFailure]. The wait ends on time even when [block] blocks its thread, as a JDBC call does. A value
  * [block] produces after the wait gave up is handed to [onLate], exactly once, so nothing it holds leaks.
- * Cancellation of the caller propagates.
+ * Cancellation of the caller propagates; one that only [block] threw, as its own `withTimeout` does, is a failure.
  */
 internal suspend fun <R : Any> guarded(
     scope: CoroutineScope,
@@ -307,40 +322,49 @@ internal suspend fun <R : Any> guarded(
     }
     val verdict = if (failed is Guarded.Skipped) "letting them in" else "refusing them"
     val abandoned = AtomicBoolean()
-    val lateHandled = AtomicBoolean()
-    val late = { value: R ->
-        if (lateHandled.compareAndSet(false, true)) {
-            try {
-                onLate(value)
-            } catch (failure: Exception) {
-                log.error("Releasing what $what loaded late for $player failed.", failure)
+    val produced = AtomicReference<R?>()
+    // Both sides publish before they look, and whoever takes the value out releases it: a job can be cancelled
+    // after [block] returned, so the value is never read from the job alone.
+    val releaseAbandoned = {
+        if (abandoned.get()) {
+            produced.getAndSet(null)?.let { value ->
+                try {
+                    onLate(value)
+                } catch (failure: Exception) {
+                    log.error("Releasing what $what loaded late for $player failed.", failure)
+                }
             }
         }
     }
     val running = scope.async(work) {
-        block().also { if (abandoned.get()) late(it) }
+        block().also {
+            produced.set(it)
+            releaseAbandoned()
+        }
     }
+    var taken = false
     return try {
         val value = withTimeoutOrNull(timeout) { running.await() }
         if (value != null) {
+            taken = true
             Guarded.Done(value)
         } else {
-            abandoned.set(true)
-            running.cancel()
-            running.invokeOnCompletion { cause -> if (cause == null) late(completedValue(running)) }
             log.warn("$what for $player did not finish within $timeout; $verdict.")
             failed
         }
     } catch (cancelled: CancellationException) {
-        abandoned.set(true)
-        running.cancel()
-        running.invokeOnCompletion { cause -> if (cause == null) late(completedValue(running)) }
-        throw cancelled
+        // Security boundary: a check that ended itself decided nothing, so it must not pass for the caller leaving.
+        currentCoroutineContext().ensureActive()
+        log.error("$what for $player was cancelled; $verdict.", cancelled)
+        failed
     } catch (failure: Exception) {
         log.error("$what for $player failed; $verdict.", failure)
         failed
+    } finally {
+        if (!taken) {
+            running.cancel()
+            abandoned.set(true)
+            releaseAbandoned()
+        }
     }
 }
-
-@OptIn(ExperimentalCoroutinesApi::class)
-private fun <R> completedValue(deferred: Deferred<R>): R = deferred.getCompleted()

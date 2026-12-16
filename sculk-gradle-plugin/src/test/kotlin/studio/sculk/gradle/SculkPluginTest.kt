@@ -14,6 +14,7 @@ import org.junit.jupiter.api.assertThrows
 import studio.sculk.tooling.LoadOrder
 import studio.sculk.tooling.Packaging
 import studio.sculk.tooling.PluginFlavour
+import studio.sculk.tooling.doctor.PluginJar
 import studio.sculk.tooling.metrics.BStats
 
 class SculkPluginTest {
@@ -23,6 +24,21 @@ class SculkPluginTest {
     }
 
     private val Project.sculk: SculkExtension get() = extensions.getByType(SculkExtension::class.java)
+
+    @Test
+    fun `release checks search versioned classes and resources only when asked`() {
+        val doctor = project().sculk.doctor
+        doctor.onlyPackages("shop")
+        doctor.forbidStrings("private-endpoint")
+        val entries = mapOf("META-INF/versions/25/extra/X.class" to byteArrayOf(), "config.yml" to "private-endpoint".toByteArray())
+        val jar = PluginJar.of("shop.jar", entries)
+        fun findings() = doctor.pluginChecks("1").flatMap { it.run(jar) }.map { it.checkId }
+        assertTrue(findings().isEmpty())
+        doctor.includeVersioned.set(true)
+        assertEquals(listOf("sculk:unexpected-package"), findings())
+        doctor.includeResources.set(true)
+        assertEquals(listOf("sculk:forbidden-string", "sculk:unexpected-package"), findings())
+    }
 
     @Test
     fun `applying the plugin registers metadata, loader, Doctor and run tasks`() {

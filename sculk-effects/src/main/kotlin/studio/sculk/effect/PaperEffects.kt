@@ -3,15 +3,16 @@ package studio.sculk.effect
 import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent
 import org.bukkit.Bukkit
 import org.bukkit.Location
-import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
 import org.bukkit.event.entity.EntityDamageByEntityEvent
+import org.bukkit.event.entity.EntityRemoveEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
+import org.bukkit.event.world.EntitiesUnloadEvent
 import org.bukkit.plugin.Plugin
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
@@ -21,7 +22,6 @@ import studio.sculk.paper.regionContext
 import studio.sculk.runtime.PlatformInfo
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import java.util.logging.Level
 import kotlin.coroutines.CoroutineContext
 
 /**
@@ -36,8 +36,8 @@ internal class PaperEffects(
     waypointAdapter: () -> WaypointAdapter?,
 ) : Effects {
     val plugin: Plugin = runtime.plugin
-    private val tasks = runtime.ownerTasks
     val scope: SculkScope = parent.child("effects")
+    val entities = EntityWork(plugin, scope, runtime.ownerTasks)
     val ledger = BudgetLedger(budget, runtime.clock)
     private val running = ConcurrentHashMap.newKeySet<Emitter>()
 
@@ -47,13 +47,13 @@ internal class PaperEffects(
     private val listener = EffectListener()
     private val fireworks = PaperFireworks(this)
 
-    override val postEffects: PaperPostEffects = PaperPostEffects(this, postEffectAdapter)
+    override val postEffects: PaperPostEffects = PaperPostEffects(entities, postEffectAdapter)
 
     // Folia 26.3's waypoint manager tracks nothing (trackWaypoint is empty), so the API would do nothing there.
     private val locatorBarDisabled = runtime.platform.kind == PlatformInfo.Kind.FOLIA
 
     override val waypoints: PaperWaypoints =
-        PaperWaypoints(this, { if (locatorBarDisabled) null else waypointAdapter() }, locatorBarDisabled)
+        PaperWaypoints(entities, { if (locatorBarDisabled) null else waypointAdapter() }, locatorBarDisabled)
 
     init {
         plugin.server.pluginManager.registerEvents(listener, plugin)
@@ -117,28 +117,6 @@ internal class PaperEffects(
         }
     }
 
-    /**
-     * Runs [work] on [entity]'s thread soon, unless the scope is closing; a closing scope has already
-     * put everything back. Ignored when the entity is gone by then.
-     */
-    fun onEntity(entity: Entity, work: () -> Unit) {
-        if (scope.isClosed) return
-        try {
-            scope.launch(scope.execution.dispatcher(ExecutionContext.Entity(entity.ref))) { work() }
-        } catch (_: IllegalStateException) {
-            // The scope closed in between; shutDown already ran.
-        }
-    }
-
-    /** Runs [work] for [entity] while the scope closes, on its owner or here at shutdown (THREADING.md rule 8). */
-    fun finallyOn(entity: Entity, work: () -> Unit) {
-        try {
-            tasks.onEntity(entity, action = work)
-        } catch (failure: RuntimeException) {
-            plugin.logger.log(Level.WARNING, "Sculk effects could not restore ${entity.uniqueId} while closing", failure)
-        }
-    }
-
     private fun shutDown() {
         HandlerList.unregisterAll(listener)
         running.clear()
@@ -171,6 +149,18 @@ internal class PaperEffects(
         @EventHandler(priority = EventPriority.MONITOR)
         fun onRemoved(event: EntityRemoveFromWorldEvent) {
             fireworks.onRemoved(event)
+        }
+
+        // Unlike EntityRemoveFromWorldEvent not fired for a change of world, which an entity survives.
+        @EventHandler(priority = EventPriority.MONITOR)
+        fun onRemove(event: EntityRemoveEvent) {
+            waypoints.removed(event.entity)
+        }
+
+        // Before the chunk's entities are saved; the removal that follows comes after.
+        @EventHandler(priority = EventPriority.MONITOR)
+        fun onUnload(event: EntitiesUnloadEvent) {
+            event.entities.forEach(waypoints::removed)
         }
     }
 }

@@ -24,3 +24,9 @@ internal fun keyOrNull(text: String): Key? = try {
 } catch (invalid: InvalidKeyException) {
     null
 }
+
+/** How many whole numbers lie from [min] to [max], both included; widened first, as the span of two ints can exceed an int. */
+internal fun span(min: Int, max: Int): Long = max.toLong() - min + 1
+
+/** [a] times [b], both at least 1, or [Long.MAX_VALUE] when that does not fit. */
+internal fun saturatedProduct(a: Long, b: Long): Long = if (a > Long.MAX_VALUE / b) Long.MAX_VALUE else a * b

@@ -30,7 +30,12 @@ class ObfuscationFunctionalTest {
         parentFile.mkdirs()
     }.writeText(text.trimIndent() + "\n")
 
-    private fun fixture(obfuscate: String, checks: String, probe: String = "probe(\"com.example.shop.ConfigProbe\")") {
+    private fun fixture(
+        obfuscate: String,
+        checks: String,
+        probe: String = "probe(\"com.example.shop.ConfigProbe\")",
+        shade: Boolean = false,
+    ) {
         write("gradle.properties", "org.gradle.jvmargs=-Xmx768m\norg.gradle.daemon.idletimeout=120000\nkotlin.daemon.jvmargs=-Xmx768m")
         write(
             "settings.gradle.kts",
@@ -86,13 +91,14 @@ class ObfuscationFunctionalTest {
 
             dependencies {
                 compileOnly("io.papermc.paper:paper-api:$paperApi")
-                sculkLibrary("org.jetbrains.kotlinx:kotlinx-serialization-json:$serializationVersion")
+                ${if (shade) "implementation" else "sculkLibrary"}("org.jetbrains.kotlinx:kotlinx-serialization-json:$serializationVersion")
             }
 
             sculk {
                 flavour = PluginFlavour.PAPER
                 mainClass = "com.example.shop.ShopPlugin"
                 modules("paper")
+                ${if (shade) "packaging = studio.sculk.tooling.Packaging.SHADE" else ""}
                 $obfuscate
                 doctor {
                     $probe
@@ -106,6 +112,10 @@ class ObfuscationFunctionalTest {
                 }
             }
             """,
+        )
+        write(
+            "src/main/resources/META-INF/services/com.example.shop.PriceSource",
+            "com.example.shop.LocalPrice",
         )
         write(
             "src/main/kotlin/com/example/shop/Shop.kt",
@@ -127,6 +137,14 @@ class ObfuscationFunctionalTest {
 
             @Serializable
             enum class Mode { FAST, SAFE }
+
+            @Serializable
+            data class Named(val count: Int) {
+                companion object Factory
+            }
+
+            @Serializable
+            object Singleton
 
             object Licence {
                 const val USER = "%%__USER__%%"
@@ -160,14 +178,23 @@ class ObfuscationFunctionalTest {
                 }
             }
 
+            interface PriceSource { fun price(): Int }
+            class LocalPrice : PriceSource { override fun price() = 42 }
+
             object ConfigProbe {
                 fun run() {
+                    val service = PriceSource::class.java
+                    check(java.util.ServiceLoader.load(service, service.classLoader).single().price() == 42)
                     val settings = Settings("hello", 3, Mode.SAFE)
                     val text = Json.encodeToString(Settings.serializer(), settings)
                     check(text == ""${'"'}{"greeting":"hello","limit":3,"mode":"SAFE"}""${'"'}) { text }
                     check(Json.decodeFromString(Settings.serializer(), text) == settings)
                     val reflective = kotlinx.serialization.serializer(Settings::class.java)
                     check(Json.decodeFromString(reflective, text) == settings)
+                    val named = kotlinx.serialization.serializer(Named::class.java)
+                    check(Json.decodeFromString(named, Json.encodeToString(Named.serializer(), Named(4))) == Named(4))
+                    val singleton = kotlinx.serialization.serializer(Singleton::class.java)
+                    check(Json.decodeFromString(singleton, "{}") === Singleton)
                     check(JoinListener::class.java.declaredMethods.any { it.isAnnotationPresent(EventHandler::class.java) })
                     Lookup().find("com.example.shop.Reflected")
                 }
@@ -217,6 +244,59 @@ class ObfuscationFunctionalTest {
 
         val second = runner("build").build()
         assertTrue(second.output.contains("Reusing configuration cache"), second.output)
+    }
+
+    @Test
+    fun `relocated serialization finds companions and objects in the obfuscated jar`() {
+        for (prefix in listOf("com.example.shop.libs", "custom.hidden")) {
+            val relocation = if (prefix == "custom.hidden") "relocationPrefix = \"$prefix\"" else ""
+            fixture("obfuscate { keep(\"com.example.shop.Reflected\") }\nmetrics { bstats(12345) }\n$relocation", "", shade = true)
+            val result = runner("sculkProbe").build()
+            assertEquals(TaskOutcome.SUCCESS, result.task(":sculkProbe")?.outcome, result.output)
+            val shipped = entries("fixture-1.0.jar")
+            assertTrue("${prefix.replace('.', '/')}/kotlinx/serialization/KSerializer.class" in shipped)
+            assertFalse("com/example/shop/Settings.class" in shipped)
+            assertFalse("kotlinx/serialization/KSerializer.class" in shipped)
+            assertFalse(shipped.any { "/testing/" in it }, shipped.filter { "/testing/" in it }.toString())
+            listOf("META-INF/LICENSE-sculk-studio.txt", "META-INF/LICENSE-bstats.txt").forEach { assertTrue(it in shipped, it) }
+        }
+    }
+
+    @Test
+    fun `changing a nested keep file rebuilds both the release jar and mapping with the build cache enabled`() {
+        val included = projectDir.resolve("api.pro")
+        write("release.pro", "-include '${included.invariantSeparatorsPath}'")
+        fixture("obfuscate { rulesFile(\"release.pro\") }", "")
+        val mapping = projectDir.resolve("build/sculk/mapping/fixture-1.0.txt")
+        val name = "com.example.shop.Reflected"
+        write("api.pro", "# no keeps")
+        runner("sculkObfuscate", "--build-cache").build()
+        assertFalse("com/example/shop/Reflected.class" in entries("fixture-1.0.jar"))
+        assertFalse(mapping.readText().contains("$name -> $name:"))
+
+        write("api.pro", "-keep class $name { *; }")
+        for (tasks in listOf(listOf("sculkObfuscate"), listOf("clean", "sculkObfuscate"))) {
+            val result = runner(*tasks.toTypedArray(), "--build-cache").build()
+            assertEquals(TaskOutcome.SUCCESS, result.task(":sculkObfuscate")?.outcome, result.output)
+            assertTrue("com/example/shop/Reflected.class" in entries("fixture-1.0.jar"))
+            assertTrue(mapping.readText().contains("$name -> $name:"))
+        }
+    }
+
+    @Test
+    fun `wildcard checks name every missing API class even when other classes remain in the package`() {
+        write("src/main/java/com/example/shop/api/Shop.java", "package com.example.shop.api; public interface Shop {}")
+        write("src/main/java/com/example/shop/api/Price.java", "package com.example.shop.api; public interface Price {}")
+        val check = "keptNames(\"com.example.shop.api.*\")"
+        for (rule in listOf("", "rule(\"-repackageclasses com.example.shop.hidden\")")) {
+            fixture("obfuscate { keep(\"com.example.shop.api.Shop\"); $rule }", check)
+            val failed = runner("sculkDoctor").buildAndFail()
+            assertEquals(TaskOutcome.FAILED, failed.task(":sculkDoctor")?.outcome, failed.output)
+            assertTrue(failed.output.contains("com.example.shop.api.Price is not in the jar under its name"), failed.output)
+        }
+        fixture("obfuscate { keep(\"com.example.shop.api.**\") }", check)
+        val passed = runner("sculkDoctor").build()
+        assertEquals(TaskOutcome.SUCCESS, passed.task(":sculkDoctor")?.outcome, passed.output)
     }
 
     @Test

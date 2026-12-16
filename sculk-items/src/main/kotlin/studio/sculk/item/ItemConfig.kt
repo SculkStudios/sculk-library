@@ -131,6 +131,7 @@ internal class ItemReader(section: Map<String, Any?>, private val names: (Regist
         field("glint", "glow") { builder.glint = bool("glint", it) }
         field("unbreakable") { builder.unbreakable = bool("unbreakable", it) }
         field("hide-tooltip") { builder.hideTooltip = bool("hide-tooltip", it) }
+        field("hide-vanilla-lines") { builder.hideVanillaLines = bool("hide-vanilla-lines", it) }
         field("split-lines") { builder.splitLines = bool("split-lines", it) }
         field("flags", "hide") { flags(it, builder) }
         field("item-model", "model") { builder.model = key("item-model", it) }
@@ -376,8 +377,8 @@ internal class ItemReader(section: Map<String, Any?>, private val names: (Regist
         /** Every key [ItemConfig.read] knows, in the order [ItemConfig.write] writes them. */
         val KNOWN = listOf(
             "material", "amount", "name", "custom-name", "lore", "enchants", "stored-enchants", "glint", "unbreakable", "hide-tooltip",
-            "flags", "item-model", "custom-model-data", "max-stack-size", "max-damage", "damage", "rarity", "color", "head", "attributes",
-            "tooltip-style", "enchantable", "id",
+            "hide-vanilla-lines", "flags", "item-model", "custom-model-data", "max-stack-size", "max-damage", "damage", "rarity", "color",
+            "head", "attributes", "tooltip-style", "enchantable", "id",
         )
 
         private val FLAGS: Map<String, Any> = mapOf(
@@ -437,6 +438,7 @@ internal object ItemWriter {
         spec.glint?.let { out["glint"] = it }
         if (spec.unbreakable) out["unbreakable"] = true
         if (spec.hideTooltip) out["hide-tooltip"] = true
+        if (spec.hideVanillaLines) out["hide-vanilla-lines"] = true
         spec.splitLines?.let { out["split-lines"] = it }
         val flags = spec.hidden.map { it.name.lowercase(Locale.ROOT) } + spec.hiddenComponents.map { it.asString() }
         if (flags.isNotEmpty()) out["flags"] = flags

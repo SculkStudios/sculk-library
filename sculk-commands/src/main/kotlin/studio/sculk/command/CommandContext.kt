@@ -29,6 +29,8 @@ public open class CommandContext internal constructor(
     public val messages: CommandMessages,
     /** The clock time-based middleware reads; a fake one in tests. */
     public val clock: SculkClock,
+    // Shared with the views made of this context, so middleware and the body read one value for an argument left out.
+    private val defaults: MutableMap<ArgumentDeclaration, Any?> = HashMap(),
 ) {
     internal constructor(context: CommandContext) : this(
         context.source,
@@ -38,11 +40,12 @@ public open class CommandContext internal constructor(
         context.text,
         context.messages,
         context.clock,
+        context.defaults,
     )
 
     /**
      * The value of [argument]. An optional argument the sender left out reads as its default, or
-     * null. Reading an argument that is not on the path that ran is a wiring bug and throws.
+     * null; a default worked out per run is worked out at the first read and kept for the run. Reading an argument that is not on the path that ran is a wiring bug and throws.
      */
     public operator fun <T> get(argument: ArgumentRef<T>): T {
         val declaration = argument.declaration
@@ -50,12 +53,17 @@ public open class CommandContext internal constructor(
         val value = when {
             group != null -> (values[group] as? FlagValues)?.value(declaration.name) ?: declaration.default
             declaration in values -> values[declaration]
-            declaration.optional -> declaration.defaultFor(this)
+            declaration.optional -> defaultOf(declaration)
             else -> throw IllegalStateException("$argument is not part of the command path that ran.")
         }
         // Each argument stores only values its own type produced.
         @Suppress("UNCHECKED_CAST")
         return value as T
+    }
+
+    // A default may read another argument, which the lock allows since it is reentrant.
+    private fun defaultOf(declaration: ArgumentDeclaration): Any? = synchronized(defaults) {
+        if (declaration in defaults) defaults[declaration] else declaration.defaultFor(this).also { defaults[declaration] = it }
     }
 
     @SculkStable
@@ -77,7 +85,7 @@ public open class CommandContext internal constructor(
     }
 
     /** True when a value was left unresolved because the command's gate was closed when it was read. */
-    internal fun holdsUnresolved(): Boolean = values.values.any { it === UnresolvedArgument }
+    internal fun holdsUnresolved(): Boolean = values.values.any { it === UnresolvedArgument || (it is FlagValues && it.holdsUnresolved()) }
 
     /** True when the sender typed [argument], rather than leaving an optional one out. */
     public fun isPresent(argument: ArgumentRef<*>): Boolean {

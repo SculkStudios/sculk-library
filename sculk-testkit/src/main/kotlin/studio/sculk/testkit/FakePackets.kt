@@ -159,6 +159,8 @@ public class FakePackets private constructor(private val connections: Connection
 
         override fun entity(viewer: UUID): EntityRef? = viewers[viewer]?.ref
 
+        override fun connection(viewer: UUID): Any? = viewers[viewer]
+
         override fun resendBlocks(viewer: UUID, world: WorldKey, positions: Collection<BlockPosition>) {
             viewers[viewer]?.restored?.addAll(positions)
         }

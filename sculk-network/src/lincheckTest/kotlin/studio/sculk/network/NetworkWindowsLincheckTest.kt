@@ -1,6 +1,5 @@
 package studio.sculk.network
 
-import kotlinx.coroutines.CompletableDeferred
 import org.jetbrains.lincheck.datastructures.IntGen
 import org.jetbrains.lincheck.datastructures.Operation
 import org.jetbrains.lincheck.datastructures.Param
@@ -40,28 +39,30 @@ class IdempotencyAnswersLincheckTest {
     private val answers = NetworkNode.Answers()
     private val reply = NetworkNode.Reply(FrameKind.RESPONSE, byteArrayOf(1))
 
-    // The answer each key's latest claimant holds, so finishing and abandoning act on a claimed answer as the responder does.
-    private val claimed = ConcurrentHashMap<Int, CompletableDeferred<NetworkNode.Reply>>()
+    // The claim of each key's latest claimant, so finishing and releasing act on it as the responder does.
+    private val claimed = ConcurrentHashMap<Int, NetworkNode.Claim>()
+
+    private fun keyed(key: Int) = NetworkNode.AnswerKey("node-a", "type", "$key")
 
     /** A request or a retry of it claiming [key]; whether this one must run the handler. */
     @Operation
     fun claim(@Param(name = "key") key: Int): Boolean = synchronized(claimed) {
         // Recording the claim with it, so no operation sees a claim whose claimant is not yet known; claim itself already locks.
-        val (answer, first) = answers.claim("node-a/type/$key")
-        if (first) claimed[key] = answer
-        first
+        val claim = checkNotNull(answers.claim(keyed(key)))
+        if (claim.first) claimed[key] = claim
+        claim.first
     }
 
-    /** The claimant's handler for [key] finishing; whether that answered it. */
+    /** The claimant's handler for [key] finishing, after which no retry runs it. */
     @Operation
-    fun finish(@Param(name = "key") key: Int): Boolean = claimed[key]?.complete(reply) ?: false
+    fun finish(@Param(name = "key") key: Int) {
+        claimed[key]?.let { answers.finish(it, reply) }
+    }
 
-    /** The claimant's handler for [key] being cancelled, so the next retry runs it again; whether that cancelled it. */
+    /** The claimant's handler for [key] ending without having started, so the next retry runs it; nothing once it finished. */
     @Operation
-    fun abandon(@Param(name = "key") key: Int): Boolean {
-        val answer = claimed[key] ?: return false
-        answer.cancel()
-        return answer.isCancelled
+    fun release(@Param(name = "key") key: Int) {
+        claimed[key]?.let(answers::release)
     }
 
     @Test
@@ -71,7 +72,7 @@ class IdempotencyAnswersLincheckTest {
     fun `retries of one idempotent request racing each other run the handler once`() = checkInterleavings {
         val answers = NetworkNode.Answers()
         val runs = AtomicInteger()
-        val retries = List(3) { thread { if (answers.claim("node-a/type/key").second) runs.incrementAndGet() } }
+        val retries = List(3) { thread { if (checkNotNull(answers.claim(keyed(0))).first) runs.incrementAndGet() } }
         retries.forEach(Thread::join)
         assertEquals(1, runs.get())
     }

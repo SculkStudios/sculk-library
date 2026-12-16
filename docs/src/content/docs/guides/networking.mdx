@@ -60,7 +60,8 @@ add later with a default is ignored by servers that do not know it yet.
 ## Open the network
 
 Each server is a node with its own name. The proxy is always `Network.PROXY` (`"proxy"`); name each
-backend as it is named in `velocity.toml`, so the proxy can route to it.
+backend as it is named in `velocity.toml`, so the proxy can route to it. Two servers must not share a
+name: over Valkey, the one that loses the name closes its network and reports why.
 
 ```kotlin title="On Velocity" host=ProxyPlugin
 override suspend fun start() {
@@ -152,13 +153,52 @@ A request fails, rather than throwing, as one of:
 | --- | --- |
 | `NetworkFailure.NoCarrier` | Nothing can carry the frame to that node now (see below). |
 | `NetworkFailure.NoResponder` | The node is there but nothing responds to that type. |
-| `NetworkFailure.Remote` | The responder returned a failure; its message is the reason. |
+| `NetworkFailure.Remote` | The responder returned a failure, was too busy to run the request, or stopped before it answered; the message says which. In the last case the change may have been made. |
 | `SculkFailure.Timeout` | No answer within the timeout (`NetworkSettings.requestTimeout`, 5 s by default). |
 | `NetworkFailure.TooLarge` | The request is above `maxPayload` or the transport's limit. |
 | `SculkFailure.Closed` | The network closed while waiting. |
 
-A responder runs under the request's timeout. Return a failure for an expected problem; an exception
-is logged and the asker receives `Remote`.
+Return a failure for an expected problem; an exception is logged and the asker receives `Remote`.
+
+### Retry a change
+
+A `Timeout` does not say whether the responder ran: its answer may have been lost. A responder runs to
+the end even after the asker stopped waiting. So give a request that changes something an
+`idempotencyKey` that names that one change, and retry with the same key:
+
+```kotlin
+@Serializable
+data class Transfer(val id: String, val player: String, val amount: Long)
+
+@Serializable
+data class Receipt(val balance: Long)
+
+val PAY = RequestType(
+    "myplugin:pay",
+    Transfer.serializer(),
+    Receipt.serializer(),
+)
+
+suspend fun pay(network: Network, transfer: Transfer): SculkResult<Receipt> {
+    repeat(3) {
+        val answer = network.request(
+            "survival",
+            PAY,
+            transfer,
+            idempotencyKey = transfer.id,
+        )
+        if (answer !is SculkFailure.Timeout) return answer
+    }
+    return SculkFailure.Timeout("Paying ${transfer.id}", 15.seconds)
+}
+```
+
+The responder runs its handler once per key and answers every retry with the first result, for ten
+minutes after it answered or until 10,000 later keys were answered, whichever comes first. It remembers
+keys only while its node is open, and refuses a new key with `Remote` while 10,000 requests are running. For money and
+items, also put the change's id in the request, as `transfer.id` is here, and have the handler insert
+it into a table with a unique id in the same database transaction as the change. A retry after a
+restart then finds the row instead of paying twice.
 
 ## Where handlers run
 
@@ -414,7 +454,7 @@ it for at most one lease. What it does not promise:
 - It does not fence. A server paused past its lease, by a long garbage collection or a network outage,
   can still be inside the block while another server holds the lock. When a renewal finds the lock
   gone, `withLock` cancels the block and fails with `OperationFailed`, but work already done stays
-  done. Guard the write that must not happen twice in the store it changes as well, such as a database
+  done. A block that finished after its lease ran out fails the same way. Guard the write that must not happen twice in the store it changes as well, such as a database
   `update` with a condition.
 
 `FakeValkey` from the module's `testing` package holds keys in memory, with expiry by a clock you pass,
@@ -434,7 +474,7 @@ same secret, so any node can speak for any other.
 `FakeNetwork` from `sculk-testkit` gives you nodes of a `Network` in memory, with no runtime,
 transport or secret. Messages and requests are encoded as CBOR and decoded at the other end, and
 the guarantees hold as on servers: one sender's messages arrive in order, a responder runs to the
-end past a timeout, and an idempotency key runs a handler once. Handlers run in the scope you pass;
+end past a timeout, and an idempotency key runs a handler once while its node is open. Handlers run in the scope you pass;
 in `runTest`, give it `backgroundScope` and deliver with `runCurrent()` or `advanceTimeBy`:
 
 ```kotlin

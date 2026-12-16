@@ -21,8 +21,8 @@ public data class BlockBox(
         require(minX <= maxX && minY <= maxY && minZ <= maxZ) { "A box's minimum corner is below its maximum, but was $this." }
     }
 
-    /** How many blocks it holds. */
-    public val volume: Long get() = (maxX - minX + 1L) * (maxY - minY + 1L) * (maxZ - minZ + 1L)
+    /** How many blocks it holds, or [Long.MAX_VALUE] when that does not fit a `Long`. */
+    public val volume: Long get() = saturatedProduct(saturatedProduct(span(minX, maxX), span(minY, maxY)), span(minZ, maxZ))
 
     @SculkExperimental
     public companion object {
@@ -37,12 +37,14 @@ public data class BlockBox(
 
 /**
  * Block changes for [Worlds.edit]: single blocks and filled boxes, in the order they were added.
- * Immutable; a fill is stored as its box, not block by block, so a large one costs no memory.
+ * Immutable. Each fill stores one box. [Worlds.edit] refuses more than 262,144 chunk visits with
+ * [SculkFailure.InvalidInput] before planning. Each edit counts every chunk it touches once, even
+ * when another edit touches the same chunk.
  */
 @SculkExperimental
 public class BlockEdits private constructor(internal val operations: List<Operation>) {
-    /** How many block writes it makes, counting a block written twice twice. */
-    public val volume: Long = operations.sumOf { it.box.volume }
+    /** How many block writes it makes, counting a block written twice twice, or [Long.MAX_VALUE] when that does not fit a `Long`. */
+    public val volume: Long = operations.fold(0L) { sum, operation -> sum + minOf(operation.box.volume, Long.MAX_VALUE - sum) }
 
     /** The box around every change, or null when there are none. */
     public val bounds: BlockBox? = operations.takeIf { it.isNotEmpty() }?.let { all ->
@@ -110,7 +112,10 @@ public data class BatchOptions(public val blocksPerTick: Int = 4096, public val 
     }
 }
 
-/** How far a batch has come: [applied] of [total] writes, and [partsDone] of [parts] region parts finished. */
+/**
+ * How far a batch has come: [applied] of [total] writes, and [partsDone] of [parts] region parts finished.
+ * [parts] is 0 while a large batch, whose edits touch more than 1,024 chunks together, is still being split off the tick threads.
+ */
 @SculkExperimental
 public data class BatchProgress(public val applied: Long, public val total: Long, public val partsDone: Int, public val parts: Int) {
     /** From 0 to 1; 1 for an empty batch. */
@@ -123,14 +128,18 @@ public data class BatchProgress(public val applied: Long, public val total: Long
  */
 @SculkExperimental
 public interface BlockBatch : SculkHandle {
-    /** Progress, updated after each slice a part writes. Read it from any thread or collect it. */
+    /**
+     * Progress counts completed writes after each slice, including a partial slice when a part fails
+     * or is cancelled. Read it from any thread or collect it.
+     */
     public val progress: StateFlow<BatchProgress>
 
     /**
      * Suspends until the batch ends and returns its final progress: [SculkResult.Success] when
      * every write was made, [BatchCancelled] when it was closed or its scope closed first, and
-     * [SculkFailure.OperationFailed] when a chunk could not be loaded or a write threw, which stops
-     * every part. Cancelling the caller does not cancel the batch.
+     * [SculkFailure.OperationFailed] when a chunk could not be loaded, a write threw, or the server
+     * stopped running a part, as when the world is unloaded; any of these stops every part.
+     * Cancelling the caller does not cancel the batch.
      */
     public suspend fun await(): SculkResult<BatchProgress>
 }

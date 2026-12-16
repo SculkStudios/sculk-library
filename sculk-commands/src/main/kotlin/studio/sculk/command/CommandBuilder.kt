@@ -248,7 +248,11 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
         val group = tail.argument?.takeIf { it.type is FlagsArgument } ?: run {
             check(tail.argument?.type?.shape != ArgumentShape.GREEDY) { "Flags cannot follow the greedy argument <${tail.name}>." }
             check(tail.executor == null) { "--$name is declared after executes; declare flags before the executor so it sees them." }
-            val declaration = ArgumentDeclaration("flags", FlagsArgument()).apply {
+            // Platforms carry the flags as an argument of this name, and read arguments by name.
+            check(generateSequence(tail) { it.parent }.none { it.argument?.name == FLAGS && isRead(it.argument.type) }) {
+                "<$FLAGS> is the name Sculk gives the flags of a command; rename the argument."
+            }
+            val declaration = ArgumentDeclaration(FLAGS, FlagsArgument()).apply {
                 optional = true
                 this.default = FlagValues.NONE
             }
@@ -449,8 +453,25 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
     internal fun build(): CommandNode {
         applyRequirements()
         applyDescriptions()
-        return scope.freeze()
+        return scope.freeze().also(::checkNames)
     }
+
+    // Brigadier keys the nodes at one position by name and merges two of one name, so one would lose its body.
+    private fun checkNames(node: CommandNode) {
+        val arguments = node.routes.filterIsInstance<CommandNode.Argument<*>>()
+        val words = node.routes.filterIsInstance<CommandNode.Literal>().flatMapTo(HashSet()) { it.aliases + it.name }
+        arguments.flatMapTo(words) { it.fixedWords.keys }
+        arguments.filter { it.fixedWords.isEmpty() }.forEach { argument ->
+            check(argument.name !in words) {
+                "The word '${argument.name}' and the argument <${argument.name}> may both follow ${node.name}, and a server " +
+                    "cannot tell two nodes of one name apart; rename one of them."
+            }
+        }
+        node.children.forEach(::checkNames)
+    }
+
+    // A choice the platform spells as words is never read by name.
+    private fun isRead(type: ArgumentType<*>): Boolean = !(type is BuiltinArgument.ChoiceArgument<*> && type.compilesToLiterals)
 
     private fun applyDescriptions() {
         if (continuesArgument) {
@@ -479,6 +500,7 @@ public class CommandBuilder internal constructor(private val scope: Draft, priva
 
     private companion object {
         val ARGUMENT_NAME = Regex("[a-z][a-z0-9_-]*")
+        const val FLAGS = "flags"
     }
 }
 
@@ -510,8 +532,10 @@ internal class Draft private constructor(val name: String, val aliases: List<Str
     fun freeze(): CommandNode {
         checkOptionalChain()
         val frozenChildren = children.map { it.freeze() }
-        val runs = executor ?: inheritedFromOptionalChild()
-        val compiled = runs?.let { CommandExecutor(it.builder.middlewareChain(), it.handlers, it, it.builder.errorChain()) }
+        val runs = executor?.let { it to Requirement.NONE } ?: inheritedFromOptionalChild()
+        val compiled = runs?.let { (from, needs) ->
+            CommandExecutor(from.builder.middlewareChain(), from.handlers, from, from.builder.errorChain(), needs)
+        }
         return if (argument == null) {
             CommandNode.Literal(name, aliases, frozenChildren, compiled, requirement, description)
         } else {
@@ -527,11 +551,15 @@ internal class Draft private constructor(val name: String, val aliases: List<Str
         }
     }
 
-    /** A node runs the executor of an optional argument after it, as if the sender stopped here. */
-    private fun inheritedFromOptionalChild(): PendingExecutor? {
+    /**
+     * A node runs the executor of an optional argument after it, as if the sender stopped here. It comes with what the
+     * arguments left out require: the platform checks a node only when the input reaches it.
+     */
+    private fun inheritedFromOptionalChild(): Pair<PendingExecutor, Requirement>? {
         val next = children.singleOrNull { it.argument != null } ?: return null
         if (next.argument?.optional != true) return null
-        return next.executor ?: next.inheritedFromOptionalChild()
+        next.executor?.let { return it to next.requirement }
+        return next.inheritedFromOptionalChild()?.let { (from, needs) -> from to next.requirement.and(needs) }
     }
 
     private fun checkOptionalChain() {

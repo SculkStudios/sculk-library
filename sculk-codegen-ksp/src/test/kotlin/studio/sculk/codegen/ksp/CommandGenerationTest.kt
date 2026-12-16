@@ -190,14 +190,14 @@ class CommandGenerationTest {
         assertEquals(emptyList<String>(), result.errors)
         val generated = result.file("BanSculkCommand.kt")
         assertTrue("val argument0 = word(\"target\")" in generated, generated)
-        assertTrue("val flagSilent = flag(\"silent\", short = 's')" in generated, generated)
+        assertTrue("val flag0 = flag(\"silent\", short = 's')" in generated, generated)
         assertTrue(
-            "val flagDuration = flag(\"duration\", studio.sculk.command.Arguments.duration(min = kotlin.time.Duration.parse(\"1m\")), " +
+            "val flag1 = flag(\"duration\", studio.sculk.command.Arguments.duration(min = kotlin.time.Duration.parse(\"1m\")), " +
                 "description = \"How long\")" in generated,
             generated,
         )
-        assertTrue("val flagTag = flag(\"tag\", studio.sculk.command.Arguments.word())" in generated, generated)
-        assertTrue("executes { handler.ban(this[flagSilent], this[argument0], this[flagDuration], this[flagTag]) }" in generated, generated)
+        assertTrue("val flag2 = flag(\"tag\", studio.sculk.command.Arguments.word())" in generated, generated)
+        assertTrue("executes { handler.ban(this[flag0], this[argument0], this[flag1], this[flag2]) }" in generated, generated)
     }
 
     @Test

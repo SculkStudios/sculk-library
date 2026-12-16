@@ -7,8 +7,11 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
+import studio.sculk.execution.WorldKey
 import studio.sculk.testkit.FakeClock
+import studio.sculk.testkit.FakeEntity
 import studio.sculk.testkit.FakeExecutor
 import java.time.Instant
 import java.time.ZoneId
@@ -66,6 +69,47 @@ class ReloadableScheduleTest {
         assertEquals(1, runs.size)
         val late = java.time.Duration.between(Instant.parse("2026-01-01T00:15:00Z"), runs.single())
         assertTrue(!late.isNegative && late <= java.time.Duration.ofSeconds(1), "ran $late after 00:15")
+    }
+
+    @Test
+    fun `a cron schedule reads its functions on the owner it runs on, from the first check on`() {
+        val spawn = ExecutionContext.Region(WorldKey("minecraft:overworld"), 100, 100)
+        val owned = mutableListOf<Boolean>()
+        scope.launch {
+            scope.cron(
+                cron = {
+                    owned += executor.owns(spawn)
+                    every("* * * * *")
+                },
+                zone = {
+                    owned += executor.owns(spawn)
+                    ZoneOffset.UTC
+                },
+                context = spawn,
+                clock = clock,
+            ) { }
+        }
+        run(60)
+        assertTrue(owned.size >= 4, "read at the first check and again after it, not ${owned.size} times")
+        assertTrue(owned.all { it }, "$owned")
+    }
+
+    @Test
+    fun `a cron schedule on an entity that left before its first check reads nothing`() {
+        val courier = FakeEntity("Courier")
+        var reads = 0
+        val job = scope.cron(
+            {
+                reads++
+                every("* * * * *")
+            },
+            context = ExecutionContext.Entity(courier),
+            clock = clock,
+        ) { }
+        executor.remove(courier)
+        executor.tickUntil { job.isCompleted }
+        assertEquals(0, reads)
+        assertTrue(job.isCancelled)
     }
 
     @Test

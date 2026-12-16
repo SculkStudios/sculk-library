@@ -257,7 +257,7 @@ internal class PaperDialogAdapter : DialogAdapter {
             .build()
 
         is DialogInput.Amount -> PaperInput.text(input.key, render.text(input.label))
-            .initial(input.initial?.let(input.amounts::compact).orEmpty())
+            .initial(input.initialText)
             .maxLength(input.maxLength)
             .build()
 

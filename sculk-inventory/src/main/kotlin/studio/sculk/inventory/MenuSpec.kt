@@ -4,6 +4,7 @@ package studio.sculk.inventory
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import org.bukkit.entity.Player
 import org.bukkit.event.inventory.ClickType
@@ -637,7 +638,10 @@ public class MenuBuilder<S : Any> internal constructor(private val layout: MenuL
         render = draw
     }
 
-    /** Placeholders for this player's titles and items, from `sculk-placeholders` or any resolver. */
+    /**
+     * Placeholders for this player's titles and items, from `sculk-placeholders` or any resolver. A title's or an
+     * item's own value wins over one of the same name.
+     */
     public fun placeholders(resolver: (Player) -> TagResolver) {
         placeholders = resolver
     }
@@ -645,7 +649,8 @@ public class MenuBuilder<S : Any> internal constructor(private val layout: MenuL
     /**
      * Placeholders from [registry] in this player's titles and items, redrawn when a value the menu shows changes:
      * an item or title that showed `<balance>` is rebuilt when `balance` is invalidated for this player or for
-     * everyone, and nothing is rebuilt for a placeholder the menu does not show.
+     * everyone, and nothing is rebuilt for a placeholder the menu does not show. The menu's other items keep what
+     * they showed; [MenuSession.refresh] rebuilds them all.
      */
     @SculkExperimental
     public fun placeholders(registry: PlaceholderRegistry) {
@@ -731,7 +736,12 @@ public class MenuBuilder<S : Any> internal constructor(private val layout: MenuL
      * A session that never opened ends too, without [onClose]: [MenuLeaveReason.CLOSED] when another plugin refused
      * the view or opening it threw, [MenuLeaveReason.LEFT] when the player left before it could open, on the thread
      * that retired the player's tasks, and [MenuLeaveReason.SHUT_DOWN] when the platform refused the hop to the
-     * player, on the thread that called `Menus.show`.
+     * player or the runtime is closing.
+     *
+     * For [MenuLeaveReason.SHUT_DOWN] it runs before the plugin's scope closes, so it may change player data, and hand
+     * work that suspends to the scope's `onClose`, which the shutdown waits for. Launched work is refused with
+     * [IllegalStateException] and no menu opens. Only a runtime closed from another thread while the server runs does
+     * not wait: there it runs on the player's next tick.
      */
     @SculkExperimental
     public fun onLeave(action: (state: S, player: Player, reason: MenuLeaveReason) -> Unit) {
@@ -877,3 +887,8 @@ internal fun diff(before: Map<Int, ItemSpec>, after: Map<Int, ItemSpec>): Map<In
 
 /** A menu title: a template and the values it shows, equal when both are, so a change can be seen. */
 internal data class MenuTitle(val template: String, val values: Map<String, Any?> = emptyMap())
+
+/** Renders [template] with [values], which win over [outside]: the last resolver that has a tag answers it. */
+@OptIn(SculkExperimental::class)
+internal fun Text.renderOwn(template: String, values: Map<String, Any?>, outside: TagResolver): Component =
+    render(template, TagResolver.resolver(outside, placeholders(values)))

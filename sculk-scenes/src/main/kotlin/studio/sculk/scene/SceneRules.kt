@@ -54,9 +54,11 @@ internal object SceneRules {
      */
     fun affected(change: PlaceholderChange, viewers: Set<UUID>, target: UUID?): Set<UUID> = when (change) {
         is PlaceholderChange.Everyone -> viewers
-        is PlaceholderChange.Audience -> if (change.uniqueId == target) viewers else viewers.filterTo(HashSet()) { it == change.uniqueId }
-        is PlaceholderChange.Relation -> if (change.target == target) viewers.filterTo(HashSet()) { it == change.viewer } else emptySet()
+        is PlaceholderChange.Audience -> if (change.uniqueId == target) viewers else only(change.uniqueId, viewers)
+        is PlaceholderChange.Relation -> if (change.target == target) only(change.viewer, viewers) else emptySet()
     }
+
+    private fun only(viewer: UUID, viewers: Set<UUID>): Set<UUID> = if (viewer in viewers) setOf(viewer) else emptySet()
 
     /** What following does with one observed position: [STAY] within a hair, [GLIDE] nearby, [RESPAWN] after a jump. */
     enum class Step { STAY, GLIDE, RESPAWN }

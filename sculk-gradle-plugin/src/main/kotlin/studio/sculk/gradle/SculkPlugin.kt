@@ -348,6 +348,7 @@ public abstract class SculkPlugin : Plugin<Project> {
         val shadowJar = tasks.named(SHADOW_JAR, ShadowJar::class.java) { shadow ->
             shadow.archiveClassifier.set(sculk.obfuscation.enabled.map { if (it) UNOBFUSCATED else "" })
             shadow.configurations.set(listOf(classpaths.shade))
+            shadow.from(metrics.flatMap { task -> task.outputDirectory }) { it.include(BStats.LICENCE_PATH) }
             // Gradle drops duplicates before Shadow's transformers see them, so merged files must be let through.
             shadow.filesMatching(listOf("META-INF/services/**", "META-INF/*.kotlin_module") + MergedLicenceTexts.PATTERNS) {
                 it.duplicatesStrategy = DuplicatesStrategy.INCLUDE
@@ -355,6 +356,7 @@ public abstract class SculkPlugin : Plugin<Project> {
             shadow.mergeServiceFiles()
             shadow.transform(MergedLicenceTexts::class.java)
             shadow.exclude(MinimizeRules.DEAD_FILES)
+            shadow.exclude(UnusedTestFakes(project.files(sourceSets.named("main").map { it.output.classesDirs }, classpaths.shade)))
             shadow.dependencies { filter -> filter.exclude(CarriedByVelocityRuntime(classpaths.carried)) }
             // Rewrites .kotlin_module files so relocated top-level declarations stay discoverable.
             shadow.transform(KotlinModuleMetadataTransformer::class.java)
@@ -368,7 +370,7 @@ public abstract class SculkPlugin : Plugin<Project> {
             ShadedMinimize.configure(shadow, classpaths.shade, minimizing, sculk.minimizeKeeps, minimizeRoots.flatMap { it.rootsJar })
         }
         val plainJar = tasks.named(JavaPlugin.JAR_TASK_NAME, Jar::class.java).flatMap { it.archiveFile }
-        val finalJar = configureObfuscation(project, sculk, shadowJar, plainJar)
+        val finalJar = configureObfuscation(project, sculk, shadowJar, plainJar, libraryRelocations)
         tasks.named(LifecycleBasePlugin.ASSEMBLE_TASK_NAME) { it.dependsOn(shadowJar, finalJar) }
         SculkPublishing.register(project, sculk, finalJar)
         configureResourcePack(project, sculk, sourceSets)
@@ -405,10 +407,16 @@ public abstract class SculkPlugin : Plugin<Project> {
             it.sculkVersion.set(sculk.sculkVersion)
             it.report.set(project.layout.buildDirectory.file("reports/sculk/migrate.txt"))
         }
+        val writer = project.gradle.sharedServices.registerIfAbsent("sculkAgentFileWriter", AgentFileWriter::class.java) {
+            it.maxParallelUsages.set(1)
+        }
         tasks.register("sculkAgentFiles", SculkAgentFiles::class.java) {
             it.group = GROUP
             it.description = "Updates the Sculk block in AGENTS.md and adds CLAUDE.md and a Cursor rule where missing."
-            it.projectDirectory.set(project.rootProject.layout.projectDirectory)
+            it.projectDirectory.set(project.layout.settingsDirectory)
+            it.usesService(writer)
+            val version = it.sculkVersion
+            it.onlyIf("The root instructions have not been refreshed") { writer.get().claim(version.get()) }
             it.sculkVersion.set(sculk.sculkVersion)
         }
         val doctor = tasks.register("sculkDoctor", SculkDoctor::class.java) {
@@ -483,6 +491,7 @@ public abstract class SculkPlugin : Plugin<Project> {
         sculk: SculkExtension,
         shadowJar: TaskProvider<ShadowJar>,
         plainJar: Provider<RegularFile>,
+        libraryRelocations: Provider<List<Pair<String, String>>>,
     ): Provider<RegularFile> {
         val obfuscation = sculk.obfuscation
         val configurations = project.configurations
@@ -516,8 +525,18 @@ public abstract class SculkPlugin : Plugin<Project> {
             )
             it.proguardClasspath.from(proguard)
             it.keeps.set(obfuscation.keeps)
-            it.rules.set(obfuscation.rules)
+            it.rules.addAll(
+                libraryRelocations.map { pairs ->
+                    pairs.filter { it.first == "kotlinx" }.map { Obfuscation.serializationRules(it.second) }
+                },
+            )
+            it.rules.addAll(obfuscation.rules)
             it.rulesFiles.from(obfuscation.rulesFiles)
+            // Raw options and rule files can read further files recursively, outside the declared task inputs.
+            val rawOptions = obfuscation.rules.map { rules -> rules.isNotEmpty() }
+            val selfContained = Spec<Task> { task -> !rawOptions.get() && (task as SculkObfuscate).rulesFiles.isEmpty }
+            it.outputs.upToDateWhen(selfContained)
+            it.outputs.cacheIf("All obfuscation inputs are known", selfContained)
             // A probe that ships in the jar keeps its name; one from a source set is not in the jar to keep.
             val doctorSpec = sculk.doctor
             it.probeClass.set(project.provider { doctorSpec.probeClass.orNull.takeUnless { doctorSpec.probeSourceSet.isPresent } })
@@ -718,9 +737,13 @@ internal class ModulePlan(val shaded: List<Pair<String, Boolean>>, val loaded: L
             if (PluginLayout.shadesEverything(flavour, packaging)) {
                 return ModulePlan(requested.map { it to true }, emptyList())
             }
-            // A module that links against another plugin goes into the jar alone; its own dependencies are still
-            // resolved through the loaded set, so the library list carries them and the jar does not.
-            return ModulePlan(requested.filter(modules::mustShade).map { it to false }, requested.toList())
+            // The loader resolves the full graph but omits every adapter, including transitive ones.
+            val adapters = mutableSetOf<String>()
+            fun visit(name: String) {
+                if (modules.mustShade(name) && adapters.add(name)) modules.find(name)?.dependencies?.forEach(::visit)
+            }
+            requested.forEach(::visit)
+            return ModulePlan(adapters.map { it to false }, requested.toList())
         }
     }
 }

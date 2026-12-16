@@ -135,6 +135,61 @@ class CommandPermissionTest {
         }
     }
 
+    @OptIn(SculkExperimental::class)
+    @Test
+    fun `leaving out an optional argument never skips the permission of the block that declares it`() = runTest {
+        var healed = 0
+        val spec = command("heal") {
+            val target = word("player")
+            after(target) {
+                permission = "heal.others"
+                val amount = integer("amount").optional()
+                val reason = word("reason").optional()
+                executes { healed += (this[amount] ?: 20) + (this[reason]?.length ?: 0) }
+            }
+        }
+        for (form in listOf(spec, spec.gated(CommandGate().apply { open() }))) {
+            val dispatcher = CommandDispatcher().apply { register(form) }
+            val user = FakeCommandSource("User")
+            healed = 0
+            assertTrue(dispatcher.execute(user, "heal Steve") is CommandResult.UnknownCommand)
+            assertEquals(0, healed)
+            user.grant("heal.others")
+            assertEquals(CommandResult.Success, dispatcher.execute(user, "heal Steve"))
+            assertEquals(20, healed)
+        }
+    }
+
+    @Test
+    fun `an argument reached by leaving out the one before it still asks for that one's permission`() = runTest {
+        var healed = 0
+        val dispatcher = CommandDispatcher().apply {
+            register(
+                command("heal") {
+                    val target = word("player")
+                    after(target) {
+                        permission = "heal.others"
+                        integer("amount").optional()
+                        word("reason").optional()
+                        flag("silent")
+                        executes { healed++ }
+                    }
+                },
+            )
+        }
+        val user = FakeCommandSource("User")
+        listOf("heal Steve 5", "heal Steve sorry", "heal Steve --silent").forEach { input ->
+            assertTrue(dispatcher.execute(user, input) !is CommandResult.Success, input)
+        }
+        assertEquals(0, healed)
+        assertEquals(emptyList<String>(), dispatcher.suggest(user, "heal Steve --"))
+        user.grant("heal.others")
+        listOf("heal Steve 5", "heal Steve sorry", "heal Steve --silent").forEach { input ->
+            assertEquals(CommandResult.Success, dispatcher.execute(user, input), input)
+        }
+        assertEquals(3, healed)
+    }
+
     private object StaffPermissions : PermissionGroup("staff") {
         val kick = permission("kick", "Kick a player")
         val mute = permission("mute", "Mute a player")

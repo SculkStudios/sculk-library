@@ -27,7 +27,8 @@ public enum class SchemaMode {
      * Never changes a table that exists. Refuses when the table lacks a column or a declared index, a
      * column's type or nullability differs from its property, the primary key is not the entity's key,
      * or a column no property writes is NOT NULL with no default. Extra columns the engine can fill are
-     * allowed.
+     * allowed. A MySQL or MariaDB text column shorter than a new table's is reported as
+     * [DatabaseFailure.SchemaDrift], not refused.
      */
     STRICT,
 }

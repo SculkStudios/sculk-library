@@ -1,5 +1,7 @@
 package studio.sculk.scene
 
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Material
 import org.bukkit.entity.Display
 import org.bukkit.entity.ItemDisplay
@@ -82,6 +84,33 @@ class SceneSpecTest {
         assertEquals(moved, changed.requireNode("icon").display.transform)
         assertEquals(board.requireNode("base"), changed.requireNode("base"))
         assertEquals(ItemDisplay.ItemDisplayTransform.GUI, (changed.requireNode("icon") as ItemNode).itemTransform)
+    }
+
+    @Test
+    fun `a spec keeps its own copy of a node's values, with new text too, and refuses a key no tag can have`() {
+        val given = mutableMapOf("owner" to Component.text("Alex"))
+        val sign = scene { node(TextNode("sign", "<owner>", values = given)) }
+        given["owner"] = Component.text("Sam")
+        val values = mapOf("owner" to Component.text("Alex"))
+        assertEquals(values, (sign.requireNode("sign") as TextNode).values)
+        assertEquals(TextNode("sign", "Shop of <owner>", values = values), sign.withText("sign", "Shop of <owner>").requireNode("sign"))
+        assertThrows<IllegalArgumentException> { scene { text("sign", "<owner>") { value("Shop Owner", "Alex") } } }
+    }
+
+    @Test
+    fun `the last value given for a key counts, whether text or a component`() {
+        val blade = Component.text("Blade", NamedTextColor.RED)
+        val spec = scene {
+            text("a", "<item>") {
+                value("item", "Shield")
+                value("item", blade)
+            }
+            text("b", "<item>") {
+                value("item", blade)
+                value("item", 5)
+            }
+        }
+        assertEquals(listOf(blade, Component.text("5")), spec.nodes.map { (it as TextNode).values["item"] })
     }
 
     @Test

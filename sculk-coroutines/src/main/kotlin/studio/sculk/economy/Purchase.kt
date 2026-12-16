@@ -1,5 +1,6 @@
 package studio.sculk.economy
 
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -30,7 +31,9 @@ import kotlin.coroutines.cancellation.CancellationException
  * [UndeliveredPurchase] saying whether that refund went through. When the calling coroutine is cancelled
  * before [deliver] starts, including while the withdrawal runs, the price is deposited back before the
  * cancellation goes on; once [deliver] has started nothing is refunded. [deliver] does not suspend, so
- * it runs whole or not at all.
+ * it runs whole or not at all. The refund runs in `ExecutionContext.Async`, as the withdrawal does. A
+ * caller cancelled by the time it ends has no result to say that it failed, so its failure is then suppressed
+ * on the cancellation and reported to the scope's failure handler with the account and the price.
  *
  * Cancelling the caller never cuts off the withdrawal or the refund, and the withdrawal's answer is
  * kept even when the caller's own context refuses to resume it, as when the caller runs on a player who
@@ -68,22 +71,76 @@ public suspend fun <A : Any, T> Balance<A>.purchase(account: UUID, holder: Entit
             deliver()
         }
     } catch (cancelled: CancellationException) {
-        if (!started.get()) refund(account, price)
+        if (!started.get()) refund(account, price).failureOrNull()?.let { cancelled.owes("$price of $account", it) }
         throw cancelled
     } catch (failure: Exception) {
-        return UndeliveredPurchase("delivery failed", refund(account, price), failure)
+        return undelivered("$price of $account", UndeliveredPurchase("delivery failed", refund(account, price), failure))
     }
     return when (delivered) {
         is EntityResult.Ran -> SculkResult.success(delivered.value)
-        is EntityResult.Gone -> UndeliveredPurchase("${holder.description} was gone", refund(account, price))
+
+        is EntityResult.Gone ->
+            undelivered("$price of $account", UndeliveredPurchase("${holder.description} was gone", refund(account, price)))
     }
 }
 
+/** Deposits [price] back from Async, whatever becomes of the caller; a throw is its failure, since the caller is owed an answer. */
 @OptIn(SculkExperimental::class)
-private suspend fun <A : Any> Balance<A>.refund(account: UUID, price: A): SculkResult<A?> = try {
-    withContext(NonCancellable) { deposit(account, price) }
-} catch (stopped: CancellationException) {
-    SculkFailure.OperationFailed("refund a purchase", stopped, REFUND_UNKNOWN)
+private suspend fun <A : Any> Balance<A>.refund(account: UUID, price: A): SculkResult<A?> {
+    // Set on the Async thread, as for the withdrawal: a caller that cannot be resumed afterwards still learns the outcome.
+    val depositing = AtomicBoolean()
+    val deposited = AtomicReference<SculkResult<A?>>()
+    return try {
+        withContext(NonCancellable) {
+            withAsync {
+                depositing.set(true)
+                val outcome = try {
+                    deposit(account, price)
+                } catch (stopped: CancellationException) {
+                    throw stopped
+                } catch (failure: Exception) {
+                    SculkFailure.OperationFailed("refund a purchase", failure)
+                }
+                deposited.set(outcome)
+                outcome
+            }
+        }
+    } catch (stopped: CancellationException) {
+        val unsettled = if (depositing.get()) REFUND_UNKNOWN else REFUND_REFUSED
+        deposited.get() ?: SculkFailure.OperationFailed("refund a purchase", stopped, unsettled)
+    }
+}
+
+/**
+ * [result], for a caller that can still read it. One cancelled while the refund ran cannot, so a refund that failed is
+ * recorded as [owes] does and the cancellation goes on.
+ */
+@OptIn(SculkExperimental::class)
+private suspend fun <A : Any> undelivered(price: String, result: UndeliveredPurchase<A>): UndeliveredPurchase<A> {
+    val failed = result.refund.failureOrNull() ?: return result
+    try {
+        currentCoroutineContext().ensureActive()
+    } catch (cancelled: CancellationException) {
+        cancelled.owes(price, failed)
+        throw cancelled
+    }
+    return result
+}
+
+/**
+ * Records that [price] of a cancelled purchase did not go back. The cancellation carries [refund] for a caller that
+ * looks; nobody reads a background job's, so the scope's failure handler hears of it too.
+ */
+private suspend fun CancellationException.owes(price: String, refund: SculkFailure) {
+    addSuppressed(SculkFailureException(refund))
+    val context = currentCoroutineContext()
+    context[CoroutineExceptionHandler]?.handleException(context, SculkFailureException(RefundOwed(price, refund)))
+}
+
+private class RefundOwed(price: String, refund: SculkFailure) : SculkFailure() {
+    override val message: String = "A purchase was cancelled and $price did not go back: ${refund.message}"
+    override val hint: String? = refund.hint
+    override val cause: Throwable? = refund.cause
 }
 
 /**
@@ -99,7 +156,9 @@ private suspend fun <A : Any> Balance<A>.refund(account: UUID, price: A): SculkR
  * - [deliver] runs at most once, after a successful charge, and cancelling the caller never cuts it off.
  * - [refund] runs at most once, never cut off by cancelling the caller, and only when nothing was
  *   delivered: when [deliver] returned a failure or threw, which comes back as an [UndeliveredPurchase],
- *   or when the caller was cancelled before [deliver] started, which then goes on after the refund.
+ *   or when the caller was cancelled before [deliver] started, which then goes on after the refund. A refund
+ *   that fails once the caller is cancelled is suppressed on the cancellation and reported to the scope's
+ *   failure handler, since no result reaches anyone.
  *
  * Shielding a step from cancellation does not make it run to its end on a Sculk dispatcher. When the
  * platform refuses to resume a step in the caller's context, as when the player whose thread it runs on
@@ -129,10 +188,11 @@ public suspend fun <R, T> purchase(
             is SculkResult.Success -> result.value
         }
     }
+    val owed = "the price charged for receipt $receipt"
     try {
         currentCoroutineContext().ensureActive()
     } catch (cancelled: CancellationException) {
-        settle(refund, receipt).failureOrNull()?.let { cancelled.addSuppressed(SculkFailureException(it)) }
+        settle(refund, receipt).failureOrNull()?.let { cancelled.owes(owed, it) }
         throw cancelled
     }
     // A delivery cut off half way could have handed over part of what the refund then gives back, so it is shielded, and
@@ -140,7 +200,7 @@ public suspend fun <R, T> purchase(
     val delivered = try {
         shielded { deliver(receipt) }
     } catch (failure: Exception) {
-        return UndeliveredPurchase("delivery failed", settle(refund, receipt), failure)
+        return undelivered(owed, UndeliveredPurchase("delivery failed", settle(refund, receipt), failure))
     }
     return when (delivered) {
         is Shielded.Stopped -> UnsettledPurchase(UnsettledPurchase.Step.DELIVERY, receipt, delivered.cause)
@@ -148,10 +208,9 @@ public suspend fun <R, T> purchase(
         is Shielded.Returned -> when (val result = delivered.value) {
             is SculkResult.Success -> result
 
-            is SculkFailure -> UndeliveredPurchase(
-                "delivery failed: ${result.message}",
-                settle(refund, receipt),
-                SculkFailureException(result),
+            is SculkFailure -> undelivered(
+                owed,
+                UndeliveredPurchase("delivery failed: ${result.message}", settle(refund, receipt), SculkFailureException(result)),
             )
         }
     }
@@ -182,6 +241,8 @@ private suspend fun <R> settle(refund: suspend (R) -> SculkResult<*>, receipt: R
 } catch (failure: Exception) {
     SculkFailure.OperationFailed("refund a purchase", failure)
 }
+
+private const val REFUND_REFUSED = "The refund never began, because the platform takes no more work: the price is still owed."
 
 private const val REFUND_UNKNOWN = "The refund stopped part way, so whether it went through is unknown: check the balance first."
 

@@ -253,7 +253,8 @@ and thread-safe.
 
 `invalidateWith(source)` links a placeholder derived from another: when the source changes for one
 audience, the dependent is invalidated for the same audience. Links form an acyclic graph; a cycle
-throws.
+throws. A link ends when either placeholder closes, so a placeholder registered again under the same key
+needs its link again.
 
 ```kotlin
 @Test

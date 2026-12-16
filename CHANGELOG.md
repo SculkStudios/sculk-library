@@ -4,7 +4,295 @@ All notable changes to Sculk Studio are documented here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [6.4.0]
+
+Sculk 6.4 is about reliability. The whole library was reviewed for races, lost data and wrong-thread access, and the
+release fixes what turned up: in player data across stops and server switches, in payouts, and in games, menus and
+scenes, on Folia and Canvas too. It also adds what plugins asked for: items without Minecraft's own lines, a config
+editor in your language, holograms with their own values and votes behind a proxy. Nothing stable changed shape. A few
+calls now refuse what used to go wrong silently; they are listed under Changed.
+
+### Security
+
+- **Support bundles could hold most of a private key.** Since 6.3.0, `Doctor.supportBundle` masked only the first line
+  of a secret that spans several lines, unless it was written as a `|` or `>` block. Sculk saves such values in
+  quotes, so the rest of a key could be read in the zip. If you shared a bundle made with 6.3.0 from a plugin with a
+  multi-line secret in a file it includes, replace that secret.
+- **Support bundles and failure reports miss fewer credentials.** YAML is now masked where a YAML reader finds the
+  secret, so a comment, a wrapped map, an anchor or a key such as `play.example.org` no longer ends it early. Values
+  in JSON (`"password": "x"`), names such as `DB_PASSWORD` and `accessToken`, `.properties` files, backups such as
+  `config.yml.v1.bak`, settings commented out with `#` and files cut at the size limit are masked too. A file that is
+  not valid YAML can lose settings around a secret. `sculk-doctor` now depends on snakeyaml-engine (Apache-2.0), which
+  `sculk-config` already uses.
+
+### Added
+
+- **Hide only Minecraft's lines.** `hideVanillaLines` keeps an item's name and lore and hides every line Minecraft
+  adds: attributes, enchantments, potion effects, trim, bundle contents. `hide-vanilla-lines` does the same in item
+  and menu configs. A few items, such as smithing templates, have text Minecraft cannot hide; the guide shows the way
+  around. See [Items](https://docs.sculk.studio/guides/items/#hiding-tooltip-parts).
+- **A config editor in your language.** `words` rewords every phrase in the editor's lore, such as what each click
+  does, and `ConfigAdminMessages` has the titles of its questions. `sections` gives a section, list or map its own
+  item, `EntryLooks` also dresses sections, and long comments wrap. See
+  [Config admin](https://docs.sculk.studio/guides/config-admin/#restyling-the-menu).
+- **Open the editor on one section.** `ConfigAdmin.show(player, file, section = "wheel.rewards")`. See
+  [Config admin](https://docs.sculk.studio/guides/config-admin/#opening-on-one-section).
+- **Values in scene text.** `text`, `lines` and `page` take `value("owner", name)`, so a hologram over one shop or
+  generator shows its own owner and level without a placeholder for each. Text is never parsed as markup, a component
+  keeps its colours, and a changed value sends only the text that shows it. See
+  [Holograms and displays](https://docs.sculk.studio/guides/scenes/#values-of-one-scene).
+- **Votes behind a proxy.** `VoteReceiverSettings.proxies` names the addresses or ranges of a proxy that sends the
+  PROXY protocol, version 1 or 2, such as HAProxy or nginx. Limits and rejections then use the address its header
+  names; a header from anyone else is never believed. See
+  [Votes](https://docs.sculk.studio/guides/votes/#behind-a-proxy).
+- **Text whatever its case, and distinct counts.** `name eqIgnoreCase "steve"` and `name isInIgnoreCase names` match
+  text ignoring the case of A to Z on all four databases, and `countDistinct` counts the distinct values of a field
+  per group.
+- **PlaceholderAPI exports.** `unescaped = setOf("title_mini")` hands over single values as MiniMessage and keeps the
+  rest escaped, a hole written `{id+}` in a `PlaceholderAlias` may hold `_`, and an export can accept its name and
+  aliases whatever their case.
+- **MiniPlaceholders exports follow the registry.** A placeholder registered later joins the export.
+  `PlaceholderRegistry.onRegister` tells any bridge about it.
+- **Findings for server owners.** A Doctor finding says whether it is for the server's owner or for the plugin's
+  author.
+- **Secret paths with a star.** `Redactor.withSecretPaths(listOf("sites.*.key"))` masks the key of every entry an
+  owner adds.
+- **Gates that answer in any text.** A command gate can be closed with an Adventure component.
+- **Greetings from a reloaded config.** The update notice reads its greeting when it is due, and one that could not be
+  sent is tried again on the next join.
+- **Checks inside versioned jars.** The release checks can cover `META-INF/versions`.
+- **Menus that end without closing, in tests.** `FakeMenu.leaveWithoutClose` covers the ends where a server never runs
+  `onClose`.
+- **`PlayerDataSettings.savesAtOnce`** sets how many players an autosave, `saveAll` and closing save at the same time.
+
+### Changed
+
+- **Config files refuse what they used to guess.** A key written twice in one section, and a version that is not a
+  valid number or is newer than the plugin knows, fail the load with the path and line before anything is migrated or
+  written. A save or upgrade also fails when the file was edited since it was read, instead of overwriting the edit.
+- **Saving a profile inside a transaction.** `PlayerData.save`, `saveAll`, `edit` and `increment` fail inside an open
+  transaction on the same database, where a rollback used to lose the change. Call them after it returns.
+- **Changing a profile while the plugin stops.** A change still being computed when player data closes is refused:
+  `update` throws and `edit` returns `Closed`. It used to be accepted and lost.
+- **A refused write fails its transaction.** A block that ignored a write Sculk refused used to commit the rest; it
+  now rolls back. On MySQL and MariaDB, opening a repository inside a transaction fails with `SchemaRefused` when its
+  table has to be created or changed, since those engines would commit everything written before it.
+- **An unknown payout stays unknown.** `Economy.transfer` fails with `Timeout` or `OperationFailed` when nobody can
+  tell whether the deposit arrived; `EconomyFailure` now always means the provider refused. `PendingGrants.redeem`
+  does not queue such a grant again and returns `GrantNotRequeued` with its row.
+- **One server per network name.** Over Valkey, a node closes with a clear failure when another server has taken its
+  name. Answers to an idempotency key are kept for ten minutes after the request ended or until 10,000 later keys were
+  answered, and a new key is refused while 10,000 requests are still running.
+- **Commands.** Among optional arguments at the end of a chain, a word fills the first one that reads it, on every
+  platform alike. A word and an argument of one name at one position, and an argument called `flags` beside real
+  flags, are refused when the command is built.
+- **Uploads wait for the checks.** The Gradle plugin's upload tasks run `check`, the Doctor and the probe on the
+  finished jar first. Dry runs still need no token, and a `file` you set yourself is yours to check.
+- **Dialogs and Bedrock forms.** An `amount` input whose initial value cannot be written exactly in 64 characters is
+  refused when it is declared. Text a player types loses `§`, control characters and, on one line, line breaks.
+- **A `name` you set always shows.** Minecraft names heads, potions and written books from what they hold, which hid
+  `name`. On those, and on a stack from `ItemSpec.from` that was renamed, it is now written as the custom name too. A
+  later rename in an anvil still replaces it.
+- **Very large block edits are refused.** `Worlds.edit` returns `InvalidInput` for edits that touch more than 262,144
+  chunks, each edit counted on its own, instead of using up the server's memory. Split larger ones.
+- **Cron steps in a day field.** When the day of month or of week starts with `*`, both must match, as in other crons.
+  `0 9 */2 * *` used to run every day and now runs on odd days, and `0 9 */2 * mon` only on Mondays that are odd days.
+  Check schedules that use a step there.
+- **Nothing new starts in a closing scope.** Once a scope or one above it begins to close, coroutines, children and
+  event handlers are refused and no event reaches its handlers, so nothing changes what the last saves write. A close
+  waits at most 35 seconds.
+- **Stricter leak checks in tests.** `FakeRuntime.assertClean()` also reports game tasks that closing used to run. A
+  test that fails now really leaks one.
+- **Event nodes end with their scope.** Observers on a session's or round's node stop when it closes.
+- **The in-game config editor** moves a list entry past the next one it shows, and refuses a copy, rename or move that
+  would carry a hidden setting into view.
+- **Game handlers.** `listen` handlers of a game run as its other handlers do and are skipped once their state was
+  left. A cancellation a handler throws is reported as a failure, and the game goes on.
+- **Stricter build checks.** The Doctor names every original class missing under a kept package, wildcards included,
+  and Velocity metadata refuses an optional `pluginDependency("sculk")`; declare it required.
+- **Old text columns are reported.** On MySQL and MariaDB a text column still held as `VARCHAR`, as tables made before
+  Sculk 6 have, is `SchemaDrift` when nothing indexes it; longer values used to fail later with "Data too long". A
+  plugin that refuses to start on drift refuses such a table until the column is changed.
+- **Nothing launches from a menu while the plugin stops.** `launch` in a menu handler then throws
+  `IllegalStateException`; hand suspending work to `sculk.scope.onClose { }` instead.
+- **Plugin jars without test fakes.** The Gradle plugin leaves Sculk's test fakes out of the shaded jar unless the
+  plugin uses one. With Maven, run `mvn sculk:relocations` again and paste the result.
+- **PacketEvents 2.15.1.** Sculk is tested with it; it fixes packets lost when ViaVersion is installed. 2.15.0 is
+  still accepted.
+- **Recompile if you build or copy these yourself.** The constructors of the experimental `MenuItemConfig`,
+  `ConfigAdminMenuConfig`, `ConfigAdminMessages`, `TextNode` and `VoteReceiverSettings`, and `copy` on the data
+  classes among them, gained parameters. Named arguments need no source change. An exhaustive `when` over
+  `VoteRejection.Reason` needs the new `BAD_PROXY_HEADER`.
+- **The config editor protects what it leaves out.** A setting your `editable` filter keeps out, or one read from the
+  environment, keeps its value and its text in the file whatever an operator does, also when the file is reloaded in
+  between. Deleting an entry that holds one is refused, and no text names it or quotes its value: while a filter hides
+  something, messages of your `validate` rules are replaced by `words.problemElsewhere`.
+- **Files that hold only an empty list or map.** The config editor opens them in the chest menu instead of refusing
+  them.
+- **Paths of nested keys.** `InvalidConfig.path` quotes a key that contains a dot, as `ConfigField.path` does.
+- **`FakePlaceholderApi` refuses what the server refuses.** An export namespace holds only lower-case letters, digits
+  and `-`; another one now throws in tests too.
+
+### Fixed
+
+- **Databases.** A SQLite transaction that had already committed could run a second time, and one that ended in an
+  `Error` could commit half its work. A transaction's timeout now includes the wait for a connection. On MySQL and
+  MariaDB, `upsert` no longer overwrites another row that holds the same unique value: it fails with
+  `ConstraintViolated`. MariaDB's snapshot conflict (error 1020) is retried like every other conflict. The
+  documentation says which isolation MariaDB 11.6.2 and later needs for a row that many transactions change at once.
+- **Player data between servers.** A slow message no longer lets another server take the profile of a player who is
+  still online. Players are no longer disconnected when their profile arrives just as they join, a refused second
+  login no longer leaves the first session without data, and `saveAll` names the profiles another server took over.
+  That also holds when a full server turns the second login away.
+- **Last saves of player data.** What an observer of `PlayerQuitEvent` changes is saved with the quit, also for players
+  who were online before the data opened. A profile changed during its quit save is saved and handed over at once. One
+  profile whose store or counter throws no longer stops the others' saves or keeps their leases, and the autosave no
+  longer ends when the last profile leaves memory as it starts.
+- **Closing player data.** Closing on the thread that just asked for a save no longer keeps the last save from running,
+  a round of saves still under way can no longer overwrite what the next owner saved, whoever waits for a load that
+  closing stopped gets `Closed` instead of waiting for ever, and its lease is released at once.
+- **Payouts and leaderboards.** Only a deposit the provider refused is refunded, an economy that throws gives a failed
+  result, and a leaderboard never ranks a player below their own new score. A cancelled purchase is refunded in
+  `Async`, and a refund that fails is logged with the amount owed, also when the buyer is cancelled while it runs.
+- **Locks, networks and logins.** A Valkey lock is never counted as held past the time Valkey keeps it: `withLock`
+  fails when the lease ran out first, even if its block finished. Messages sent while another server held the name are
+  dropped. Data loaded for a player who leaves during login is always released. A plugin that is shutting down no
+  longer lets players past its gates, and a cookie read that times out says so instead of reporting no cookie.
+- **Menus.** Dying with a menu open returns the items in it, a title follows its placeholders, a menu that fails to
+  reopen keeps the player's items, and a change made while a menu was opening is drawn. Open menus end before the
+  plugin's stores close, so `onLeave` with `SHUT_DOWN` can still change player data.
+- **Config editor.** A question that cannot start or a window that closes while one is open no longer leaves the
+  editor stuck, and entries moved, filtered or renamed at the same time stay the right ones. An item dropped on a
+  section no longer changes a setting the `editable` filter keeps out: it is refused, and a new entry then starts from
+  its defaults.
+- **Config files.** Environment placeholders, quoting and the note beside the version survive a save, a failed reload
+  of several files puts back those already written, and reading a setting no longer waits for a save in progress. A
+  migration that turns a number into text keeps it text, and an edit that would also change another alias is refused.
+- **Resource packs.** A new offer for a pack replaces one still waiting, each pack's join timeout counts from its own
+  offer, and a late step can no longer release the player's next login.
+- **Scoreboards and names.** A sidebar that gave way to another plugin's comes back, lines that reappear show current
+  values, replacing HUD rules removes the old rules' layouts, and per-viewer names keep their animations.
+- **Names, sidebars and scene texts that reach everyone.** Text whose packet could not be sent is sent again, a player
+  who reconnects never sees text made for their last connection, and one player whose text fails to render no longer
+  keeps it from the others. Names and below-name lines give way to the server's own also while someone joins, and a
+  slow scene text never replaces a newer one.
+- **Menus that change size.** A menu whose size changed for a moment keeps its buttons, and its items are up to date.
+- **Chat.** A message that could not be checked for a mute is blocked, the link filter reads addresses as a browser
+  does, and a slow load from an earlier login no longer overwrites a new one.
+- **Items and recipes.** Names show on heads, potions and books, lore without a colour is gray instead of purple, item
+  plugins' load events reach each listener once, and recipes closed from another thread are removed safely on Folia.
+  Recipes and potion mixes survive `/minecraft:reload`, and `ItemSpec.value` shows a component with its own style
+  instead of its debug text.
+- **Commands.** Suggestions of arguments typed at the same place no longer cancel each other, a choice inside a flag
+  waits for `start()`, and leaving out an optional argument still asks for its permission.
+- **Guides and examples.** The finished plugin of "Your first plugin" and the lobby example start again, and asking
+  for `commands()` too late says what to do. The purchase and vote examples no longer lose an item when the inventory
+  is full.
+- **Games and arenas.** A player joining while a game changes on another thread can no longer freeze the server,
+  leaving right after joining no longer costs an inventory, the arena clean-up never deletes a copy in use, and a
+  venue is given back exactly once. A `transition` asked for in an `after`, `every` or `timer` handler waits until it
+  returns, and the place a player is sent back to is kept until they arrive.
+- **Games that change each other.** Two games whose handlers change one another, or a pool closed from a handler, can
+  no longer freeze the server: a change to a busy game is made right after the handler. `join`, `spectate` and
+  `chooseTeam` need an answer at once, so they fail with `OperationFailed` then; ask again a tick later or use a pool.
+  A pool gives an arena back only after everyone was released, and a game that fails to start releases its players.
+- **Players in games.** Nobody can be in two games after rejoining while they are released, `eachPlayer` and
+  `sendToSpawns` skip whoever left so a kit never lands in their own inventory, and a player whose way back was not
+  finished is still sent back there after another game.
+- **Arena copies.** Cleaning up old copies spares your template and another plugin's fresh copy, a copy that fails
+  halfway is removed, and a world something else loaded in its place is never unloaded.
+- **Copied arenas on Paper 26.1 and later, and on Canvas.** `Arenas.copies` could not create a world there, so its
+  games never opened. `WorldSpec.name` is ignored from 26.1 on, where Paper refuses any name but the key's own. A copy
+  whose folder cannot be deleted says why it failed.
+- **Returning to a game on Canvas.** Canvas refuses a teleport during a join and then every later one of that player,
+  which left them outside their game. Games wait for the next tick there, and `teleportTo` and `teleportThen` document
+  the limit.
+- **Worlds and regions.** A block batch that lost its world fails instead of reporting success, chunk tickets end with
+  the world they were taken in, a WorldEdit paste lands where it was asked for, and enter and leave follow only moves
+  that really happen. Areas at extreme coordinates are refused instead of slipping past the chunk limit. A region
+  changed while a player walks into it still decides about them, a cancelled teleport no longer loses the walk around
+  it, and a batch that stops halfway counts every block it wrote.
+- **Changing worlds on Folia and Canvas.** Regions, boss bars, HUD rules, chat ranges, world permissions and
+  everything drawn with packets follow a player into another world and through a respawn. Entering or leaving a region
+  that way is reported as `RESPAWN` or `WORLD_CHANGE`, not as a later `MOVE`.
+- **Entities, NPCs and scenes.** Hidden waypoints stay hidden, virtual entities in two worlds never share one id, a
+  scene closed during a despawn leaves nothing behind, and an entity found gone is brought back.
+- **NPC and scene spawns.** A spawn another plugin cancels leaves nothing behind: an NPC returns `OperationFailed`,
+  and a scene tries that part again on its next update. A scene that was placed only in part fills in the rest and
+  shows it to the right players, and one under load skips outdated moves and animation frames instead of falling
+  behind.
+- **Placed scenes follow their world.** They appear when a world loads late and come back after it is unloaded and
+  loaded again, and a place that is not shown is logged when no `onProblem` is given.
+- **Entities after a disable.** One drawing that fails to close no longer stops the rest from being removed, and
+  entities still waiting to be removed go before the plugin is off. On Folia one in another region can stay until its
+  chunk unloads.
+- **Chunk tickets.** When another plugin or the server clears a chunk's tickets, the next hold on it puts them back.
+- **Packets, virtual entities and client blocks.** What is sent from another thread no longer reaches a player in
+  another world or after they rejoined; it is dropped, also when `send` had succeeded. Client blocks go away when the
+  plugin is disabled, an entity is never spawned twice for one chunk, and a handler that a packet runs never runs
+  under a lock.
+- **Drawn NPCs and names.** NPCs keep their equipment when their chunk is sent again, and names and scene texts for
+  one viewer are drawn again after a world change, a respawn or a failed placeholder.
+- **Waypoints at a place.** They no longer stay on the locator bar after a rejoin, and one that failed to send is sent
+  again.
+- **Votes.** v1 votes get the same length and character checks as v2, and the connection limit counts a whole IPv6
+  network as one sender.
+- **Discord.** Tokens never appear in an error, and a rate limit longer than your `maxRetryWait` also holds back the
+  sends after it.
+- **Caches.** A put or an invalidation that happens while a stale value refreshes is kept, a cancelled refresh can run
+  again, and a failed batch is reported once. With Valkey, a server filling its copy never brings back an entry that
+  changed meanwhile or was just invalidated; every server needs this version for the last part.
+- **Web.** Health checks run once for everyone asking at the same time, one that hangs reports down instead of piling
+  up work, and a response that is never sent still runs its `whenSent`.
+- **Profiles.** Every pause of a lookup while Mojang limits requests counts against `maxRateLimitWait`.
+- **Tasks, scopes and files.** Work that races a closing scope is stopped or refused, never lost, a step in a cron day
+  field such as `*/2` counts, two writers of one file never mix their contents, and large lists are batched without
+  walking them again each tick. A cron job whose next run is more than five years away goes on.
+- **Last saves.** Closing a plugin from one of its own coroutines or close actions no longer hangs or skips saves, a
+  save that gets no thread or times out is logged, and coroutines that never stop do not use up the time of the saves.
+  A cancelled save can no longer empty a file that cannot be renamed, such as a single file mounted in Docker. Saves
+  in progress keep their resources until they end, and saves the platform can no longer run are reported.
+- **A missing class no longer leaves a plugin half started.** An `Error` in `start()` disables the plugin on Paper and
+  closes it on Velocity, as any exception does, and one while stopping no longer keeps the rest from closing.
+- **Placeholders.** A value invalidated while it loads is loaded again, links between placeholders end with either
+  side, a slow resolver never runs on the thread that renders, and closing a placeholder cancels its loads. A list of
+  arguments changed after a placeholder was read no longer moves the value to other arguments.
+- **Velocity.** A plugin whose `start()` fails shuts down at once and completely, also with a coroutine still running.
+  `sculk` works inside `stop()`.
+- **Tests with the fakes.** Closing a `FakeRuntime` retires pending work as a server does, and `assertClean` names
+  only what really outlived the scope. `FakeMenu` cancels launched work when the player leaves or the plugin stops,
+  `FakePrompts` replaces a player's open question, `FakeScene.click` ignores a player the scene is hidden from, and
+  `FakeConnections` keeps cookies through a transfer.
+- **Doctor and support reports.** Credentials in URLs and pairs are masked whole, also inside nested and one-line
+  YAML, and the command check accepts an executable `confirm` child as the confirmation of a destructive command.
+- **Paper plugins on 1.21.4 and 1.21.5.** The library loader our Gradle and Maven plugins generate needed a newer
+  server, so a plugin that used it did not start there. Build your plugin again with this version.
+- **Building plugins.** The generated Paper loader asks repo.sculk.studio for a Sculk release Paper's Central mirror
+  does not have yet, so a plugin that uses it starts on release day. Classified libraries load, adapters are bundled
+  once, obfuscation keeps service and serialization names, and generated files left over from another flavour are
+  removed. The Maven Doctor fails on a missing jar, and two flags with the same short name are refused at compile
+  time. Every Sculk jar carries its MIT licence, and a plugin that shades bStats through the Gradle plugin carries
+  bStats' notice.
+- **PlaceholderAPI.** An export whose arguments were refused asks `unknown` for its text.
+- **Values and placeholders of one name.** An item's own `value`, and the values given with a menu title, a form, an
+  action bar or a HUD title, win over a registered placeholder of the same name, as a message's do. Before, the
+  placeholder replaced them. A Bedrock form button keeps the colours of a component value.
+- **Clicks in the config editor.** A click acts on the entry that was drawn, or on nothing when the file changed
+  since. Discard waits for a save that is still being written, and a very long comment no longer keeps the editor from
+  opening.
+
+### Faster
+
+- **Player data saves side by side.** On a pooled SQL database up to four players are saved at once, so a stop with many
+  players online fits in `closeTimeout`.
+- **Fewer redraws.** A joining player gets only their own text of the names around them instead of redrawing everyone's
+  HUD, scene texts that change together share one task per viewer, and a placeholder that changes rebuilds only the menu
+  items that show it.
+- **Less work per tick.** Block batches over 1,024 chunks are split off the tick threads, standing in many regions
+  costs one comparison per region instead of one per pair, merging packs no longer boxes every byte, and packets look
+  up one viewer per click. Drawn NPCs that do not look at players cost nothing between two range checks. A drawn NPC
+  sends its head's turn again only when it changed, or after two seconds.
+- **Placed scenes.** `PlacedScenes.refresh` reads the file's places once instead of once per scene.
 
 ## [6.3.0]
 
@@ -186,7 +474,10 @@ Changed.
   `MenuItemConfig`, `ConfigAdmin` and `ConfigAdminMenuConfig` gained constructor parameters and `Finding` gained
   `subject` and `kind`, each with a default, so named calls compile unchanged. The old three-argument `FakeMenu`
   constructor now takes a scope. `ActionBars` and `SharedBossBar` gained members, so a class of your own
-  implementing either must add them; tests should use the published fakes. `PlaceholderApiBridge.export` gained
+  implementing either must add them; tests should use the published fakes. `Repository` gained `updateAndGet`,
+  `insertIfAbsent` and `aggregate`, which a repository of your own must add; tests should use `FakeDatabase`.
+  `UpdateChecker` gained `lastFailure` with a default, so a checker that delegates to another and declares its own
+  `lastFailure` must mark it `override`. `PlaceholderApiBridge.export` gained
   `unknown` and `noAudience`; code compiled against 6.2 still links, through a hidden overload, and an
   implementation of the bridge must add them. The internal `Redaction` is replaced by the public `Redactor`.
 

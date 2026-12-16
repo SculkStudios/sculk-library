@@ -118,13 +118,20 @@ internal class SculkCodegenProcessor(
 
     private fun fileStem(declaration: KSClassDeclaration): String = generateSequence(declaration) {
         it.parentDeclaration as? KSClassDeclaration
-    }.toList().asReversed().joinToString("") { it.simpleName.asString() }
+    }.toList().asReversed().joinToString(".") { it.simpleName.asString() }
 
     private fun write(source: KSClassDeclaration, fileName: String, body: String, fileAnnotation: String? = null) {
         val packageName = source.packageName.asString()
         val dependencies = Dependencies(aggregating = false, *listOfNotNull(source.containingFile).toTypedArray())
         codeGenerator.createNewFile(dependencies, packageName, fileName).bufferedWriter().use { writer ->
-            writer.write(header(packageName, fileAnnotation))
+            // Kotlin maps dots to underscores in facade names, which would collide with a top-level Outer_Listener.
+            val annotations = if ('.' in fileName) {
+                val facade = literal(fileName.replace('.', '$') + "Kt")
+                listOfNotNull(fileAnnotation, "@file:JvmName($facade)").joinToString("\n")
+            } else {
+                fileAnnotation
+            }
+            writer.write(header(packageName, annotations))
             writer.write(body)
         }
     }

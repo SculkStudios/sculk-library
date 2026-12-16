@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
@@ -31,6 +32,8 @@ import studio.sculk.data.repository
 import studio.sculk.data.sqlite.Sqlite
 import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
+import studio.sculk.network.MessageType
+import studio.sculk.network.Network
 import studio.sculk.testkit.FakeExecutor
 import studio.sculk.testkit.FakeNetwork
 import studio.sculk.time.SculkClock
@@ -38,6 +41,7 @@ import java.nio.file.Path
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
@@ -142,6 +146,31 @@ class NetworkTest {
         assertTrue(failures.isEmpty(), failures.toString())
     }
 
+    // Leased for 30 seconds, so the pass that hands over idle profiles comes after 10: only the quit itself can be in time.
+    @Test
+    fun `a change made while the quit save runs is stored and handed over with it`() = real {
+        val saving = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        val a = server("a", GatedStore(profiles("a"), gate, saving), handoff = PlayerHandoff("a", lease = 30.seconds)) { Profile() }
+        val b = server("b", profiles("b"), handoff = PlayerHandoff("b", lease = 30.seconds)) { Profile() }
+        val onA = a.join(steve)
+        a.update(steve) { it.copy(coins = 10) }
+        val login = b.claimLogin(steve).getOrThrow()
+        val player = Any()
+        assertTrue(b.attach(player, steve) { failures += it })
+
+        a.quit(onA)
+        withTimeout(3.seconds) { saving.await() }
+        a.update(steve) { it.copy(coins = it.coins + 5) }
+        gate.complete(Unit)
+
+        assertEquals(15, withTimeout(3.seconds) { b.load(steve) }.getOrThrow().coins)
+        assertNull(a.find(steve), "a let the profile go")
+        b.detach(player)
+        login.close()
+        assertTrue(failures.isEmpty(), failures.toString())
+    }
+
     @Test
     fun `a ready handler on the new server runs once, after the old server quit and handed the profile over`() = real {
         val a = server("a", profiles("a")) { Profile() }
@@ -221,6 +250,95 @@ class NetworkTest {
     }
 
     @Test
+    fun `a profile let go right after the join arrives, however long the login took before it`() = real {
+        val a = server("a", profiles("a")) { Profile() }
+        val b = server("b", profiles("b"), loadTimeout = 1.seconds) { Profile() }
+        val onA = a.join(steve)
+        a.update(steve) { it.copy(coins = 9) }
+
+        val login = b.claimLogin(steve).getOrThrow()
+        delay(1_500.milliseconds)
+        assertTrue(b.attach(Any(), steve) { failures += it })
+        a.quit(onA)
+
+        assertEquals(9, withTimeout(3.seconds) { b.load(steve) }.getOrThrow().coins)
+        login.close()
+        assertTrue(failures.isEmpty(), failures.toString())
+    }
+
+    @Test
+    fun `a second login of a joined player waiting for their profile does not extend that wait`() = real {
+        val a = server("a", profiles("a")) { Profile() }
+        val b = server("b", profiles("b"), loadTimeout = 1.seconds) { Profile() }
+        a.join(steve)
+        val login = b.claimLogin(steve).getOrThrow()
+        val refused = CompletableDeferred<SculkFailure>()
+        val joined = System.nanoTime()
+        assertTrue(b.attach(Any(), steve) { refused.complete(it) })
+
+        // Refused by another plugin's login gate, say, after its preload.
+        b.claimLogin(steve).getOrThrow().close()
+
+        assertInstanceOf(SculkFailure.Timeout::class.java, withTimeout(5.seconds) { refused.await() })
+        val tookMillis = (System.nanoTime() - joined) / 1_000_000
+        assertTrue(tookMillis in 900..3_000, "refused $tookMillis ms after the join")
+        login.close()
+    }
+
+    @Test
+    fun `a joined player who leaves while waiting gives the wait back to the login still open`() = real {
+        val a = server("a", profiles("a")) { Profile() }
+        val b = server("b", profiles("b"), loadTimeout = 1.seconds) { Profile() }
+        val onA = a.join(steve)
+        a.update(steve) { it.copy(coins = 5) }
+        val login = b.claimLogin(steve).getOrThrow()
+        val first = Any()
+        assertTrue(b.attach(first, steve) { failures += it })
+        b.detach(first)
+
+        delay(1_500.milliseconds)
+        assertTrue(b.attach(Any(), steve) { failures += it })
+        a.quit(onA)
+
+        assertEquals(5, withTimeout(3.seconds) { b.load(steve) }.getOrThrow().coins)
+        login.close()
+        assertTrue(failures.isEmpty(), failures.toString())
+    }
+
+    @Test
+    fun `a player who joins at the moment their profile arrives is let in and reported ready once`() = real {
+        val a = server("a", profiles("a")) { Profile() }
+        val onA = a.join(steve)
+        a.update(steve) { it.copy(coins = 8) }
+        val system = clock()
+        val arrive = AtomicReference<() -> Unit>()
+        // Attaching reads the time once it found the profile missing, and then claims the wait for it.
+        val clock = object : SculkClock by system {
+            override fun monotonicNanos(): Long {
+                if (Thread.currentThread().name == "join") arrive.getAndSet(null)?.invoke()
+                return system.monotonicNanos()
+            }
+        }
+        val b = server("b", profiles("b"), clock = clock) { Profile() }
+        val ready = CopyOnWriteArrayList<Long>()
+        b.onReady(handlers()) { _, profile -> ready += profile.coins }
+        val login = b.claimLogin(steve).getOrThrow()
+        arrive.set {
+            a.quit(onA)
+            while (b.find(steve) == null) Thread.sleep(5)
+        }
+
+        val joined = CompletableDeferred<Boolean>()
+        Thread({ joined.complete(b.attach(Any(), steve) { failures += it }) }, "join").start()
+
+        assertTrue(withTimeout(10.seconds) { joined.await() }, "the join was refused although the profile had arrived")
+        delay(200.milliseconds)
+        assertEquals(listOf(8L), ready)
+        login.close()
+        assertTrue(failures.isEmpty(), failures.toString())
+    }
+
+    @Test
     fun `a joined player waiting on a server that died loads once its lease runs out`() = real {
         // A server that took the player and stopped, without renewing or letting go.
         val dead = PlayerLeases.open(profiles("dead"), PlayerHandoff("dead", lease = 3.seconds), port = 25565).getOrThrow()
@@ -277,6 +395,51 @@ class NetworkTest {
         delay(500.milliseconds)
         assertEquals(50, profiles("check2").load(steve).getOrThrow()?.coins, "the quit of the stale copy writes nothing")
         assertTrue(failures.none { it is ProfilesNotSaved && it.kept }, failures.toString())
+    }
+
+    @Test
+    fun `saveAll names the players another server took over, beside those whose save failed`() = real {
+        val a = server("a", FailingStore(profiles("a"), alex)) { Profile() }
+        val b = server("b", profiles("b"), clock = clock(ahead = 1.hours)) { Profile() }
+        a.join(steve)
+        a.update(steve) { it.copy(coins = 2) }
+        b.join(steve)
+
+        val taken = assertInstanceOf(ProfilesNotSaved::class.java, a.saveAll())
+        assertEquals(listOf(steve), taken.players)
+        assertFalse(taken.kept)
+        assertFalse("stopping" in taken.describe(), taken.describe())
+        a.join(alex)
+        a.update(alex) { it.copy(coins = 3) }
+        val both = assertInstanceOf(ProfilesNotSaved::class.java, a.saveAll())
+
+        assertEquals(setOf(steve, alex), both.players.toSet())
+        assertFalse(both.kept)
+        assertTrue("$steve" in both.hint && "$alex" !in both.hint, both.hint)
+        assertEquals(1, failures.count { it is ProfilesNotSaved && steve in it.players }, "the log names a lost profile once")
+    }
+
+    @Test
+    fun `a stalled handoff message never costs another player's lease`() = real {
+        val network = FakeNetwork(background)
+        val stalled = object : Network by network.node("a") {
+            override suspend fun <T : Any> broadcast(type: MessageType<T>, message: T): SculkResult<Unit> = awaitCancellation()
+        }
+        val failing = FailingStore(profiles("a"), steve)
+        val a = server("a", failing, handoff = PlayerHandoff("a", lease = 3.seconds, network = stalled)) { Profile() }
+        a.join(alex)
+        val session = a.join(steve)
+        a.update(steve) { it.copy(coins = 1) }
+        // The quit save fails, so the next round saves and hands the profile over, message included.
+        a.quit(session)
+        delay(300.milliseconds)
+        failing.player = null
+        delay(5.seconds)
+
+        assertEquals(1, profiles("check").load(steve).getOrThrow()?.coins)
+        val b = PlayerLeases.open(profiles("b"), PlayerHandoff("b", lease = 3.seconds), port = 25565).getOrThrow()
+        assertInstanceOf(Take.Taken::class.java, b.take(steve).getOrThrow())
+        assertInstanceOf(Take.Held::class.java, b.take(alex).getOrThrow())
     }
 
     @Test
@@ -362,11 +525,25 @@ class NetworkTest {
         assertEquals(Voter(alex.toString(), votes = 4), storeA.load(alex).getOrThrow())
     }
 
-    /** A store whose saves wait for [gate], to hold a quit save in flight. */
-    private class GatedStore<T : Any>(private val inner: PlayerStore<T>, private val gate: CompletableDeferred<Unit>) :
+    /** A store whose saves of [player] fail. */
+    private class FailingStore<T : Any>(private val inner: PlayerStore<T>, @Volatile var player: UUID?) :
         PlayerStore<T> by inner,
         SqlBacked by (inner as SqlBacked) {
         override suspend fun save(playerId: UUID, profile: T): SculkResult<Unit> {
+            if (playerId == player) return SculkFailure.OperationFailed("save", IllegalStateException("disk full"))
+            return inner.save(playerId, profile)
+        }
+    }
+
+    /** A store whose saves wait for [gate], to hold a quit save in flight. */
+    private class GatedStore<T : Any>(
+        private val inner: PlayerStore<T>,
+        private val gate: CompletableDeferred<Unit>,
+        private val saving: CompletableDeferred<Unit> = CompletableDeferred(),
+    ) : PlayerStore<T> by inner,
+        SqlBacked by (inner as SqlBacked) {
+        override suspend fun save(playerId: UUID, profile: T): SculkResult<Unit> {
+            saving.complete(Unit)
             gate.await()
             return inner.save(playerId, profile)
         }

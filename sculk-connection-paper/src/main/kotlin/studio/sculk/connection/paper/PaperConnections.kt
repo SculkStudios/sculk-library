@@ -67,6 +67,7 @@ import java.io.ByteArrayInputStream
 import java.lang.reflect.Method
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -163,7 +164,11 @@ public class PaperConnections internal constructor(
         }
         on<PlayerJoinEvent>(EventPriority.LOWEST) { event -> loginPipeline.joined(event.player.uniqueId) }
         on<PlayerJoinEvent>(EventPriority.MONITOR) { event -> if (stepPipeline.phase == StepPhase.JOIN) joinSteps(event.player) }
-        on<PlayerConnectionCloseEvent>(EventPriority.MONITOR) { event -> loginPipeline.closed(event.playerUniqueId, event.playerName) }
+        on<PlayerConnectionCloseEvent>(EventPriority.MONITOR) { event ->
+            // Also fired for a login the server refused; a player still listed then plays on over another connection.
+            val online = plugin.server.getPlayer(event.playerUniqueId) != null
+            loginPipeline.closed(event.playerUniqueId, event.playerName, online)
+        }
         on<PaperServerListPingEvent>(EventPriority.NORMAL, ::ping)
         on<PlayerLinksSendEvent>(EventPriority.NORMAL, ::linksSent)
         on<PlayerClientOptionsChangeEvent>(EventPriority.MONITOR) { event ->
@@ -229,7 +234,7 @@ public class PaperConnections internal constructor(
 
     // Paper's authenticator thread, which may block: the client waits on "Logging in" meanwhile.
     private fun preLogin(event: AsyncPlayerPreLoginEvent) {
-        if (event.loginResult != AsyncPlayerPreLoginEvent.Result.ALLOWED || scope.isClosed) return
+        if (event.loginResult != AsyncPlayerPreLoginEvent.Result.ALLOWED || loginPipeline.isEmpty) return
         val connection = PaperLoginConnection(event)
         val decision = block(loginPipeline.worstCase(), LoginDecision.Deny(DEFAULT_REASON)) { loginPipeline.admit(connection) }
         if (decision == LoginDecision.Allow) admitting[event] = connection
@@ -241,7 +246,12 @@ public class PaperConnections internal constructor(
      * Past [limit] the login is refused, fail-closed, rather than let a stuck step admit a player.
      */
     private fun <T : Any> block(limit: Duration, refusal: T, work: suspend () -> T): T {
-        val deferred = scope.async(async) { work() }
+        val deferred = try {
+            scope.async(async) { work() }
+        } catch (closed: IllegalStateException) {
+            runtime.log.warn("${runtime.name} is shutting down; refusing the player.", closed)
+            return refusal
+        }
         return try {
             deferred.asCompletableFuture().get((limit + MARGIN).inWholeMilliseconds, TimeUnit.MILLISECONDS)
         } catch (timedOut: TimeoutException) {
@@ -250,6 +260,9 @@ public class PaperConnections internal constructor(
             refusal
         } catch (failed: ExecutionException) {
             runtime.log.error("Connection work in ${runtime.name} failed; refusing the player.", failed.cause)
+            refusal
+        } catch (cancelled: CancellationException) {
+            runtime.log.warn("Connection work in ${runtime.name} was cancelled; refusing the player.", cancelled)
             refusal
         } catch (interrupted: InterruptedException) {
             Thread.currentThread().interrupt()
@@ -275,7 +288,7 @@ public class PaperConnections internal constructor(
     // Paper's configuration thread, which may block: the client stays on the loading screen meanwhile.
     private fun configure(connection: ConfigurationConnection) {
         val id = connection.playerId ?: return
-        if (stepPipeline.isEmpty || scope.isClosed) return
+        if (stepPipeline.isEmpty) return
         // A reconfiguration of a player already in the world does not repeat the join steps.
         if (server.getPlayer(id) != null) return
         val player = ConfiguringConnectionPlayer(id, connection)

@@ -6,9 +6,12 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import studio.sculk.command.CommandResult
+import studio.sculk.command.Suggestion
 import studio.sculk.command.command
 import studio.sculk.testkit.FakeCommandSource
 import java.lang.reflect.Proxy
+import java.util.concurrent.CompletableFuture
 
 /** The Brigadier tree Velocity receives, checked without a proxy: what each sender may run and is shown. */
 class VelocityTreeTest {
@@ -80,6 +83,111 @@ class VelocityTreeTest {
         val offered = mutes.getCompletionSuggestions(mutes.parse("mute 5x", user)).join().list
         assertEquals(listOf("5x"), offered.map { it.text })
         assertTrue(offered.single().tooltip.string.contains("expected a duration"))
+    }
+
+    @Test
+    fun `flags after optional words are read as flags, with the words before them kept`() {
+        val delivered = mutableListOf<String>()
+        val mails = CommandDispatcher<CommandSource>().apply {
+            val spec = command("mail") {
+                word("target").optional()
+                word("reason").optional()
+                flag("silent")
+                executes {}
+            }
+            root.addChild(
+                VelocityTreeCompiler({ senders.getValue(it) }, execute = { _, path, context ->
+                    delivered += path.joinToString(" ") { bound ->
+                        "${bound.node.name}=${bound.literal ?: context.getArgument(bound.node.name, String::class.java)}"
+                    }
+                    1
+                }).compile(spec).build(),
+            )
+        }
+        val user = source()
+        listOf("mail", "mail Alex", "mail Alex spam", "mail --silent", "mail Alex --silent", "mail Alex --loud").forEach {
+            mails.execute(it, user)
+        }
+        assertEquals(
+            listOf(
+                "",
+                "target=Alex",
+                "target=Alex reason=spam",
+                "flags={silent=true}",
+                "target=Alex flags={silent=true}",
+                "target=Alex reason=--loud",
+            ),
+            delivered,
+        )
+        val offered = mails.getCompletionSuggestions(mails.parse("mail Alex --s", user)).join().list
+        assertEquals(listOf("--silent"), offered.map { it.text })
+    }
+
+    @Test
+    fun `a word the first optional argument refuses fills the next, and a word of its own never opens a guarded branch`() {
+        val delivered = mutableListOf<String>()
+        val refused = mutableListOf<CommandResult>()
+        val spec = command("jail") {
+            literal("list") { executes {} }
+            val length = duration("length").optional()
+            after(length) {
+                permission = "jail.admin"
+                choice("mode", mapOf("list" to 1, "hard" to 2), ignoreCase = false).optional()
+                executes {}
+            }
+        }
+        val notes = command("note") {
+            duration("length").optional()
+            word("reason").optional()
+            executes {}
+        }
+        val jails = CommandDispatcher<CommandSource>().apply {
+            val compiler = VelocityTreeCompiler(
+                { senders.getValue(it) },
+                refuse = { result, _ ->
+                    refused += result
+                    0
+                },
+                execute = { _, path, _ ->
+                    delivered += path.joinToString(" ") { "${it.node.name}=${it.literal}" }
+                    1
+                },
+            )
+            listOf(spec, notes).forEach { root.addChild(compiler.compile(it).build()) }
+        }
+        val user = source()
+        listOf("note 5m", "note spam", "note 5m spam", "jail list").forEach { assertEquals(1, jails.execute(it, user), it) }
+        assertEquals(listOf("length=5m", "reason=spam", "length=5m reason=spam", ""), delivered)
+        assertEquals(0, jails.execute("jail hard", user))
+        assertEquals("length", (refused.single() as CommandResult.InvalidArgument).argument)
+    }
+
+    @Test
+    fun `a completion the sender may not use is never asked for`() {
+        var asked = 0
+        val heals = CommandDispatcher<CommandSource>().apply {
+            val spec = command("heal") {
+                val target = word("player")
+                after(target) {
+                    permission = "heal.others"
+                    word("reason").optional().suggests { add("secret") }
+                    executes {}
+                }
+            }
+            val compiler = VelocityTreeCompiler(
+                { senders.getValue(it) },
+                provide = { _, _ ->
+                    asked++
+                    CompletableFuture.completedFuture(listOf(Suggestion("secret")))
+                },
+                execute = { _, _, _ -> 1 },
+            )
+            root.addChild(compiler.compile(spec).build())
+        }
+        fun offered(user: CommandSource) = heals.getCompletionSuggestions(heals.parse("heal Steve ", user)).join().list.map { it.text }
+        assertEquals(emptyList<String>(), offered(source()))
+        assertEquals(0, asked)
+        assertEquals(listOf("secret"), offered(source("heal.others")))
     }
 
     private fun runs(input: String, source: CommandSource): Boolean = runs(dispatcher, input, source)

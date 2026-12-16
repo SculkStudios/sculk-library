@@ -15,6 +15,8 @@ import org.snakeyaml.engine.v2.nodes.NodeTuple
 import org.snakeyaml.engine.v2.nodes.ScalarNode
 import org.snakeyaml.engine.v2.nodes.SequenceNode
 import org.snakeyaml.engine.v2.nodes.Tag
+import java.util.Collections
+import java.util.IdentityHashMap
 import java.util.Optional
 
 /** Parsing, printing and merging node trees, comments included. */
@@ -29,7 +31,7 @@ internal object YamlTree {
         .setWidth(LINE_WIDTH)
         .build()
 
-    fun parse(text: String): MappingNode {
+    fun parse(text: String, shared: (String, Node) -> Unit = { _, _ -> }): MappingNode {
         val root = try {
             Compose(load).composeString(text).orElse(null)
         } catch (_: ClassCastException) {
@@ -48,10 +50,36 @@ internal object YamlTree {
         // snakeyaml-engine composes a file of only comments as a comment-tagged mapping over an immutable list, and drops the
         // comments; keys are added to ours, and the comments are read back from the text so the operator's lines survive.
         if (root is MappingNode && root.tag == Tag.COMMENT) return emptyMapping().also { it.blockComments = commentsOf(text) }
-        return root as? MappingNode
+        val mapping = root as? MappingNode
             ?: throw ConfigDecodingException(
                 InvalidConfig("", "", root.line(), "a section of keys at the top of the file", NodeDecoder.describe(root)),
             )
+        checkKeys(mapping, "", Collections.newSetFromMap(IdentityHashMap()), shared)
+        return mapping
+    }
+
+    private fun checkKeys(node: Node, path: String, seen: MutableSet<Node>, shared: (String, Node) -> Unit) {
+        if (!seen.add(node)) {
+            if (node is MappingNode || node is SequenceNode) shared(path, node)
+            return
+        }
+        when (node) {
+            is MappingNode -> {
+                val keys = mutableSetOf<String>()
+                for (entry in node.value) {
+                    val key = keyOf(entry) ?: continue
+                    val child = ConfigPaths.key(path, key)
+                    if (!keys.add(key)) {
+                        throw ConfigDecodingException(
+                            InvalidConfig("", child, entry.keyNode.line(), "a unique setting", "a duplicate key"),
+                        )
+                    }
+                    checkKeys(entry.valueNode, child, seen, shared)
+                }
+            }
+
+            is SequenceNode -> node.value.forEachIndexed { index, item -> checkKeys(item, ConfigPaths.index(path, index), seen, shared) }
+        }
     }
 
     private fun commentsOf(text: String): List<CommentLine> =
@@ -97,6 +125,31 @@ internal object YamlTree {
         false
     } catch (_: ClassCastException) {
         false
+    }
+
+    /** Where [node] was in the tree an edit started from, as [setOrigin] noted it; null for a node an edit made. */
+    fun originOf(node: Node): String? = node.getProperty(ORIGIN) as? String
+
+    fun setOrigin(node: Node, path: String) {
+        node.setProperty(ORIGIN, path)
+    }
+
+    /**
+     * Notes on each node of [to] without an origin the one of the node at the same place of [from], where both are of one
+     * kind. With [respelled], [to] holds the same entries with keys that may be written another way, `1` for `01`, so
+     * those with no key in common are taken in order.
+     */
+    fun keepOrigins(from: Node, to: Node, respelled: Boolean = false) {
+        if (from.nodeType != to.nodeType) return
+        if (originOf(to) == null) originOf(from)?.let { setOrigin(to, it) }
+        if (from is SequenceNode && to is SequenceNode) from.value.zip(to.value).forEach { (old, new) -> keepOrigins(old, new, respelled) }
+        if (from is MappingNode && to is MappingNode) {
+            val old = from.value.associate { keyOf(it) to it.valueNode }
+            val (known, others) = to.value.partition { keyOf(it) in old }
+            known.forEach { tuple -> old[keyOf(tuple)]?.let { keepOrigins(it, tuple.valueNode, respelled) } }
+            val left = if (respelled) old - known.map(::keyOf).toSet() else emptyMap()
+            if (left.size == others.size) left.values.zip(others).forEach { (node, tuple) -> keepOrigins(node, tuple.valueNode, true) }
+        }
     }
 
     fun emptyMapping(): MappingNode = MappingNode(Tag.MAP, mutableListOf(), FlowStyle.BLOCK)
@@ -149,18 +202,18 @@ internal object YamlTree {
     /**
      * Writes [generated]'s values into [existing], keeping the operator's comments, key order and
      * unknown keys. A map takes exactly [generated]'s entries, keeping the comments of those that
-     * remain. A list keeps each item's comments by position. A scalar whose resolved text already
-     * equals the new value, and that is null exactly when the new value is, is left exactly as
-     * written, so `${DATABASE_PASSWORD}` is never replaced by the secret it resolves to.
+     * remain. A list keeps each item's comments by position. An unchanged typed value keeps the
+     * original spelling, including placeholders whose resolved text the encoder would normalise.
      */
-    fun merge(existing: Node, generated: Node, resolve: (String) -> String): Node = when {
+    fun merge(existing: Node, generated: Node, baseline: Node? = null, resolve: (String) -> String): Node = when {
         existing is MappingNode && generated is MappingNode && YamlEncoding.isMap(generated) -> existing.apply {
             val previous = value.toList()
             value.clear()
             generated.value.mapTo(value) { entry ->
                 val key = keyOf(entry)?.let(resolve)
                 val kept = previous.firstOrNull { keyOf(it)?.let(resolve) == key }
-                if (kept == null) entry else NodeTuple(kept.keyNode, merge(kept.valueNode, entry.valueNode, resolve))
+                val before = (baseline as? MappingNode)?.value?.firstOrNull { keyOf(it)?.let(resolve) == key }?.valueNode
+                if (kept == null) entry else NodeTuple(kept.keyNode, merge(kept.valueNode, entry.valueNode, before, resolve))
             }
         }
 
@@ -171,21 +224,30 @@ internal object YamlTree {
                 if (index < 0) {
                     value.add(tuple)
                 } else {
-                    value[index] = NodeTuple(value[index].keyNode, merge(value[index].valueNode, tuple.valueNode, resolve))
+                    val before = (baseline as? MappingNode)?.let { get(it, key) }
+                    value[index] = NodeTuple(value[index].keyNode, merge(value[index].valueNode, tuple.valueNode, before, resolve))
                 }
             }
         }
 
         existing is SequenceNode && generated is SequenceNode -> SequenceNode(
             generated.tag,
-            generated.value.mapIndexed { index, item -> existing.value.getOrNull(index)?.let { merge(it, item, resolve) } ?: item },
+            generated.value.mapIndexed { index, item ->
+                val before = (baseline as? SequenceNode)?.value?.getOrNull(index)
+                existing.value.getOrNull(index)?.let { merge(it, item, before, resolve) } ?: item
+            },
             generated.flowStyle,
         ).also { copyComments(existing, it) }
 
         existing is ScalarNode &&
             generated is ScalarNode &&
-            resolve(existing.value) == resolve(generated.value) &&
-            NodeDecoder.isNull(existing) == NodeDecoder.isNull(generated) -> existing
+            baseline is ScalarNode &&
+            baseline.tag == generated.tag && baseline.value == generated.value -> existing
+
+        existing is ScalarNode &&
+            generated is ScalarNode &&
+            baseline == null &&
+            Sections.read(existing, resolve) == Sections.read(generated, resolve) -> existing
 
         else -> generated.also { copyComments(existing, it) }
     }
@@ -196,7 +258,7 @@ internal object YamlTree {
         to.endComments = from.endComments
     }
 
-    /** A copy of [node] that shares nothing with it, comments included, so editing one never changes the other. */
+    /** A copy of [node] that shares nothing with it, comments and origins included, so editing one never changes the other. */
     fun copy(node: Node): Node = when (node) {
         is ScalarNode -> ScalarNode(node.tag, node.value, node.scalarStyle)
 
@@ -208,7 +270,10 @@ internal object YamlTree {
         }
 
         else -> node
-    }.also { copyComments(node, it) }
+    }.also { copy ->
+        copyComments(node, copy)
+        originOf(node)?.let { setOrigin(copy, it) }
+    }
 
     /** The value [step] reaches from [node]: a key of a mapping, matched as [resolve] reads it, or an index of a sequence. */
     fun child(node: Node?, step: Step, resolve: (String) -> String): Node? = when {
@@ -353,5 +418,6 @@ internal object YamlTree {
     }
 
     private const val LINE_WIDTH = 120
+    private const val ORIGIN = "sculk.origin"
     private val INDEX = Regex("""\[(\d+)]""")
 }

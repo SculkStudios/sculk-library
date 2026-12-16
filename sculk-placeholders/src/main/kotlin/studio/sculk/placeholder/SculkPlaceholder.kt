@@ -10,8 +10,6 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.map
 import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -40,8 +38,9 @@ public sealed class SculkPlaceholder<T : Any>(
     public val arguments: List<PlaceholderArgument<*>> = arguments.toList()
 
     private val closed = AtomicBoolean()
-    private val sources = CopyOnWriteArraySet<SculkPlaceholder<*>>()
-    private val links = CopyOnWriteArrayList<SculkHandle>()
+
+    // Every link this placeholder is an end of, as source or as dependent. Guarded by the registry's links lock.
+    private val links = ArrayList<Link>()
     private val nextFailureReport = AtomicLong(Long.MIN_VALUE)
     private val heldFailures = AtomicInteger()
 
@@ -64,20 +63,32 @@ public sealed class SculkPlaceholder<T : Any>(
     /**
      * Invalidates this placeholder whenever [source] signals a change: for the same audience or
      * pair when both placeholders are of the same kind, for everyone otherwise. For a value derived
-     * from another placeholder's. Lasts until either is closed. Linking across registries or in a
-     * cycle is a wiring bug and throws.
+     * from another placeholder's. Lasts until either is closed; a placeholder registered later under
+     * the same key is a new source and needs a link of its own. Linking across registries, in a cycle
+     * or with a closed placeholder is a wiring bug and throws.
      */
     public fun invalidateWith(source: SculkPlaceholder<*>) {
         require(source.registry === registry) { "${source.key} belongs to another placeholder registry." }
-        require(!source.reaches(this)) { "Invalidating $key with ${source.key} would form a cycle." }
-        sources += source
-        links += registry.listen { change -> if (change.key == source.key) invalidateFor(change) }
+        synchronized(registry.links) {
+            check(!isClosed) { "$key is closed, so nothing can invalidate it." }
+            check(!source.isClosed) { "${source.key} is closed, so it will never invalidate $key." }
+            require(!source.reaches(this)) { "Invalidating $key with ${source.key} would form a cycle." }
+            val link = Link(source, this, registry.listen(source, ::invalidateFor))
+            links += link
+            source.links += link
+        }
     }
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
-        links.forEach(SculkHandle::close)
-        links.clear()
+        synchronized(registry.links) {
+            for (link in links) {
+                val other = if (link.source === this) link.dependent else link.source
+                other.links -= link
+                link.subscription.close()
+            }
+            links.clear()
+        }
         values.close()
         registry.unregister(this)
     }
@@ -93,7 +104,7 @@ public sealed class SculkPlaceholder<T : Any>(
     internal abstract val values: ValueStore<*, T>
 
     internal fun signal(change: PlaceholderChange) {
-        if (!isClosed) registry.signal(change)
+        if (!isClosed) registry.signal(this, change)
     }
 
     /**
@@ -112,7 +123,20 @@ public sealed class SculkPlaceholder<T : Any>(
         registry.report(IllegalStateException("<${key.tag}> failed to render and was left as written$heldBack.", failure))
     }
 
-    private fun reaches(other: SculkPlaceholder<*>): Boolean = this === other || sources.any { it.reaches(other) }
+    private fun reaches(other: SculkPlaceholder<*>): Boolean =
+        this === other || links.any { it.dependent === this && it.source.reaches(other) }
+
+    /** [dependent] is invalidated with [source] through [subscription]. */
+    private class Link(val source: SculkPlaceholder<*>, val dependent: SculkPlaceholder<*>, val subscription: SculkHandle)
+
+    /**
+     * What [read] gives for [arguments], as written and parsed. It gets a copy: the written ones become part of a kept
+     * value's key, and a caller may go on to change the list it passed.
+     */
+    internal inline fun <R> reading(arguments: List<String>, read: (written: List<String>, parsed: List<Any>) -> R): SculkResult<R> {
+        val written = if (arguments.isEmpty()) emptyList() else java.util.List.copyOf(arguments)
+        return parse(written).map { read(written, it) }
+    }
 
     /** The tag's [raw] arguments read against [arguments]; a missing, extra or invalid one is a failure naming it. */
     internal fun parse(raw: List<String>): SculkResult<List<Any>> {
@@ -158,7 +182,7 @@ public class GlobalPlaceholder<T : Any> internal constructor(
      * placeholder the last loaded value while a newer one loads. Invalid arguments are a failure.
      */
     public fun value(arguments: List<String> = emptyList()): SculkResult<T?> =
-        parse(arguments).map { values.read(Slot(null, null, arguments), PlaceholderContext(key, this.arguments, it)) }
+        reading(arguments) { written, parsed -> values.read(Slot(null, null, written), PlaceholderContext(key, this.arguments, parsed)) }
 
     override fun invalidate() {
         values.invalidate(null)
@@ -197,8 +221,9 @@ public class AudiencePlaceholder<T : Any> internal constructor(
     public val answersOffline: Boolean = offline
 
     /** The value for [audience] and [arguments] under the refresh policy, as [GlobalPlaceholder.value] describes. */
-    public fun value(audience: Audience, arguments: List<String> = emptyList()): SculkResult<T?> =
-        parse(arguments).map { values.read(Slot(identity(audience), null, arguments), AudienceContext(key, this.arguments, it, audience)) }
+    public fun value(audience: Audience, arguments: List<String> = emptyList()): SculkResult<T?> = reading(arguments) { written, parsed ->
+        values.read(Slot(identity(audience), null, written), AudienceContext(key, this.arguments, parsed, audience))
+    }
 
     /**
      * The value for the audience with [uniqueId], such as an offline player, whose [name] is known or
@@ -216,8 +241,8 @@ public class AudiencePlaceholder<T : Any> internal constructor(
             )
         }
         val audience = OfflineAudience(uniqueId, name)
-        return parse(arguments).map {
-            values.read(Slot(uniqueId, null, arguments), AudienceContext(key, this.arguments, it, audience, false))
+        return reading(arguments) { written, parsed ->
+            values.read(Slot(uniqueId, null, written), AudienceContext(key, this.arguments, parsed, audience, false))
         }
     }
 
@@ -233,7 +258,7 @@ public class AudiencePlaceholder<T : Any> internal constructor(
     public fun invalidate(uniqueId: UUID): Unit = invalidateSubject(uniqueId)
 
     private fun invalidateSubject(subject: Any) {
-        values.invalidate { it.subject == subject }
+        if (arguments.isEmpty()) values.invalidate(Slot(subject, null, emptyList())) else values.invalidate { it.subject == subject }
         signal(changeOf(subject))
     }
 
@@ -269,9 +294,10 @@ public class RelationalPlaceholder<T : Any> internal constructor(
         registry.store("Placeholder <${key.tag}>", refresh, source, relational = true) { signal(changeOf(it.subject, it.target)) }
 
     /** The value for [viewer] seeing [target] with [arguments], as [GlobalPlaceholder.value] describes. */
-    public fun value(viewer: Audience, target: Audience, arguments: List<String> = emptyList()): SculkResult<T?> = parse(arguments).map {
-        values.read(Slot(identity(viewer), identity(target), arguments), RelationalContext(key, this.arguments, it, viewer, target))
-    }
+    public fun value(viewer: Audience, target: Audience, arguments: List<String> = emptyList()): SculkResult<T?> =
+        reading(arguments) { written, parsed ->
+            values.read(Slot(identity(viewer), identity(target), written), RelationalContext(key, this.arguments, parsed, viewer, target))
+        }
 
     override fun invalidate() {
         values.invalidate(null)
@@ -282,7 +308,11 @@ public class RelationalPlaceholder<T : Any> internal constructor(
     public fun invalidate(viewer: Audience, target: Audience): Unit = invalidatePair(identity(viewer), identity(target))
 
     private fun invalidatePair(viewer: Any, target: Any) {
-        values.invalidate { it.subject == viewer && it.target == target }
+        if (arguments.isEmpty()) {
+            values.invalidate(Slot(viewer, target, emptyList()))
+        } else {
+            values.invalidate { it.subject == viewer && it.target == target }
+        }
         signal(changeOf(viewer, target))
     }
 

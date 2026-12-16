@@ -25,8 +25,10 @@ import studio.sculk.config.Range
 import studio.sculk.config.SculkConfig
 import studio.sculk.dialog.testing.FakeDialog
 import studio.sculk.getOrThrow
+import studio.sculk.inventory.MenuItemConfig
 import studio.sculk.item.item
 import java.nio.file.Path
+import kotlin.io.path.writeText
 
 @Serializable
 enum class PrizeKind { COMMAND, MESSAGE, ITEM }
@@ -56,6 +58,9 @@ data class RewardsFile(
     val tiers: List<Tier> = emptyList(),
     val broadcast: List<String> = listOf("Thanks for voting"),
 )
+
+@Serializable
+data class OnlyLines(val rewards: List<String> = emptyList())
 
 /** The chest editor's lists and maps: their screens, entries added, copied, moved and deleted, and the plugin's hooks. */
 class ListEditorTest {
@@ -315,11 +320,26 @@ class ListEditorTest {
         rewards.open("tiers")
         rewards.menu.click(ADD)
         assertEquals(EditorState().into("tiers").into("tiers[0]"), rewards.menu.state)
-        assertTrue(rewards.lore("tiers[0].name").any { it.startsWith("name: expected") || it.startsWith("expected") })
+        assertTrue(rewards.lore("tiers[0].name").any { it.startsWith("name: expected") }, rewards.lore("tiers[0].name").toString())
         rewards.menu.click(BACK)
         assertTrue(rewards.lore("tiers[0]").any { it.startsWith("name: expected") }, rewards.lore("tiers[0]").toString())
         rewards.menu.click(SAVE)
         assertTrue(rewards.messages.last().startsWith("Not saved: rewards.yml: tiers[0].name"), rewards.messages.last())
+    }
+
+    @Test
+    fun `what a save would refuse is said in the operator's words, with the setting and its values as plain text`() = runTest {
+        val words = ConfigAdminWords(problem = "<path> braucht <expected>, hat <found>")
+        val rewards = EditorHarness(rewards(), backgroundScope, ConfigAdminMenuConfig(words = words))
+        rewards.open("tiers")
+        rewards.menu.click(ADD)
+        val own = rewards.lore("tiers[0].name").single { " braucht " in it }
+        assertTrue(own.startsWith("name braucht text that is not blank, hat "), own)
+        rewards.menu.click(BACK)
+        assertEquals(own, rewards.lore("tiers[0]").single { " braucht " in it }, "the entry names the setting inside it")
+        rewards.menu.click(BACK)
+        val save = EditorHarness.render(rewards.menu.items.getValue(SAVE)).last()
+        assertTrue(save.startsWith("tiers[0].name braucht "), save)
     }
 
     @Test
@@ -363,6 +383,68 @@ class ListEditorTest {
     }
 
     @Test
+    fun `a look hook also dresses a section that holds its type, and the operator's own look goes first`() = runTest {
+        val hooks =
+            EntryLooks { look(PrizeIcon.serializer()) { EntryLook(item(Material.DIAMOND), listOf("${it.amount} x ${it.material}")) } }
+        val path = directory.resolve("rewards.yml")
+        path.writeText("wheel:\n  - name: diamonds\n    icon: { material: diamond, amount: 3 }\n")
+        val rewards = editor(hooks)
+        rewards.open("wheel")
+        rewards.open("wheel[0]")
+        assertEquals(Material.DIAMOND, rewards.menu.items.getValue(rewards.slotOf("wheel[0].icon")).type)
+        assertTrue("3 x diamond" in rewards.lore("wheel[0].icon"), "${rewards.lore("wheel[0].icon")}")
+
+        val look = ConfigAdminMenuConfig(sections = mapOf("wheel[0].icon" to MenuItemConfig(material = "item_frame")))
+        val restyled = EditorHarness(rewards.config, backgroundScope, look, hooks = hooks)
+        restyled.open("wheel")
+        restyled.open("wheel[0]")
+        assertEquals(Material.ITEM_FRAME, restyled.menu.items.getValue(restyled.slotOf("wheel[0].icon")).type)
+    }
+
+    @Test
+    fun `the operator's look for one entry goes before the plugin's, which still sums it up`() = runTest {
+        val hooks = EntryLooks { look(Prize.serializer()) { EntryLook(item(Material.DIAMOND), listOf("weighs ${it.weight}")) } }
+        val sections = mapOf("wheel[0]" to MenuItemConfig(material = "item_frame"), "sites.planet" to MenuItemConfig(material = "clock"))
+        val rewards = EditorHarness(rewards(), backgroundScope, ConfigAdminMenuConfig(sections = sections), hooks = hooks)
+        fun type(path: String) = rewards.menu.items.getValue(rewards.slotOf(path)).type
+        rewards.open("wheel")
+        assertEquals(listOf(Material.ITEM_FRAME, Material.DIAMOND), listOf(type("wheel[0]"), type("wheel[1]")))
+        assertEquals("weighs 10", rewards.lore("wheel[0]").first())
+        rewards.menu.click(BACK)
+        rewards.open("sites")
+        assertEquals(Material.CLOCK, type("sites.planet"))
+        assertEquals("weighs 3", rewards.lore("sites.planet").first())
+    }
+
+    @Test
+    fun `an editor can start inside an entry, with every list above it on the way back`() = runTest {
+        val rewards = editor()
+        assertEquals(EditorState().into("wheel").into("wheel[1]"), rewards.editor.startAt("wheel[1]"))
+        assertNull(rewards.editor.startAt("wheel[9]"))
+        assertNull(rewards.editor.startAt("broadcast[0]"), "a line of text does not open")
+    }
+
+    @Test
+    fun `a file holding only an empty list opens for its first entry, unless the filter refuses that entry`() = runTest {
+        val config = SculkConfig.load<OnlyLines>(directory.resolve("lines.yml")).getOrThrow()
+        val lines = EditorHarness(config, backgroundScope)
+        assertEquals(EditorState(), lines.editor.startAt(""))
+        assertEquals(EditorState().into("rewards"), lines.editor.startAt("rewards"))
+        lines.menu.click(lines.slotOf("rewards"))
+        lines.menu.click(ADD)
+        runCurrent()
+        assertNull(lines.prompts.texts.single().answer("diamond"))
+        runCurrent()
+        lines.menu.click(SAVE)
+        assertEquals(listOf("diamond"), config.value.rewards)
+
+        config.save(OnlyLines()).getOrThrow()
+        val refused = EditorHarness(config, backgroundScope, editable = { !it.path.startsWith("rewards[") })
+        assertNull(refused.editor.startAt(""), "the editor has nothing to show")
+        assertNull(refused.editor.startAt("rewards"))
+    }
+
+    @Test
     fun `a shift-click on a choice opens its choices, and picking one returns`() = runTest {
         val rewards = editor()
         rewards.open("wheel")
@@ -373,6 +455,29 @@ class ListEditorTest {
         rewards.menu.click(2)
         assertEquals(EditorState().into("wheel").into("wheel[0]"), rewards.menu.state)
         assertEquals("item (unsaved)", rewards.current("wheel[0].kind"))
+    }
+
+    @Test
+    fun `an emptied phrase or line leaves no line behind, in the list of choices, on an entry or on Save`() = runTest {
+        val looks = listOf(
+            ConfigAdminMenuConfig(words = ConfigAdminWords(choose = "", chosen = ""), lines = ConfigAdminLines(hint = "» <hint>")),
+            ConfigAdminMenuConfig(lines = ConfigAdminLines(hint = "", confirm = "", problem = "")),
+        )
+        looks.forEach { look ->
+            val rewards = EditorHarness(rewards(), backgroundScope, look)
+            rewards.open("wheel")
+            rewards.open("wheel[0]")
+            rewards.press("wheel[0].kind", ClickType.SHIFT_LEFT)
+            assertEquals(List(3) { emptyList<String>() }, (0..2).map { EditorHarness.render(rewards.menu.items.getValue(it)) })
+        }
+        val bare = EditorHarness(rewards(), backgroundScope, looks.last())
+        bare.open("wheel")
+        bare.press("wheel[0]", ClickType.DROP)
+        assertEquals(listOf("name: diamonds", "weight: 10", "kind: command"), bare.lore("wheel[0]"))
+        bare.menu.click(BACK)
+        bare.open("tiers")
+        bare.menu.click(ADD)
+        assertEquals(listOf("1 unsaved change(s)"), EditorHarness.render(bare.menu.items.getValue(SAVE)))
     }
 
     private companion object {

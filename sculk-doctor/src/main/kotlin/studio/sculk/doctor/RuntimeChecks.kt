@@ -3,6 +3,7 @@ package studio.sculk.doctor
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.diagnostics.DoctorCheck
 import studio.sculk.diagnostics.Finding
+import studio.sculk.diagnostics.FindingAudience
 import studio.sculk.diagnostics.Severity
 import studio.sculk.getOrNull
 import studio.sculk.runtime.PlatformInfo
@@ -172,7 +173,7 @@ public object RuntimeChecks {
                                 "SD102",
                                 Severity.INFO,
                                 "$label $minecraft build $build is older than build ${anchor.build}, the one Sculk was tested on.",
-                                "Update to build ${anchor.build} or newer; backports land mid-line (COMPATIBILITY.md).",
+                                "Update $label to build ${anchor.build} or newer.",
                                 kind = "older-build",
                             ),
                         )
@@ -185,7 +186,7 @@ public object RuntimeChecks {
                         "SD102",
                         Severity.ERROR,
                         "${facts.plugin.name} declares api-version $declared, newer than the server's $minecraft.",
-                        "Update the server to $declared or newer, or lower the plugin's api-version.",
+                        "Update the server to $declared or newer, or install a compatible plugin release.",
                         subject = facts.plugin.name,
                         kind = "api-version-too-new",
                     ),
@@ -220,7 +221,7 @@ public object RuntimeChecks {
                 "SD103",
                 Severity.ERROR,
                 "${facts.server.brand} is regionized, but ${facts.plugin.name} does not set folia-supported.",
-                "Set folia-supported: true in the plugin's metadata once its world access follows THREADING.md, or run it on Paper.",
+                "Install a version of ${facts.plugin.name} that supports ${facts.server.brand}, or run it on Paper.",
                 subject = facts.plugin.name,
             ),
         )
@@ -251,6 +252,7 @@ public object RuntimeChecks {
             "Plugins on this server expose unrelocated $library at different versions: $listing.",
             "Relocate $library when shading (packaging SHADE does), or align the plugins on one version.",
             subject = library,
+            audience = FindingAudience.DEVELOPER,
         )
     }
 
@@ -273,6 +275,7 @@ public object RuntimeChecks {
                 "${facts.plugin.name} carries Sculk modules from ${versions.size} releases ($listing).",
                 "Import sculk-bom (or apply the Sculk Gradle plugin) so every module resolves to $core.",
                 subject = facts.plugin.name,
+                audience = FindingAudience.DEVELOPER,
             ),
         )
     }
@@ -300,9 +303,11 @@ public object RuntimeChecks {
             "${facts.plugin.name} uses packet features, but no backend plugin is enabled (${shaded.joinToString {
                 it.plugins.first()
             }})." to
-                "Install ${primary.plugins.first()} $tested or newer, and list it under softdepend."
+                "Install ${primary.plugins.first()} $tested or newer."
         }
-        listOf(Finding("SD106", severity, message, fix, kind = if (shaded.isEmpty()) "no-backend-module" else "no-backend-plugin"))
+        val kind = if (shaded.isEmpty()) "no-backend-module" else "no-backend-plugin"
+        val audience = if (shaded.isEmpty()) FindingAudience.DEVELOPER else FindingAudience.SERVER_OWNER
+        listOf(Finding("SD106", severity, message, fix, kind = kind, audience = audience))
     }
 
     /**
@@ -326,6 +331,7 @@ public object RuntimeChecks {
                         "Shade $module into the plugin; integrations cannot be loaded by the server's library loader.",
                         subject = module,
                         kind = "module-missing",
+                        audience = FindingAudience.DEVELOPER,
                     ),
                 )
             }
@@ -452,6 +458,7 @@ public object RuntimeChecks {
                 "The server logged: ${Redactor.default.text(line)}",
                 "Move off the API the warning names, or set an api-version the server accepts.",
                 kind = "logged",
+                audience = FindingAudience.DEVELOPER,
             )
         }
         val rest = lines.size - shown.size
@@ -464,6 +471,7 @@ public object RuntimeChecks {
                 "The server logged $rest more such lines.",
                 "Read logs/latest.log for every line.",
                 kind = "logged-more",
+                audience = FindingAudience.DEVELOPER,
             )
         }
     }

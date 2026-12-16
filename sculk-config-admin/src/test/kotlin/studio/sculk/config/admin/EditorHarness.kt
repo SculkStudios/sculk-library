@@ -3,6 +3,7 @@
 package studio.sculk.config.admin
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import net.kyori.adventure.text.ComponentLike
@@ -20,6 +21,7 @@ import studio.sculk.config.NotBlank
 import studio.sculk.config.Range
 import studio.sculk.getOrThrow
 import studio.sculk.inventory.MenuClick
+import studio.sculk.inventory.MenuLeaveReason
 import studio.sculk.inventory.MenuSpec
 import studio.sculk.inventory.testing.FakeMenu
 import studio.sculk.item.ItemSpec
@@ -117,19 +119,30 @@ internal class EditorHarness<T : Any>(
         { work, _ -> if (holdSaves) held += work else work() },
         "Shop",
         chat,
+        editable,
+        look.words,
     )
+
+    // While set, no question starts, as when the plugin is disabling; the last one that did is [asked].
+    var refusing = false
+    var asked: Job? = null
 
     private val host = object : EditorHost {
         override val textCapacity: Int = TextQuestion.MAX_LENGTH
 
         override suspend fun ask(player: Player, question: TextQuestion): Answer<String> = prompts.text(player, question)
 
-        override fun launch(click: MenuClick<EditorState>, block: suspend () -> Unit) {
-            scope.launch { block() }
+        override fun launch(click: MenuClick<EditorState>, block: suspend () -> Unit): Job {
+            check(!refusing) { "the plugin is shutting down" }
+            return scope.launch { block() }.also { asked = it }
         }
 
         override fun reopen(player: Player, spec: MenuSpec<EditorState>, state: EditorState) {
             reopened += state
+            // A window the question left open closes as the next one opens; [menu] stands for either.
+            if (!menu.isOpen) return
+            FakeMenu(spec, state, player).leave(MenuLeaveReason.REPLACED)
+            menu.tick(REDRAW)
         }
 
         override fun cursor(player: Player): ItemStack? = cursor
@@ -151,7 +164,7 @@ internal class EditorHarness<T : Any>(
 
     val editor = ChestEditor(config, config.path.fileName.toString(), lenient(look), Text.DEFAULT, editable, saves, host, hooks, chat)
 
-    val menu = FakeMenu(editor.spec, EditorState(), player)
+    val menu: FakeMenu<EditorState> = FakeMenu(editor.spec, EditorState(), player)
 
     /** The editor's session, as [ConfigAdmin.openSessions] lists it; a redraw it asks for counts in [redraws]. */
     val session = ConfigAdminSession(player, config, editor).also {
@@ -174,6 +187,7 @@ internal class EditorHarness<T : Any>(
     fun shown(): List<String> = menu.items.toSortedMap().values.mapNotNull { it.values["path"] }
 
     companion object {
+        private const val REDRAW = 20
         const val NODE = "shop.admin.config"
         val ID: UUID = UUID.randomUUID()
 

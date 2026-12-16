@@ -116,18 +116,16 @@ public class DoctorMojo extends AbstractSculkMojo {
     }
 
     private File pluginJar() throws MojoFailureException {
-        if (pluginJar != null) {
-            return pluginJar;
+        File selected = pluginJar;
+        if (selected == null) {
+            File artifact = project.getArtifact() == null ? null : project.getArtifact().getFile();
+            selected = artifact != null && artifact.isFile() ? artifact
+                : new File(project.getBuild().getDirectory(), project.getBuild().getFinalName() + ".jar");
         }
-        File artifact = project.getArtifact() == null ? null : project.getArtifact().getFile();
-        if (artifact != null && artifact.isFile()) {
-            return artifact;
+        if (!selected.isFile()) {
+            throw new MojoFailureException("There is no plugin jar at " + selected.getAbsolutePath() + "; run the doctor goal after package.");
         }
-        File built = new File(project.getBuild().getDirectory(), project.getBuild().getFinalName() + ".jar");
-        if (!built.isFile()) {
-            throw new MojoFailureException("There is no plugin jar at " + built + "; run the doctor goal after package, as it is by default.");
-        }
-        return built;
+        return selected;
     }
 
     // Only the entry names are needed to tell whether a component went into the plugin jar.

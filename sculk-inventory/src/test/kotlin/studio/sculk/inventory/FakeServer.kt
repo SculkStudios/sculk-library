@@ -56,6 +56,9 @@ internal class FakeServer : AutoCloseable {
     /** Whether the plugin is disabling, when Folia refuses its tasks. */
     @Volatile var refusing = false
 
+    /** Whether the server fails to create an inventory, as a title it cannot show makes it. */
+    var uncreatable = false
+
     val logged = mutableListOf<String>()
 
     /** Items dropped into the world, in order. */
@@ -351,7 +354,12 @@ internal class FakeServer : AutoCloseable {
     private class Task(val owner: FakePlayer?, val run: () -> Unit, val retired: Runnable?)
 
     /** An inventory that holds its slots; [holder] is what a menu reads back. Paper's InventoryType cannot load here, so it has none. */
-    class FakeInventory(var holder: InventoryHolder?, val size: Int, kind: Class<out Inventory> = Inventory::class.java) {
+    class FakeInventory(
+        var holder: InventoryHolder?,
+        val size: Int,
+        kind: Class<out Inventory> = Inventory::class.java,
+        val title: Component? = null,
+    ) {
         val slots = HashMap<Int, ItemStack?>()
         var writes = 0
 
@@ -402,9 +410,12 @@ internal class FakeServer : AutoCloseable {
                     "getRegionScheduler" -> now().regions
 
                     "createInventory" -> {
+                        check(!now().uncreatable) { "the inventory cannot be created" }
                         val holder = args[0] as InventoryHolder?
                         // Paper's InventoryType needs the server's registries, so only chest menus are modelled.
-                        FakeInventory(holder, args[1] as Int).also { now().inventories += it }.inventory
+                        val created = FakeInventory(holder, args[1] as Int, title = args.getOrNull(2) as? Component)
+                        now().inventories += created
+                        created.inventory
                     }
 
                     else -> null

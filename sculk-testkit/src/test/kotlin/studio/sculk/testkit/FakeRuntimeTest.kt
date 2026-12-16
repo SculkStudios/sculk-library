@@ -1,11 +1,16 @@
 package studio.sculk.testkit
 
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import studio.sculk.capability.Capability
 import studio.sculk.capability.CapabilityKey
+import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.SculkExecutor
+import studio.sculk.execution.withAsync
 import studio.sculk.execution.withEntity
 import studio.sculk.lifecycle.LifecyclePhase
 import studio.sculk.runtime.SculkModule
@@ -72,6 +77,24 @@ class FakeRuntimeTest {
     }
 
     @Test
+    fun `a class missing while a runtime closes is logged and every later step still runs`() {
+        val runtime = FakeRuntime(name = "Shop")
+        runtime.start()
+        runtime.lifecycle.on(LifecyclePhase.STOPPING) { throw NoClassDefFoundError("shop/Farewell") }
+        runtime.scope.resources.onClose { throw NoClassDefFoundError("shop/Store") }
+        runtime.close()
+        assertEquals(
+            listOf("Running Shop's shutdown actions failed; shutdown continued.", "Closing Shop's resources failed; shutdown continued."),
+            runtime.logged.errors.map { it.message },
+        )
+        val late = object : SculkExecutor.Work {
+            override fun run() = Unit
+        }
+        assertThrows<IllegalStateException>("the executor has shut down") { runtime.executor.schedule(ExecutionContext.Global, 1, late) }
+        assertEquals(LifecyclePhase.STOPPED, runtime.lifecycle.phase)
+    }
+
+    @Test
     fun `stopping a runtime whose start failed runs its shutdown actions but none of its startup actions`() {
         val runtime = FakeRuntime()
         val seen = mutableListOf<String>()
@@ -109,6 +132,58 @@ class FakeRuntimeTest {
         broken = false
         runtime.install(module)
         assertTrue("flaky" in runtime.diagnostics().render())
+    }
+
+    @Test
+    fun `closing retires pending work once, never runs it and refuses more`() {
+        val runtime = FakeRuntime()
+        runtime.start()
+        var runs = 0
+        var retirements = 0
+        val work = object : SculkExecutor.Work {
+            override fun run() {
+                runs++
+            }
+
+            override fun retired() {
+                retirements++
+            }
+        }
+        runtime.executor.schedule(ExecutionContext.Global, 1, work)
+        runtime.close()
+        runtime.executor.tick(3)
+        assertEquals(listOf(0, 1), listOf(runs, retirements))
+        assertThrows<IllegalStateException> { runtime.executor.schedule(ExecutionContext.Global, 1, work) }
+        assertEquals(listOf(0, 1), listOf(runs, retirements))
+    }
+
+    @Test
+    fun `proxy work owns both proxy contexts, so switching between them takes no tick`() {
+        val runtime = FakeRuntime(platform = FakeRuntime.velocity())
+        val executor = runtime.executor
+        for (start in listOf(ExecutionContext.Proxy, ExecutionContext.Async)) {
+            val ticks = executor.run {
+                withContext(runtime.scope.execution.dispatcher(start)) {
+                    assertTrue(executor.owns(ExecutionContext.Proxy) && executor.owns(ExecutionContext.Async))
+                    assertFalse(executor.owns(ExecutionContext.Global))
+                    val before = executor.currentTick
+                    withAsync { }
+                    withContext(runtime.scope.execution.dispatcher(ExecutionContext.Proxy)) { }
+                    executor.currentTick - before
+                }
+            }
+            assertEquals(0L, ticks, "from $start")
+        }
+        assertFalse(executor.owns(ExecutionContext.Proxy), "nothing is owned outside a tick")
+    }
+
+    @Test
+    fun `a server's main thread does not own a context its platform lacks`() {
+        for (model in listOf(FakeExecutor.ThreadModel.SINGLE_THREAD, FakeExecutor.ThreadModel.REGIONIZED)) {
+            val executor = FakeExecutor(model)
+            assertFalse(executor.supports(ExecutionContext.Proxy))
+            assertFalse(executor.run { executor.owns(ExecutionContext.Proxy) }, "$model")
+        }
     }
 
     @Test

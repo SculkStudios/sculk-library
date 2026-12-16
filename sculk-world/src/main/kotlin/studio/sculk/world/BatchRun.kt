@@ -2,12 +2,14 @@ package studio.sculk.world
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.bukkit.block.data.BlockData
 import studio.sculk.ResourceScope
@@ -31,6 +33,9 @@ internal interface ChunkAccess {
 
     /** One above the highest block y. */
     val maxY: Int
+
+    /** Throws [IllegalStateException] once the world the batch began in was unloaded; any thread. */
+    fun requireLoaded()
 
     /** Starts loading a chunk without waiting for it; any thread. */
     fun prefetch(chunk: ChunkPosition)
@@ -58,10 +63,10 @@ internal class BatchRun private constructor(
     private val access: ChunkAccess,
     private val edits: BlockEdits,
     private val options: BatchOptions,
-    private val parts: List<List<ChunkPosition>>,
-    private val byChunk: Map<ChunkPosition, IntArray>,
+    private val regionShift: Int?,
+    private val planned: Plan?,
 ) : BlockBatch {
-    private val state = MutableStateFlow(BatchProgress(0, edits.volume, 0, parts.size))
+    private val state = MutableStateFlow(BatchProgress(0, edits.volume, 0, planned?.parts?.size ?: 0))
     private val outcome = CompletableDeferred<SculkResult<BatchProgress>>()
     private val closed = AtomicBoolean()
 
@@ -79,7 +84,12 @@ internal class BatchRun private constructor(
     private fun start(scope: SculkScope, owner: ResourceScope) {
         val started = scope.launch {
             val result: SculkResult<BatchProgress> = SculkResult.catching("edit blocks in ${access.world}") {
-                runParts(scope)
+                // The scope's own context is a tick thread.
+                val plan = planned ?: withContext(scope.execution.dispatcher(ExecutionContext.Async)) {
+                    plan(edits, regionShift) { ensureActive() }
+                }
+                state.update { it.copy(parts = plan.parts.size) }
+                runParts(scope.execution, plan)
                 state.value
             }
             outcome.complete(result)
@@ -93,22 +103,29 @@ internal class BatchRun private constructor(
         }
     }
 
-    private suspend fun runParts(scope: SculkScope) = coroutineScope {
-        val execution = scope.execution
-        parts.forEach { chunks -> launch { runPart(execution, chunks) } }
+    // Awaited rather than only joined: a part whose region refused it is cancelled, which a scope counts as done.
+    private suspend fun runParts(execution: SculkExecution, plan: Plan) = coroutineScope {
+        try {
+            plan.parts.map { chunks -> async { runPart(execution, plan, chunks) } }.awaitAll()
+        } catch (lost: CancellationException) {
+            ensureActive()
+            throw IllegalStateException("The server stopped running part of the batch, as when its world is unloaded.", lost)
+        }
     }
 
-    private suspend fun runPart(execution: SculkExecution, chunks: List<ChunkPosition>) {
+    private suspend fun runPart(execution: SculkExecution, plan: Plan, chunks: List<ChunkPosition>) {
         val budget = Budget(options.blocksPerTick)
+        access.requireLoaded()
         chunks.take(LOOKAHEAD).forEach(access::prefetch)
         chunks.forEachIndexed { index, chunk ->
+            access.requireLoaded()
             chunks.getOrNull(index + LOOKAHEAD)?.let(access::prefetch)
             access.load(chunk)
             val region = ExecutionContext.Region(access.world, chunk.x, chunk.z)
             withContext(execution.dispatcher(region)) {
                 access.hold(chunk)
                 try {
-                    writeChunk(chunk, budget)
+                    writeChunk(chunk, plan.byChunk[chunk] ?: IntArray(0), budget)
                 } finally {
                     access.release(chunk)
                 }
@@ -119,8 +136,7 @@ internal class BatchRun private constructor(
 
     // Runs on the chunk's owner; delayTicks resumes through the same region dispatcher, so every
     // slice is written by whichever region owns the chunk at that tick.
-    private suspend fun writeChunk(chunk: ChunkPosition, budget: Budget) {
-        val operations = byChunk[chunk] ?: return
+    private suspend fun writeChunk(chunk: ChunkPosition, operations: IntArray, budget: Budget): Unit = try {
         val minX = chunk.x shl 4
         val minZ = chunk.z shl 4
         for (index in operations) {
@@ -132,6 +148,7 @@ internal class BatchRun private constructor(
                         if (budget.left == 0) {
                             flush(budget)
                             delayTicks(1)
+                            access.requireLoaded()
                             budget.left = options.blocksPerTick
                         }
                         access.place(x, y, z, operation.block, options.physics, operation.entity)
@@ -141,6 +158,7 @@ internal class BatchRun private constructor(
                 }
             }
         }
+    } finally {
         flush(budget)
     }
 
@@ -155,9 +173,18 @@ internal class BatchRun private constructor(
         var written = 0L
     }
 
+    /** The chunks of each part, and for each chunk the indices of the operations touching it, in order. */
+    private class Plan(val parts: List<List<ChunkPosition>>, val byChunk: Map<ChunkPosition, IntArray>)
+
     companion object {
         /** Chunks a part asks the server to load ahead of the one it is writing. */
         private const val LOOKAHEAD = 4
+
+        /** The most chunks, counted once per edit, split on the calling thread, often a tick's; a larger batch is split off it. */
+        internal const val MAX_PLANNED_BY_CALLER = 1024L
+
+        // Bounds both the number of chunk keys and the total number of operation indices in the plan.
+        private const val MAX_CHUNK_VISITS = 262_144L
 
         /**
          * Validates [edits] against [access]'s height, partitions them and starts them in [scope], owned
@@ -180,31 +207,71 @@ internal class BatchRun private constructor(
                     "${bounds.minY} to ${bounds.maxY}",
                 )
             }
-            val byChunk = chunksOf(edits)
-            val parts = partition(byChunk.keys, regionShift)
-            val run = BatchRun(access, edits, options, parts, byChunk)
+            var visits = 0L
+            for (operation in edits.operations) {
+                val chunks = ChunkArea.under(operation.box).size
+                if (chunks > MAX_CHUNK_VISITS - visits) {
+                    return SculkFailure.InvalidInput(
+                        "block edits in ${access.world}",
+                        "at most $MAX_CHUNK_VISITS chunk visits, counting each edit separately",
+                        "at least ${visits + chunks}",
+                        "Split the edits into smaller batches.",
+                    )
+                }
+                visits += chunks
+            }
+            val planned = if (visits <= MAX_PLANNED_BY_CALLER) plan(edits, regionShift) {} else null
+            val run = BatchRun(access, edits, options, regionShift, planned)
             run.start(scope, owner)
             return SculkResult.success(run)
         }
 
-        /** For each chunk an edit touches, the indices of the operations touching it, in order. */
-        private fun chunksOf(edits: BlockEdits): Map<ChunkPosition, IntArray> {
+        private fun plan(edits: BlockEdits, regionShift: Int?, checkpoint: () -> Unit): Plan {
+            val lists = groupByChunk(edits, checkpoint)
+            val parts = partition(lists.keys, regionShift, checkpoint)
+            checkpoint()
+            val byChunk = lists.mapValues { (_, indices) ->
+                checkpoint()
+                indices.toIntArray()
+            }
+            return Plan(parts, byChunk)
+        }
+
+        internal fun groupByChunk(edits: BlockEdits, checkpoint: () -> Unit): Map<ChunkPosition, List<Int>> {
             val lists = LinkedHashMap<ChunkPosition, MutableList<Int>>()
             edits.operations.forEachIndexed { index, operation ->
                 val area = ChunkArea.under(operation.box)
                 for (z in area.minZ..area.maxZ) {
-                    for (x in area.minX..area.maxX) lists.getOrPut(ChunkPosition(x, z)) { ArrayList(2) } += index
+                    for (x in area.minX..area.maxX) {
+                        checkpoint()
+                        lists.getOrPut(ChunkPosition(x, z)) { ArrayList(2) } += index
+                    }
                 }
             }
-            return lists.mapValues { (_, indices) -> indices.toIntArray() }
+            return lists
         }
 
         /** Chunks grouped by section at [shift], or all in one part; each part ordered for locality. */
-        internal fun partition(chunks: Collection<ChunkPosition>, shift: Int?): List<List<ChunkPosition>> {
-            val ordered = chunks.sortedWith(compareBy<ChunkPosition>({ it.z }, { it.x }))
-            if (ordered.isEmpty()) return emptyList()
-            if (shift == null) return listOf(ordered.sortedWith(compareBy({ it.z shr SECTION_ORDER }, { it.x shr SECTION_ORDER })))
-            return ordered.groupBy { SectionPosition.ofChunk(it.x, it.z, shift) }.values.toList()
+        internal fun partition(chunks: Collection<ChunkPosition>, shift: Int?, checkpoint: () -> Unit = {}): List<List<ChunkPosition>> {
+            checkpoint()
+            if (chunks.isEmpty()) return emptyList()
+            val rows = compareBy<ChunkPosition>({ it.z }, { it.x })
+            val order = if (shift == null) {
+                compareBy<ChunkPosition>({ it.z shr SECTION_ORDER }, { it.x shr SECTION_ORDER }).then(rows)
+            } else {
+                rows
+            }
+            var comparisons = 0
+            val ordered = chunks.sortedWith { a, b ->
+                if (++comparisons % 1024 == 0) checkpoint()
+                order.compare(a, b)
+            }
+            checkpoint()
+            if (shift == null) return listOf(ordered)
+            return ordered.groupBy {
+                checkpoint()
+                SectionPosition.ofChunk(it.x, it.z, shift)
+            }.values.toList()
         }
 
         // Paper has no regions; ordering its single part by 16-chunk squares keeps nearby chunks together.

@@ -48,7 +48,8 @@ chat.prefetch { id -> mapOf("rank" to ranks.load(id)) }
 - Placeholders: `<sender>` (display name), `<sender_name>`, `<message>`, `<channel>`, the sender's
   values in `chat.values`, and a channel's own `ChatValues`.
 - A format can differ per viewer: `ChatFormat { sender, viewer -> if (viewer?.hasPermission("staff") == true) staffTemplate else template }`.
-  `viewer` is null for the console.
+  `viewer` is null for the console. Each render reads the template and channel values once and uses
+  that snapshot for both the cache key and the displayed text.
 - To let some players style their messages, give `ChatSettings(formatting = Permission("chat.color"))`.
   They get colours, decorations and reset (gradient and rainbow on request through `allowedTags`);
   click, hover, insertion, selector, NBT and score tags stay literal for everyone.
@@ -56,7 +57,8 @@ chat.prefetch { id -> mapOf("rank" to ranks.load(id)) }
 <Aside type="caution">
 Formats, filters, recipients and mute checks run on Paper's chat thread, off the main thread and on
 Folia off every region thread. Never call a database or touch the world there: load into
-`chat.values` with `prefetch` or from your own cache.
+`chat.values` with `prefetch` or from your own cache. A prefetch result belongs to the login that
+started it. If the player leaves and rejoins, the old result is discarded.
 </Aside>
 
 ## Channels
@@ -121,9 +123,9 @@ chat.onFlag { flagged -> staffLog.add(flagged) }
 
 - Filters run in `order`, each seeing the text as earlier ones left it. `Block` stops the message
   and tells the sender the reason (as a value, in `ChatSettings.blocked`); `Rewrite` changes it for
-  everyone; `Flag` lets it through and reports it to `onFlag`. A filter that throws blocks the
-  message and is logged: filters fail closed. A filter slower than `ChatSettings.slowFilter` is
-  logged by name.
+  everyone; `Flag` lets it through and reports it to `onFlag`. A filter or a mute check that throws
+  blocks the message and is logged: both fail closed. A filter slower than `ChatSettings.slowFilter`
+  is logged by name.
 - `antiSpam` blocks bursts and repeats, lower-cases shouting and cuts character floods. `links`
   masks or blocks URLs, `name.tld` hosts and IPv4 addresses; spelled-out evasions are not caught.
 - Messages are bounded before any filter runs: `maxLength` (256, the client's own limit, up to

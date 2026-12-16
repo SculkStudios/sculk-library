@@ -141,7 +141,6 @@ public class EmbeddedPackHost private constructor(private val settings: PackHost
         if (server?.isClosed != false) return SculkFailure.Closed("The embedded pack host")
         val sha1 = Sha1.of(bytes)
         val hosted = HostedPack(packName, URI.create("${publicUrl.toString().trimEnd('/')}/packs/$sha1.zip"), sha1, bytes.size.toLong())
-        val served = Served(hosted, WebBody.Bytes.of(bytes))
         synchronized(this) {
             if (!byName.containsKey(packName) && byName.size >= settings.maxPacks) {
                 return SculkFailure.InvalidInput(
@@ -161,6 +160,7 @@ public class EmbeddedPackHost private constructor(private val settings: PackHost
                     "Unpublish packs no longer offered, or raise maxTotalBytes if the server has the memory.",
                 )
             }
+            val served = Served(hosted, bySha1[sha1.hex]?.body ?: WebBody.Bytes.of(bytes))
             byName.put(packName, served)?.let { old ->
                 if (byName.values.none { it.hosted.sha1 == old.hosted.sha1 }) bySha1.remove(old.hosted.sha1.hex)
             }

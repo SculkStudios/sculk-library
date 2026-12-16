@@ -16,9 +16,8 @@ import studio.sculk.dialog.dialog
  * in as the form showed it, so a setting the form shows by index is never saved onto an entry a change moved there.
  */
 internal class DialogEditor(private val file: ConfigFile<*>, editable: (ConfigField) -> Boolean, private val saves: Saves) {
-    // Read before the fields: a change between the two reads then refuses the save instead of guarding a list never shown.
-    private val held = file.collections()
-    private val fields = file.fields().filter(editable)
+    private val shown = file.preview(emptyList(), editable)
+    private val fields = shown.fields.values.toList()
 
     /** The form under [title], a trusted template. */
     fun spec(title: String): DialogSpec = dialog("<primary>$title") {
@@ -30,7 +29,7 @@ internal class DialogEditor(private val file: ConfigFile<*>, editable: (ConfigFi
         fields.forEachIndexed { index, field -> if (inDialog(field)) input(input(field, key(index))) }
         button("Save") { answer ->
             val changes = changes(answer)
-            saves.save(answer.player, file, changes, guardsOf(held, changes.keys).values.toList())
+            saves.save(answer.player, file, changes, guardsOf(shown.held, changes.keys).values.toList())
         }
         button("Cancel")
     }
@@ -38,12 +37,13 @@ internal class DialogEditor(private val file: ConfigFile<*>, editable: (ConfigFi
     private fun input(field: ConfigField, key: String): DialogInput {
         val label = field.path + if (field.secret) " (leave empty to keep)" else ""
         return when (field.kind) {
-            ConfigField.Kind.TOGGLE -> DialogInput.Toggle(key, label, field.current == "true")
-
-            ConfigField.Kind.CHOICE -> {
-                val initial = field.current.takeIf { it in field.choices }
-                DialogInput.Choice(key, label, field.choices.map { it to it }, initial)
+            ConfigField.Kind.TOGGLE -> if (field.current in SWITCH) {
+                DialogInput.Toggle(key, label, field.current == "true")
+            } else {
+                choice(key, label, SWITCH, field.current)
             }
+
+            ConfigField.Kind.CHOICE -> choice(key, label, field.choices, field.current)
 
             ConfigField.Kind.WHOLE, ConfigField.Kind.DECIMAL -> {
                 val range = sliderRange(field)
@@ -66,6 +66,13 @@ internal class DialogEditor(private val file: ConfigFile<*>, editable: (ConfigFi
         }
     }
 
+    // A client answers a choice with its first option until the player picks, so a setting that holds none of them, as one
+    // that is null does, offers what it holds first: untouched, it stays.
+    private fun choice(key: String, label: String, choices: List<String>, current: String): DialogInput {
+        val unset = if (current in choices) emptyList() else listOf(current to if (current == "null") "not set" else current)
+        return DialogInput.Choice(key, label, unset + choices.map { it to it }, current)
+    }
+
     private fun textInput(key: String, label: String, initial: String): DialogInput =
         DialogInput.Text(key, label, initial, maxLength = checkNotNull(textLimit(initial)) { "$key is too long for a dialog." })
 
@@ -78,7 +85,7 @@ internal class DialogEditor(private val file: ConfigFile<*>, editable: (ConfigFi
             if (!inDialog(field)) return@forEachIndexed
             val key = key(index)
             val value = when (field.kind) {
-                ConfigField.Kind.TOGGLE -> answer.toggle(key)?.toString()
+                ConfigField.Kind.TOGGLE -> if (field.current in SWITCH) answer.toggle(key)?.toString() else answer.choice(key)
                 ConfigField.Kind.CHOICE -> answer.choice(key)
                 ConfigField.Kind.WHOLE, ConfigField.Kind.DECIMAL -> numberAnswer(field, answer, key)
                 ConfigField.Kind.TEXT -> answer.text(key)?.takeUnless { field.secret && it.isEmpty() }
@@ -92,8 +99,16 @@ internal class DialogEditor(private val file: ConfigFile<*>, editable: (ConfigFi
         return answer.number(key)?.let { editedNumber(field.kind, field.current, it) }
     }
 
-    /** The field's bounds when a slider can edit it exactly, otherwise null and it is edited as text. */
-    private fun sliderRange(field: ConfigField): ClosedFloatingPointRange<Double>? = field.range?.takeIf { slides(field.kind, it) }
+    /**
+     * The field's bounds when a slider can edit it exactly, otherwise null and it is edited as text: a slider always holds
+     * a number, so it would give one to a setting that is null.
+     */
+    private fun sliderRange(field: ConfigField): ClosedFloatingPointRange<Double>? =
+        field.range?.takeIf { field.current.toFloatOrNull() != null && slides(field.kind, it) }
 
     private fun key(index: Int): String = "f$index"
+
+    private companion object {
+        val SWITCH = listOf("true", "false")
+    }
 }

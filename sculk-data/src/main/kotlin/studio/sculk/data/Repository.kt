@@ -10,6 +10,10 @@ import kotlin.reflect.KProperty1
  * Rows of one table as values of [T], keyed by [K]. Every value is bound as a statement parameter;
  * nothing a caller passes becomes SQL text.
  *
+ * Text columns Sculk creates distinguish case and trailing spaces and sort by code point. On an
+ * existing table, text equality, grouping and [Field.countDistinct] follow each column's collation.
+ * On MySQL and MariaDB that collation also governs ordering and pattern matching.
+ *
  * Every function suspends from any context and resumes in the caller's (see [Database]). Inside
  * [Database.transaction] it joins the transaction; outside it commits on its own, and a batch
  * commits all of its rows or none. A write outside a transaction that has started runs to the end
@@ -58,7 +62,7 @@ public interface Repository<T : Any, K : Any> {
 
     /**
      * Every row whose [property] equals [value], in no particular order; a null [value] matches rows
-     * where it is null. Text compares exactly, case and trailing spaces included, on every engine.
+     * where it is null. Text equality follows the column's collation.
      *
      * Throws [IllegalArgumentException] when the entity has no [property] or [serializer] does not
      * store as that property's [ColumnType].
@@ -89,9 +93,9 @@ public interface Repository<T : Any, K : Any> {
     /**
      * One row per group [aggregation] makes of the rows it matches, holding the group's grouped values
      * and each aggregate, in its order; without [Aggregation.groupBy], exactly one row over all of them,
-     * where a count or sum of no rows is zero and a min or max is null. Grouped text groups by exact
-     * value, case and trailing spaces included, and min and max compare text by code point, on every
-     * engine. One statement, so the values are consistent with each other.
+     * where a count or sum of no rows is zero and a min or max is null. Grouping and distinct counts
+     * use the same text equality as [findBy]. Min and max use the repository's text order.
+     * One statement, so the values are consistent with each other.
      *
      * Throws [IllegalArgumentException] when [aggregation] names a property the entity does not have,
      * compares one with a value of another storage type, or sorts by what it neither groups by nor

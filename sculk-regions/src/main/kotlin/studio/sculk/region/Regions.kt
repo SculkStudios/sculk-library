@@ -9,12 +9,8 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
-import org.bukkit.event.player.PlayerChangedWorldEvent
 import org.bukkit.event.player.PlayerJoinEvent
-import org.bukkit.event.player.PlayerMoveEvent
 import org.bukkit.event.player.PlayerQuitEvent
-import org.bukkit.event.player.PlayerRespawnEvent
-import org.bukkit.event.player.PlayerTeleportEvent
 import org.bukkit.event.vehicle.VehicleMoveEvent
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.event.SculkEvents
@@ -45,8 +41,9 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * `listen` handlers run on the player's thread while the move is being decided, after other plugins
  * decided it at their usual priorities, and may refuse a move or a teleport; `observe` handlers start
- * on the player's thread once the crossing has happened. Thread-safe: every member may be called from
- * any thread.
+ * on the player's thread once the crossing has happened, never for a move another plugin refused later.
+ * A teleport another plugin sends elsewhere after a `listen` handler allowed it is asked about again.
+ * Thread-safe: every member may be called from any thread.
  */
 @SculkExperimental
 public interface Regions {
@@ -86,20 +83,6 @@ internal class PaperRegions(private val runtime: PaperRuntime) : Regions {
     private val worldKeys = ConcurrentHashMap<UUID, WorldKey>()
 
     private val listener = object : Listener {
-        // HIGHEST: other plugins have decided the move, so a crossing is fired only for a move that will happen.
-        @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-        fun onMove(event: PlayerMoveEvent) {
-            val from = event.from
-            val to = event.to
-            if (from.blockX == to.blockX && from.blockY == to.blockY && from.blockZ == to.blockZ && from.world == to.world) return
-            if (!update(event.player, to, CrossingCause.MOVE)) event.isCancelled = true
-        }
-
-        @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-        fun onTeleport(event: PlayerTeleportEvent) {
-            if (!update(event.player, event.to, CrossingCause.TELEPORT)) event.isCancelled = true
-        }
-
         @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
         fun onVehicleMove(event: VehicleMoveEvent) {
             val from = event.from
@@ -114,27 +97,25 @@ internal class PaperRegions(private val runtime: PaperRuntime) : Regions {
         }
 
         @EventHandler(priority = EventPriority.MONITOR)
-        fun onRespawn(event: PlayerRespawnEvent) {
-            update(event.player, event.respawnLocation, CrossingCause.RESPAWN)
-        }
-
-        @EventHandler(priority = EventPriority.MONITOR)
-        fun onWorldChange(event: PlayerChangedWorldEvent) {
-            update(event.player, event.player.location, CrossingCause.WORLD_CHANGE)
-        }
-
-        @EventHandler(priority = EventPriority.MONITOR)
         fun onQuit(event: PlayerQuitEvent) {
             update(event.player, event.player.location, CrossingCause.QUIT)
         }
     }
 
+    private val moves = MoveListener(tracker, ::keyOf)
+
     private val unwatch = index.onChange(::reexamine)
 
     init {
         runtime.plugin.server.pluginManager.registerEvents(listener, runtime.plugin)
+        runtime.plugin.server.pluginManager.registerEvents(moves, runtime.plugin)
+        runtime.arrivals.follow(
+            scope.resources,
+            respawned = { player, to -> arrived(player, to, CrossingCause.RESPAWN) },
+        ) { player, _ -> arrived(player, player.location, CrossingCause.WORLD_CHANGE) }
         scope.resources.onClose {
             HandlerList.unregisterAll(listener)
+            HandlerList.unregisterAll(moves)
             unwatch()
             tracker.clear()
         }
@@ -148,6 +129,15 @@ internal class PaperRegions(private val runtime: PaperRuntime) : Regions {
     override fun at(location: Location): RegionSet {
         val world = location.world ?: return RegionSet.EMPTY
         return index.at(keyOf(world), location.x, location.y, location.z)
+    }
+
+    // Folia and Canvas are still placing the player, whom a handler could not teleport away; on the next tick it can.
+    private fun arrived(player: Player, to: Location, cause: CrossingCause) {
+        if (!runtime.platform.kind.isRegionized) {
+            update(player, to, cause)
+            return
+        }
+        runtime.ownerTasks.onEntity(player, delayTicks = 1) { if (player.isOnline) update(player, player.location, cause) }
     }
 
     private fun update(player: Player, to: Location, cause: CrossingCause): Boolean {

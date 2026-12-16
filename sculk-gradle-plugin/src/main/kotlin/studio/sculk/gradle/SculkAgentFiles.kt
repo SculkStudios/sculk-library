@@ -4,12 +4,31 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.Property
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.UntrackedTask
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.tooling.init.AgentFiles
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
+/** Every subproject updates the same root files, so only the first task for this build writes them. */
+internal abstract class AgentFileWriter : BuildService<BuildServiceParameters.None> {
+    private var version: String? = null
+
+    @Synchronized
+    fun claim(requested: String): Boolean {
+        val current = version
+        if (current != null && current != requested) {
+            throw GradleException("Conflicting Sculk versions for the root AGENTS.md: $current and $requested.")
+        }
+        version = requested
+        return current == null
+    }
+}
 
 /**
  * Brings the instructions for coding assistants up to date with the Sculk version the build uses: rewrites the
@@ -37,7 +56,13 @@ public abstract class SculkAgentFiles : DefaultTask() {
                 "${agents.absolutePath} has one of the markers ${AgentFiles.BEGIN} and ${AgentFiles.END} but not both in order; " +
                     "fix or remove the marker, then run sculkAgentFiles again.",
             )
-        agents.writeText(refreshed)
+        val temporary = Files.createTempFile(root.toPath(), ".sculk-agents-", ".tmp")
+        try {
+            Files.writeString(temporary, refreshed)
+            Files.move(temporary, agents.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            Files.deleteIfExists(temporary)
+        }
         val created = buildList {
             listOf("CLAUDE.md" to AgentFiles.claude(), AgentFiles.CURSOR_RULE to AgentFiles.cursorRule()).forEach { (path, text) ->
                 val file = root.resolve(path)

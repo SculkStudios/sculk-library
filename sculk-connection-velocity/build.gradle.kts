@@ -18,6 +18,7 @@ dependencies {
     api(project(":sculk-velocity"))
     // Velocity brings Adventure; Sculk never declares it.
     compileOnly(libs.velocity.api)
+    testImplementation(project(":sculk-testkit"))
 }
 
 // Velocity 4 publishes its API as a Java 25 library and runs only on Java 25, so compiling against

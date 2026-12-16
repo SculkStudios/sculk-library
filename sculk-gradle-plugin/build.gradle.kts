@@ -117,7 +117,8 @@ dependencies {
 }
 
 val fixtureModules = listOf(
-    "sculk-bom", "sculk-tooling-core", "sculk-paper", "sculk-config", "sculk-luckperms", "sculk-velocity", "sculk-velocity-runtime",
+    "sculk-bom", "sculk-tooling-core", "sculk-paper", "sculk-config", "sculk-luckperms",
+    "sculk-votifier-paper", "sculk-prompts-floodgate", "sculk-velocity", "sculk-velocity-runtime",
     "sculk-commands-paper", "sculk-codegen-annotations", "sculk-codegen-ksp",
 )
 val functionalTestTask = tasks.register<Test>("functionalTest") {
@@ -141,6 +142,7 @@ val functionalTestTask = tasks.register<Test>("functionalTest") {
     systemProperty("sculk.paperApiNewer", serverMatrix().paper.first { it.version == "1.21.11" }.apiVersion)
     systemProperty("sculk.testKitDir", gradle.gradleUserHomeDir.resolve("sculk-testkit").absolutePath)
     systemProperty("sculk.repository", repository.get().asFile.toURI().toString())
+    systemProperty("sculk.licence", isolated.rootProject.projectDirectory.file("LICENSE").asFile.absolutePath)
     maxHeapSize = "1g"
     outputs.upToDateWhen { false }
 }

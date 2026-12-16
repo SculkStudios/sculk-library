@@ -76,7 +76,7 @@ class SqlLeaderboardStatementsTest {
         val sql = SqlLeaderboardStore.Statements("boards", Engine.MYSQL)
         assertEquals(
             "SELECT COUNT(*) FROM boards WHERE board = ? AND period = ? " +
-                "AND (score > ? OR (score = ? AND (tie > ? OR (tie = ? AND member > ?))))",
+                "AND (score > ? OR (score = ? AND (tie > ? OR (tie = ? AND member > ?)))) AND member <> ?",
             sql.aboveDescending,
         )
         assertEquals(
@@ -97,7 +97,10 @@ class SqlLeaderboardStatementsTest {
     @Test
     fun `PostgreSQL and SQLite count the ranks above with a row comparison the index serves`() {
         val sql = SqlLeaderboardStore.Statements("boards", Engine.POSTGRES)
-        assertEquals("SELECT COUNT(*) FROM boards WHERE board = ? AND period = ? AND (score, tie, member) < (?, ?, ?)", sql.aboveAscending)
+        assertEquals(
+            "SELECT COUNT(*) FROM boards WHERE board = ? AND period = ? AND (score, tie, member) < (?, ?, ?) AND member <> ?",
+            sql.aboveAscending,
+        )
         assertEquals(
             "INSERT INTO boards (board, period, member, score, tie) VALUES (?, ?, ?, ?, ?) " +
                 "ON CONFLICT (board, period, member) DO UPDATE SET " +

@@ -1,7 +1,7 @@
 name: Gradle, retried once on a network failure
 description: >-
   Runs the Gradle wrapper and, when every failure Gradle reports is a download or dependency resolution
-  failure, runs it once more. Test and verification failures are never retried.
+  failure, runs it once more. Failing tests and server suites are never retried.
 
 inputs:
   arguments:

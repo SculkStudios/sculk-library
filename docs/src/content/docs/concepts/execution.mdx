@@ -148,6 +148,9 @@ context afterwards, not at the destination. To keep working on the entity where 
 it again with `withEntity`: on Folia and Canvas it is usually owned by a different region by then.
 Synchronous teleport is not exposed.
 
+Canvas cannot teleport a player during their join event: it throws, and then refuses every later teleport
+of that player too. Wait a tick first with `delayTicks(1)`.
+
 ## Waiting for ticks
 
 `delayTicks(n)` suspends for `n` server ticks and resumes in the same context. Zero or less waits

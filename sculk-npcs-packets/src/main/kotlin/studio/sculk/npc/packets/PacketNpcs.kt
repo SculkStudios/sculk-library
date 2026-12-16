@@ -8,14 +8,11 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
-import org.bukkit.event.player.PlayerChangedWorldEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
-import org.bukkit.event.player.PlayerRespawnEvent
 import org.bukkit.event.player.PlayerTeleportEvent
 import org.bukkit.inventory.MainHand
 import studio.sculk.SculkFailure
-import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.ExecutionContext
@@ -67,11 +64,9 @@ public class PacketNpcs(
     public val range: Double = DEFAULT_RANGE,
 ) : NpcDrawings {
     private val npcs = ConcurrentHashMap<UUID, DrawnNpc>()
-    private val ticking = ConcurrentHashMap<UUID, SculkHandle>()
+    private val ticking = ViewerTicks { runtime.scope.execution.executor }
     private val engine: NpcEngine
     private val listener = Viewers()
-
-    @Volatile private var closed = false
 
     private val executor: SculkExecutor get() = runtime.scope.execution.executor
 
@@ -79,6 +74,14 @@ public class PacketNpcs(
         require(range in MIN_RANGE..MAX_RANGE) { "range must be $MIN_RANGE to $MAX_RANGE blocks, was $range" }
         engine = NpcEngine(packets, scope, range, Host())
         runtime.plugin.server.pluginManager.registerEvents(listener, runtime.plugin)
+        // A respawn gives the client a new level and its chunks again; everything is drawn afresh.
+        runtime.arrivals.follow(
+            scope.resources,
+            respawned = { player, _ ->
+                engine.resync(player.uniqueId)
+                if (!ticking.has(player.uniqueId)) startTicking(player)
+            },
+        ) { player, from -> engine.leftWorld(player.uniqueId, WorldKey(from.key.asString())) }
         scope.resources.onClose(::close)
         Bukkit.getOnlinePlayers().forEach(::startTicking)
     }
@@ -101,8 +104,7 @@ public class PacketNpcs(
             collidable = spec.collidable,
             look = spec.lookAt?.let { Look(it.range, it.everyTicks) },
         )
-        npcs[npc.id] = npc
-        val drawn = engine.draw(body)
+        val drawn = listed(npc) { engine.draw(body) }
         return object : NpcDrawing {
             override fun skin(value: String, signature: String?) = drawn.reskin(ProfileTextures(value, signature))
 
@@ -116,8 +118,7 @@ public class PacketNpcs(
     }
 
     override fun nameMannequin(npc: DrawnNpc, entity: LivingEntity): NpcDrawing {
-        npcs[npc.id] = npc
-        val names = engine.nameMannequin(npc.id, entity.entityId, WorldKey(entity.world.key.asString()), npc.name)
+        val names = listed(npc) { engine.nameMannequin(npc.id, entity.entityId, WorldKey(entity.world.key.asString()), npc.name) }
         return object : NpcDrawing {
             // The mannequin carries its own skin; this drawing only names it.
             override fun skin(value: String, signature: String?) {}
@@ -131,49 +132,51 @@ public class PacketNpcs(
         }
     }
 
-    // Each player's view is ticked on their own thread; a retired task (the player left or was removed) ends quietly.
-    private fun startTicking(player: Player) {
-        if (closed) return
-        val viewer = player.uniqueId
-        var tick = 0L
-        val work = object : SculkExecutor.Work {
-            override fun run() {
-                val eye = player.eyeLocation
-                val world = eye.world ?: return
-                engine.tick(viewer, WorldKey(world.key.asString()), eye.x, eye.y, eye.z, tick, { id -> npcs[id]?.nameFor(player) })
-                tick += PERIOD
-            }
+    // Listed before it is drawn, since a viewer may ask for its name at once; a drawing that fails is never closed.
+    private inline fun <T> listed(npc: DrawnNpc, draw: () -> T): T {
+        npcs[npc.id] = npc
+        try {
+            return draw()
+        } catch (failure: RuntimeException) {
+            npcs.remove(npc.id, npc)
+            throw failure
+        }
+    }
 
-            override fun retired() {
-                ticking.remove(viewer)
-            }
+    private fun startTicking(player: Player) {
+        val viewer = player.uniqueId
+        ticking.start(player.ref, PERIOD) { tick ->
+            val eye = player.eyeLocation
+            val world = eye.world ?: return@start
+            engine.tick(viewer, WorldKey(world.key.asString()), eye.x, eye.y, eye.z, tick, { id -> npcs[id]?.nameFor(player) })
         }
-        val handle = try {
-            executor.scheduleRepeating(ExecutionContext.Entity(player.ref), PERIOD, PERIOD, work)
-        } catch (_: IllegalStateException) {
-            return
-        }
-        ticking.put(viewer, handle)?.close()
     }
 
     private fun close() {
-        if (closed) return
-        closed = true
         HandlerList.unregisterAll(listener)
-        ticking.values.forEach(SculkHandle::close)
-        ticking.clear()
+        ticking.close()
         engine.close()
+        // After the engine, which draws nothing more: an NPC listed since is taken back by the drawing it fails.
+        npcs.clear()
     }
 
     private inner class Host : NpcHost {
         override fun world(viewer: UUID): WorldKey? = Bukkit.getPlayer(viewer)?.world?.let { WorldKey(it.key.asString()) }
 
-        override fun renderName(viewer: UUID, npc: UUID, then: (Component?) -> Unit) {
-            val player = Bukkit.getPlayer(viewer) ?: return
-            val drawn = npcs[npc] ?: return
+        override fun renderName(viewer: UUID, npc: UUID, never: () -> Unit, then: (Component?) -> Unit) {
+            val player = Bukkit.getPlayer(viewer)
+            val drawn = npcs[npc]
+            if (player == null || drawn == null) never() else onPlayer(player, never) { then(drawn.nameFor(player)) }
+        }
+
+        override fun onViewer(viewer: UUID, work: () -> Unit) {
+            Bukkit.getPlayer(viewer)?.let { onPlayer(it, {}, work) }
+        }
+
+        private fun onPlayer(player: Player, never: () -> Unit, work: () -> Unit) {
             val context = ExecutionContext.Entity(player.ref)
             if (executor.owns(context)) {
-                then(drawn.nameFor(player))
+                work()
                 return
             }
             try {
@@ -181,11 +184,14 @@ public class PacketNpcs(
                     context,
                     0,
                     object : SculkExecutor.Work {
-                        override fun run() = then(drawn.nameFor(player))
+                        override fun run() = work()
+
+                        override fun retired() = never()
                     },
                 )
             } catch (_: IllegalStateException) {
-                // Shutting down: the name would never be shown.
+                // Shutting down: nothing more is shown.
+                never()
             }
         }
 
@@ -204,7 +210,7 @@ public class PacketNpcs(
         @EventHandler(priority = EventPriority.MONITOR)
         fun onQuit(event: PlayerQuitEvent) {
             val viewer = event.player.uniqueId
-            ticking.remove(viewer)?.close()
+            ticking.stop(viewer)
             engine.left(viewer)
         }
 
@@ -212,18 +218,6 @@ public class PacketNpcs(
         @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
         fun onTeleport(event: PlayerTeleportEvent) {
             engine.recheck(event.player.uniqueId)
-        }
-
-        @EventHandler(priority = EventPriority.MONITOR)
-        fun onWorldChange(event: PlayerChangedWorldEvent) {
-            engine.recheck(event.player.uniqueId)
-        }
-
-        // A respawn gives the client a new level and its chunks again; everything is drawn afresh.
-        @EventHandler(priority = EventPriority.MONITOR)
-        fun onRespawn(event: PlayerRespawnEvent) {
-            engine.resync(event.player.uniqueId)
-            if (!ticking.containsKey(event.player.uniqueId)) startTicking(event.player)
         }
     }
 

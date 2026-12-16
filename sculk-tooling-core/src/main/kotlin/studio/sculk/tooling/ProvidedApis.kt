@@ -20,8 +20,10 @@ public data class ProvidedApi(val owner: String, val group: String, val module: 
 
     /** Whether the `group:module` coordinates belong to this API. */
     public fun matches(group: String, module: String): Boolean =
-        (group == this.group || group.startsWith(this.group + ".")) && (this.module == null || module.startsWith(this.module))
+        matchesGroup(group) && (this.module == null || module.startsWith(this.module))
 }
+
+internal fun ProvidedApi.matchesGroup(candidate: String): Boolean = candidate == group || candidate.startsWith("$group.")
 
 /** The APIs no plugin may shade: the list in LICENSING.md, plus the platform APIs. */
 @SculkInternal
@@ -60,8 +62,7 @@ public object ProvidedApis {
     public fun ofPath(path: String): ProvidedApi? = ALL.firstOrNull { api -> api.packages.any(path::startsWith) }
 
     /** Whether a server or proxy, rather than a plugin, provides the group. */
-    public fun isServerGroup(group: String): Boolean =
-        ALL.any { it.reason == ProvidedApi.Reason.SERVER && (group == it.group || group.startsWith(it.group + ".")) }
+    public fun isServerGroup(group: String): Boolean = ALL.any { it.reason == ProvidedApi.Reason.SERVER && it.matchesGroup(group) }
 
     private fun server(owner: String, group: String, vararg packages: String) =
         ProvidedApi(owner, group, null, packages.toList(), ProvidedApi.Reason.SERVER)

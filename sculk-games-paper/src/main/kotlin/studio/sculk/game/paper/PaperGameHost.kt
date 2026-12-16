@@ -11,8 +11,6 @@ import org.bukkit.event.block.BlockPlaceEvent
 import org.bukkit.event.entity.EntityEvent
 import org.bukkit.event.inventory.InventoryEvent
 import org.bukkit.event.player.PlayerEvent
-import org.bukkit.event.player.PlayerTeleportEvent
-import org.bukkit.persistence.PersistentDataType
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.event.SculkEvents
 import studio.sculk.event.node
@@ -23,7 +21,6 @@ import studio.sculk.game.Game
 import studio.sculk.game.GameHost
 import studio.sculk.game.GameParticipant
 import studio.sculk.game.LeaveReason
-import studio.sculk.game.ParticipantRole
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.presentation.BossBars
 import studio.sculk.presentation.Huds
@@ -31,71 +28,48 @@ import studio.sculk.world.WorldKeys
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
-// Called under a game's lock from whichever thread changed the game; every touch of a player is handed
-// to that player's thread, and runs inline when this already is it, as during their quit event.
+// Called under a game's lock from whichever thread changed the game, so it never waits: every touch of a player
+// is handed to that player's thread, and runs inline when this already is it, as during their quit event.
 internal class PaperGameHost(private val runtime: PaperRuntime, private val settings: PaperGameSettings) : GameHost {
     private val tasks = runtime.ownerTasks
     private val huds by lazy { Huds(runtime) }
     private val bars = CountdownBars(settings.countdown) { BossBars(runtime) }
-    private val returnKey = NamespacedKey(runtime.plugin, "game_return")
-
-    // What each participant was like before joining, kept until they are released.
-    private val originals = ConcurrentHashMap<UUID, PlayerSnapshot>()
-
-    // What a disconnected player was like in the game, given back when they return.
-    private val away = ConcurrentHashMap<UUID, PlayerSnapshot>()
+    private val states = PlayerStates(
+        settings,
+        NamespacedKey(runtime.plugin, "game_return"),
+        onOwner = { player, change -> tasks.onEntity(player) { change() } },
+        nextTick = { player, change -> tasks.onEntity(player, delayTicks = 1) { change() } },
+        onFailure = { message, failure -> runtime.log.error(message, failure) },
+    )
     private val announced = ConcurrentHashMap<Game<*>, Int>()
 
     override fun admitted(game: Game<*>, participant: GameParticipant) {
         val player = Bukkit.getPlayer(participant.id) ?: return
-        tasks.onEntity(player) {
-            val snapshot = originals.computeIfAbsent(participant.id) { PlayerSnapshot.capture(player, settings.saved) }
-            snapshot.savedLocation?.let { location -> writeReturn(player, location) }
-            PlayerSnapshot.reset(player, settings.reset)
-            modeOf(participant)?.let(player::setGameMode)
-            (game.venue as? Arena)?.let { arena -> arena.arrival(participant)?.let { teleport(player, it) } }
-        }
+        states.admitted(player, participant) { arrivalOf(game, participant) }
         bars.add(game, player)
     }
 
     override fun released(game: Game<*>, participant: GameParticipant, reason: LeaveReason) {
-        val original = originals.remove(participant.id)
-        away.remove(participant.id)
-        val player = Bukkit.getPlayer(participant.id) ?: return
+        val player = Bukkit.getPlayer(participant.id) ?: return states.forget(participant)
         bars.remove(game, player)
-        tasks.onEntity(player) {
-            // A player removed as they quit cannot be teleported; the return in their data sends them back on joining.
-            val quitting = reason == LeaveReason.DISCONNECTED
-            val restored = original?.restore(player, withLocation = !quitting) ?: return@onEntity
-            // The return stays until the player arrived, so a teleport cut short by a stop still sends them back.
-            if (!quitting) restored.thenAccept { arrived -> if (arrived) tasks.onEntity(player) { clearReturn(player) } }
-        }
+        states.released(player, participant, reason)
     }
 
     override fun roleChanged(game: Game<*>, participant: GameParticipant) {
         val player = Bukkit.getPlayer(participant.id) ?: return
-        tasks.onEntity(player) {
-            modeOf(participant)?.let(player::setGameMode)
-            (game.venue as? Arena)?.let { arena -> arena.arrival(participant)?.let { teleport(player, it) } }
-        }
+        states.roleChanged(player, participant) { arrivalOf(game, participant) }
     }
 
-    // During the quit event: keep the game's state for a return and put the player's own back, so a
-    // server that stops before they return saves them as they were.
+    // During the quit event, so a server that stops before they return saves them as they were.
     override fun disconnected(game: Game<*>, participant: GameParticipant) {
         val player = Bukkit.getPlayer(participant.id) ?: return
         bars.remove(game, player)
-        tasks.onEntity(player) {
-            away[participant.id] = PlayerSnapshot.capture(player, settings.saved)
-            originals[participant.id]?.restore(player, withLocation = false)
-        }
+        states.disconnected(player, participant)
     }
 
     override fun reconnected(game: Game<*>, participant: GameParticipant) {
         val player = Bukkit.getPlayer(participant.id) ?: return
-        tasks.onEntity(player) {
-            away.remove(participant.id)?.restore(player)
-        }
+        states.reconnected(player, participant)
         bars.add(game, player)
     }
 
@@ -120,32 +94,24 @@ internal class PaperGameHost(private val runtime: PaperRuntime, private val sett
     override fun events(game: Game<*>, scope: SculkScope): SculkEvents =
         runtime.events.node(scope) { event -> subjectOf(event)?.let(game::participant) != null }
 
-    /** Sends [player], who is in no game, back to where a game they were in found them. On their thread. */
-    fun sendBack(player: Player) {
-        tasks.onEntity(player) {
-            val stored = player.persistentDataContainer.get(returnKey, PersistentDataType.STRING) ?: return@onEntity
-            player.persistentDataContainer.remove(returnKey)
-            ReturnPoint.decode(stored)?.let { point -> point.location()?.let { teleport(player, it) } }
-        }
-    }
+    /** Runs [change] on [player]'s thread while they are [participant], in order with what the game itself changes on them. */
+    fun change(player: Player, participant: GameParticipant, change: () -> Unit) = states.change(player, participant, change)
 
-    private fun modeOf(participant: GameParticipant) =
-        if (participant.role == ParticipantRole.PLAYER) settings.playerMode else settings.spectatorMode
+    /** [player]'s join event begins, during which this server cannot teleport them. */
+    fun loggingIn(player: Player) = states.loggingIn(player)
+
+    /** Teleports [player] to [target] while they are [participant], in order with what the game itself changes on them. */
+    fun teleport(player: Player, participant: GameParticipant, target: Location) = states.teleport(player, participant, target)
+
+    /** Sends [player], who is in no game, back to where a game they were in found them. */
+    fun sendBack(player: Player) = states.sendBack(player)
+
+    /** Runs [leave] for the quitting [player] and finishes what games still had to change on them. During their quit event. */
+    fun quit(player: Player, leave: () -> Unit) = states.quit(player, leave)
+
+    private fun arrivalOf(game: Game<*>, participant: GameParticipant): Location? = (game.venue as? Arena)?.arrival(participant)
 
     private fun onlineOf(game: Game<*>): List<Player> = game.participants.filter { it.isConnected }.mapNotNull { Bukkit.getPlayer(it.id) }
-
-    private fun teleport(player: Player, location: Location) {
-        player.teleportAsync(location, PlayerTeleportEvent.TeleportCause.PLUGIN)
-    }
-
-    private fun writeReturn(player: Player, location: Location) {
-        val point = ReturnPoint.of(location) ?: return
-        player.persistentDataContainer.set(returnKey, PersistentDataType.STRING, point.encode())
-    }
-
-    private fun clearReturn(player: Player) {
-        player.persistentDataContainer.remove(returnKey)
-    }
 }
 
 /** Who an event is about, for the game handlers of that participant. */

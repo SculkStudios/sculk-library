@@ -1,6 +1,7 @@
 package studio.sculk.command
 
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
 import studio.sculk.permission.PermissionCheck
 import java.util.concurrent.atomic.AtomicBoolean
@@ -118,15 +119,73 @@ public sealed class CommandNode {
 
     /**
      * The nodes input may continue with here, in the order a parser tries them. An optional argument
-     * in the middle of a command may be left out, so the arguments after it come first, as if the
-     * sender skipped it, then [children]. Parsers and compilers walk these; help walks [children].
+     * may be left out, so a required argument or the flags after it come first, as if the sender
+     * skipped it, then [children], then an optional argument after it: one word fills the first
+     * optional argument that reads it. A node reached by skipping others also requires what they do.
+     * Parsers and compilers walk these; help walks [children].
      */
     public val routes: List<CommandNode> by lazy {
-        children.filter { it is Argument<*> && it.handle.isOptional && it.children.isNotEmpty() }.flatMap { it.children } + children
+        val sooner = mutableListOf<CommandNode>()
+        val later = mutableListOf<CommandNode>()
+
+        // Positional arguments are reached past one left out only: every further step would double the tree of a server.
+        fun skip(left: CommandNode, needs: Requirement, first: Boolean) {
+            if (left !is Argument<*> || !left.handle.isOptional) return
+            val required = needs.and(left.requirement)
+            left.children.forEach { next ->
+                val flags = next is Argument<*> && next.type is FlagsArgument
+                val optional = next is Argument<*> && next.handle.isOptional && !flags
+                if (first || flags) (if (optional) later else sooner) += next.requiring(required)
+                if (optional) skip(next, required, first = false)
+            }
+        }
+        children.forEach { skip(it, Requirement.NONE, first = true) }
+        sooner + children + later
     }
 
-    // [routes] with literals first, the order the dispatcher tries them in; worked out once, as the tree never changes.
-    internal val parseOrder: List<CommandNode> by lazy { routes.sortedBy { it is Argument<*> } }
+    /** This node, for senders who also meet [needs]. */
+    private fun requiring(needs: Requirement): CommandNode = when {
+        needs === Requirement.NONE -> this
+        this is Literal -> Literal(name, aliases, children, executor, needs.and(requirement), description)
+        this is Argument<*> -> requiring(this, needs)
+        else -> this
+    }
+
+    private fun <T : Any> requiring(node: Argument<T>, needs: Requirement): Argument<T> =
+        Argument(node.handle, node.type, node.suggestions, node.children, node.executor, needs.and(node.requirement), node.description)
+
+    // [routes] with fixed words first, a choice's included, as Brigadier matches them; worked out once, as the tree never changes.
+    internal val parseOrder: List<CommandNode> by lazy {
+        routes.sortedBy {
+            if (it is Literal) {
+                0
+            } else if (it is Argument<*> && it.fixedWords.isNotEmpty()) {
+                1
+            } else {
+                2
+            }
+        }
+    }
+
+    /** The flags that may be written here, past any optional arguments left out; null when there are none. */
+    @SculkInternal
+    public val flags: Argument<*>? by lazy { routes.firstOrNull { it is Argument<*> && it.type is FlagsArgument } as? Argument<*> }
+
+    /**
+     * The words a platform's tree holds for [choice], one of [routes], each with its value; empty for an argument the
+     * tree reads as a value. A word of this node's own, or of an optional choice tried before, leads there instead:
+     * Brigadier merges nodes of one name, which would put one's body behind the other's requirement.
+     */
+    @SculkInternal
+    public fun wordsOf(choice: Argument<*>): Map<String, Any> {
+        val words = choice.fixedWords
+        if (words.isEmpty()) return words
+        val taken = routes.filterIsInstance<Literal>().flatMapTo(HashSet()) { it.aliases + it.name }
+        if (choice.handle.isOptional && choice !in children) {
+            routes.takeWhile { it !== choice }.filterIsInstance<Argument<*>>().forEach { taken += it.fixedWords.keys }
+        }
+        return words - taken
+    }
 
     /** What this word or argument is for, shown in help; null when it has no description of its own. */
     public abstract val description: String?
@@ -165,6 +224,10 @@ public sealed class CommandNode {
     ) : CommandNode() {
         override val name: String get() = handle.name
         override val children: List<CommandNode> = children.toList()
+
+        /** The words a choice puts in the platform's tree instead of an argument. */
+        internal val fixedWords: Map<String, Any>
+            get() = (type as? BuiltinArgument.ChoiceArgument<*>)?.takeIf { it.compilesToLiterals }?.choices.orEmpty()
 
         override fun toString(): String = "Argument($name: ${type.expected})"
     }
@@ -208,6 +271,8 @@ public class CommandExecutor internal constructor(
     // The declaration this executor came from; a node that inherits an optional child's executor shares it.
     internal val origin: Any,
     errorHandlers: List<ErrorHandler<*>> = emptyList(),
+    // What the optional arguments left out require of the sender, when this executor is inherited from one of them.
+    internal val requirement: Requirement = Requirement.NONE,
 ) {
     public val middleware: List<CommandMiddleware> = middleware.toList()
 
@@ -226,11 +291,13 @@ public class CommandExecutor internal constructor(
     /**
      * Runs the middleware and the body for [context]'s sender in the calling coroutine and reports
      * the outcome. A sender no body accepts gets [CommandResult.WrongSender] before any middleware
-     * runs; [CommandContext.fail] and exceptions become results; cancellation propagates. An
+     * runs, and one who may not use the optional argument they left out [CommandResult.UnknownCommand],
+     * as if the input could not end there; [CommandContext.fail] and exceptions become results; cancellation propagates. An
      * exception that one of [errorHandlers], or else of [registry], handles becomes
      * [CommandResult.Handled]; a handler that throws in turn leaves [CommandResult.Error].
      */
     public suspend fun run(context: CommandContext, registry: CommandErrors? = null): CommandResult {
+        if (!requirement.test(context.source)) return CommandResult.UnknownCommand(context.input, context.input.length)
         val kind = context.source.kind
         val handler = handlers.firstOrNull { it.kinds?.contains(kind) == true }
             ?: handlers.firstOrNull { it.kinds == null }

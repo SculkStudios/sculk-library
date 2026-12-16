@@ -105,6 +105,67 @@ class FakeMenuLifecycleTest {
     }
 
     @Test
+    fun `a player who leaves, or a runtime that closes, ends the work a click launched as a server does`() = runTest {
+        for (reason in listOf(MenuLeaveReason.LEFT, MenuLeaveReason.SHUT_DOWN)) {
+            val events = mutableListOf<String>()
+            val paid = CompletableDeferred<Unit>()
+            val receipt = menu<Int>(MenuLayout.chest(1)) {
+                onLeave { _, _, _ ->
+                    runCurrent()
+                    events += "left"
+                }
+            }
+            val shop = menu<Int>(MenuLayout.chest(1)) {
+                render {
+                    slot(0, gem) {
+                        launchExclusive {
+                            try {
+                                paid.await()
+                                events += "delivered"
+                            } finally {
+                                events += "cancelled"
+                            }
+                        }
+                        show(receipt, 0)
+                    }
+                }
+            }
+            val fake = FakeMenu(shop, 0, steve.player, scope = this)
+            fake.click(0)
+            runCurrent()
+            fake.next(receipt).leave(reason)
+            paid.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(listOf("left", "cancelled"), events, "$reason")
+        }
+    }
+
+    @Test
+    fun `work a click launched goes on when its menu closes or another takes its place`() = runTest {
+        for (reason in listOf(MenuLeaveReason.CLOSED, MenuLeaveReason.REPLACED)) {
+            var delivered = false
+            val paid = CompletableDeferred<Unit>()
+            val shop = menu<Int>(MenuLayout.chest(1)) {
+                render {
+                    slot(0, gem) {
+                        launch {
+                            paid.await()
+                            delivered = true
+                        }
+                    }
+                }
+            }
+            val fake = FakeMenu(shop, 0, steve.player, scope = this)
+            fake.click(0)
+            runCurrent()
+            fake.leave(reason)
+            paid.complete(Unit)
+            advanceUntilIdle()
+            assertTrue(delivered, "$reason")
+        }
+    }
+
+    @Test
     fun `exclusive work under different keys runs side by side`() = runTest {
         val started = mutableListOf<String>()
         val never = CompletableDeferred<Unit>()
@@ -153,6 +214,21 @@ class FakeMenuLifecycleTest {
             leave(MenuLeaveReason.SHUT_DOWN)
         }
         assertEquals(listOf(MenuLeaveReason.REPLACED, MenuLeaveReason.CLOSED, MenuLeaveReason.LEFT), reasons)
+    }
+
+    @Test
+    fun `a menu ended without its close handler still runs its leave handler`() {
+        val heard = mutableListOf<String>()
+        val menu = menu<Int>(MenuLayout.chest(1)) {
+            render { }
+            onClose { _, _ -> heard += "close" }
+            onLeave { _, _, reason -> heard += "leave $reason" }
+        }
+        FakeMenu(menu, 0, steve.player).apply {
+            leaveWithoutClose()
+            close()
+        }
+        assertEquals(listOf("leave SHUT_DOWN"), heard)
     }
 
     @Test

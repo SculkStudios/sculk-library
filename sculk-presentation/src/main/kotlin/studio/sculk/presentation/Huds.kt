@@ -9,7 +9,6 @@ import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
-import org.bukkit.event.player.PlayerChangedWorldEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.persistence.PersistentDataType
@@ -21,9 +20,11 @@ import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
+import studio.sculk.event.EventPriority
 import studio.sculk.paper.OwnerTasks
 import studio.sculk.paper.PaperProbes
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.PlayerArrivals
 import studio.sculk.paper.requireSameOption
 import studio.sculk.paper.service
 import studio.sculk.placeholder.PlaceholderChange
@@ -57,7 +58,16 @@ public fun Huds(runtime: PaperRuntime, placeholders: PlaceholderRegistry?, text:
 private fun huds(runtime: PaperRuntime, placeholders: PlaceholderRegistry?, text: Text?, boards: HudBoards?): Huds {
     val huds = runtime.service(Huds::class) {
         val lanes = actionBarLanes(runtime)
-        Huds(runtime.plugin, runtime.ownerTasks, runtime.scope.resources, placeholders, text ?: Text.DEFAULT, boards, lanes)
+        Huds(
+            runtime.plugin,
+            runtime.ownerTasks,
+            runtime.arrivals,
+            runtime.scope.resources,
+            placeholders,
+            text ?: Text.DEFAULT,
+            boards,
+            lanes,
+        )
     }
     requireSameOption("Huds", "placeholders", placeholders, huds.placeholders)
     requireSameOption("Huds", "text", text, huds.text)
@@ -77,21 +87,24 @@ private fun huds(runtime: PaperRuntime, placeholders: PlaceholderRegistry?, text
 public class Huds internal constructor(
     private val plugin: Plugin,
     internal val tasks: OwnerTasks,
+    arrivals: PlayerArrivals,
     scope: ResourceScope,
     internal val placeholders: PlaceholderRegistry?,
     internal val text: Text,
     internal val boards: HudBoards? = null,
     internal val lanes: ActionBarLanes? = null,
+    internal val names: NameBoards = NameBoards(tasks),
 ) {
     private val huds = ConcurrentHashMap<UUID, PlayerHud>()
     private val listener = JoinAndQuit()
 
     // The layout every joining player is shown; a new default replaces it, and only its own handle clears it.
     private val joining = AtomicReference<HudLayout?>()
-    internal val names = NameBoards(tasks)
 
     // The rules choosing each player's layout, replacing the joining default while set.
-    private val ruling = AtomicReference<HudRules?>()
+    internal class RuleRegistration(val rules: HudRules)
+
+    private val ruling = AtomicReference<RuleRegistration?>()
 
     // Players who turned their HUD off: read from their data on join, written there on the player's thread.
     private val hidden = ConcurrentHashMap.newKeySet<UUID>()
@@ -104,6 +117,7 @@ public class Huds internal constructor(
 
     init {
         plugin.server.pluginManager.registerEvents(listener, plugin)
+        arrivals.follow(scope, EventPriority.NORMAL) { player, _ -> apply(player) }
         placeholders?.onChange(::route)
         if (SCOREBOARDS) names.sweep()
         scope.onClose {
@@ -133,10 +147,14 @@ public class Huds internal constructor(
      */
     public fun show(player: Player, layout: HudLayout): SculkResult<PlayerHud> {
         unsupported(layout)?.let { return it }
-        val hud = PlayerHud(this, plugin, player, layout, text, placeholders)
+        return SculkResult.success(install(player, layout, null))
+    }
+
+    private fun install(player: Player, layout: HudLayout, owner: RuleRegistration?): PlayerHud {
+        val hud = PlayerHud(this, plugin, player, layout, text, placeholders, owner)
         huds.put(player.uniqueId, hud)?.close()
         hud.start()
-        return SculkResult.success(hud)
+        return hud
     }
 
     /**
@@ -165,26 +183,28 @@ public class Huds internal constructor(
      * this `Huds` does: on join, on a world change, and every [recheckTicks] ticks for permissions and conditions,
      * which no event announces. A player no rule matches sees no HUD of these rules; a player who [hide]s theirs
      * sees none. Rules replace any [default] while they apply. Closing the handle closes the HUDs the rules
-     * showed. Fails as [show] does for any rule's layout, showing nothing.
+     * showed. Replacing rules removes their HUD for players the new rules do not match, leaving independently
+     * shown HUDs alone. Fails as [show] does for any rule's layout, showing nothing.
      */
     @SculkExperimental
     public fun rules(rules: HudRules, recheckTicks: Int = DEFAULT_RECHECK_TICKS): SculkResult<SculkHandle> {
         require(recheckTicks >= 1) { "rules are checked every tick at most, not every $recheckTicks" }
         rules.rules.firstNotNullOfOrNull { unsupported(it.layout) }?.let { return it }
-        ruling.set(rules)
+        val registration = RuleRegistration(rules)
+        ruling.set(registration)
         plugin.server.onlinePlayers.forEach { player -> tasks.onEntity(player) { apply(player) } }
-        recheck(rules, recheckTicks)
+        recheck(registration, recheckTicks)
         return SculkResult.success(
             SculkHandle.once {
-                if (ruling.compareAndSet(rules, null)) {
-                    val layouts = rules.rules.map { it.layout }
-                    huds.values.filter { hud -> layouts.any { it === hud.layout } }.forEach(PlayerHud::close)
+                if (ruling.compareAndSet(registration, null)) {
+                    // A replacement may close before its first check has taken over the preceding HUDs.
+                    plugin.server.onlinePlayers.forEach { player -> tasks.onEntity(player) { apply(player) } }
                 }
             },
         )
     }
 
-    private fun recheck(rules: HudRules, every: Int) {
+    private fun recheck(rules: RuleRegistration, every: Int) {
         tasks.onGlobal(delayTicks = every) {
             if (closed || ruling.get() !== rules) return@onGlobal
             plugin.server.onlinePlayers.forEach { player -> tasks.onEntity(player) { apply(player) } }
@@ -194,14 +214,15 @@ public class Huds internal constructor(
 
     // Player thread only: shows the layout the rules choose, leaving a HUD that is already it untouched.
     private fun apply(player: Player) {
-        val rules = ruling.get() ?: return
         if (closed || !player.isOnline) return
+        val registration = ruling.get()
         val current = huds[player.uniqueId]
-        val ruled = current?.takeIf { hud -> rules.rules.any { it.layout === hud.layout } }
-        val chosen = if (player.uniqueId in hidden) null else rules.layoutFor(player)
+        val chosen = if (player.uniqueId in hidden) null else registration?.rules?.layoutFor(player)
+        if (ruling.get() !== registration) return
         when {
-            chosen == null -> ruled?.close()
-            current?.layout !== chosen -> show(player, chosen)
+            chosen == null -> if (current?.ruleOwner != null) current.close()
+            current == null || current.layout !== chosen -> install(player, chosen, registration)
+            current.ruleOwner != null && current.ruleOwner !== registration -> current.ruleOwner = registration
         }
     }
 
@@ -282,7 +303,8 @@ public class Huds internal constructor(
 
     /**
      * Shows [title] and [subtitle] as [title] above does, with [values] as placeholders in both, never
-     * parsed as markup: `huds.title(player, "<primary>Welcome", "<muted><address>", mapOf("address" to address))`.
+     * parsed as markup and winning over a registered one of the same name:
+     * `huds.title(player, "<primary>Welcome", "<muted><address>", mapOf("address" to address))`.
      */
     @SculkExperimental
     public fun title(player: Player, title: String, subtitle: String, values: Map<String, Any?>, times: Title.Times = Title.DEFAULT_TIMES) {
@@ -291,7 +313,7 @@ public class Huds internal constructor(
 
     private fun showTitle(player: Player, title: String, subtitle: String, values: TagResolver, times: Title.Times) {
         val show = {
-            val resolver = TagResolver.resolver(values, placeholders?.resolver(player) ?: TagResolver.empty())
+            val resolver = placeholders.beneath(values, player)
             player.showTitle(Title.title(text.render(title, resolver), text.render(subtitle, resolver), times))
         }
         tasks.onEntity(player, action = show)
@@ -338,11 +360,6 @@ public class Huds internal constructor(
         }
 
         @EventHandler
-        fun onWorld(event: PlayerChangedWorldEvent) {
-            apply(event.player)
-        }
-
-        @EventHandler
         fun onQuit(event: PlayerQuitEvent) {
             hidden -= event.player.uniqueId
             huds[event.player.uniqueId]?.left()
@@ -357,3 +374,7 @@ private const val DEFAULT_RECHECK_TICKS = 100
 // checks that each runs on the global tick.
 internal val REGIONIZED: Boolean by lazy { PaperProbes.classExists("io.papermc.paper.threadedregions.RegionizedServer") }
 internal val SCOREBOARDS: Boolean by lazy { !REGIONIZED || PaperProbes.classExists("io.canvasmc.canvas.region.RegionTickData") }
+
+/** This registry's placeholders for [player] with a message's own [values] over them: the last resolver that has a tag answers it. */
+internal fun PlaceholderRegistry?.beneath(values: TagResolver, player: Player): TagResolver =
+    if (this == null) values else TagResolver.resolver(resolver(player), values)

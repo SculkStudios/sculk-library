@@ -37,6 +37,12 @@ import javax.inject.Inject
 public abstract class DoctorSpec {
     private val declared = mutableListOf<PluginJarCheck>()
 
+    /** Also check classes and package paths under META-INF/versions, even overrides for newer Java releases. */
+    public abstract val includeVersioned: Property<Boolean>
+
+    /** Also search resources as UTF-8 for required and forbidden strings. */
+    public abstract val includeResources: Property<Boolean>
+
     /** Packages or paths no entry may lie under, such as `com.nexomc` or `com/vexsoftware/`; add them with [forbidPackages]. */
     public abstract val forbiddenPackages: SetProperty<String>
 
@@ -127,7 +133,7 @@ public abstract class DoctorSpec {
     /**
      * Fails the build unless each of [classes], binary names such as `com.example.Shop`, is in the jar under its own name,
      * and each Bukkit event among them keeps its static `getHandlerList()`. A name ending in `.*` stands for every class
-     * in that package and below: `keptNames("com.example.shop.api.*")` holds a public API, events included.
+     * in that package and below in the plain plugin jar, including generated and nested classes.
      */
     public fun keptNames(vararg classes: String) {
         keptClasses.addAll(*classes)
@@ -170,17 +176,19 @@ public abstract class DoctorSpec {
 
     /** Every check declared here, built-in ones included, for a plugin at [pluginVersion]. */
     internal fun pluginChecks(pluginVersion: String): List<PluginJarCheck> = buildList {
+        val versioned = includeVersioned.getOrElse(false)
+        val resources = includeResources.getOrElse(false)
         addAll(declared)
-        forbiddenPackages.get().takeIf { it.isNotEmpty() }?.let { add(JarChecks.forbiddenPackages(it)) }
-        forbiddenStrings.get().takeIf { it.isNotEmpty() }?.let { add(JarChecks.forbiddenStrings(it)) }
-        requiredStrings.get().takeIf { it.isNotEmpty() }?.let { add(JarChecks.requiredStrings(it)) }
-        relocations.get().takeIf { it.isNotEmpty() }?.let { add(JarChecks.relocated(it)) }
-        maxClassVersion.orNull?.let { add(JarChecks.maxClassVersion(it)) }
+        forbiddenPackages.get().takeIf { it.isNotEmpty() }?.let { add(JarChecks.forbiddenPackages(it, versioned)) }
+        forbiddenStrings.get().takeIf { it.isNotEmpty() }?.let { add(JarChecks.forbiddenStrings(it, versioned, resources)) }
+        requiredStrings.get().takeIf { it.isNotEmpty() }?.let { add(JarChecks.requiredStrings(it, versioned, resources)) }
+        relocations.get().takeIf { it.isNotEmpty() }?.let { add(JarChecks.relocated(it, versioned)) }
+        maxClassVersion.orNull?.let { add(JarChecks.maxClassVersion(it, versioned)) }
         if (metadataVersion.getOrElse(false)) add(JarChecks.metadataVersion(pluginVersion))
         previousVersions.get().takeIf { it.isNotEmpty() }?.let { add(JarChecks.metadataVersionNot(it)) }
-        keptClasses.get().takeIf { it.isNotEmpty() }?.let { add(JarChecks.keptNames(it)) }
-        renamedPackages.get().takeIf { it.isNotEmpty() }?.let { add(JarChecks.renamed(it)) }
-        allowedPackages.get().takeIf { it.isNotEmpty() }?.let { add(JarChecks.onlyPackages(it)) }
+        keptClasses.get().takeIf { it.isNotEmpty() }?.let { add(JarChecks.keptNames(it, versioned)) }
+        renamedPackages.get().takeIf { it.isNotEmpty() }?.let { add(JarChecks.renamed(it, versioned)) }
+        allowedPackages.get().takeIf { it.isNotEmpty() }?.let { add(JarChecks.onlyPackages(it, versioned)) }
     }
 }
 

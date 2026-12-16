@@ -2,6 +2,7 @@ package studio.sculk.data.engines
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -42,8 +43,10 @@ import studio.sculk.data.aggregate
 import studio.sculk.data.caseWhen
 import studio.sculk.data.plan
 import studio.sculk.data.tableIndexes
+import studio.sculk.data.eqIgnoreCase
 import studio.sculk.data.field
 import studio.sculk.data.findBy
+import studio.sculk.data.isInIgnoreCase
 import studio.sculk.data.like
 import studio.sculk.data.likeLiteral
 import studio.sculk.data.repository
@@ -343,6 +346,29 @@ abstract class EngineContract {
     }
 
     @Test
+    fun `MariaDB retries a locking read when another connection changed the snapshot`() = real {
+        if (database.engine != DatabaseEngine.MARIADB) return@real
+        val players = database.repository<Player, String>(table("wallets")).getOrThrow()
+        players.insert(Player("a", 0)).getOrThrow()
+        val id = field<String>("id")
+        // Created outside the transaction so the writer borrows a different connection.
+        val write = async(start = CoroutineStart.LAZY) {
+            players.update(id eq "a", field<Int>("coins") setTo 1).getOrThrow()
+        }
+        var attempts = 0
+        val options = TransactionOptions(isolation = Isolation.REPEATABLE_READ, retry = TransactionRetry(maxAttempts = 2))
+        val coins = database.transaction(options) {
+            attempts++
+            players.findById("a").getOrThrow()
+            write.await()
+            players.select(Query.where(id eq "a").forUpdate()).getOrThrow().single().coins
+        }.getOrThrow()
+
+        assertEquals(1, coins)
+        assertEquals(2, attempts)
+    }
+
+    @Test
     fun `two transactions locking rows in opposite order both commit when retried after the deadlock`() = real {
         val players = database.repository<Player, String>(table("wallets")).getOrThrow()
         players.insertAll(listOf(Player("a", 0), Player("b", 0))).getOrThrow()
@@ -542,6 +568,9 @@ abstract class EngineContract {
             Query.where(owner like likeLiteral("100%")),
             Query.where(owner like "A\\_l"),
             Query.where(owner like "A_l"),
+            Query.where(owner eqIgnoreCase "aL").orderBy(byId),
+            Query.where(owner isInIgnoreCase listOf("AL", "zED", "nobody")).orderBy(byId),
+            Query.where(owner isInIgnoreCase emptyList()),
             Query.where(owner.isNull()),
             Query.where(owner eq "al"),
             Query.all().orderBy(owner.ascending(), byId),
@@ -751,6 +780,41 @@ abstract class EngineContract {
         assertTrue(database.engine != null)
     }
 
+    @Test
+    fun `a text column an older version made shorter than a new table's is reported until it is changed as told`() = real {
+        val name = table("votes")
+        database.repository<Vote, Long>(name).getOrThrow()
+        assertEquals(emptyList<String>(), database.plan<Vote, Long>(name).getOrThrow().drift)
+        if (database.engine != DatabaseEngine.MYSQL && database.engine != DatabaseEngine.MARIADB) return@real
+        val change = "ALTER TABLE ${database.quote(name)} MODIFY COLUMN ${database.quote("site")}"
+        execute("$change VARCHAR(255)")
+
+        val drift = database.plan<Vote, Long>(name).getOrThrow().drift.single()
+        assertTrue("$name.site is VARCHAR" in drift, drift)
+        execute("$change ${drift.substringAfter("Change it to ").substringBefore(" in SQL")}")
+
+        assertEquals(emptyList<String>(), database.plan<Vote, Long>(name).getOrThrow().drift)
+    }
+
+    @Test
+    fun `at read committed a row every transaction changes after reading is counted without a conflict`() = real {
+        val counters = database.repository<DailyCounter, String>(table("counters")).getOrThrow()
+        counters.insert(DailyCounter("party")).getOrThrow()
+        val options = TransactionOptions(isolation = Isolation.READ_COMMITTED)
+
+        val outcomes = List(24) {
+            async {
+                database.transaction(options) {
+                    counters.findById("party").getOrThrow()
+                    counters.update(field(DailyCounter::id) eq "party", field(DailyCounter::total) plus 1).getOrThrow()
+                }
+            }
+        }.awaitAll()
+
+        outcomes.forEach { it.getOrThrow() }
+        assertEquals(24, counters.findById("party").getOrThrow()?.total)
+    }
+
     // MySQL and MariaDB refuse, in strict mode, an insert that leaves out a NOT NULL column with no default.
     private suspend fun insertLeavingOut(table: String, sql: String) {
         database.connection { connection ->
@@ -822,6 +886,7 @@ abstract class EngineContract {
         assertEquals(listOf(2L, 1L, 1L, 1L), ranked.map { it[rows] })
         assertEquals(listOf(17L, 4L, 30L, 1L), ranked.map { it[total] })
         assertEquals(listOf<Long?>(10, 4, 30, 1), ranked.map { it[largest] })
+        assertEquals(4L, entries.aggregate(account.countDistinct()).getOrThrow())
         assertEquals("steve ", entries.aggregate(account.max()).getOrThrow())
         assertEquals(0L, entries.aggregate(amount.sum(), account eq "nobody").getOrThrow())
         assertNull(entries.aggregate(amount.min(), account eq "nobody").getOrThrow())
@@ -861,6 +926,48 @@ abstract class EngineContract {
 
         assertEquals(2, runs.get())
         assertEquals(Entry(1, "steve", 6), entries.findById(1).getOrThrow())
+    }
+
+    @Test
+    fun `an upsert never writes over another row that holds its unique value, alone or in a batch`() = real {
+        val accounts = database.repository<Entry, Long>(table("accounts")) { unique("account") }.getOrThrow()
+        val stored = listOf(Entry(1, "steve", 100), Entry(2, "alex", 5))
+        accounts.insertAll(stored).getOrThrow()
+
+        assertInstanceOf(DatabaseFailure.ConstraintViolated::class.java, accounts.upsert(Entry(3, "steve", 1)))
+        assertInstanceOf(DatabaseFailure.ConstraintViolated::class.java, accounts.upsert(Entry(2, "steve", 1)))
+        val batch = listOf(Entry(4, "eve", 1), Entry(1, "steve", 7), Entry(3, "alex", 1), Entry(5, "bob", 1))
+        assertInstanceOf(DatabaseFailure.ConstraintViolated::class.java, accounts.upsertAll(batch))
+        assertEquals(stored, accounts.findAll().getOrThrow().sortedBy { it.id })
+
+        accounts.upsert(Entry(1, "steve", 50)).getOrThrow()
+        accounts.upsertAll(listOf(Entry(2, "alexandra", 6), Entry(3, "alex", 1))).getOrThrow()
+        assertEquals(
+            listOf(Entry(1, "steve", 50), Entry(2, "alexandra", 6), Entry(3, "alex", 1)),
+            accounts.findAll().getOrThrow().sortedBy { it.id },
+        )
+    }
+
+    @Test
+    fun `a table opened for the first time inside a transaction never commits the writes before it`() = real {
+        val wallets = database.repository<Player, String>(table("wallets")).getOrThrow()
+        val created = table("purchases")
+        wallets.insert(Player("a", 100)).getOrThrow()
+        val commitsSchema = database.engine == DatabaseEngine.MYSQL || database.engine == DatabaseEngine.MARIADB
+
+        val outcome = database.transaction {
+            wallets.update(field<String>("id") eq "a", field<Int>("coins") minus 60).getOrThrow()
+            val opened = database.repository<Entry, Long>(created)
+            if (commitsSchema) assertInstanceOf(DatabaseFailure.SchemaRefused::class.java, opened) else opened.getOrThrow()
+            error("the purchase failed")
+        }
+
+        assertInstanceOf(SculkFailure.OperationFailed::class.java, outcome)
+        assertEquals(100, wallets.findById("a").getOrThrow()?.coins)
+        assertFalse(database.tableExists(created).getOrThrow())
+        // A table that needs no change opens inside a transaction on every engine.
+        database.repository<Entry, Long>(created).getOrThrow()
+        database.transaction { database.repository<Entry, Long>(created).getOrThrow().insert(Entry(1, "a", 1)).getOrThrow() }.getOrThrow()
     }
 
     @Test

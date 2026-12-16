@@ -9,6 +9,7 @@ import studio.sculk.SculkFailureException
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
@@ -16,11 +17,9 @@ import studio.sculk.execution.withAsync
 import studio.sculk.flatMap
 import studio.sculk.map
 import studio.sculk.onSuccess
-import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.io.path.name
-import kotlin.io.path.readText
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -28,7 +27,8 @@ import kotlin.time.Duration.Companion.milliseconds
  * One typed configuration file. [value] is always a valid, fully decoded configuration: a reload
  * or save that fails to parse, migrate or validate leaves it and the file untouched and returns why.
  *
- * Thread-safe. Saving, updating and reloading are serialised; reads of [value] never block. Listeners
+ * Thread-safe. Saving, updating and reloading are serialised; readers take one snapshot of the
+ * value and its source text without waiting for a writer's file I/O. Listeners
  * run after the file is released, so a listener may itself save or reload.
  */
 @SculkStable
@@ -40,10 +40,7 @@ public class ConfigFile<T : Any> internal constructor(
     loaded: ConfigLoader.Loaded<T>,
 ) : SculkHandle {
     @Volatile
-    private var current: T = loaded.value
-
-    @Volatile
-    private var lastWritten: String = loaded.text
+    private var snapshot = loaded
 
     private val lock = Any()
     private val listeners = CopyOnWriteArrayList<(T) -> Unit>()
@@ -53,7 +50,7 @@ public class ConfigFile<T : Any> internal constructor(
     private var closed = false
 
     /** The last configuration loaded, reloaded, saved or updated; always valid. Never blocks. */
-    public val value: T get() = current
+    public val value: T get() = snapshot.value
 
     /**
      * Reads the file again. On success the new value replaces [value] and the listeners run on the
@@ -85,8 +82,8 @@ public class ConfigFile<T : Any> internal constructor(
      * allows: a crash leaves the old file or the new one.
      *
      * Fails with [ConfigConflict], writing nothing, when the file changed on disk since it was last
-     * read or written, so an operator's edit is never overwritten. Blocks on file I/O: never call it
-     * on a tick thread.
+     * read or written, including during validation. An external write can still race the final check
+     * and rename. Blocks on file I/O: never call it on a tick thread.
      */
     public fun save(value: T): SculkResult<Unit> {
         val saved = synchronized(lock) { write(value) }
@@ -137,7 +134,7 @@ public class ConfigFile<T : Any> internal constructor(
      */
     @SculkExperimental
     public fun <E> get(path: String, serializer: KSerializer<E>, edits: List<ConfigEdit> = emptyList()): SculkResult<E> {
-        val value = synchronized(lock) { current }
+        val value = snapshot.value
         return ConfigLoader.get(this.path, this.serializer, options, value, path, serializer, edits)
     }
 
@@ -149,7 +146,7 @@ public class ConfigFile<T : Any> internal constructor(
     @SculkExperimental
     public fun holds(path: String, serializer: KSerializer<*>): Boolean {
         val slot = ConfigLoader.slot(this.serializer, options, path) ?: return false
-        return slot.sameType(ConfigSchema.slot(serializer.descriptor, emptyList(), options.module))
+        return slot.sameType(ConfigSchema.slot(serializer.descriptor, emptyList(), options.module), options.module)
     }
 
     /**
@@ -173,7 +170,7 @@ public class ConfigFile<T : Any> internal constructor(
      */
     @SculkExperimental
     public fun secretPaths(): List<String> {
-        val value = synchronized(lock) { current }
+        val value = snapshot.value
         return secrets().paths(root(), YamlEncoding.encode(serializer, value, options.module))
     }
 
@@ -185,7 +182,7 @@ public class ConfigFile<T : Any> internal constructor(
      */
     @SculkExperimental
     public fun redactedText(): String {
-        val text = synchronized(lock) { lastWritten }
+        val text = snapshot.text
         return YamlTree.print(secrets().redact(root(), YamlTree.parse(text)))
     }
 
@@ -226,6 +223,33 @@ public class ConfigFile<T : Any> internal constructor(
     }
 
     /**
+     * [update] with [edits] for an editor that keeps out the settings [editable] refuses, which runs holding the file, on
+     * this thread. [ConfigPreview.refusal] is asked about the value as it is then, so no reload or save comes between the
+     * answer and the write. A failure tells nothing of what is kept out; see [ProtectedSetting] and [WithheldFailure].
+     */
+    @SculkInternal
+    @OptIn(SculkExperimental::class)
+    public fun update(edits: List<ConfigEdit>, editable: (ConfigField) -> Boolean): SculkResult<T> {
+        val saved = synchronized(lock) {
+            val preview = preview(edits, editable)
+            val refused = preview.stale ?: preview.refusal
+            if (refused != null) {
+                refused
+            } else {
+                val written = edited(edits).flatMap { edited -> write(edited.value, edited.replay) }
+                if (written is SculkFailure) preview.told(written) else written
+            }
+        }
+        return saved.onSuccess(::notifyAll)
+    }
+
+    /** What an editor that keeps out the settings [editable] refuses draws and decides by; see [ConfigPreview]. */
+    @SculkInternal
+    @OptIn(SculkExperimental::class)
+    public fun preview(edits: List<ConfigEdit>, editable: (ConfigField) -> Boolean): ConfigPreview<T> =
+        ConfigPreview(path, serializer, options, snapshot, edits, editable)
+
+    /**
      * The value [update] with [changes] would save, checked by the same rules and failing the same way, without
      * writing the file, changing [value] or running a listener: for an editor that checks a value when it is
      * entered and saves later. Never blocks on file I/O, so it is safe on a tick thread.
@@ -245,26 +269,29 @@ public class ConfigFile<T : Any> internal constructor(
 
     @OptIn(SculkExperimental::class)
     private fun edited(edits: List<ConfigEdit>): SculkResult<ConfigLoader.Edited<T>> =
-        ConfigLoader.edit(path, serializer, options, current, edits)
+        ConfigLoader.edit(path, serializer, options, snapshot.value, edits)
 
     private fun layout(collect: Boolean): ConfigLayout {
-        val (value, text) = synchronized(lock) { current to lastWritten }
+        val loaded = snapshot
         return ConfigLoader.layout(
             serializer,
             options,
-            YamlEncoding.encode(serializer, value, options.module),
-            YamlTree.parse(text),
+            YamlEncoding.encode(serializer, loaded.value, options.module),
+            YamlTree.parse(loaded.text),
             collect,
         )
     }
 
     @OptIn(SculkExperimental::class)
     private fun preview(edits: List<ConfigEdit>): SculkResult<ConfigLayout> {
-        val (value, text) = synchronized(lock) { current to lastWritten }
-        return ConfigLoader.preview(path, serializer, options, value, text, edits)
+        val loaded = snapshot
+        return ConfigLoader.preview(path, serializer, options, loaded, edits)
     }
 
-    /** Runs [listener] with the new value after every successful reload or save. */
+    /**
+     * Runs [listener] with the new value after every successful reload or save. The file is released first, so when two
+     * threads save at once the older value may arrive last: a listener that keeps state reads [value] instead.
+     */
     public fun onChange(listener: (T) -> Unit): SculkHandle {
         listeners += listener
         return SculkHandle { listeners -= listener }
@@ -334,25 +361,24 @@ public class ConfigFile<T : Any> internal constructor(
 
     private fun refresh(): SculkResult<T> = synchronized(lock) { ConfigLoader.read(path, serializer, options).map(::install) }
 
-    // Caller holds lock, so no reload or other save moves lastWritten between the check and the write.
+    // Caller holds lock, so no reload or other save moves the snapshot between the check and the write.
     private fun write(value: T, prepare: (MappingNode) -> Unit = {}): SculkResult<T> =
-        ConfigLoader.save(path, serializer, options, value, lastWritten, prepare).map(::install)
+        ConfigLoader.save(path, serializer, options, value, snapshot, prepare).map(::install)
 
     private fun install(loaded: ConfigLoader.Loaded<T>): T {
-        lastWritten = loaded.text
-        current = loaded.value
+        snapshot = loaded
         return loaded.value
     }
 
     private fun reloadChanged(onFailure: (SculkFailure) -> Unit, outcome: (SculkFailure?) -> Unit, deliver: (() -> Unit) -> Unit) {
         try {
-            val text = try {
-                path.readText()
-            } catch (_: NoSuchFileException) {
-                return
+            // A watcher queued during a set commit must compare the final contents after any rollback.
+            val result = synchronized(lock) {
+                val text = path.readIfPresent() ?: return
+                if (text == snapshot.text) return
+                refresh()
             }
-            if (text == lastWritten) return
-            when (val result = refresh()) {
+            when (result) {
                 is SculkResult.Success -> deliver {
                     outcome(null)
                     notify(result.value) { error -> onFailure(failureOf(error)) }
@@ -374,16 +400,10 @@ public class ConfigFile<T : Any> internal constructor(
 
     /**
      * A reload of this file read and checked, held back until [ConfigSet] knows every file of the set reloads: then
-     * [write] completes the file and [apply] makes it [value]. Call both while [holding] the file.
+     * [apply] makes it [value] after all destinations have committed while [holding] every file.
      */
     internal inner class Pending(private val staged: ConfigLoader.Staged<T>) {
-        val file: ConfigFile<T> get() = this@ConfigFile
-
-        /**
-         * Writes a generated file, or the upgrade of an edited one, when the reload rewrites it. Until [apply], the file
-         * differs from what this one last wrote, so a save is refused as a conflict rather than undo the operator's edit.
-         */
-        fun write(): SculkResult<Unit> = ConfigLoader.commit(path, staged).map {}
+        val destination: ConfigCommit get() = staged.destination
 
         fun apply() {
             install(staged.loaded)
@@ -424,7 +444,15 @@ public class ConfigFile<T : Any> internal constructor(
 
     private fun notifyAll(value: T) {
         var first: Exception? = null
-        notify(value) { error -> first?.addSuppressed(error) ?: run { first = error } }
+        notify(value) { error ->
+            val thrown = first
+            // Two listeners may throw one shared instance, which cannot be suppressed by itself.
+            if (thrown == null) {
+                first = error
+            } else if (thrown !== error) {
+                thrown.addSuppressed(error)
+            }
+        }
         first?.let { throw it }
     }
 

@@ -17,6 +17,13 @@ import kotlin.time.Duration.Companion.seconds
  * name a list sends and matched without regard to case, with [DEFAULT_SERVICE] used for any list
  * without its own; two names that differ only by case fail to open. [acceptV1] and [acceptV2] switch
  * either protocol off. [toString] shows no key or token.
+ *
+ * [proxies] are the addresses, or ranges such as `203.0.113.0/24`, of a proxy in front of the receiver that sends the
+ * PROXY protocol, such as HAProxy or nginx. A connection from one must begin with its header, version 1 or 2, and
+ * then counts and is reported under the address the header names. A connection from anywhere else is served as without
+ * a proxy, and a header in it is never believed. Name a proxy only once it sends the header, and only addresses nobody
+ * else can connect from: otherwise whoever connects chooses the address the limits count. A host name, or a range of
+ * every address, fails to open.
  */
 @SculkExperimental
 public class VoteReceiverSettings(
@@ -27,6 +34,7 @@ public class VoteReceiverSettings(
     public val acceptV1: Boolean = true,
     public val acceptV2: Boolean = true,
     public val limits: VoteReceiverLimits = VoteReceiverLimits(),
+    public val proxies: Set<String> = emptySet(),
 ) {
     init {
         require(port in 0..MAX_PORT) { "port is between 0 and $MAX_PORT, not $port." }
@@ -36,7 +44,8 @@ public class VoteReceiverSettings(
     }
 
     override fun toString(): String = "VoteReceiverSettings($host:$port, v1=${acceptV1 && keys != null}, " +
-        "v2=${acceptV2 && tokens.isNotEmpty()}, services=${tokens.keys.sorted()}, $limits)"
+        "v2=${acceptV2 && tokens.isNotEmpty()}, services=${tokens.keys.sorted()}, $limits" +
+        "${if (proxies.isEmpty()) "" else ", proxies=${proxies.sorted()}"})"
 
     @SculkExperimental
     public companion object {

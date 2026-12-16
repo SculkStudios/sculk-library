@@ -12,4 +12,5 @@ dependencies {
     // Paper brings Adventure and its own Brigadier; Sculk never declares either.
     compileOnly(libs.paper.api.floor)
     testImplementation(libs.paper.api.floor)
+    testImplementation(libs.coroutines.test)
 }

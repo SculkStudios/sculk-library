@@ -66,6 +66,10 @@ public interface Database : SculkHandle {
      * lacks a property with no default is refused with [DatabaseFailure.SchemaRefused], changing
      * nothing, since no row could be read once the column was added.
      *
+     * Open repositories before a [transaction] that uses them. MySQL and MariaDB commit a transaction
+     * when a schema changes, so there one opened inside a transaction is refused with
+     * [DatabaseFailure.SchemaRefused] when its table needs any change, and the transaction rolls back.
+     *
      * Throws [IllegalArgumentException] when [entity] cannot be stored: it is not a class, has a
      * property that is not a boolean, number, character, string, enum or a value class over one of
      * those, has a name that is not a plain identifier, or does not have exactly one [Id] property of
@@ -183,10 +187,15 @@ public interface Database : SculkHandle {
      * context, uses the transaction's connection. [block] itself runs in the caller's context.
      *
      * Commits when [block] returns and no operation inside it failed. Rolls back, and returns the
-     * failure, when an operation inside it failed (even if [block] carried on), when [block] throws,
+     * failure, when an operation inside it failed or was refused (even if [block] carried on), when [block] throws,
      * or when the commit fails; a [studio.sculk.SculkFailureException] thrown by
      * [studio.sculk.getOrThrow] becomes its own failure. Rolls back and rethrows when the caller is
-     * cancelled. A transaction started inside another on the same database joins it.
+     * cancelled or [block] ends in an [Error]. A transaction started inside another on the same
+     * database joins it; one that failed, or was cancelled part-way, fails the one it joined.
+     *
+     * What it returns is what the database holds: once the commit succeeded the result is a success,
+     * even for a caller cancelled meanwhile, and a commit whose outcome the driver could not tell, such
+     * as one cut off by a lost connection, is a [DatabaseFailure.QueryFailed] and is never retried.
      *
      * Holds one connection until it ends; with a pool of one, as on SQLite, a repository call from a
      * coroutine outside the transaction waits until it ends.
@@ -197,7 +206,11 @@ public interface Database : SculkHandle {
      *
      * Isolation is the engine's default unless [options] say otherwise, and none of the defaults stops a lost update on its own: MySQL and
      * MariaDB give REPEATABLE READ and PostgreSQL READ COMMITTED, so two transactions that both read a
-     * balance of 100 and both write back 40 both commit. Only SQLite runs transactions one at a time
+     * balance of 100 and both write back 40 both commit. MariaDB 11.6.2 and later instead fails the
+     * second with [DatabaseFailure.Conflict]: with its `innodb_snapshot_isolation`, a transaction that
+     * has read anything cannot change a row committed since. On a row many transactions change at once,
+     * such as a shared counter, that can use up every retry, so use [Isolation.READ_COMMITTED] there.
+     * Only SQLite runs transactions one at a time
      * (each takes the write lock when it begins). For balances, stock and anything else spent, change
      * the value in the engine with a guard, a compare-and-set:
      * `accounts.update((id eq player) and (balance ge price), balance minus price)` returns 1 for the

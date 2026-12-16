@@ -12,6 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
@@ -59,9 +60,9 @@ public class ValkeyLocks(
 
     /**
      * Takes the lock named [name] for [lease] when it is free, or returns null at once when another
-     * holder has it. The returned lock is owned by [scope]: it is renewed in the background until
-     * released, closed or lost, and released when the scope closes. Losing it is reported to the
-     * scope's [SculkScope.failures].
+     * holder has it or when Valkey answered only after the lease had run out. The returned lock is
+     * owned by [scope]: it is renewed in the background until released, closed or lost, and released
+     * when the scope closes. Losing it is reported to the scope's [SculkScope.failures].
      *
      * Throws [IllegalArgumentException] for an empty [name] or a [lease] under [MIN_LEASE] or
      * infinite, and [IllegalStateException] when [scope] is closed. Fails as [ValkeyKeys] commands do.
@@ -91,7 +92,8 @@ public class ValkeyLocks(
      * Runs [block] while holding the lock named [name], waiting up to [wait] for it, renewing it
      * while [block] runs and releasing it when [block] ends, however it ends. Returns what [block]
      * returns; fails with [SculkFailure.Timeout] when the lock stayed taken for [wait], and with
-     * [SculkFailure.OperationFailed] when the lock was lost while [block] ran, which cancels [block].
+     * [SculkFailure.OperationFailed] when the lock was lost while [block] ran, which cancels [block];
+     * a block that ended before the loss was noticed fails the same way, though its work is done.
      * What [block] throws reaches the caller after the lock is released. Throws as [lock] does.
      */
     public suspend fun <R> withLock(name: String, lease: Duration, wait: Duration, block: suspend () -> R): SculkResult<R> {
@@ -99,7 +101,9 @@ public class ValkeyLocks(
             is SculkFailure -> return taken
             is SculkResult.Success -> taken.value
         }
-        try {
+        var ranOut = false
+        var released: SculkResult<Boolean>? = null
+        val result = try {
             val value = coroutineScope {
                 val held = this
                 val watchdog = launch(renewContext) { lock.renewWhileHeld { held.cancel(LockLost(name)) } }
@@ -109,14 +113,18 @@ public class ValkeyLocks(
                     watchdog.cancel()
                 }
             }
-            return SculkResult.success(value)
+            ranOut = lock.leaseLeft() <= 0
+            SculkResult.success(value)
         } catch (cancelled: CancellationException) {
             // The block was cancelled because the lock was lost, not because the caller was.
-            if (lock.wasLost && currentCoroutineContext().isActive) return lock.lostFailure()
-            throw cancelled
+            if (!lock.wasLost || !currentCoroutineContext().isActive) throw cancelled
+            lock.lostFailure()
         } finally {
-            withContext(NonCancellable) { lock.release() }
+            released = withContext(NonCancellable) { lock.release() }
         }
+        // Nothing left to delete means the key expired or changed hands before the block ended.
+        val gone = (released as? SculkResult.Success)?.value == false
+        return if (result is SculkResult.Success && (ranOut || gone)) lock.lostFailure() else result
     }
 
     private suspend fun acquire(name: String, lease: Duration, wait: Duration): SculkResult<ValkeyLock> {
@@ -155,9 +163,11 @@ public class ValkeyLocks(
         return when (claimed) {
             is SculkFailure -> claimed.also { abandon(key, token) }
 
-            is SculkResult.Success -> SculkResult.success(
-                if (claimed.value) ValkeyLock(name, lease, keys, clock, releasing, key, token, sentAt) else null,
-            )
+            is SculkResult.Success -> {
+                val lock = if (claimed.value) ValkeyLock(name, lease, keys, clock, releasing, key, token, sentAt) else null
+                // An answer later than the lease is a claim that has already run out, and another holder may be at work.
+                SculkResult.success(lock?.takeIf { it.leaseLeft() > 0 }.also { if (it == null && lock != null) abandon(key, token) })
+            }
         }
     }
 
@@ -224,6 +234,12 @@ public class ValkeyLock internal constructor(
      */
     public val isHeld: Boolean get() = state.get() == State.HELD
 
+    // Valkey keeps the key for whole milliseconds, so a fraction of one is not counted on.
+    private val leaseNanos = lease.inWholeMilliseconds.milliseconds.inWholeNanoseconds
+
+    /** The nanoseconds before the last confirmed lease runs out; zero or less once it has. */
+    internal fun leaseLeft(): Long = leaseNanos - (clock.monotonicNanos() - confirmedAt)
+
     internal val wasLost: Boolean get() = state.get() == State.LOST
 
     /**
@@ -247,15 +263,20 @@ public class ValkeyLock internal constructor(
 
     /** Renews the lease every third of it until the lock is no longer held; runs [lost] once when it was lost. */
     internal suspend fun renewWhileHeld(lost: () -> Unit) {
-        val leaseNanos = lease.inWholeNanoseconds
         while (isHeld) {
-            delay(lease / RENEWALS_PER_LEASE)
+            delay(minOf(lease / RENEWALS_PER_LEASE, leaseLeft().nanoseconds))
             val sentAt = clock.monotonicNanos()
-            // No renewal confirmed within a lease: Valkey has let the key expire, whatever it answers now.
-            val renewed = sentAt - confirmedAt < leaseNanos &&
-                when (val answer = keys.compareAndExpire(key, token, lease)) {
-                    is SculkResult.Success -> answer.value.also { if (it) confirmedAt = sentAt }
-                    is SculkFailure -> clock.monotonicNanos() - confirmedAt < leaseNanos
+            val left = leaseLeft()
+            // No renewal confirmed within a lease: Valkey has let the key expire, whatever it answers now, so no answer
+            // is waited for longer than the lease lasts.
+            val renewed = left > 0 &&
+                when (val answer = withTimeoutOrNull(left.nanoseconds) { keys.compareAndExpire(key, token, lease) }) {
+                    null -> false
+
+                    // An answer that came after the lease it renews ran out confirms nothing this lock can rely on.
+                    is SculkResult.Success -> (answer.value && leaseLeft() > 0).also { if (it) confirmedAt = sentAt }
+
+                    is SculkFailure -> leaseLeft() > 0
                 }
             if (!renewed && state.compareAndSet(State.HELD, State.LOST)) {
                 lost()

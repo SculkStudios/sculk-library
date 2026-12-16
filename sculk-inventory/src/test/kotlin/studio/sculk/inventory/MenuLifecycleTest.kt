@@ -4,6 +4,9 @@ package studio.sculk.inventory
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.format.NamedTextColor
+import net.kyori.adventure.text.format.TextColor
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Material
 import org.junit.jupiter.api.AfterEach
@@ -230,6 +233,43 @@ class MenuLifecycleTest {
         steve.quit()
         server.tick()
         assertTrue(running.isCancelled)
+    }
+
+    @Test
+    fun `a title's and an item's own values win over the menu's placeholders, in a chest and in a form`() {
+        val stall = menu<String>(MenuLayout.chest(1)) {
+            title("<site> of <owner>") { mapOf("site" to it) }
+            formBody("At <site>, <owner>") { mapOf("site" to it) }
+            placeholders { text.placeholders(mapOf("site" to "Shared", "owner" to "Alex")) }
+            render {
+                val offer = item(Material.PAPER) {
+                    name = "<item> by <owner>"
+                    value("item", Component.text("Map", NamedTextColor.GOLD))
+                }
+                slot(0, offer.with { value("owner", "Sam") }) { close() }
+                slot(1, offer) { close() }
+            }
+        }
+        val plain = PlainTextComponentSerializer.plainText()
+        menus.show(steve.player, stall, "Local")
+        server.tick()
+        assertEquals("Local of Alex", server.inventories.last().title?.let(plain::serialize))
+        val asked = mutableListOf<MenuForm>()
+        menus.showAsForm(steve.player, stall, "Local") { form ->
+            asked += form
+            null
+        }
+        server.tick()
+        val form = asked.single()
+        assertEquals("Local of Alex", plain.serialize(form.title))
+        assertEquals("At Local, Alex", form.body?.let(plain::serialize))
+        assertEquals(listOf("Map by Sam", "Map by Alex"), form.buttons.map(plain::serialize))
+        fun colours(part: Component): List<TextColor> = listOfNotNull(part.color()) + part.children().flatMap(::colours)
+        assertEquals(
+            listOf(NamedTextColor.GOLD, NamedTextColor.GOLD),
+            form.buttons.flatMap(::colours),
+            "a component value keeps its colour",
+        )
     }
 
     @Test

@@ -33,7 +33,8 @@ public class SculkModules(modules: Collection<SculkModule>) {
      */
     public fun mustShade(name: String): Boolean {
         val module = find(name) ?: return false
-        val ownPluginApi = module.provided.any { group -> !ProvidedApis.isServerGroup(group) && ProvidedApis.ALL.any { it.group == group } }
+        val ownPluginApi =
+            module.provided.any { group -> !ProvidedApis.isServerGroup(group) && ProvidedApis.ALL.any { it.matchesGroup(group) } }
         return ownPluginApi || module.dependencies.any(::mustShade)
     }
 

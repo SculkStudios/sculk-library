@@ -1,7 +1,6 @@
 package studio.sculk.resourcepack
 
 import com.destroystokyo.paper.event.player.PlayerConnectionCloseEvent
-import kotlinx.coroutines.CoroutineStart
 import net.kyori.adventure.audience.Audience
 import net.kyori.adventure.resource.ResourcePackCallback
 import net.kyori.adventure.resource.ResourcePackInfo
@@ -26,14 +25,12 @@ import org.bukkit.event.player.PlayerResourcePackStatusEvent
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
-import studio.sculk.getOrNull
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.ref
 import studio.sculk.text.Text
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.TimeSource
+import kotlin.time.Duration
 
 /**
  * Resource packs for [runtime]'s plugin, ending when [scope] closes: the plugin's own scope unless
@@ -66,10 +63,10 @@ internal sealed interface Verdict {
     }
 }
 
-internal fun RequiredPackPolicy.waitMillis(): Long? = when (this) {
+internal fun RequiredPackPolicy.waitTime(): Duration? = when (this) {
     RequiredPackPolicy.Allow -> null
-    is RequiredPackPolicy.Hold -> timeout.inWholeMilliseconds
-    is RequiredPackPolicy.Kick -> timeout.inWholeMilliseconds
+    is RequiredPackPolicy.Hold -> timeout
+    is RequiredPackPolicy.Kick -> timeout
 }
 
 internal fun ResourcePackStatus.toState(): PackState = when (this) {
@@ -94,6 +91,25 @@ internal fun PlayerResourcePackStatusEvent.Status.toState(): PackState = when (t
     PlayerResourcePackStatusEvent.Status.DISCARDED -> PackState.DISCARDED
 }
 
+/** One login owns its hold. A late continuation can release only the hold it started with. */
+internal class JoinHold {
+    @Volatile var held: Boolean = true
+        private set
+
+    suspend fun await(waiting: List<Pair<JoinPack, Attempt>>): Verdict {
+        try {
+            for ((join, attempt) in waiting) {
+                val state = attempt.awaitJoin(join.policy.waitTime() ?: continue)
+                val verdict = Verdict.of(join.policy, state)
+                if (verdict is Verdict.Kick) return verdict
+            }
+            return Verdict.Admit
+        } finally {
+            held = false
+        }
+    }
+}
+
 internal class PaperResourcePacks(
     private val runtime: PaperRuntime,
     private val scope: SculkScope,
@@ -105,8 +121,8 @@ internal class PaperResourcePacks(
 
     private val stacks = ConcurrentHashMap<UUID, PlayerStack>()
 
-    // Players held on the join path until their waiting join packs are terminal.
-    private val held = ConcurrentHashMap.newKeySet<UUID>()
+    private fun held(id: UUID): Boolean = stacks[id]?.hold?.held == true
+
     private val listener = PackListener()
 
     init {
@@ -116,7 +132,6 @@ internal class PaperResourcePacks(
         configuration?.let { adapter -> scope.resources.own(adapter.install(plugin, ::configure)) }
         scope.resources.onClose {
             HandlerList.unregisterAll(listener)
-            held.clear()
             stacks.values.forEach { it.end(PackState.DISCONNECTED) }
             stacks.clear()
         }
@@ -131,12 +146,15 @@ internal class PaperResourcePacks(
         // A reconfiguration of a player already in the world keeps the stack it has.
         if (stacks[id]?.player != null) return
         val name = connection.playerName ?: id.toString()
-        val stack = PlayerStack(id, name).also { it.audience = connection.audience }
+        val stack = PlayerStack(id, name).also {
+            it.audience = connection.audience
+            it.connection = connection
+        }
         stacks.put(id, stack)?.end(PackState.DISCONNECTED)
         val attempts = joinPacks.map { join -> join to stack.offerNow(join.pack) }
         for ((join, attempt) in attempts) {
-            val wait = join.policy.waitMillis() ?: continue
-            val state = waitWhileConnected(connection, attempt, wait)
+            val wait = join.policy.waitTime() ?: continue
+            val state = attempt.blockJoin(wait) { connection.isConnected }
             if (!connection.isConnected) {
                 stack.end(PackState.DISCONNECTED)
                 stacks.remove(id, stack)
@@ -152,15 +170,6 @@ internal class PaperResourcePacks(
         }
     }
 
-    private fun waitWhileConnected(connection: ConfiguringConnection, attempt: Attempt, millis: Long): PackState? {
-        val started = TimeSource.Monotonic.markNow()
-        while (true) {
-            val left = millis - started.elapsedNow().inWholeMilliseconds
-            if (left <= 0 || !connection.isConnected) return attempt.state.takeIf { it.isTerminal }
-            attempt.block(minOf(left, POLL_MILLIS))?.let { return it }
-        }
-    }
-
     private fun kickMessage(verdict: Verdict.Kick, name: String): Component = text.render(
         verdict.message,
         "player" to name,
@@ -170,78 +179,73 @@ internal class PaperResourcePacks(
     // The player's own thread. On the configuration path the stack exists and its join packs are settled.
     private fun joined(player: Player) {
         if (scope.isClosed) return
+        var previous: PlayerStack? = null
         val stack = stacks.compute(player.uniqueId) { _, existing ->
-            (existing ?: PlayerStack(player.uniqueId, player.name)).also {
+            if (existing?.player != null) previous = existing
+            (existing?.takeIf { it.player == null } ?: PlayerStack(player.uniqueId, player.name)).also {
                 it.player = player
+                it.connection = null
                 it.audience = player
             }
         } ?: return
+        previous?.end(PackState.DISCONNECTED)
         if (delivery != PackDelivery.JOIN || joinPacks.isEmpty()) return
         val attempts = joinPacks.map { join -> join to stack.offerNow(join.pack) }
-        val waiting = attempts.filter { (join, _) -> join.policy.waitMillis() != null }
+        val waiting = attempts.filter { (join, _) -> join.policy.waitTime() != null }
         if (waiting.isEmpty()) return
-        held += player.uniqueId
+        val hold = JoinHold()
+        stack.hold = hold
         scope.launch {
-            var verdict: Verdict = Verdict.Admit
-            for ((join, attempt) in waiting) {
-                val state = attempt.await((join.policy.waitMillis() ?: 0L).milliseconds).getOrNull()
-                val next = Verdict.of(join.policy, state)
-                if (next is Verdict.Kick) {
-                    verdict = next
-                    break
-                }
-            }
-            held -= player.uniqueId
+            val verdict = hold.await(waiting)
             if (verdict is Verdict.Kick && stacks[player.uniqueId] === stack) {
                 val message = kickMessage(verdict, player.name)
-                scope.launch(scope.execution.dispatcher(ExecutionContext.Entity(player.ref))) { player.kick(message) }
+                scope.launch(scope.execution.dispatcher(ExecutionContext.Entity(player.ref))) {
+                    if (stacks[player.uniqueId] === stack) player.kick(message)
+                }
             }
         }
     }
 
-    private fun left(id: UUID) {
-        held -= id
-        stacks.remove(id)?.end(PackState.DISCONNECTED)
+    private fun left(id: UUID, player: Player? = null) {
+        val stack = stacks[id] ?: return
+        val remaining = stacks.computeIfPresent(id) { _, current ->
+            if (current === stack && current.player === player && current.connection?.isConnected != true) null else current
+        }
+        if (remaining == null) stack.end(PackState.DISCONNECTED)
     }
 
     private inner class PlayerStack(override val playerId: UUID, private val name: String) : PackStack {
+        @Volatile var hold: JoinHold? = null
+
+        @Volatile var connection: ConfiguringConnection? = null
+
         @Volatile var player: Player? = null
 
         @Volatile var audience: Audience? = null
 
-        // Insertion-ordered by first offer; guarded by itself.
-        private val latest = LinkedHashMap<UUID, Attempt>()
+        private val operations = PackOperations(
+            active = { stacks[playerId] === this && !scope.isClosed },
+            dispatch = { action ->
+                val online = player
+                if (online == null) action() else scope.launch(scope.execution.dispatcher(ExecutionContext.Entity(online.ref))) { action() }
+            },
+            send = ::send,
+            remove = { id -> audience?.removeResourcePacks(id) },
+        )
 
-        override val attempts: List<PackAttempt> get() = synchronized(latest) { latest.values.toList() }
+        override val attempts: List<PackAttempt> get() = operations.attempts
 
-        override fun attempt(id: UUID): PackAttempt? = synchronized(latest) { latest[id] }
+        override fun attempt(id: UUID): PackAttempt? = operations.attempt(id)
 
         fun report(id: UUID, state: PackState) {
-            synchronized(latest) { latest[id] }?.advance(state)
+            operations.attempt(id)?.advance(state)
         }
 
-        fun end(state: PackState) {
-            synchronized(latest) { latest.values.toList() }.forEach { it.advance(state) }
-        }
+        fun end(state: PackState) = operations.end(state)
 
-        override fun offer(pack: PackDescriptor): PackAttempt {
-            if (stacks[playerId] !== this || scope.isClosed) return Attempt(pack).also { it.advance(PackState.DISCONNECTED) }
-            val online = player
-            if (online == null) return offerNow(pack)
-            val attempt = record(pack)
-            scope.launch(scope.execution.dispatcher(ExecutionContext.Entity(online.ref)), CoroutineStart.DEFAULT) { send(attempt) }
-            return attempt
-        }
+        override fun offer(pack: PackDescriptor): PackAttempt = operations.offer(pack)
 
-        // On a thread that may send to the audience: the player's own, or the configuration thread.
-        fun offerNow(pack: PackDescriptor): Attempt = record(pack).also(::send)
-
-        private fun record(pack: PackDescriptor): Attempt {
-            val attempt = Attempt(pack)
-            val previous = synchronized(latest) { latest.put(pack.id, attempt) }
-            previous?.advance(PackState.DISCARDED)
-            return attempt
-        }
+        fun offerNow(pack: PackDescriptor): Attempt = operations.offer(pack, now = true)
 
         private fun send(attempt: Attempt) {
             val target = audience ?: return
@@ -255,17 +259,7 @@ internal class PaperResourcePacks(
             target.sendResourcePacks(request.build())
         }
 
-        override fun remove(id: UUID): Boolean {
-            val attempt = synchronized(latest) { latest[id] } ?: return false
-            attempt.advance(PackState.REMOVED)
-            val online = player
-            if (online != null) {
-                scope.launch(scope.execution.dispatcher(ExecutionContext.Entity(online.ref))) { online.removeResourcePacks(id) }
-            } else {
-                audience?.removeResourcePacks(id)
-            }
-            return true
-        }
+        override fun remove(id: UUID): Boolean = operations.remove(id)
 
         override fun toString(): String = "PackStack($name, ${attempts.size} packs)"
     }
@@ -275,7 +269,7 @@ internal class PaperResourcePacks(
         fun onJoin(event: PlayerJoinEvent) = joined(event.player)
 
         @EventHandler(priority = EventPriority.MONITOR)
-        fun onQuit(event: PlayerQuitEvent) = left(event.player.uniqueId)
+        fun onQuit(event: PlayerQuitEvent) = left(event.player.uniqueId, event.player)
 
         // Also the end of a connection that never reached the world, such as one closed while configuring.
         @EventHandler(priority = EventPriority.MONITOR)
@@ -290,7 +284,7 @@ internal class PaperResourcePacks(
 
         @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
         fun onMove(event: PlayerMoveEvent) {
-            if (event.player.uniqueId !in held) return
+            if (!held(event.player.uniqueId)) return
             val from = event.from
             val to = event.to
             if (from.x != to.x || from.y != to.y || from.z != to.z) event.isCancelled = true
@@ -298,38 +292,34 @@ internal class PaperResourcePacks(
 
         @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
         fun onInteract(event: PlayerInteractEvent) {
-            if (event.player.uniqueId in held) event.isCancelled = true
+            if (held(event.player.uniqueId)) event.isCancelled = true
         }
 
         @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
         fun onInteractEntity(event: PlayerInteractEntityEvent) {
-            if (event.player.uniqueId in held) event.isCancelled = true
+            if (held(event.player.uniqueId)) event.isCancelled = true
         }
 
         @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
         fun onDrop(event: PlayerDropItemEvent) {
-            if (event.player.uniqueId in held) event.isCancelled = true
+            if (held(event.player.uniqueId)) event.isCancelled = true
         }
 
         @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
         fun onCommand(event: PlayerCommandPreprocessEvent) {
-            if (event.player.uniqueId in held) event.isCancelled = true
+            if (held(event.player.uniqueId)) event.isCancelled = true
         }
 
         @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
         fun onDamage(event: EntityDamageEvent) {
-            if (event.entity.uniqueId in held) event.isCancelled = true
+            if (held(event.entity.uniqueId)) event.isCancelled = true
         }
 
         @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
         fun onAttack(event: EntityDamageByEntityEvent) {
-            if (event.damager.uniqueId in held) event.isCancelled = true
+            if (held(event.damager.uniqueId)) event.isCancelled = true
         }
     }
 
     override fun toString(): String = "ResourcePacks($delivery, ${joinPacks.size} join packs, ${stacks.size} players)"
-
-    private companion object {
-        const val POLL_MILLIS = 250L
-    }
 }

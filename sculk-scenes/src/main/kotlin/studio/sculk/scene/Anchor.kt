@@ -11,7 +11,8 @@ import java.util.UUID
 public sealed class Anchor {
     /**
      * A fixed [location]. Its yaw and pitch turn displays whose billboard is `FIXED`. The scene's
-     * entities live in the region owning this location's chunk, and appear once that chunk loads.
+     * displays live in the region owning this location's chunk, and appear once that chunk loads. An
+     * interaction whose offset reaches into another chunk lives in that one, and appears once it loads.
      */
     @SculkExperimental
     public class At internal constructor(location: Location) : Anchor() {

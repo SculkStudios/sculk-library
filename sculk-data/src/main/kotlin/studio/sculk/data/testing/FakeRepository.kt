@@ -1,6 +1,7 @@
 package studio.sculk.data.testing
 
 import kotlinx.serialization.KSerializer
+import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.data.AggregateRow
 import studio.sculk.data.Aggregation
@@ -15,6 +16,7 @@ import studio.sculk.data.Query
 import studio.sculk.data.QueryRules
 import studio.sculk.data.Repository
 import studio.sculk.data.Row
+import studio.sculk.data.TransactionBound
 import studio.sculk.data.decode
 import studio.sculk.data.decodeValue
 import studio.sculk.data.encode
@@ -30,10 +32,14 @@ internal class FakeRepository<T : Any, K : Any>(
     private val schema: EntitySchema<T>,
     private val idSerializer: KSerializer<K>,
     private val rows: FakeTable,
-) : Repository<T, K> {
+) : Repository<T, K>,
+    TransactionBound {
     private val evaluator = FakeQuery(schema)
 
     override val table: String get() = schema.table
+
+    override suspend fun refuseInTransaction(failure: () -> SculkFailure): SculkFailure? =
+        if (database.inTransaction()) database.refuse(failure()) else null
 
     override suspend fun insert(entity: T): SculkResult<Unit> = insertAll(listOf(entity))
 
@@ -51,7 +57,7 @@ internal class FakeRepository<T : Any, K : Any>(
     // A repeated unique index throws from the write, which then keeps nothing, as ON CONFLICT DO NOTHING skips the row.
     override suspend fun insertIfAbsent(entity: T): SculkResult<Boolean> {
         val row = schema.encode(entity)
-        (textKeyFailure(schema, row[schema.key.index]) ?: indexedTextFailure(schema, row))?.let { return it }
+        (textKeyFailure(schema, row[schema.key.index]) ?: indexedTextFailure(schema, row))?.let { return database.refuse(it) }
         val key = keyOf(row[schema.key.index])
         return database.access("insert into $table", write = true) {
             try {
@@ -69,7 +75,7 @@ internal class FakeRepository<T : Any, K : Any>(
 
     override suspend fun findById(id: K): SculkResult<T?> {
         val key = keyOf(encodeValue(idSerializer, id))
-        textKeyFailure(schema, key)?.let { return it }
+        textKeyFailure(schema, key)?.let { return database.refuse(it) }
         return database.access("read from $table") { rows.read { it[key] }?.let(schema::decode) }
     }
 
@@ -94,14 +100,14 @@ internal class FakeRepository<T : Any, K : Any>(
 
     override suspend fun deleteById(id: K): SculkResult<Boolean> {
         val key = keyOf(encodeValue(idSerializer, id))
-        textKeyFailure(schema, key)?.let { return it }
+        textKeyFailure(schema, key)?.let { return database.refuse(it) }
         return database.access("delete from $table", write = true) { rows.write { it.remove(key) != null } }
     }
 
     override suspend fun insertAndGetKey(entity: T): SculkResult<K> {
         check(schema.generatedKey) { "$table.${schema.key.name} is not marked @GeneratedKey, so the engine does not assign it." }
         val encoded = schema.encode(entity)
-        indexedTextFailure(schema, encoded)?.let { return it }
+        indexedTextFailure(schema, encoded)?.let { return database.refuse(it) }
         return database.access("insert into $table", write = true) {
             rows.write { stored ->
                 val next = rows.nextKey(stored.keys)
@@ -141,7 +147,7 @@ internal class FakeRepository<T : Any, K : Any>(
     private suspend fun <R> change(where: Condition, assignments: List<Assignment>, result: (List<Row>) -> R): SculkResult<R> {
         QueryRules.check(schema, where)
         val columns = QueryRules.check(schema, assignments)
-        indexedAssignmentFailure(schema, assignments)?.let { return it }
+        indexedAssignmentFailure(schema, assignments)?.let { return database.refuse(it) }
         return database.access("update $table", write = true) {
             val changed = rows.write { stored ->
                 stored.filterValues { evaluator.matches(it, where) }.map { (key, row) ->
@@ -204,7 +210,8 @@ internal class FakeRepository<T : Any, K : Any>(
         put: (LinkedHashMap<Any, Row>, Any, Row) -> Unit,
     ): SculkResult<Unit> {
         val encoded = entities.map(schema::encode)
-        encoded.firstNotNullOfOrNull { textKeyFailure(schema, it[schema.key.index]) ?: indexedTextFailure(schema, it) }?.let { return it }
+        encoded.firstNotNullOfOrNull { textKeyFailure(schema, it[schema.key.index]) ?: indexedTextFailure(schema, it) }
+            ?.let { return database.refuse(it) }
         return database.access(operation, write = true) {
             rows.write { stored -> encoded.forEach { row -> put(stored, keyOf(row[schema.key.index]), row) } }
         }

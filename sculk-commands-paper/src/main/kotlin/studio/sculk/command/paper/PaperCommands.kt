@@ -39,13 +39,11 @@ import studio.sculk.event.EventPriority
 import studio.sculk.event.listen
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
-import studio.sculk.map
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.service.find
 import studio.sculk.service.register
 import studio.sculk.text.Text
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CopyOnWriteArrayList
 import studio.sculk.command.CommandContext as SculkContext
 
 /**
@@ -62,9 +60,22 @@ public class PaperCommands internal constructor(
     public val text: Text,
     public val messages: CommandMessages,
 ) : CommandRegistry {
-    private val specs = CopyOnWriteArrayList<CommandSpec>()
+    private val registrations = CommandRegistrations(
+        runtime.scope.execution.dispatcher(ExecutionContext.Global),
+        ::reloadTree,
+        rebuildLater = {
+            // A disabling plugin's commands go with Paper's own tree, and a closed scope could not run the reload.
+            val live = runtime.plugin.isEnabled && !runtime.scope.isClosed && !Bukkit.getServer().isStopping
+            try {
+                if (live) runtime.scope.launch(runtime.scope.execution.dispatcher(ExecutionContext.Global)) { reloadTree() }
+            } catch (closed: IllegalStateException) {
+                // The scope may close between the check and the launch, which is the case the check is for.
+                if (!runtime.scope.isClosed) throw closed
+            }
+        },
+    )
 
-    override val commands: List<CommandSpec> get() = specs.toList()
+    override val commands: List<CommandSpec> get() = registrations.specs
 
     /** Handlers for exceptions no command handles itself, such as a storage outage every command may meet. */
     public val errors: CommandErrors = CommandErrors()
@@ -79,21 +90,31 @@ public class PaperCommands internal constructor(
         if ((runtime.platform.minecraft?.major ?: 0) <= 1) LabelCase.IGNORE_CASE else LabelCase.EXACT
     private val labels: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
-    @Volatile
-    private var published = false
-
     init {
-        // Paper fires the event once at startup and again on every datapack reload; each time
-        // the tree is rebuilt from the registered specs.
-        runtime.plugin.lifecycleManager.registerEventHandler(LifecycleEvents.COMMANDS) { event ->
-            published = true
-            val registrar = event.registrar()
-            specs.forEach { spec -> labels += registrar.register(compile(spec), spec.description, spec.aliases) }
-        }
+        listenForTree()
         runtime.scope.resources.own(SculkHandle.once(::unregister))
         // Paper builds the help map after plugins enable, from each registration's description alone.
         runtime.events.listen<ServerLoadEvent>(EventPriority.MONITOR) { replaceHelpTopics() }
         runtime.events.listen<UnknownCommandEvent>(EventPriority.HIGH, handler = ::suggestLabel)
+    }
+
+    private fun listenForTree() {
+        try {
+            // Paper fires the event once at startup and again on every datapack reload; each time
+            // the tree is rebuilt from the registered specs.
+            runtime.plugin.lifecycleManager.registerEventHandler(LifecycleEvents.COMMANDS) { event ->
+                registrations.published = true
+                val registrar = event.registrar()
+                commands.forEach { spec -> labels += registrar.register(compile(spec), spec.description, spec.aliases) }
+            }
+        } catch (refused: IllegalStateException) {
+            // Paper takes the handler only until onEnable returns, which is when start() first suspends.
+            throw IllegalStateException(
+                "${runtime.plugin.name} asked for commands() after it had enabled, and Paper takes commands only until then; " +
+                    "call commands() and register in start() before it first suspends, gated() if the commands need what it builds later.",
+                refused,
+            )
+        }
     }
 
     /** Adds "did you mean" under the unknown-command message when the label is one typo away from one of these commands. */
@@ -102,14 +123,14 @@ public class PaperCommands internal constructor(
         val reader = HelpReader(event.sender)
         val input = event.commandLine.removePrefix("/")
         val label = input.substringBefore(' ').lowercase()
-        val visible = specs.filter { it.root.requirement.test(reader) }.flatMap { listOf(it.name) + it.aliases }
+        val visible = commands.filter { it.root.requirement.test(reader) }.flatMap { listOf(it.name) + it.aliases }
         val closest = closestWord(label, visible) ?: return
         event.message(message.append(Component.newline()).append(didYouMean(input.replaceFirst(label, closest), text, messages.of(reader))))
     }
 
     private fun replaceHelpTopics() {
         val help = Bukkit.getServer().helpMap
-        val own = specs.associateBy { "/${it.name}" }
+        val own = commands.associateBy { "/${it.name}" }
         help.helpTopics.removeIf { it.name in own && it !is CommandHelpTopic }
         own.values.forEach { help.addTopic(CommandHelpTopic(it, text, messages)) }
     }
@@ -142,12 +163,16 @@ public class PaperCommands internal constructor(
      * that reads the sender's world or game mode resends a player's tree when it changes.
      */
     public fun register(spec: CommandSpec) {
-        check(!published) {
-            "/${spec.name} was registered after the server built its command tree; register commands in start() before it " +
+        enrol(listOf(spec))
+    }
+
+    private fun enrol(specs: List<CommandSpec>): SculkHandle {
+        check(!registrations.published) {
+            "/${specs.first().name} was registered after the server built its command tree; register commands in start() before it " +
                 "first suspends, gated() if they need what it builds later, or add() them later."
         }
-        specs += spec
-        followContext(spec.root)
+        specs.forEach { followContext(it.root) }
+        return registrations.add(specs)
     }
 
     /**
@@ -158,22 +183,15 @@ public class PaperCommands internal constructor(
      * into one call. Before the tree is built this registers as [register] does, without a reload.
      *
      * Suspends until the reload has finished on the global thread. Closing the handle removes the
-     * commands, with another reload. Fails with [SculkFailure.UnsupportedCapability] where the
-     * server refuses to reload data packs, and the commands are not added.
+     * commands, with another reload, except while the plugin disables or the server stops. Fails with
+     * [SculkFailure.UnsupportedCapability] where the server refuses to reload data packs, and the
+     * commands are not added; nor are they for a caller cancelled while it waits.
      */
     @SculkExperimental
     public suspend fun add(vararg added: CommandSpec): SculkResult<SculkHandle> {
         val batch = added.toList()
         batch.forEach { followContext(it.root) }
-        specs += batch
-        val handle = SculkHandle.once {
-            specs.removeAll(batch.toSet())
-            if (published) runtime.scope.launch(runtime.scope.execution.dispatcher(ExecutionContext.Global)) { reloadTree() }
-        }
-        if (!published) return SculkResult.success(handle)
-        val reloaded = withContext(runtime.scope.execution.dispatcher(ExecutionContext.Global)) { reloadTree() }
-        if (reloaded is SculkFailure) specs.removeAll(batch.toSet())
-        return reloaded.map { handle }
+        return if (registrations.published) registrations.addLive(batch) else SculkResult.success(registrations.add(batch))
     }
 
     private fun reloadTree(): SculkResult<Unit> = try {
@@ -206,13 +224,8 @@ public class PaperCommands internal constructor(
     /** Adds every spec in [specs] as [register] adds one, owned by [scope]; closing the handle removes them all. */
     @SculkExperimental
     public fun register(specs: List<CommandSpec>, scope: SculkScope = runtime.scope): SculkHandle {
-        val batch = specs.toList()
-        batch.forEach(::register)
-        return scope.resources.ownedHandle {
-            this.specs.removeAll(batch.toSet())
-            val live = published && runtime.plugin.isEnabled && !runtime.scope.isClosed && !Bukkit.getServer().isStopping
-            if (live) runtime.scope.launch(runtime.scope.execution.dispatcher(ExecutionContext.Global)) { reloadTree() }
-        }
+        if (specs.isEmpty()) return SculkHandle.once {}
+        return scope.resources.ownedHandle(enrol(specs.toList())::close)
     }
 
     private val suggestionRunner = SuggestionRunner(

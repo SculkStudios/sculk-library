@@ -69,7 +69,7 @@ public data class PluginDependency(
     }
 }
 
-/** Everything a metadata file states. [libraries] are `group:artifact:version` coordinates. */
+/** Everything a metadata file states. [libraries] are Maven Resolver coordinates. */
 @SculkInternal
 public data class PluginMetadata(
     val flavour: PluginFlavour,

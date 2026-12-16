@@ -5,8 +5,12 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import org.objectweb.asm.ClassWriter
 import org.objectweb.asm.Opcodes
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class JarChecksTest {
     private fun bytesOf(type: Class<*>): ByteArray =
@@ -21,6 +25,96 @@ class JarChecksTest {
             "paper-plugin.yml" to "name: Shop\nversion: 1.0\nmain: com.example.Shop\n".toByteArray(),
         ),
     )
+
+    @Test
+    fun `module descriptors are checked for bytecode and strings but do not add an unnamed package`() {
+        val descriptor = bytesOf(Licensed::class.java)
+        val jar = PluginJar.of("modules.jar", mapOf("META-INF/versions/21/module-info.class" to descriptor))
+        assertTrue(JarChecks.onlyPackages(listOf("shop"), includeVersioned = true).run(jar).isEmpty())
+        assertEquals(1, JarChecks.maxClassVersion(61, includeVersioned = true).run(jar).size)
+        assertEquals(1, JarChecks.forbiddenStrings(listOf("__USER__"), includeVersioned = true).run(jar).size)
+    }
+
+    @Test
+    fun `a kept name must retain both its base class and each original override`(@TempDir directory: File) {
+        val base = "shop/Hook.class"
+        val override = "META-INF/versions/25/$base"
+        val entries = listOf(base, override).associateWith { classFile("shop/Hook", "java/lang/Object") }
+        val original = File(directory, "original.jar")
+        ZipOutputStream(original.outputStream()).use { zip ->
+            for ((path, bytes) in entries) {
+                zip.putNextEntry(ZipEntry(path))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        for (name in listOf("shop.Hook", "shop.*")) {
+            val check = JarChecks.keptNames(listOf(name), includeVersioned = true)
+            assertTrue(check.run(PluginJar.of("complete.jar", entries), original).isEmpty())
+            for (missing in entries.keys) {
+                val finished = PluginJar.of("stripped.jar", entries - missing)
+                val finding = check.run(finished, original).single()
+                assertEquals("Missing kept class file $missing.", finding.message)
+            }
+            assertTrue(JarChecks.keptNames(listOf(name)).run(PluginJar.of("base.jar", entries - override), original).isEmpty())
+        }
+    }
+
+    @Test
+    fun `an event override keeps its own handler list and inherits through the nearest versioned parent`() {
+        val event = "shop/BuyEvent"
+        val parent = "shop/Parent"
+        val jar = PluginJar.of(
+            "events.jar",
+            mapOf(
+                "$event.class" to classFile(event, "org/bukkit/event/Event", handlers = true),
+                "META-INF/versions/17/$parent.class" to classFile(parent, "org/bukkit/event/Event", abstract = true),
+                "META-INF/versions/21/$event.class" to classFile(event, parent),
+            ),
+        )
+        val names = listOf("shop.BuyEvent")
+        assertTrue(JarChecks.keptNames(names).run(jar).isEmpty())
+        val finding = JarChecks.keptNames(names, includeVersioned = true).run(jar).single()
+        assertTrue("META-INF/versions/21/$event.class" in finding.message)
+    }
+
+    @Test
+    fun `strict checks inspect each version separately and resources only when selected`() {
+        val versioned = "META-INF/versions/25/other/Plugin.class"
+        val release = PluginJar.of(
+            "multi.jar",
+            mapOf(
+                "other/Plugin.class" to classFile("other/Plugin", "java/lang/Object"),
+                versioned to bytesOf(Licensed::class.java).apply { this[7] = 69 },
+                "META-INF/versions/25/hidden/Check.class" to classFile("hidden/Check", "java/lang/Object"),
+                "config.yml" to "url: private-endpoint".toByteArray(),
+            ),
+        )
+        assertTrue(JarChecks.maxClassVersion(65).run(release).isEmpty())
+        assertTrue(JarChecks.onlyPackages(listOf("other")).run(release).isEmpty())
+        assertTrue(JarChecks.forbiddenStrings(listOf("__USER__", "private-endpoint")).run(release).isEmpty())
+        assertEquals(1, JarChecks.maxClassVersion(65, includeVersioned = true).run(release).size)
+        assertEquals(1, JarChecks.onlyPackages(listOf("other"), includeVersioned = true).run(release).size)
+        assertEquals(1, JarChecks.renamed(listOf("hidden"), includeVersioned = true).run(release).size)
+        assertEquals(1, JarChecks.forbiddenPackages(listOf("hidden"), includeVersioned = true).run(release).size)
+        val relocation = mapOf("hidden" to "other")
+        assertTrue(JarChecks.relocated(relocation).run(release).isEmpty())
+        assertEquals(1, JarChecks.relocated(relocation, includeVersioned = true).run(release).size)
+        val strings = listOf("__USER__", "private-endpoint")
+        val failures = JarChecks.forbiddenStrings(strings, includeVersioned = true, includeResources = true).run(release)
+        assertEquals(2, failures.size)
+        assertTrue(failures.any { versioned in it.message })
+        assertTrue(failures.any { "config.yml" in it.message })
+        assertTrue(JarChecks.requiredStrings(strings, includeVersioned = true, includeResources = true).run(release).isEmpty())
+    }
+
+    @Test
+    fun `metadata finds a v prefix and snapshot suffix without matching a longer version`() {
+        val check = JarChecks.metadataVersionNot(listOf("2.9.0"))
+        fun findings(text: String) = check.run(PluginJar.of("shop.jar", mapOf("plugin.yml" to "description: $text".toByteArray())))
+        for (text in listOf("v2.9.0", "2.9.0-SNAPSHOT", "V2.9.0-rc.1")) assertEquals(1, findings(text).size, text)
+        for (text in listOf("12.9.0", "2.9.0.1", "v2.9.01", "rev2.9.0")) assertTrue(findings(text).isEmpty(), text)
+    }
 
     @Test
     fun `a forbidden package is found as a package or as a path`() {

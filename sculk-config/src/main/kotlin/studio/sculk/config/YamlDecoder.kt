@@ -280,7 +280,7 @@ internal class MappingDecoder(
             if (value != null || !descriptor.isElementOptional(index)) {
                 secret = false
                 node = value
-                path = child(basePath, keys[index])
+                path = ConfigPaths.key(basePath, keys[index])
                 annotations = descriptor.getElementAnnotations(index)
                 if (value == null && !descriptor.getElementDescriptor(index).isNullable) {
                     fail("a value for ${keys[index]}", "nothing", at = mapping, hint = "Add '${keys[index]}' to the file.")

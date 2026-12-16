@@ -59,7 +59,8 @@ class MySqlTest {
     @Test
     fun `the upsert uses the row alias rather than the deprecated VALUES function`() {
         assertEquals(
-            "INSERT INTO `t` (`id`, `a`) VALUES (?, ?) AS incoming ON DUPLICATE KEY UPDATE `a` = incoming.`a`",
+            "INSERT INTO `t` (`id`, `a`) VALUES (?, ?) AS incoming ON DUPLICATE KEY UPDATE " +
+                "`id` = IF(`t`.`id` = incoming.`id`, `t`.`id`, (SELECT 1 UNION ALL SELECT 2)), `a` = incoming.`a`",
             MySqlDialect.upsert("t", listOf("id", "a"), "id"),
         )
         assertEquals(

@@ -33,12 +33,25 @@ public fun <S : Any> GamePool<S>.enqueue(player: Player): SculkResult<QueueTicke
 /**
  * Runs [action] for every connected participant of this game who is online, each on their own
  * player's thread, and returns at once: the way to give items, effects or messages to everyone in a
- * game from a handler on Folia as on Paper.
+ * game from a handler on Folia as on Paper. It runs after the game saved and cleared a player who just
+ * joined, and is skipped for one who left or disconnected before their thread got to it, so it never
+ * touches what is theirs outside the game.
  */
 @SculkExperimental
 public fun Game<*>.eachPlayer(runtime: PaperRuntime, action: (GameParticipant, Player) -> Unit) {
     participants.filter { it.isConnected }.forEach { participant ->
         val player = participant.player ?: return@forEach
-        runtime.ownerTasks.onEntity(player) { action(participant, player) }
+        runtime.changeParticipant(participant, player) { action(participant, player) }
+    }
+}
+
+/** Whether they are still in their game, as this participant, and connected. */
+internal val GameParticipant.isPresent: Boolean get() = isConnected && game.participant(id) === this
+
+/** Runs [change] on [player]'s thread unless [participant] is gone by then; in order with the game's own changes where it has a lane. */
+internal fun PaperRuntime.changeParticipant(participant: GameParticipant, player: Player, change: () -> Unit) {
+    when (val host = participant.game.host) {
+        is PaperGameHost -> host.change(player, participant, change)
+        else -> ownerTasks.onEntity(player) { if (participant.isPresent) change() }
     }
 }

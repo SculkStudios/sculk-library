@@ -158,7 +158,10 @@ public fun SculkScope.cron(
     context: ExecutionContext = ExecutionContext.Global,
     clock: SculkClock = SculkClock.SYSTEM,
     action: suspend () -> Unit,
-): Job = startIn(context) { runCron(cron, zone, clock, action) }
+): Job = launch(execution.dispatcher(context)) {
+    // Dispatched, unlike startIn: the first thing to run is the caller's functions, which [context] must own.
+    runCron(cron, zone, clock, action)
+}
 
 private suspend fun runCron(cron: () -> CronExpression, zone: () -> ZoneId, clock: SculkClock, action: suspend () -> Unit) {
     var schedule = cron()
@@ -184,7 +187,7 @@ private suspend fun runCron(cron: () -> CronExpression, zone: () -> ZoneId, cloc
 }
 
 private fun nextRun(cron: CronExpression, zone: ZoneId, after: java.time.Instant): java.time.Instant =
-    checkNotNull(cron.nextAfter(after.atZone(zone))) { "'$cron' has no future run." }.toInstant()
+    checkNotNull(cron.nextEver(after.atZone(zone))) { "'$cron' has no future run." }.toInstant()
 
 /**
  * Walks a changing collection [perTick] items per tick, resuming where it left off, and starts
@@ -192,10 +195,11 @@ private fun nextRun(cron: CronExpression, zone: ZoneId, after: java.time.Instant
  * display, auditing every loaded chunk. The first items are read on the next tick, in [context].
  * An item whose action throws is reported and skipped.
  *
- * Each tick iterates only as far as the items it runs, without copying the collection, and takes
- * them before running any action, so an action may change the collection. [source] is called once
- * per tick and iterated on the context's thread, so a collection another thread mutates must have
- * iterators that tolerate it, such as a concurrent collection's.
+ * Each tick takes its items before running any action, without copying the collection, so an action may
+ * change the collection. A list with fast random access, as most are, is read from where the last tick
+ * left off; any other collection is stepped through up to there first, so prefer a list for a large
+ * one. [source] is called once per tick and iterated on the context's thread, so a collection another
+ * thread mutates must have iterators that tolerate it, such as a concurrent collection's.
  */
 @SculkStable
 public fun <T> SculkScope.batches(
@@ -223,12 +227,7 @@ public fun <T> SculkScope.batches(
 
 /** Fills [into] with up to [perTick] items from [cursor] on, starting over when [cursor] is past the end; returns the start used. */
 private fun <T> takeBatch(items: Collection<T>, cursor: Int, perTick: Int, into: MutableList<T>): Int {
-    var iterator = items.iterator()
-    var skipped = 0
-    while (skipped < cursor && iterator.hasNext()) {
-        iterator.next()
-        skipped++
-    }
+    var iterator = iteratorFrom(items, cursor)
     var start = cursor
     if (!iterator.hasNext()) {
         iterator = items.iterator()
@@ -236,6 +235,26 @@ private fun <T> takeBatch(items: Collection<T>, cursor: Int, perTick: Int, into:
     }
     while (into.size < perTick && iterator.hasNext()) into += iterator.next()
     return start
+}
+
+/** An iterator past the first [cursor] items, with nothing left when there are no more. */
+private fun <T> iteratorFrom(items: Collection<T>, cursor: Int): Iterator<T> {
+    if (items is List<T> && items is RandomAccess) {
+        if (cursor >= items.size) return emptyList<T>().iterator()
+        return try {
+            items.listIterator(cursor)
+        } catch (_: IndexOutOfBoundsException) {
+            // Another thread shrank a concurrent list between its size and its iterator: the same as reaching its end.
+            emptyList<T>().iterator()
+        }
+    }
+    val iterator = items.iterator()
+    var skipped = 0
+    while (skipped < cursor && iterator.hasNext()) {
+        iterator.next()
+        skipped++
+    }
+    return iterator
 }
 
 private const val BATCH_INITIAL_CAPACITY = 64

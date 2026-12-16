@@ -37,7 +37,8 @@ public interface Worlds {
      * loaded, and generated if they never were, without blocking a tick, then ticketed on the
      * regions that own them. Overlapping tickets of one plugin are counted, so closing one never
      * unloads a chunk another still holds; a ticket the plugin added through Bukkit itself is left
-     * alone.
+     * alone. A ticket ends with the world it was taken in: after that world is unloaded it holds
+     * nothing, also in a world loaded later under the same key.
      *
      * Fails with [SculkFailure.InvalidInput] for a world that is not loaded or an area larger than
      * [ChunkArea.MAX_TICKET_CHUNKS], and [SculkFailure.OperationFailed] when a chunk cannot be
@@ -54,7 +55,8 @@ public interface Worlds {
      * tick, held by a ticket while it is edited, and written on the thread that owns it. A part
      * writes at most [BatchOptions.blocksPerTick] blocks a tick, then waits for the next tick.
      * Within a chunk edits apply in the order they were added; across chunks there is no order and
-     * nothing is atomic: a cancelled or failed batch leaves what it already wrote.
+     * nothing is atomic: a cancelled or failed batch leaves what it already wrote. A batch fails once
+     * its world is unloaded, and never writes to one loaded later under the same key.
      *
      * Fails at once with [SculkFailure.InvalidInput] for a world that is not loaded or edits outside
      * its height. Throws [IllegalStateException] for a closed [scope] or runtime.
@@ -151,8 +153,8 @@ public data class ChunkArea(public val minX: Int, public val minZ: Int, public v
         require(minX <= maxX && minZ <= maxZ) { "A chunk area's minimum corner is below its maximum, but was $this." }
     }
 
-    /** How many chunks it holds. */
-    public val size: Long get() = (maxX - minX + 1L) * (maxZ - minZ + 1L)
+    /** How many chunks it holds, or [Long.MAX_VALUE] when that does not fit a `Long`. */
+    public val size: Long get() = saturatedProduct(span(minX, maxX), span(minZ, maxZ))
 
     /** Whether it holds [chunk]. */
     public operator fun contains(chunk: ChunkPosition): Boolean = chunk.x in minX..maxX && chunk.z in minZ..maxZ
@@ -196,8 +198,9 @@ public interface ChunkTicket : SculkHandle {
 
 /**
  * A world to load or create: its [key], and its Bukkit [name] when that should differ from what the
- * server derives from the key. The other values only matter when the world is created; an existing
- * world keeps its own. A null [seed] lets the server choose one.
+ * server derives from the key, which only 1.21.11 and before allow: from 26.1 [name] is ignored. The
+ * other values only matter when the world is created; an existing world keeps its own. A null [seed]
+ * lets the server choose one.
  */
 @SculkExperimental
 public data class WorldSpec(

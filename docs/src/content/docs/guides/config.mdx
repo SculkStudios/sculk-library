@@ -98,7 +98,9 @@ of the two it means, and Bukkit habits such as `config.getString(...)` stop comp
   listeners in the scope's home context unless you pass another.
 - **Saves without overwriting the operator.** `save(value)` and `update(changes)` run every check a
   load runs, keep comments, order and unknown keys, and write atomically. If the file changed on
-  disk since it was last read, they fail with `ConfigConflict` and write nothing. Text is quoted
+  disk since it was last read, they fail with `ConfigConflict` and write nothing. Loads and reloads also
+  check for changes during validation, including a file created while defaults are being generated.
+  An external editor can still write between the final comparison and the filesystem rename. Text is quoted
   wherever YAML would read it as something else, so empty text, `null`, `no` or `123` written from
   code reads back as that text, and a list written again keeps each item's comments by position;
   the [edits](#editing-lists-and-maps) that insert, move or remove entries keep them with their entries.
@@ -123,11 +125,16 @@ of the two it means, and Bukkit habits such as `config.getString(...)` stop comp
   failure reads like a decoding one: file, key, line, what was expected and what was found. Every
   rule runs; the failure names the first violation and counts the rest.
 - **Environment placeholders.** `${NAME}` and `${NAME:-default}` resolve from the environment on
-  load and are never written back on save. `$${NAME}` is the literal text, which is how saved text
+  load. Saving an unchanged typed value keeps the placeholder and its quoting, even when the
+  environment spells an integer with leading zeros or uses another case for an enum. `$${NAME}` is the literal text, which is how saved text
   that contains `${` reads back unchanged. In `fields()`, the settings an editor may change, a
   setting the file reads from the environment has `fromEnvironment` set and shows its placeholder,
   never the variable's value; `update` writes text literally, so an editor's input cannot read a
   variable either.
+- **YAML anchors.** If a save would change another section through a shared anchor or undo
+  the requested change, it fails with `InvalidConfig`. Expand the alias before editing the sections separately.
+- **Duplicate keys.** A repeated key in one section fails before migrations run. The error names
+  the path and the line of the duplicate. The file stays untouched.
 - **Unknown keys.** A key the file has and the type does not, such as a typo or a key a newer
   version renamed, is kept and warned about once, with the file, the line and the key it most likely
   meant, through `warn` (the platform log unless you set it to your logger):
@@ -299,6 +306,9 @@ every property, as a generated file does.
 
 A plugin rebuilt on Sculk inherits its old `config.yml` files, and those usually have a different
 shape and no `config-version` key.
+
+A present `config-version` must be an integer between zero and the plugin's current version.
+An invalid version fails planning and loading at that key and line, before any migration or write.
 
 **A file without `config-version`** is taken to be at version 1 and runs every migration from 1.
 That is the default, and it does not change between releases. When the old files come from before the
@@ -536,8 +546,10 @@ fun loadConfigs(folder: Path): SculkResult<ConfigSet<PluginFiles>> =
 ```
 
 - `reload()` reads, migrates and checks every file first, and applies them only when all of them
-  load. Otherwise nothing changes, and the failure names the file, key and line; `reloadOffThread()`
-  does the same from a command, as for one file.
+  load. A failure leaves the live settings unchanged. Sculk prepares replacements and backups
+  before replacing any config. If a replacement fails, it restores earlier files while they still
+  match what it wrote and names any it could not restore. A crash can interrupt the sequence of
+  renames. `reloadOffThread()` does the same from a command, as for one file.
 - `lastFailure` is why the last reload, or the last watched edit, was refused, until the set or that
   file loads again, for a diagnostics command that says the old settings are still in use.
 - `onReload { }` runs once after the set reloads and once after any one file changes on its own, for

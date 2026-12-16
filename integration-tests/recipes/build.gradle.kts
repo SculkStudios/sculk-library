@@ -21,6 +21,8 @@ registerServerSuite(
     required = listOf(
         "shaped-crafts",
         "every-type-registers",
+        "recipes-survive-a-data-pack-reload",
+        "a-brewing-recipe-brews-after-a-data-pack-reload",
         "removed-with-scope",
         "exact-brewing-ingredients-must-differ-from-what-a-player-can-make",
         "a-brewing-recipe-brews-in-a-real-stand",

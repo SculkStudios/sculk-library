@@ -114,8 +114,8 @@ val head = item(Material.PLAYER_HEAD) {
 
 Mojang limits how often one server may ask. On `429 Too Many Requests` every lookup waits for `Retry-After`, or
 backs off from one second up to a minute, and a lookup that would wait longer than `maxRateLimitWait` fails at once
-with `ProfileLookupFailed`, whose `retryAfter` says when to try again. Concurrent lookups of one name share one
-request.
+with `ProfileLookupFailed`, whose `retryAfter` says when to try again. The waits of one lookup add up towards
+that limit. Concurrent lookups of one name share one request.
 
 ## Testing
 

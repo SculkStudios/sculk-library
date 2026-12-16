@@ -65,9 +65,12 @@ abstract class CompareBenchmarks : DefaultTask() {
         val limit = threshold.get()
         val lines = mutableListOf("| Benchmark | Baseline | Now | Change | Baseline B/op | Now B/op | Verdict |", "| --- | --- | --- | --- | --- | --- | --- |")
         val failures = mutableListOf<String>()
+        var unmatched = 0
+        var changedUnits = 0
         now.values.sortedBy { it.name }.forEach { run ->
             val base = before[run.name]
             if (base == null || base.unit != run.unit) {
+                if (base == null) unmatched++ else changedUnits++
                 lines += "| ${run.name} | — | ${fmt(run.time)} ${run.unit} | new | — | ${run.bytes?.let(::fmt) ?: "—"} | no baseline |"
                 return@forEach
             }
@@ -85,9 +88,15 @@ abstract class CompareBenchmarks : DefaultTask() {
             lines += "| ${run.name} | ${fmt(base.time)} | ${fmt(run.time)} ${run.unit} | ${"%+.1f%%".format(Locale.ROOT, change * 100)} | " +
                 "${base.bytes?.let(::fmt) ?: "—"} | ${run.bytes?.let(::fmt) ?: "—"} | $verdict |"
         }
+        val compared = now.size - unmatched - changedUnits
+        lines += ""
+        lines += "Compared $compared, unmatched $unmatched, changed units $changedUnits."
         val text = lines.joinToString("\n", postfix = "\n")
         report.get().asFile.apply { parentFile.mkdirs() }.writeText(text)
         logger.lifecycle(text)
+        if (compared == 0) {
+            throw GradleException("No comparable benchmark scores. Select a matching baseline or use -Pbenchmarks.recordOnly.")
+        }
         if (failures.isNotEmpty()) {
             throw GradleException("${failures.size} benchmark(s) regressed by more than ${(limit * 100).toInt()}%:\n" + failures.joinToString("\n"))
         }

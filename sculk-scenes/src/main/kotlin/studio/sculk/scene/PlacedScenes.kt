@@ -1,5 +1,6 @@
 package studio.sculk.scene
 
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -108,7 +109,9 @@ public interface PlacedScenes : SculkHandle {
 
     /**
      * Takes every scene down and shows the places the file holds now, as after the file was reloaded. A place whose
-     * world is not loaded, whose name the plugin does not show or whose spec is refused is skipped and reported.
+     * name the plugin does not show or whose spec is refused is skipped and reported. One whose world is not loaded
+     * is reported too, and appears when that world loads. From then on the scenes follow their worlds: a world that
+     * unloads takes its scenes down, and they come back when it loads again.
      */
     public suspend fun showAll()
 
@@ -132,7 +135,8 @@ public interface PlacedScenes : SculkHandle {
 /**
  * Placed scenes kept in [file], each showing [spec] for its place, owned by [scope]. [spec] returns null for a name
  * the plugin does not show, and is called from any thread, so it must not touch the world. [onProblem] hears why a
- * place in the file could not be shown, with the remedy in [SculkFailure.hint]. Shows nothing until [PlacedScenes.showAll].
+ * place in the file could not be shown, with the remedy in [SculkFailure.hint]; left out, each such place is one warning
+ * in the plugin's log per [PlacedScenes.showAll]. Shows nothing until [PlacedScenes.showAll].
  *
  * ```kotlin
  * val holograms = scenes.placed(file, sculk.scope) { place -> boards[place.name]?.let(::hologram) }
@@ -144,7 +148,7 @@ public interface PlacedScenes : SculkHandle {
 public fun Scenes.placed(
     file: ConfigFile<PlacedScenesFile>,
     scope: SculkScope,
-    onProblem: (ScenePlace, SculkFailure) -> Unit = { _, _ -> },
+    onProblem: (ScenePlace, SculkFailure) -> Unit = LoggedProblems(scope),
     spec: (ScenePlace) -> SceneSpec?,
 ): PlacedScenes = placed(file, PlacedScenesFile::placed, { current, places -> current.copy(placed = places) }, scope, onProblem, spec)
 
@@ -158,7 +162,7 @@ public fun <T : Any> Scenes.placed(
     places: (T) -> List<ScenePlace>,
     withPlaces: (T, List<ScenePlace>) -> T,
     scope: SculkScope,
-    onProblem: (ScenePlace, SculkFailure) -> Unit = { _, _ -> },
+    onProblem: (ScenePlace, SculkFailure) -> Unit = LoggedProblems(scope),
     spec: (ScenePlace) -> SceneSpec?,
 ): PlacedScenes = FilePlacedScenes(
     this,
@@ -168,7 +172,30 @@ public fun <T : Any> Scenes.placed(
     spec,
     worldOf = { name -> withGlobal { Bukkit.getWorld(name) } },
     whereIs = { player -> withEntity(player) { player.location }.getOrNull() },
+    follow = { watcher -> (this as? PaperScenes)?.follow(watcher) ?: SculkHandle.NONE },
 )
+
+/**
+ * Reports each place's problem through [SculkScope.failures] once until [forget], since a refresh meets the same
+ * problem again every time.
+ */
+internal class LoggedProblems(private val scope: SculkScope) : (ScenePlace, SculkFailure) -> Unit {
+    private val reported = ConcurrentHashMap.newKeySet<Pair<ScenePlace, String>>()
+
+    override fun invoke(place: ScenePlace, failure: SculkFailure) {
+        if (reported.add(place to failure.message)) scope.failures.report(failure)
+    }
+
+    fun forget() = reported.clear()
+}
+
+/** Hears of worlds by name, on the thread the server loads or unloads them on. */
+internal interface WorldWatcher {
+    fun loaded(world: String)
+
+    /** [world] is about to unload and no plugin refused it. */
+    fun unloading(world: String)
+}
 
 // The world and the player are read through [worldOf] and [whereIs], which unit tests replace.
 internal class FilePlacedScenes(
@@ -179,12 +206,22 @@ internal class FilePlacedScenes(
     private val spec: (ScenePlace) -> SceneSpec?,
     private val worldOf: suspend (String) -> World?,
     private val whereIs: suspend (Player) -> Location?,
-) : PlacedScenes {
+    follow: (WorldWatcher) -> SculkHandle = { SculkHandle.NONE },
+) : PlacedScenes,
+    WorldWatcher {
     class Store(val read: () -> List<ScenePlace>, val write: suspend (List<ScenePlace>) -> SculkResult<Unit>)
 
+    // A scene belongs to one load of its world, so the world that unloads takes it down for good.
+    private class Shown(val world: String, val scene: Scene)
+
+    // First come, first served: what follows a world's load never overtakes what followed the unload before it.
     private val edits = Mutex()
-    private val showing = ConcurrentHashMap<String, Scene>()
+    private val showing = ConcurrentHashMap<String, Shown>()
     private val loops = CopyOnWriteArrayList<SculkHandle>()
+
+    // Written holding [edits]: worlds that load bring their places only once the plugin asked for them all.
+    private var shownAll = false
+    private val worlds = follow(this)
     private val owner = scope.resources.ownedHandle(::takeDown)
 
     @Volatile override var isOpen: Boolean = true
@@ -192,7 +229,7 @@ internal class FilePlacedScenes(
 
     override val places: List<ScenePlace> get() = store.read()
 
-    override val shown: Map<String, Scene> get() = showing.toMap()
+    override val shown: Map<String, Scene> get() = showing.mapValues { it.value.scene }
 
     override suspend fun create(name: String, player: Player): SculkResult<PlaceChange> = edits.withLock {
         if (name.isBlank()) return@withLock invalid("scene name", "a name", "a blank one")
@@ -229,7 +266,9 @@ internal class FilePlacedScenes(
 
     override suspend fun showAll() {
         edits.withLock {
-            showing.values.forEach { it.close() }
+            shownAll = true
+            (onProblem as? LoggedProblems)?.forget()
+            showing.values.forEach { it.scene.close() }
             showing.clear()
             val seen = HashSet<String>()
             for (place in store.read()) {
@@ -237,23 +276,46 @@ internal class FilePlacedScenes(
                     onProblem(place, SculkFailure.InvalidInput("placed scene '${place.name}'", "a name no other place has", place.name))
                     continue
                 }
-                val world = worldOf(place.world)
-                if (world == null) {
-                    onProblem(place, unloaded(place))
-                    continue
-                }
-                when (val shown = spawn(place, Anchor.at(at(place, world)))) {
-                    is SculkResult.Success -> showing[key(place.name)] = shown.value
-                    is SculkFailure -> onProblem(place, shown)
-                }
+                show(place)
             }
         }
     }
 
+    private suspend fun show(place: ScenePlace) {
+        val world = worldOf(place.world) ?: return onProblem(place, unloaded(place))
+        when (val shown = spawn(place, Anchor.at(at(place, world)))) {
+            is SculkResult.Success -> showing[key(place.name)] = Shown(place.world, shown.value)
+            is SculkFailure -> onProblem(place, shown)
+        }
+    }
+
+    override fun loaded(world: String) = inTurn {
+        if (!shownAll) return@inTurn
+        store.read().distinctBy { key(it.name) }
+            .filter { it.world.equals(world, ignoreCase = true) && !showing.containsKey(key(it.name)) }
+            .forEach { show(it) }
+    }
+
+    override fun unloading(world: String) = inTurn {
+        for ((name, shown) in showing) {
+            if (shown.world.equals(world, ignoreCase = true)) showing.remove(name)?.scene?.close()
+        }
+    }
+
+    // Undispatched, so changes queue for the lock in the order the server made theirs.
+    private fun inTurn(change: suspend () -> Unit) {
+        if (!isOpen || scope.isClosed) return
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { edits.withLock { if (isOpen) change() } }
+    }
+
     override fun refresh() {
-        for ((name, scene) in showing) {
-            if (!scene.isOpen || !scene.isSpawned) continue
-            val place = store.read().firstOrNull { key(it.name) == name } ?: continue
+        val spawned = shown.filterValues { it.isOpen && it.isSpawned }
+        if (spawned.isEmpty()) return
+        // A name written twice in the file is the first place's, as when they are shown.
+        val placed = HashMap<String, ScenePlace>()
+        store.read().forEach { placed.putIfAbsent(key(it.name), it) }
+        for ((name, scene) in spawned) {
+            val place = placed[name] ?: continue
             val next = spec(place) ?: continue
             if (next != scene.spec) scene.update(next).failureOrNull()?.let { onProblem(place, it) }
             scene.refresh()
@@ -285,8 +347,9 @@ internal class FilePlacedScenes(
 
     private fun takeDown() {
         isOpen = false
+        worlds.close()
         loops.forEach { it.close() }
-        showing.values.forEach { it.close() }
+        showing.values.forEach { it.scene.close() }
         showing.clear()
     }
 
@@ -300,7 +363,7 @@ internal class FilePlacedScenes(
             scene.close()
             return failure
         }
-        showing.put(key(place.name), scene)?.close()
+        showing.put(key(place.name), Shown(place.world, scene))?.scene?.close()
         return SculkResult.success(PlaceChange.DONE)
     }
 
@@ -308,7 +371,7 @@ internal class FilePlacedScenes(
         val placed = store.read()
         val old = placed.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: return SculkResult.success(PlaceChange.MISSING)
         store.write(placed - old).failureOrNull()?.let { return it }
-        showing.remove(key(old.name))?.close()
+        showing.remove(key(old.name))?.scene?.close()
         return SculkResult.success(PlaceChange.DONE)
     }
 
@@ -344,7 +407,7 @@ internal class FilePlacedScenes(
         "placed scene '${place.name}' world",
         "a loaded world",
         place.world,
-        "It shows again once the world is loaded and the scenes are shown again, or move it to a loaded world.",
+        "It appears once the world is loaded; to show it before, move it to a loaded world.",
     )
 
     private fun <T> invalid(location: String, expected: String, received: String): SculkResult<T> =

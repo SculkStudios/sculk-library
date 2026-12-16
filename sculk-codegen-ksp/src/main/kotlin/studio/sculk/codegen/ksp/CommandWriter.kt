@@ -50,18 +50,17 @@ internal class CommandWriter(private val model: CommandModel) {
     /** The bodies of the functions that end after [count] arguments, after the flags they share. */
     private fun executors(literal: LiteralModel, count: Int, indent: Int) {
         val handlers = literal.handlers.filter { it.positional.size == count }
-        handlers.firstOrNull()?.flags?.forEach { flag -> line(indent, "val ${flagVariable(flag)} = ${flag.declaration}") }
+        val variables = handlers.firstOrNull()?.flags.orEmpty().mapIndexed { index, flag ->
+            line(indent, "val flag$index = ${flag.declaration}")
+            flag.name to "flag$index"
+        }.toMap()
         handlers.forEach { handler ->
             val values = handler.arguments.map { argument ->
-                if (argument.flag) "this[${flagVariable(argument)}]" else "this[argument${handler.positional.indexOf(argument)}]"
+                if (argument.flag) "this[${variables.getValue(argument.name)}]" else "this[argument${handler.positional.indexOf(argument)}]"
             }
             val parameters = (if (handler.takesContext) listOf("this") else emptyList()) + values
             line(indent, "${handler.sender.block} { handler.${escape(handler.name)}(${parameters.joinToString(", ")}) }")
         }
-    }
-
-    private fun flagVariable(flag: ArgumentModel): String = "flag" + flag.name.split('-', '_').joinToString("") { part ->
-        part.replaceFirstChar(Char::uppercaseChar)
     }
 
     private fun line(indent: Int, text: String) {

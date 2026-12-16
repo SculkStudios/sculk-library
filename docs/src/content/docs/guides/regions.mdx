@@ -176,7 +176,8 @@ It has the same `listen` and `observe` as [`sculk.events`](/guides/events/):
 
 - **`listen`** handlers decide. They run on the player's thread, after other plugins have handled
   the move at their usual priorities, and may refuse it.
-- **`observe`** handlers react. They start once the crossing has happened.
+- **`observe`** handlers react. They start once the crossing has happened, so never for a move another
+  plugin refuses after your `listen` handler allowed it.
 
 A player is checked again only when they reach another block, so standing still or looking around
 costs nothing. `regions.regions(player)` gives the regions they are in now.
@@ -192,9 +193,14 @@ costs nothing. `regions.regions(player)` gives the regions they are in now.
 | `REGIONS_CHANGED` | a region was added, changed or removed around the player | no |
 
 Leaving one region and entering another in one step fires every `RegionLeft` first, then every
-`RegionEntered`. If one handler cancels, the whole move is refused and nothing is observed.
+`RegionEntered`. If one handler cancels, the whole move is refused and nothing is observed. A teleport
+another plugin sends elsewhere afterwards is decided again for its new destination.
 Setting `isCancelled` for a cause that cannot be cancelled throws, so check `cause.isCancellable`
 first.
+
+Folia and Canvas fire no event for `teleportAsync`, so a teleport made with it cannot be refused there. One
+into another world is reported as `WORLD_CHANGE` a tick after the player arrives, and one within a world
+when they next step into another block. A respawn there is reported a tick after it too.
 
 ## Arena bounds
 

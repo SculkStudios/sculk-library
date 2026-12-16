@@ -2,6 +2,7 @@
 
 package studio.sculk.config
 
+import kotlinx.serialization.builtins.serializer
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -11,12 +12,18 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
+import studio.sculk.SculkFailure
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
+import studio.sculk.io.DurableFiles
 import studio.sculk.testkit.FakeExecutor
+import java.io.IOException
 import java.nio.file.Path
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
@@ -41,6 +48,140 @@ class ConfigSetTest {
     private fun load(): ConfigSet<Files> = ConfigSet.load {
         Files(main = file(main), menus = file(menus) { version = 1 })
     }.getOrThrow()
+
+    @Test
+    fun `an editor reads the previous snapshot while a writer is validating`() {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        main.writeText("max-players: \${LIMIT}\n")
+        val config = SculkConfig.load<Settings>(main) {
+            environment = { "17" }
+            validate {
+                if (it.maxPlayers == 20) {
+                    entered.countDown()
+                    assertTrue(release.await(10, TimeUnit.SECONDS))
+                }
+            }
+        }.getOrThrow()
+        val writer = CompletableFuture.supplyAsync { config.save(config.value.copy(maxPlayers = 20)) }
+        try {
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            CompletableFuture.runAsync {
+                assertEquals("\${LIMIT}", config.fields().single { it.path == "max-players" }.current)
+                assertTrue(config.collections().any { it.path == "worlds" })
+                assertEquals(17, config.get("max-players", Int.serializer()).getOrThrow())
+                assertEquals("\${LIMIT}", config.fields(emptyList()).getOrThrow().single { it.path == "max-players" }.current)
+            }.get(5, TimeUnit.SECONDS)
+        } finally {
+            release.countDown()
+        }
+        writer.get(5, TimeUnit.SECONDS).getOrThrow()
+        assertEquals(20, config.value.maxPlayers)
+    }
+
+    @Test
+    fun `a late edit after the first replacement aborts the second and restores the first`() {
+        val set = load()
+        val original = "# before\nmax-players: 6\n"
+        main.writeText(original)
+        menus.writeText("rows: 4\n")
+        val edit = "# hand edited\nrows: 5\n"
+        val result = set.reloadWith { from, to ->
+            DurableFiles.moveAtomically(from, to)
+            if (to == main) menus.writeText(edit)
+        }
+        assertEquals("menus.yml", (result as ConfigConflict).file)
+        assertEquals(original, main.readText())
+        assertEquals(edit, menus.readText())
+        assertEquals(100, set.files.main.value.maxPlayers)
+        assertEquals(3, set.files.menus.value.rows)
+    }
+
+    @Test
+    fun `a failed second replacement restores earlier bytes without publishing any changes`() {
+        val set = load()
+        val before = main.readText()
+        val other = menus.readText()
+        java.nio.file.Files.delete(main)
+        menus.writeText("rows: 4\r\n")
+        var notices = 0
+        set.files.main.onChange { notices++ }
+        set.onReload { notices++ }
+        val failure = set.reloadWith { from, to ->
+            if (to == menus) throw IOException("second replacement refused")
+            DurableFiles.moveAtomically(from, to)
+        }
+        assertInstanceOf(SculkFailure.OperationFailed::class.java, failure)
+        assertTrue(!main.exists())
+        assertEquals("rows: 4\r\n", menus.readText())
+        assertEquals(0, notices)
+        assertEquals(100, set.files.main.value.maxPlayers)
+        assertEquals(3, set.files.menus.value.rows)
+        main.writeText(before)
+        menus.writeText(other)
+        set.files.main.save(set.files.main.value.copy(maxPlayers = 8)).getOrThrow()
+    }
+
+    @Test
+    fun `rollback restores an upgraded file unless the operator has edited it since replacement`() {
+        val set = load()
+        val original = "# cap\r\nmax-players: 7\r\n"
+        val edit = "# newer\nmax-players: 9\n"
+        for (changed in listOf(false, true)) {
+            main.writeText(original)
+            menus.writeText("rows: 5\n")
+            val failure = set.reloadWith { from, to ->
+                if (to == menus) {
+                    assertTrue(main.readText() != original)
+                    if (changed) main.writeText(edit)
+                    throw IOException("second replacement refused")
+                }
+                DurableFiles.moveAtomically(from, to)
+            }
+            assertInstanceOf(SculkFailure.OperationFailed::class.java, failure)
+            if (changed) assertTrue("config.yml" in (failure as SculkFailure).describe())
+            assertEquals(if (changed) edit else original, main.readText())
+            assertEquals("rows: 5\n", menus.readText())
+            assertEquals(100, set.files.main.value.maxPlayers)
+            assertEquals(3, set.files.menus.value.rows)
+        }
+    }
+
+    @Test
+    fun `an edit or creation while another file validates refuses the whole reload`() {
+        for (missing in listOf(false, true)) {
+            val entered = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            var pause = false
+            val set = ConfigSet.load {
+                Files(
+                    file(main),
+                    file(menus) {
+                        validate {
+                            if (pause) {
+                                entered.countDown()
+                                assertTrue(release.await(10, TimeUnit.SECONDS))
+                            }
+                        }
+                    },
+                )
+            }.getOrThrow()
+            val installed = set.files.main.value
+            if (missing) java.nio.file.Files.delete(main) else main.writeText("max-players: 5\n")
+            pause = true
+            val reload = CompletableFuture.supplyAsync { set.reload() }
+            val edit = "# operator\r\nmax-players: 7\r\n"
+            try {
+                assertTrue(entered.await(5, TimeUnit.SECONDS))
+                main.writeText(edit)
+            } finally {
+                release.countDown()
+            }
+            assertInstanceOf(ConfigConflict::class.java, reload.get(5, TimeUnit.SECONDS))
+            assertEquals(edit, main.readText())
+            assertSame(installed, set.files.main.value)
+        }
+    }
 
     @Test
     fun `loading generates every file and hands back the plugin's own holder of them`() {

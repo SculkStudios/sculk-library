@@ -7,7 +7,6 @@ import io.lettuce.core.api.StatefulRedisConnection
 import io.lettuce.core.api.async.RedisAsyncCommands
 import io.lettuce.core.codec.StringCodec
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
@@ -108,9 +107,10 @@ internal class LettuceKeys private constructor(
         suspend fun open(valkey: ValkeyConnection, prefix: String): SculkResult<ValkeyKeys> {
             var opened: StatefulRedisConnection<String, String>? = null
             return try {
-                // Lettuce connects synchronously; non-cancellable so a cancelled open still closes what it made.
-                opened = withContext(Dispatchers.IO + NonCancellable) { valkey.client.connect(StringCodec.UTF8) }
-                SculkResult.success(LettuceKeys(valkey, opened, prefix))
+                // Lettuce connects synchronously; Dispatchers.IO keeps that off the caller's thread. The connection is
+                // noted inside the block: a cancelled withContext drops what its block returned.
+                val connection = withContext(Dispatchers.IO) { valkey.client.connect(StringCodec.UTF8).also { opened = it } }
+                SculkResult.success(LettuceKeys(valkey, connection, prefix))
             } catch (error: Exception) {
                 opened?.close()
                 if (error is CancellationException) throw error

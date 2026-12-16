@@ -10,6 +10,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import kotlin.time.Duration
+import kotlin.time.TimeSource
 
 /**
  * Where one offer of a pack to one client stands. An offer starts [OFFERED] and moves forward only:
@@ -100,7 +101,13 @@ public interface TrackedAttempt : PackAttempt {
 public fun trackedAttempt(pack: PackDescriptor): TrackedAttempt = Attempt(pack)
 
 /** The state machine shared by every [PackAttempt] implementation. */
-internal class Attempt(override val pack: PackDescriptor, private val onTerminal: (Attempt) -> Unit = {}) : TrackedAttempt {
+internal class Attempt(
+    override val pack: PackDescriptor,
+    clock: TimeSource = TimeSource.Monotonic,
+    private val onTerminal: (Attempt) -> Unit = {},
+) : TrackedAttempt {
+    private val offered = clock.markNow()
+    private var completedAfter: Duration? = null
     private val states = ArrayList<PackState>().apply { add(PackState.OFFERED) }
     private val terminal = CompletableDeferred<PackState>()
 
@@ -114,6 +121,7 @@ internal class Attempt(override val pack: PackDescriptor, private val onTerminal
     override fun advance(to: PackState): Boolean {
         val reached = synchronized(this) {
             val next = states.last().next(to) ?: return false
+            if (next.isTerminal) completedAfter = offered.elapsedNow()
             states += next
             next
         }
@@ -123,6 +131,26 @@ internal class Attempt(override val pack: PackDescriptor, private val onTerminal
             onTerminal(this)
         }
         return true
+    }
+
+    // A later policy may be evaluated after its deadline. Only the time of the terminal transition counts.
+    private fun within(timeout: Duration): PackState? = synchronized(this) {
+        completedAfter?.takeIf { it <= timeout }?.let { states.last() }
+    }
+
+    suspend fun awaitJoin(timeout: Duration): PackState? {
+        val left = timeout - offered.elapsedNow()
+        if (left.isPositive()) withTimeoutOrNull(left) { terminal.await() }
+        return within(timeout)
+    }
+
+    fun blockJoin(timeout: Duration, connected: () -> Boolean): PackState? {
+        while (true) {
+            val left = timeout - offered.elapsedNow()
+            if (!left.isPositive() || !connected() || block(left.inWholeMilliseconds.coerceIn(1, POLL_MILLIS)) != null) {
+                return within(timeout)
+            }
+        }
     }
 
     override suspend fun await(timeout: Duration): SculkResult<PackState> {
@@ -143,6 +171,10 @@ internal class Attempt(override val pack: PackDescriptor, private val onTerminal
         blocking.get(millis.coerceAtLeast(0), TimeUnit.MILLISECONDS)
     } catch (timedOut: TimeoutException) {
         null
+    }
+
+    private companion object {
+        const val POLL_MILLIS = 250L
     }
 
     override fun toString(): String = "PackAttempt(${pack.id}, $state)"
