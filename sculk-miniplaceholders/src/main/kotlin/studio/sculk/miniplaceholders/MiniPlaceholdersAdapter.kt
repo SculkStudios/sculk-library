@@ -16,6 +16,7 @@ import studio.sculk.placeholder.AudiencePlaceholder
 import studio.sculk.placeholder.GlobalPlaceholder
 import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.placeholder.RelationalPlaceholder
+import studio.sculk.placeholder.SculkPlaceholder
 import io.github.miniplaceholders.api.placeholder.AudiencePlaceholder as MpAudiencePlaceholder
 import io.github.miniplaceholders.api.placeholder.GlobalPlaceholder as MpGlobalPlaceholder
 import io.github.miniplaceholders.api.placeholder.RelationalPlaceholder as MpRelationalPlaceholder
@@ -23,8 +24,8 @@ import io.github.miniplaceholders.api.placeholder.RelationalPlaceholder as MpRel
 /** The [MiniPlaceholdersBridge] over the real API; loaded by name only once MiniPlaceholders's classes are present. */
 internal class MiniPlaceholdersAdapter(private val trusted: Set<String>) : MiniPlaceholdersBridge {
     override fun export(registry: PlaceholderRegistry, namespace: String): SculkResult<SculkHandle> {
-        val placeholders = registry.registered.filter { it.key.namespace == namespace }
-        if (placeholders.isEmpty()) {
+        val export = FollowingExpansion(registry, namespace)
+        if (export.names().isEmpty()) {
             return SculkFailure.InvalidInput(
                 "MiniPlaceholders expansion",
                 "a namespace with placeholders",
@@ -34,6 +35,60 @@ internal class MiniPlaceholdersAdapter(private val trusted: Set<String>) : MiniP
         if (MiniPlaceholders.expansionByName(namespace) != null) {
             return SculkFailure.InvalidInput("MiniPlaceholders expansion", "a name no other expansion holds", namespace)
         }
+        val following = registry.onRegister { if (it.key.namespace == namespace) export.follow() }
+        export.follow()
+        return SculkResult.success(
+            SculkHandle.once {
+                following.close()
+                export.close()
+            },
+        )
+    }
+
+    override fun resolver(): TagResolver = Imported(null, null, trusted)
+
+    override fun resolver(audience: Audience): TagResolver = Imported(audience, null, trusted)
+
+    override fun resolver(viewer: Audience, target: Audience): TagResolver = Imported(target, viewer to target, trusted)
+}
+
+/**
+ * The placeholders of [namespace] as a MiniPlaceholders expansion. One never gains a name, so [follow] puts a new one in its
+ * place when the registry has a placeholder the last lacked. A closed placeholder's tag resolves to nothing meanwhile.
+ */
+private class FollowingExpansion(private val registry: PlaceholderRegistry, private val namespace: String) {
+    private var expansion: Expansion? = null
+    private var held: Set<Pair<String, Class<*>>> = emptySet()
+    private var closed = false
+
+    fun names(): List<SculkPlaceholder<*>> = registry.registered.filter { it.key.namespace == namespace }
+
+    @Synchronized
+    fun follow() {
+        if (closed) return
+        val placeholders = names()
+        val wanted = placeholders.mapTo(HashSet()) { it.key.name to it.javaClass }
+        if (expansion != null && held.containsAll(wanted)) return
+        val next = build(placeholders)
+        // Two expansions of one name are equal, so the old one has to go before the new one is accepted.
+        leave()
+        next.register()
+        expansion = next
+        held = wanted
+    }
+
+    @Synchronized
+    fun close() {
+        closed = true
+        leave()
+    }
+
+    private fun leave() {
+        expansion?.let { if (it.registered()) it.unregister() }
+        expansion = null
+    }
+
+    private fun build(placeholders: List<SculkPlaceholder<*>>): Expansion {
         val builder = Expansion.builder(namespace).author("Sculk Studio")
         placeholders.forEach { placeholder ->
             val tag = placeholder.key.tag
@@ -51,16 +106,8 @@ internal class MiniPlaceholdersAdapter(private val trusted: Set<String>) : MiniP
                 }
             }
         }
-        val expansion = builder.build()
-        expansion.register()
-        return SculkResult.success(SculkHandle.once { if (expansion.registered()) expansion.unregister() })
+        return builder.build()
     }
-
-    override fun resolver(): TagResolver = Imported(null, null, trusted)
-
-    override fun resolver(audience: Audience): TagResolver = Imported(audience, null, trusted)
-
-    override fun resolver(viewer: Audience, target: Audience): TagResolver = Imported(target, viewer to target, trusted)
 }
 
 /**

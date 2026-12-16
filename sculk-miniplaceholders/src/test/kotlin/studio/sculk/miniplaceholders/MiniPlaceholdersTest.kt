@@ -15,12 +15,14 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
+import studio.sculk.miniplaceholders.testing.FakeMiniPlaceholders
 import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.testkit.FakeExecutor
 import studio.sculk.text.Text
@@ -126,6 +128,46 @@ class MiniPlaceholdersTest {
         registry.global("dup:one") { 1 }
         export("dup")
         assertInstanceOf(SculkFailure.InvalidInput::class.java, bridge.export(registry, "dup"))
+    }
+
+    @Test
+    fun `an export gains the placeholders registered after it and keeps its expansion when a name comes back`() {
+        val one = registry.global("goal:one") { 1 }
+        registry.global("other:one") { 1 }
+        export("goal")
+        val first = MiniPlaceholders.expansionByName("goal")
+        registry.global("other:two") { 2 }
+        one.close()
+        registry.global("goal:one") { 11 }
+
+        assertSame(first, MiniPlaceholders.expansionByName("goal"))
+        assertEquals("11", mini.deserialize("<goal_one>", MiniPlaceholders.globalPlaceholders()).plain())
+
+        val two = registry.audience("goal:two") { (audience as Named).name }
+        assertEquals("11", mini.deserialize("<goal_one>", MiniPlaceholders.globalPlaceholders()).plain())
+        assertEquals("Steve", mini.deserialize("<goal_two>", steve, MiniPlaceholders.audiencePlaceholders()).plain())
+
+        two.close()
+        registry.global("goal:two") { 2 }
+        assertEquals("2", mini.deserialize("<goal_two>", MiniPlaceholders.globalPlaceholders()).plain())
+    }
+
+    @Test
+    fun `a closed export stays closed when a placeholder is registered`() {
+        registry.global("late:one") { 1 }
+        bridge.export(registry, "late").getOrThrow().close()
+        registry.global("late:two") { 2 }
+        assertNull(MiniPlaceholders.expansionByName("late"))
+    }
+
+    @Test
+    fun `the fake lists what its exports hold now`() {
+        val fake = FakeMiniPlaceholders()
+        val one = registry.global("fake:one") { 1 }
+        fake.export(registry, "fake").getOrThrow()
+        registry.global("fake:two") { 2 }
+        one.close()
+        assertEquals(listOf("fake_two"), fake.exported.getValue("fake").map { it.tag })
     }
 
     @Test

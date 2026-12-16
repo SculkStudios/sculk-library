@@ -29,11 +29,14 @@ import studio.sculk.placeholder.PlaceholderRegistry
 public interface MiniPlaceholdersBridge {
     /**
      * Registers a MiniPlaceholders expansion named [namespace] holding every placeholder of
-     * [registry] in that namespace now: global, audience and relational, each resolved by Sculk.
-     * MiniPlaceholders fixes an expansion's names when it is built, so a placeholder registered
-     * later needs a new export. `shop:open` becomes `<shop_open>`, and a relational `team:pair`
-     * becomes `<team_rel_pair>`, seeing MiniPlaceholders's audience as the viewer and its
-     * relational audience as the target.
+     * [registry] in that namespace, present or registered later: global, audience and relational, each
+     * resolved by Sculk. `shop:open` becomes `<shop_open>`, and a relational `team:pair` becomes
+     * `<team_rel_pair>`, seeing MiniPlaceholders's audience as the viewer and its relational audience
+     * as the target.
+     *
+     * MiniPlaceholders fixes an expansion's names when it is built, so a new name replaces the
+     * expansion; a line another plugin renders in that moment shows the namespace's tags as written.
+     * Registering a name again, as a reload does, replaces nothing.
      *
      * Lasts until the handle closes. A namespace with no placeholders, or one another expansion
      * holds, fails with `SculkFailure.InvalidInput`.

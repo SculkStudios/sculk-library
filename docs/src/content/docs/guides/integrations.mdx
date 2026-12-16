@@ -529,8 +529,9 @@ the thread that asks, so they must not block.
 `miniPlaceholders()` exports a namespace of Sculk placeholders as a MiniPlaceholders expansion:
 `shop:open` becomes `<shop_open>`, and a relational `team:pair` becomes `<team_rel_pair>`. Its
 `resolver(audience)` and `resolver(viewer, target)` read every other expansion's placeholders in
-Sculk templates. MiniPlaceholders fixes an expansion's names when it is built, so export after
-registering the namespace's placeholders.
+Sculk templates. Placeholders registered later join the export. MiniPlaceholders fixes an expansion's
+names when it is built, so a new name replaces the expansion, while one closed and registered again, as
+on a reload, does not. A namespace needs one placeholder to be exported.
 
 Another expansion's values often carry what a player wrote, so they are inserted as values: markup a
 tag would splice into the template is shown as text, and click, hover and shift-click insertion are

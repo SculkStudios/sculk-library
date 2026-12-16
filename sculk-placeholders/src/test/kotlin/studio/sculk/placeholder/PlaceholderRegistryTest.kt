@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.SculkScope
 import studio.sculk.testkit.FakeExecutor
 import studio.sculk.text.Text
@@ -53,6 +54,36 @@ class PlaceholderRegistryTest {
         val resolver = placeholders.resolver()
         placeholders.global("server:online") { 5 }
         assertEquals("5", text.render("<server_online>", resolver).plain())
+    }
+
+    @OptIn(SculkExperimental::class)
+    @Test
+    fun `a registration listener hears each later placeholder once it can be found, until its handle closes`() {
+        placeholders.global("shop:before") { 1 }
+        val heard = mutableListOf<String>()
+        val handle = placeholders.onRegister { heard += "${it.key.tag} ${it in placeholders.registered}" }
+        placeholders.global("shop:balance") { 1 }
+        placeholders.audience("shop:rank") { 1 }
+        assertThrows<IllegalStateException> { placeholders.global("shop:rank") { 1 } }
+        handle.close()
+        placeholders.global("shop:late") { 1 }
+        assertEquals(listOf("shop_balance true", "shop_rank true"), heard)
+    }
+
+    @OptIn(SculkExperimental::class)
+    @Test
+    fun `a registration listener that throws is reported and leaves the placeholder registered`() {
+        val failures = mutableListOf<Throwable>()
+        val reporting = PlaceholderRegistry(SculkScope.root("reporting", FakeExecutor()) { failures += it })
+        var heard = 0
+        reporting.onRegister { error("broken listener") }
+        reporting.onRegister { heard++ }
+        reporting.global("shop:balance") { 1 }
+        assertEquals(listOf("broken listener"), failures.map { it.message })
+        assertEquals(1, heard)
+        assertEquals(1, reporting.registered.size)
+        reporting.close()
+        assertThrows<IllegalStateException> { reporting.onRegister { } }
     }
 
     @Test

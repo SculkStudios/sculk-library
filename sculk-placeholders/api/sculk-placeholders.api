@@ -145,6 +145,7 @@ public final class studio/sculk/placeholder/PlaceholderRegistry : studio/sculk/S
 	public final fun globalAsync (Ljava/lang/String;Lstudio/sculk/placeholder/Refresh;Ljava/lang/Object;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/placeholder/GlobalPlaceholder;
 	public static synthetic fun globalAsync$default (Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;Lstudio/sculk/placeholder/Refresh;Ljava/lang/Object;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lstudio/sculk/placeholder/GlobalPlaceholder;
 	public final fun onChange (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
+	public final fun onRegister (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/SculkHandle;
 	public final fun relational (Ljava/lang/String;Lstudio/sculk/placeholder/Refresh;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lstudio/sculk/placeholder/RelationalPlaceholder;
 	public static synthetic fun relational$default (Lstudio/sculk/placeholder/PlaceholderRegistry;Ljava/lang/String;Lstudio/sculk/placeholder/Refresh;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lstudio/sculk/placeholder/RelationalPlaceholder;
 	public final fun relationalAsync (Ljava/lang/String;Lstudio/sculk/placeholder/Refresh;Ljava/lang/Object;Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;)Lstudio/sculk/placeholder/RelationalPlaceholder;
