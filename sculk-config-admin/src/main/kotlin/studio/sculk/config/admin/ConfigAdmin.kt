@@ -152,7 +152,8 @@ public class ConfigAdmin private constructor(
      * template, as every dialog and menu title is; by default the file's name, shown as written.
      * Fails when the editor has a permission the player lacks, nothing to edit, a menu look an
      * operator must fix, or none of its surfaces on this server. A list or map that is still empty is
-     * something to edit in the menu, which adds entries, but not in a dialog, which edits settings only.
+     * something to edit in the menu, which adds entries, but not in a dialog, which edits settings only: with
+     * both surfaces, the menu opens for it.
      */
     @SculkExperimental
     public fun show(
@@ -163,19 +164,20 @@ public class ConfigAdmin private constructor(
 
     private fun showAt(player: Player, file: ConfigFile<*>, title: String, section: String): SculkResult<Unit> {
         if (!allowed(player)) return SculkFailure.InvalidInput("config editor", "a player with ${permission?.node}", player.name)
+        var refused: SculkFailure? = null
         for (surface in surfaces) {
             when (surface) {
                 ConfigAdminSurface.DIALOG -> if (dialogs.isAvailable) {
-                    if (file.fields().none(editable)) return nothingShown(file)
                     val inside = { field: ConfigField -> editable(field) && EditorPaths.inside(field.path, section) }
-                    if (file.fields().none(inside)) return notShown(section)
-                    return dialogs.show(player, DialogEditor(file, inside, saves).spec(title))
+                    if (file.fields().any(inside)) return dialogs.show(player, DialogEditor(file, inside, saves).spec(title))
+                    // A menu listed after the dialog can still show an empty list or map, which a dialog cannot add to.
+                    refused = if (file.fields().none(editable)) nothingShown(file) else notShown(section)
                 }
 
                 ConfigAdminSurface.MENU -> return showMenu(player, file, title, section)
             }
         }
-        return SculkFailure.UnsupportedCapability(
+        return refused ?: SculkFailure.UnsupportedCapability(
             "Config editor dialogs",
             "added in Paper 1.21.7",
             "add ConfigAdminSurface.MENU after DIALOG",

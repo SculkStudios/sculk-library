@@ -49,7 +49,8 @@ admin.open(player, settings)
 `surfaces` is the order of preference, as for [prompts](/guides/prompts/): the editor opens on the first
 one the server has. `listOf(ConfigAdminSurface.MENU)` always uses the chest menu;
 `listOf(ConfigAdminSurface.DIALOG, ConfigAdminSurface.MENU)` shows a dialog where the server has dialogs
-and the menu elsewhere. The constructors without `surfaces` keep that dialog-first order.
+and the menu elsewhere, also for a file or section whose only content is an empty list or map, which a
+dialog cannot add to. The constructors without `surfaces` keep that dialog-first order.
 
 ## The chest menu
 
