@@ -102,7 +102,9 @@ fun GameContext<Phase, Phase>.crownTheLastOne() {
 The initial state takes joins and no other does, unless a state sets `joinable = true`. A handler runs on the
 thread that changed the game and must not block; a `transition`, `end` or join asked for inside a handler
 happens once it returns, so handlers never interleave. `events` in a state are the events about the game's
-participants, registered for as long as the state lasts. `after(ticks) { }` runs once later in the state,
+participants, registered for as long as the state lasts; a `listen` handler is a handler like the others, so it
+never runs once the state was left, and a transition it asks for waits until it has decided its event.
+`after(ticks) { }` runs once later in the state,
 `every(ticks) { }` repeatedly, and `launch { }` starts a coroutine in the state's scope: leaving the state
 cancels all three.
 

@@ -9,12 +9,15 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
+import studio.sculk.event.EventPriority
+import studio.sculk.event.listen
 import studio.sculk.failureOrNull
 import studio.sculk.game.testing.FakeVenues
 import studio.sculk.game.testing.GameTester
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
@@ -24,6 +27,10 @@ import kotlin.concurrent.thread
  */
 @Timeout(60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class GameLockTest {
+    private class Hit {
+        var absorbed = false
+    }
+
     private fun CountDownLatch.reached() = assertTrue(await(WAIT_SECONDS, TimeUnit.SECONDS), "a step of another thread was never reached")
 
     /** Waits for the other party to arrive as well. */
@@ -202,6 +209,70 @@ class GameLockTest {
             test.leave("Alice")
             assertEquals(listOf(null, Phase.Playing), seen)
             assertSame(other, test.games.gameOf(test.member("Alice").id))
+        }
+    }
+
+    @Test
+    fun `a listener waiting for a state to be left never runs in the next one`() {
+        val leaving = CountDownLatch(1)
+        val delivered = CountDownLatch(1)
+        val heard = AtomicInteger()
+        val spec = plainGame {
+            state(Phase.Playing) {
+                onEnter { events.listen<Hit> { heard.incrementAndGet() } }
+                onExit {
+                    leaving.countDown()
+                    delivered.reached()
+                }
+            }
+        }
+        GameTester(spec).use { test ->
+            test.join("Alice")
+            test.game.transition(Phase.Playing)
+            // Straight from the platform, so it runs while the game is locked: the event is then already on its way.
+            test.host.events(test.game, test.scope).listen<Hit>(EventPriority.LOWEST) { delivered.countDown() }
+            together(
+                { test.game.transition(Phase.Ending(null)) },
+                {
+                    leaving.reached()
+                    test.fire(Hit())
+                },
+            )
+            assertEquals(0, heard.get())
+        }
+    }
+
+    @Test
+    fun `a listener decides an event another game's handler fires while its own game is busy`() {
+        val busy = CountDownLatch(1)
+        val fired = CountDownLatch(1)
+        val hit = Hit()
+        lateinit var target: Game<Phase>
+        lateinit var test: GameTester<Phase>
+        val attacking = plainGame { state(Phase.Playing) { onEnter { test.executor.run { test.host.fire(target, hit) } } } }
+        val defending = plainGame {
+            state(Phase.Lobby) {
+                onEnter { events.listen<Hit> { it.absorbed = true } }
+                onJoin {
+                    busy.countDown()
+                    fired.reached()
+                }
+            }
+        }
+        test = GameTester(plainGame())
+        test.use {
+            target = test.games.start(defending)
+            val attacker = test.games.start(attacking)
+            attacker.join(test.member("Alice"))
+            together(
+                { target.join(test.member("Bob")) },
+                {
+                    busy.reached()
+                    attacker.transition(Phase.Playing)
+                    fired.countDown()
+                },
+            )
+            assertTrue(hit.absorbed)
         }
     }
 

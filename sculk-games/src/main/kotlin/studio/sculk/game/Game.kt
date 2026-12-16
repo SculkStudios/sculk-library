@@ -49,13 +49,13 @@ public class Game<S : Any> internal constructor(
     /** Closes when the game ends; every state and participant scope is a child of it. */
     public val scope: SculkScope = parent.child("game/$name")
 
-    // Lock order: one game, then locks that call nothing back (a pool's, a player lane's). Held while handlers and
-    // GameHost calls run, so they may call back. A thread inside a game never waits for another one, and
+    // Lock order: one game, then locks that call nothing back (a pool's, a player lane's). Held while handlers, event
+    // listeners and GameHost calls run, so they may call back. A thread inside a game never waits for another one, and
     // end listeners, pool work and what a busy game was asked run after it left every game (GameTurn).
     private val lock = ReentrantLock()
     private val steps = ArrayDeque<() -> Unit>()
 
-    // Whether anything used the game since the change listeners were last told.
+    // Whether anything but an event listener used the game since the change listeners were last told.
     private var touched = false
 
     private val byId = ConcurrentHashMap<UUID, GameParticipant>()
@@ -67,7 +67,8 @@ public class Game<S : Any> internal constructor(
     private var currentSpec: StateSpec<S>? = null
     private var stateContext: GameContext<S, S>? = null
 
-    private var generation = 0L
+    // One per stay in a state, and one between two states, so nothing of a state that was left still counts as current.
+    @Volatile private var generation = 0L
     private var timer: RunningTimer<S>? = null
 
     @Volatile private var frame: CountdownFrame? = null
@@ -78,7 +79,7 @@ public class Game<S : Any> internal constructor(
     private val data = ConcurrentHashMap<GameKey<*>, Any>()
     private val endListeners = mutableListOf<() -> Unit>()
     private val changeListeners = CopyOnWriteArrayList<() -> Unit>()
-    private val gameEvents by lazy { host.events(this, scope) }
+    private val gameEvents by lazy { GameEvents(host.events(this, scope), this, null) }
 
     /** The game's teams, in the order the spec declared them; empty without teams. */
     public val teams: List<GameTeam> = spec.teams?.teams?.map { GameTeam(it, this) }.orEmpty()
@@ -314,6 +315,26 @@ public class Game<S : Any> internal constructor(
         }
     }
 
+    /**
+     * Runs [action], an event listener of the state entered as [generation] or of the whole game when null, unless
+     * that is over. On this thread before returning, as it may still cancel its event, and as a handler otherwise:
+     * what it asks of the game waits for it. Inside another game while this one is busy there is no lock to
+     * wait for, so only the check is left.
+     */
+    internal fun runListener(generation: Long?, action: () -> Unit) {
+        if (!GameTurn.enter(lock)) {
+            if (isCurrent(generation)) action()
+            return
+        }
+        try {
+            if (isCurrent(generation)) action()
+        } finally {
+            leaveLock()
+        }
+    }
+
+    private fun isCurrent(generation: Long?): Boolean = if (generation == null) !ended else generation == this.generation
+
     // Holds the lock while the block runs. [whenBusy] answers instead when this thread is inside another game and this one
     // is changing on another thread, or has a change waiting already that the block would overtake.
     private inline fun <R> locked(whenBusy: () -> R, block: () -> R): R {
@@ -346,7 +367,7 @@ public class Game<S : Any> internal constructor(
         "Ask again on a later tick, or queue the member in a pool.",
     )
 
-    // Only the outermost use drains: until then a handler or a GameHost call up this thread's stack still
+    // Only the outermost use drains: until then a handler, a listener or a GameHost call up this thread's stack still
     // runs, and runs to completion before anything it asked for. The end listeners are claimed under the lock, after
     // the steps, so the thread that ended the game tells them once it released everyone, and no other thread does.
     private fun leaveLock() {
@@ -476,11 +497,11 @@ public class Game<S : Any> internal constructor(
         if (ending) return
         leaveState()
         current = to
-        val generation = ++generation
+        val generation = nextGeneration()
         val stateSpec = spec.stateFor(to)
         currentSpec = stateSpec
         val stateScope = scope.child("state/${stateSpec?.description ?: to}")
-        val context = GameContext(this, to, stateScope, generation) { host.events(this, stateScope) }
+        val context = GameContext(this, to, stateScope, generation) { GameEvents(host.events(this, stateScope), this, generation) }
         stateContext = context
         if (stateSpec != null) {
             stateSpec.timer?.let { startTimer(it, context, generation) }
@@ -494,9 +515,13 @@ public class Game<S : Any> internal constructor(
         if (this.generation == generation) rosterChanged()
     }
 
+    // Only written under the lock; volatile for a listener that cannot take it.
+    private fun nextGeneration(): Long = (generation + 1).also { generation = it }
+
     private fun leaveState() {
         val context = stateContext ?: return
         currentSpec?.exit?.forEach { hook -> guarded { hook(context) } }
+        nextGeneration()
         timer?.let { running ->
             running.job?.cancel()
             if (running.spec.visible && frame != null) guarded { host.countdown(this, null) }

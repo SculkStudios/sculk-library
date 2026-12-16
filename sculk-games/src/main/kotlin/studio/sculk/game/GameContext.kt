@@ -15,7 +15,7 @@ import studio.sculk.task.delayed
  *
  * Handlers run one at a time under the game's lock, on whichever thread changed the game: a joining
  * player's, the global context for timers. A transition or end asked for inside a handler happens
- * after the handler returns.
+ * after the handler returns. A `listen` handler of [events] is one of them.
  */
 @SculkExperimental
 @GameDsl
@@ -26,7 +26,15 @@ public class GameContext<S : Any, out T : S> internal constructor(
     private val generation: Long?,
     private val eventSource: () -> SculkEvents,
 ) {
-    /** Events about this game's participants, players and spectators, whose handlers end with [scope]. */
+    /**
+     * Events about this game's participants, players and spectators, whose handlers end with [scope]. A
+     * `listen` handler runs on the thread firing the event, so it may cancel it, and like every handler under
+     * the game's lock: it is skipped once the state was left or the game ended, and a transition it asks for
+     * happens after it returns. An `observe` handler suspends and runs outside the lock, so check the state
+     * again before acting on it. One case is weaker: for an event another game's handler fires while this
+     * game is changing on another thread, a `listen` handler runs without the lock, as a handler never waits
+     * for another game.
+     */
     public val events: SculkEvents by lazy { eventSource() }
 
     /** The game's players, in join order; shorthand for `game.players`. */
