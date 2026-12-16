@@ -775,6 +775,41 @@ abstract class EngineContract {
         assertTrue(database.engine != null)
     }
 
+    @Test
+    fun `a text column an older version made shorter than a new table's is reported until it is changed as told`() = real {
+        val name = table("votes")
+        database.repository<Vote, Long>(name).getOrThrow()
+        assertEquals(emptyList<String>(), database.plan<Vote, Long>(name).getOrThrow().drift)
+        if (database.engine != DatabaseEngine.MYSQL && database.engine != DatabaseEngine.MARIADB) return@real
+        val change = "ALTER TABLE ${database.quote(name)} MODIFY COLUMN ${database.quote("site")}"
+        execute("$change VARCHAR(255)")
+
+        val drift = database.plan<Vote, Long>(name).getOrThrow().drift.single()
+        assertTrue("$name.site is VARCHAR" in drift, drift)
+        execute("$change ${drift.substringAfter("Change it to ").substringBefore(" in SQL")}")
+
+        assertEquals(emptyList<String>(), database.plan<Vote, Long>(name).getOrThrow().drift)
+    }
+
+    @Test
+    fun `at read committed a row every transaction changes after reading is counted without a conflict`() = real {
+        val counters = database.repository<DailyCounter, String>(table("counters")).getOrThrow()
+        counters.insert(DailyCounter("party")).getOrThrow()
+        val options = TransactionOptions(isolation = Isolation.READ_COMMITTED)
+
+        val outcomes = List(24) {
+            async {
+                database.transaction(options) {
+                    counters.findById("party").getOrThrow()
+                    counters.update(field(DailyCounter::id) eq "party", field(DailyCounter::total) plus 1).getOrThrow()
+                }
+            }
+        }.awaitAll()
+
+        outcomes.forEach { it.getOrThrow() }
+        assertEquals(24, counters.findById("party").getOrThrow()?.total)
+    }
+
     // MySQL and MariaDB refuse, in strict mode, an insert that leaves out a NOT NULL column with no default.
     private suspend fun insertLeavingOut(table: String, sql: String) {
         database.connection { connection ->
