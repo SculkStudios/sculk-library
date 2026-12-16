@@ -75,7 +75,7 @@ public class VelocityEvents internal constructor(private val runtime: VelocityRu
 
     private val live = ConcurrentHashMap.newKeySet<HandlerSnapshot>()
 
-    override fun handlers(): List<HandlerSnapshot> = live.toList()
+    override fun handlers(): List<HandlerSnapshot> = ArrayList(live)
 
     private fun <E : Any> register(
         type: KClass<E>,
@@ -86,10 +86,11 @@ public class VelocityEvents internal constructor(private val runtime: VelocityRu
     ): SculkHandle {
         val handler = object : EventHandler<E> {
             override fun execute(event: E) {
-                task(event)
+                executeAsync(event)
             }
 
-            override fun executeAsync(event: E): EventTask? = task(event)
+            // Velocity delivers until the handler is unregistered, which waits for the plugin's last saves.
+            override fun executeAsync(event: E): EventTask? = if (runtime.scope.isClosed) null else task(event)
         }
         val snapshot =
             HandlerSnapshot(
