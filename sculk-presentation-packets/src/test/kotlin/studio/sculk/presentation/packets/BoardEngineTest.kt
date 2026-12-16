@@ -431,6 +431,19 @@ class BoardEngineTest {
     }
 
     @Test
+    fun `a sidebar that yielded while its removal could not be sent takes the slot again`() {
+        val board = boardOverUnsteady()
+        board.sidebar(text("Sculk"), rows("One"))
+        server.foreignBoard = true
+        unsteady.failOnce { (it as? ScoreboardObjective)?.action == ScoreboardObjective.Action.REMOVE }
+        assertFalse(board.sidebar(text("Sculk"), rows("One")))
+        received(steve.id)
+        server.foreignBoard = false
+        assertTrue(board.sidebar(text("Sculk"), rows("One")))
+        assertEquals(listOf(DisplayObjective(ScoreboardSlot.SIDEBAR, "skabc123s")), received(steve.id))
+    }
+
+    @Test
     fun `an objective whose removal could not be sent is not created again`() {
         val board = boardOverUnsteady()
         board.sidebar(text("Sculk"), rows("One"))

@@ -329,6 +329,8 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
 
         private fun removeSidebar(restore: Boolean) {
             val held = sidebar ?: return
+            // Another board's display has the slot, also when the removal below does not get through.
+            if (!restore) held.placed = false
             if (held.title != null && !send(viewer, ScoreboardObjective(sidebarName, ScoreboardObjective.Action.REMOVE))) return
             sidebar = null
             // Removing the objective empties the slot; the main board's own sidebar shows in it again.
