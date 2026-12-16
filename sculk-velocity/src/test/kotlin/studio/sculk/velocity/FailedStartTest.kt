@@ -62,7 +62,8 @@ class FailedStartTest {
     } as Logger
 
     /** Owns a store with a last write, then runs [begin]. */
-    private inner class Plugin(private val begin: suspend () -> Unit) : SculkVelocityPlugin(proxy, logger, Path.of("unused"), container) {
+    private open inner class Plugin(private val begin: suspend () -> Unit) :
+        SculkVelocityPlugin(proxy, logger, Path.of("unused"), container) {
         override suspend fun start() {
             sculk.scope.resources.onClose {
                 events += "store closed"
@@ -97,6 +98,24 @@ class FailedStartTest {
             },
         )
         assertClosedOnce()
+    }
+
+    @Test
+    fun `a start that meets a missing class is a failed start`() {
+        initialize(Plugin { throw NoClassDefFoundError("optional/Api") })
+        assertClosedOnce()
+    }
+
+    @Test
+    fun `a stop that meets a missing class after a failed start is reported and the plugin still closes`() {
+        initialize(
+            object : Plugin({ error("no database") }) {
+                override fun stop() = throw NoClassDefFoundError("optional/Api")
+            },
+        )
+        assertTrue(closed.await(10, TimeUnit.SECONDS), "the runtime never closed: $events, $logged")
+        assertEquals(2, logged.size, "$logged")
+        assertEquals("failing failed to stop after its failed start.", logged.last())
     }
 
     @Test

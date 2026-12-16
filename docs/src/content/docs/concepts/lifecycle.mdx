@@ -95,10 +95,11 @@ nothing.
 
 ### When start() fails
 
-An exception from `start()` disables the plugin on Paper, Folia and Canvas, and on Velocity closes
-its runtime until the proxy restarts. How it is logged depends on what was thrown:
+Anything `start()` throws, an `Error` such as a missing class included, disables the plugin on
+Paper, Folia and Canvas, and on Velocity closes its runtime until the proxy restarts. How it is
+logged depends on what was thrown:
 
-- A bug, any exception other than `SculkFailureException`, is logged as `failed to start` with its
+- A bug, anything thrown other than `SculkFailureException`, is logged as `failed to start` with its
   full stack trace.
 - A deliberate refusal is logged as one line: `did not start:` and the failure's sentence and hint.
   `refuseStart(reason, hint)` (package `studio.sculk.runtime`) throws a `StartRefused`, and

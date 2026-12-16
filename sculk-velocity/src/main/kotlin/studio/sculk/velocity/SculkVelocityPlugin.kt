@@ -29,11 +29,12 @@ import kotlin.coroutines.cancellation.CancellationException
  * [start] runs during `ProxyInitializeEvent`, synchronously until its first suspension. [stop]
  * runs during `ProxyShutdownEvent`, before the runtime closes and while executors still accept work.
  *
- * If [start] fails, timeouts included, the failure is logged once, [stop] runs and the runtime
- * closes, removing everything the plugin registered through Sculk. Velocity cannot disable a
- * plugin, so it stays loaded but inactive until the proxy restarts, rather than running half-initialised.
+ * If [start] throws anything, a timeout or an [Error] such as a missing class included, the failure
+ * is logged once, [stop] runs and the runtime closes, removing everything the plugin registered
+ * through Sculk. Velocity cannot disable a plugin, so it stays loaded but inactive until the proxy
+ * restarts, rather than running half-initialised.
  * A deliberate refusal, [studio.sculk.runtime.refuseStart] or a failed `getOrThrow()`, is logged as one
- * line without a stack trace; any other exception with its full stack trace.
+ * line without a stack trace; anything else with its full stack trace.
  */
 @SculkStable
 public abstract class SculkVelocityPlugin(
@@ -65,19 +66,20 @@ public abstract class SculkVelocityPlugin(
                 // A closed scope means the proxy is already shutting down; anything else is a failed start.
                 if (created.scope.isClosed) throw cancelled
                 fail(created, cancelled)
-            } catch (failure: Exception) {
-                // Within the coroutine: one that start() left running below it would keep it from ever completing.
+            } catch (failure: Throwable) {
+                // An Error too: a missing class must not leave the plugin running half started. Within the coroutine:
+                // one that start() left running below it would keep it from ever completing.
                 fail(created, failure)
             }
         }
     }
 
     @OptIn(SculkExperimental::class)
-    private fun fail(created: VelocityRuntime, failure: Exception) {
+    private fun fail(created: VelocityRuntime, failure: Throwable) {
         created.log.startFailed(container.description.id, "Its Sculk runtime is closed until the proxy restarts.", failure)
         try {
             shutDown(created)
-        } catch (stopping: Exception) {
+        } catch (stopping: Throwable) {
             created.log.error("${container.description.id} failed to stop after its failed start.", stopping)
         }
     }

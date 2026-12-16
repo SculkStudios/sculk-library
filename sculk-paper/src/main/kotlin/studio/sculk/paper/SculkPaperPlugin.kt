@@ -9,11 +9,12 @@ import kotlin.coroutines.cancellation.CancellationException
  * A plugin managed by Sculk: the runtime is created before [start] and closed after [stop].
  *
  * [start] begins on the enabling thread and runs synchronously until its first suspension, so
- * commands and listeners registered before then are in place when `onEnable` returns. If it fails,
- * timeouts included, the failure is logged once and the plugin disables itself rather than running
- * half-initialised: at once when it fails before suspending, otherwise on the next global tick.
+ * commands and listeners registered before then are in place when `onEnable` returns. If it throws
+ * anything, a timeout or an [Error] such as a missing class included, the failure is logged once and
+ * the plugin disables itself rather than running half-initialised: at once when it fails before
+ * suspending, otherwise on the next global tick.
  * A deliberate refusal, [studio.sculk.runtime.refuseStart] or a failed `getOrThrow()`, is logged as one
- * line without a stack trace; any other exception with its full stack trace.
+ * line without a stack trace; anything else with its full stack trace.
  */
 @SculkStable
 public abstract class SculkPaperPlugin : JavaPlugin() {
@@ -50,7 +51,8 @@ public abstract class SculkPaperPlugin : JavaPlugin() {
                     // A closed scope means the plugin is already disabling; anything else is a failed start.
                     if (created.scope.isClosed) throw cancelled
                     created.failStart(cancelled, now = enablingThread === Thread.currentThread())
-                } catch (failure: Exception) {
+                } catch (failure: Throwable) {
+                    // An Error too: a missing class must not leave the plugin enabled and half started.
                     created.failStart(failure, now = enablingThread === Thread.currentThread())
                 }
             }
