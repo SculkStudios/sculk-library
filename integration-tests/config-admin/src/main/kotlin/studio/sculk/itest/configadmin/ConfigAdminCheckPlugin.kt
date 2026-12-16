@@ -7,17 +7,20 @@ import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.plugin.java.JavaPlugin
 import studio.sculk.ResourceScope
+import studio.sculk.SculkFailure
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.config.ConfigFile
 import studio.sculk.config.NotBlank
 import studio.sculk.config.Range
 import studio.sculk.config.SculkConfig
 import studio.sculk.config.admin.ConfigAdmin
+import studio.sculk.config.admin.ConfigAdminMenuConfig
 import studio.sculk.config.admin.ConfigAdminSurface
 import studio.sculk.dialog.Dialogs
 import studio.sculk.getOrThrow
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.Sculk
+import studio.sculk.inventory.MenuItemConfig
 import studio.sculk.inventory.Menus
 import studio.sculk.itest.bot.BotDriver
 import studio.sculk.itest.bot.slots
@@ -44,6 +47,9 @@ data class ShopSettings(
     val mode: Mode = Mode.SURVIVAL,
 )
 
+@Serializable
+data class EmptySettings(val lines: List<String> = emptyList(), val names: Map<String, String> = emptyMap())
+
 /**
  * Opens the configuration editor for the test client and has it change and break settings, through
  * the dialog where the server has one and the menu where it does not. Writes `results.properties`
@@ -55,6 +61,7 @@ class ConfigAdminCheckPlugin : JavaPlugin(), Listener {
     private lateinit var owner: PaperRuntime
     private lateinit var settings: ConfigFile<ShopSettings>
     private lateinit var rewards: ConfigFile<RewardSettings>
+    private lateinit var empty: ConfigFile<EmptySettings>
     private lateinit var dialogs: Dialogs
     private lateinit var admin: ConfigAdmin
     private lateinit var menus: Menus
@@ -69,6 +76,9 @@ class ConfigAdminCheckPlugin : JavaPlugin(), Listener {
         val rewardsFile = dataFolder.toPath().resolve("rewards.yml")
         Files.deleteIfExists(rewardsFile)
         rewards = SculkConfig.load<RewardSettings>(rewardsFile).getOrThrow()
+        val emptyFile = dataFolder.toPath().resolve("empty.yml")
+        Files.deleteIfExists(emptyFile)
+        empty = SculkConfig.load<EmptySettings>(emptyFile).getOrThrow()
         dialogs = Dialogs(sculk)
         owner = Sculk.attach(this)
         menus = Menus(owner)
@@ -94,6 +104,7 @@ class ConfigAdminCheckPlugin : JavaPlugin(), Listener {
                 val player = joined.get(30, TimeUnit.SECONDS)
                 if (dialogs.isAvailable) dialogPath(bot, player) else menuPath(bot, player)
                 listPath(bot, player)
+                surfacePath(bot, player)
             }
         } catch (failure: Throwable) {
             results.putIfAbsent("editor-saves-changes", "FAIL: ${failure::class.simpleName}: ${failure.message}")
@@ -169,6 +180,44 @@ class ConfigAdminCheckPlugin : JavaPlugin(), Listener {
             bot.closeWindow()
             val names = rewards.value.prizes.map { it.name }
             (said.fields[0] == "Saved 2 change(s)." && names == listOf("diamonds", "diamonds")) to "said '${said.fields[0]}', prizes $names"
+        }
+    }
+
+    // Which surface the public call opens for a section, and what it refuses before anything opens.
+    @OptIn(SculkExperimental::class)
+    private fun surfacePath(bot: BotDriver, player: Player) {
+        val both = listOf(ConfigAdminSurface.DIALOG, ConfigAdminSurface.MENU)
+        val dialogFirst = ConfigAdmin(sculk, dialogs, menus, surfaces = both)
+        results.verdict("an-empty-list-or-map-opens-the-menu") {
+            val opened = listOf("lines", "names").map { section ->
+                dialogFirst.show(player, empty, section = section).getOrThrow()
+                bot.await("WINDOW") { it.fields[2] == "empty.yml › $section" }.fields[1].also { bot.closeWindow() }
+            }
+            (opened.size == 2) to "opened $opened"
+        }
+        results.verdict("a-dialog-alone-refuses-an-empty-list") {
+            val refused = ConfigAdmin(sculk, dialogs, menus, surfaces = listOf(ConfigAdminSurface.DIALOG)).show(player, empty, section = "lines")
+            val expected = if (dialogs.isAvailable) SculkFailure.InvalidInput::class else SculkFailure.UnsupportedCapability::class
+            (refused::class == expected) to "gave $refused"
+        }
+        results.verdict("a-setting-is-no-section-to-open") {
+            val refused = both.map { ConfigAdmin(sculk, dialogs, menus, surfaces = listOf(it, ConfigAdminSurface.MENU).distinct()) }
+                .map { it.show(player, settings, section = "title") }
+            refused.all { it is SculkFailure.InvalidInput } to "gave $refused"
+        }
+        results.verdict("a-broken-item-for-an-absent-path-is-passed-over") {
+            fun styled(path: String) = ConfigAdmin(
+                sculk,
+                dialogs,
+                menus,
+                surfaces = listOf(ConfigAdminSurface.MENU),
+                menu = ConfigAdminMenuConfig(sections = mapOf(path to MenuItemConfig(material = "clokc"))),
+            )
+            val named = styled("title").show(player, settings)
+            styled("nowhere").show(player, settings).getOrThrow()
+            bot.await("WINDOW") { it.fields[2] == "shop.yml" }
+            bot.closeWindow()
+            (named is SculkFailure.InvalidInput) to "one for a setting there is gave $named"
         }
     }
 

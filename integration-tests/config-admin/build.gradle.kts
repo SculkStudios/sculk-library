@@ -21,5 +21,13 @@ registerServerSuite(
     firstPort = 25731,
     resultsPath = "plugins/SculkConfigAdmin/results.properties",
     client = true,
-    required = listOf("editor-saves-changes", "invalid-changes-are-refused", "list-entries-are-edited"),
+    required = listOf(
+        "editor-saves-changes",
+        "invalid-changes-are-refused",
+        "list-entries-are-edited",
+        "an-empty-list-or-map-opens-the-menu",
+        "a-dialog-alone-refuses-an-empty-list",
+        "a-setting-is-no-section-to-open",
+        "a-broken-item-for-an-absent-path-is-passed-over",
+    ),
 )
