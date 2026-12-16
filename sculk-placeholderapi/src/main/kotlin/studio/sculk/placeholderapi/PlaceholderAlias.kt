@@ -22,8 +22,8 @@ import studio.sculk.annotation.SculkExperimental
  *
  * The text around it and the other holes decide where it ends, which is why a name has at most one. Without it
  * a value with an underscore, such as `all_time`, needs its own alias with the value written out. Throws
- * [IllegalArgumentException] for a blank name, one with `%` or `:`, a hole named twice, a second `{hole+}`, or
- * a hole in [placeholder] that [name] does not have.
+ * [IllegalArgumentException] for a blank name, one with `%` or `:`, a hole named twice, a second `{hole+}` or one
+ * with no text between it and another hole, or a hole in [placeholder] that [name] does not have.
  */
 @SculkExperimental
 public class PlaceholderAlias(public val name: String, public val placeholder: String) {
@@ -44,7 +44,11 @@ public class PlaceholderAlias(public val name: String, public val placeholder: S
         require(unknown.isEmpty()) { "'$placeholder' uses ${unknown.joinToString { "{$it}" }}, which '$name' does not have." }
         val wide = NAME_HOLE.findAll(name).map { it.groupValues[2].isNotEmpty() }.toList()
         require(wide.count { it } <= 1) { "One hole in '$name' may hold '_', as nothing else decides where each of two ends." }
-        val parts = NAME_HOLE.split(name).map(Regex::escape)
+        val texts = NAME_HOLE.split(name)
+        // The text at an index stands before the hole of that index.
+        val apart = wide.indices.all { it == 0 || texts[it].isNotEmpty() || !(wide[it] || wide[it - 1]) }
+        require(apart) { "The hole in '$name' that may hold '_' needs text between it and the next hole." }
+        val parts = texts.map(Regex::escape)
         pattern = Regex(
             buildString {
                 parts.forEachIndexed { index, literal ->

@@ -221,6 +221,8 @@ class PlaceholderApiTest {
         assertThrows<IllegalArgumentException> { PlaceholderAlias("{a+}_{b+}", "goal:{a}:{b}") }
         assertThrows<IllegalArgumentException> { PlaceholderAlias("goal_{id+}", "goal:{id+}") }
         assertThrows<IllegalArgumentException> { PlaceholderAlias("{a}_{a+}", "goal:{a}") }
+        assertThrows<IllegalArgumentException> { PlaceholderAlias("{a}{b+}", "goal:{a}:{b}") }
+        assertThrows<IllegalArgumentException> { PlaceholderAlias("{a+}{b}_{c}", "goal:{a}:{b}") }
     }
 
     @Test

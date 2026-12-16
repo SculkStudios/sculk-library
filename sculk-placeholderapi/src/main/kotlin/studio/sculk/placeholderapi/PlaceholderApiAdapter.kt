@@ -26,7 +26,7 @@ internal class PlaceholderApiAdapter(private val runtime: PaperRuntime) : Placeh
         aliases: List<PlaceholderAlias>,
         unknown: (params: String) -> String?,
         noAudience: (key: PlaceholderKey) -> String?,
-    ): SculkResult<SculkHandle> = export(registry, namespace, false, escaping, aliases, unknown, noAudience, emptySet())
+    ): SculkResult<SculkHandle> = export(registry, namespace, false, escaping, aliases, emptySet(), unknown, noAudience)
 
     override fun export(
         registry: PlaceholderRegistry,
@@ -34,9 +34,9 @@ internal class PlaceholderApiAdapter(private val runtime: PaperRuntime) : Placeh
         ignoreCase: Boolean,
         escaping: ExportEscaping,
         aliases: List<PlaceholderAlias>,
+        unescaped: Set<String>,
         unknown: (params: String) -> String?,
         noAudience: (key: PlaceholderKey) -> String?,
-        unescaped: Set<String>,
     ): SculkResult<SculkHandle> {
         val export =
             PlaceholderExport(registry, namespace, escaping, aliases, unknown, noAudience, ignoreCase, unescaped) { placeholder, failure ->

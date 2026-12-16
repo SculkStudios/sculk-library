@@ -92,9 +92,9 @@ public interface PlaceholderApiBridge {
         ignoreCase: Boolean,
         escaping: ExportEscaping = ExportEscaping.MINIMESSAGE,
         aliases: List<PlaceholderAlias> = emptyList(),
+        unescaped: Set<String> = emptySet(),
         unknown: (params: String) -> String? = { null },
         noAudience: (key: PlaceholderKey) -> String? = { null },
-        unescaped: Set<String> = emptySet(),
     ): SculkResult<SculkHandle> = when {
         ignoreCase -> SculkFailure.UnsupportedCapability("Case-insensitive export", "this bridge supports exact names only")
         unescaped.isNotEmpty() -> SculkFailure.UnsupportedCapability("Unescaped placeholders", "this bridge escapes all values or none")
