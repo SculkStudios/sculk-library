@@ -71,6 +71,10 @@ public class PaperRuntime internal constructor(
         )
     }
 
+    /** Respawns and world changes on every platform, for Sculk's own modules. */
+    @SculkInternal
+    public val arrivals: PlayerArrivals by lazy { PlayerArrivals(events, platform.kind.isRegionized) { plugin.server.onlinePlayers } }
+
     /** The plugin's chunk tickets, counted across every Sculk module that keeps a chunk loaded. */
     @SculkInternal
     public val chunkTickets: PluginChunkTickets by lazy { PluginChunkTickets(plugin) }
