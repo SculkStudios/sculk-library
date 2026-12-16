@@ -124,8 +124,10 @@ class PacketSceneTextsTest {
     private inner class Crowd(displays: Int, viewers: Int, sending: Packets = packets) {
         val turns = ArrayDeque<() -> Unit>()
         var refusing = false
-        private var inline = true
+        var inline = true
+        var asked: () -> Unit = {}
         val texts = PacketSceneTexts(sending, scope) { _, work ->
+            asked()
             check(!refusing) { "no more work" }
             if (inline) work() else turns += work
         }
@@ -300,9 +302,45 @@ class PacketSceneTextsTest {
         crowd.pair(viewer)
         crowd.refusing = false
         crowd.pair(viewer)
-        assertEquals(2, crowd.turns.size, "both displays render")
+        assertEquals(1, crowd.turns.size, "both displays render in it")
         crowd.run()
         assertEquals(crowd.all("first"), crowd.received(viewer))
+    }
+
+    @Test
+    fun `a text that joined a turn which is then refused goes with the next one`() {
+        val crowd = Crowd(displays = 2, viewers = 1)
+        val viewer = crowd.viewers.single()
+        crowd.asked = {
+            crowd.asked = {}
+            crowd.displays[1].send(viewer.id, Component.text("second"))
+            crowd.refusing = true
+        }
+        assertThrows<IllegalStateException> { crowd.displays[0].send(viewer.id, Component.text("second")) }
+        crowd.refusing = false
+        crowd.displays[0].send(viewer.id, Component.text("third"))
+        crowd.run()
+        val expected = listOf(FIRST_ID to Component.text("third"), FIRST_ID + 1 to Component.text("second"))
+        assertEquals(expected, crowd.received(viewer))
+    }
+
+    @Test
+    fun `a text asked for while another is being sent is never followed by an older one`() {
+        var sending: (Int) -> Unit = {}
+        val reentrant = object : Packets by packets {
+            override fun send(viewer: UUID, packet: ClientboundPacket, silently: Boolean): SculkResult<Unit> {
+                sending((packet as EntityMetadata).entityId)
+                return packets.send(viewer, packet, silently)
+            }
+        }
+        val crowd = Crowd(displays = 2, viewers = 1, sending = reentrant)
+        val viewer = crowd.viewers.single()
+        crowd.change("old")
+        crowd.inline = true
+        sending = { id -> if (id == FIRST_ID) crowd.displays[1].send(viewer.id, Component.text("new")) }
+        crowd.run()
+        val expected = listOf(FIRST_ID to Component.text("old"), FIRST_ID + 1 to Component.text("new"))
+        assertEquals(expected, crowd.received(viewer))
     }
 
     @Test

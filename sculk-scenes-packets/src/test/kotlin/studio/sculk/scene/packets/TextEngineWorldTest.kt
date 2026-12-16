@@ -165,6 +165,38 @@ class TextEngineWorldTest {
     }
 
     @Test
+    fun `a packet still on its way when its viewer left holds up no text of their next session`() {
+        val text = engine.attach(overworld, display) { Component.text("Hello") }
+        inline = false
+        afterWorldRead = {
+            afterWorldRead = {}
+            engine.left(steve.id)
+        }
+        packets.serverSends(steve.id, pairing)
+        assertTrue(text.viewers.isEmpty())
+        // Nobody runs or reports the work of a viewer who is gone.
+        queued.clear()
+
+        packets.serverSends(steve.id, pairing)
+        packets.clearReceived(steve.id)
+        queued.removeFirst()()
+        text.send(steve.id, Component.text("News"))
+        queued.removeFirst()()
+        assertEquals(listOf(Component.text("Hello"), Component.text("News")), packets.received(steve.id).map(::textIn))
+    }
+
+    @Test
+    fun `a text closed before its viewer's thread came to it is not rendered`() {
+        var renders = 0
+        val text = engine.attach(overworld, display) { Component.text("Hello ${++renders}") }
+        inline = false
+        packets.serverSends(steve.id, pairing)
+        text.close()
+        queued.removeFirst()()
+        assertEquals(0, renders)
+    }
+
+    @Test
     fun `a new text is not sent to a viewer who changed worlds, who gets it on coming back`() {
         var greeting = "Hello"
         val text = engine.attach(overworld, display) { Component.text(greeting) }
