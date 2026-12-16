@@ -14,12 +14,17 @@ import studio.sculk.game.gameSpec
 import studio.sculk.game.testing.GameTester
 import java.io.IOException
 import java.nio.file.FileAlreadyExistsException
+import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
 import java.time.Instant
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createFile
 import kotlin.io.path.exists
+import kotlin.io.path.getLastModifiedTime
 import kotlin.io.path.name
 import kotlin.io.path.readText
 import kotlin.io.path.setLastModifiedTime
@@ -89,8 +94,35 @@ class ArenaTest {
         val taken = dir.resolve("taken").createDirectories()
         taken.resolve("level.dat").writeText("someone else's")
 
-        assertThrows(FileAlreadyExistsException::class.java) { ArenaFiles.copyTemplate(template, taken) }
+        assertFalse(ArenaFiles.copyTemplate(template, taken))
         assertEquals("someone else's", taken.resolve("level.dat").readText())
+    }
+
+    @Test
+    fun `a template that was a copy itself is copied once, and the copy is marked as new`(@TempDir dir: Path) {
+        val template = dir.copy("saved")
+        val copy = dir.resolve("worlds").resolve("skyfall-copy-1")
+
+        assertTrue(ArenaFiles.copyTemplate(template, copy))
+
+        assertEquals("saved", copy.resolve("level.dat").readText())
+        assertTrue(copy.resolve(ArenaFiles.MARKER).getLastModifiedTime().toInstant() > started)
+        assertTrue(template.resolve(ArenaFiles.MARKER).exists())
+    }
+
+    @Test
+    fun `a copy that fails partway leaves no folder behind and says why`(@TempDir dir: Path) {
+        val template = dir.copy("saved")
+        val copy = dir.resolve("worlds").resolve("skyfall-copy-1")
+
+        assertThrows(FileAlreadyExistsException::class.java) {
+            ArenaFiles.copyTemplate(template, copy) { source, target ->
+                Files.copy(source, target)
+                throw FileAlreadyExistsException(target.toString())
+            }
+        }
+        assertFalse(copy.exists())
+        assertTrue(template.resolve("level.dat").exists())
     }
 
     private val started = Instant.parse("2026-01-01T12:00:00Z")
@@ -102,7 +134,51 @@ class ArenaTest {
     }
 
     private fun sweep(worlds: Path, vararg loaded: Path?, delete: (Path) -> Unit = ArenaFiles::delete) =
-        ArenaFiles.sweep(worlds, loaded.toList(), started, delete) { folder, failure -> kept += folder.name to failure.message }
+        ArenaFiles.sweep(worlds, loaded.toList(), started, delete = delete) { folder, failure -> kept += folder.name to failure.message }
+
+    @Test
+    fun `a sweep keeps a template that lies among the copies or inside one`(@TempDir worlds: Path) {
+        val template = worlds.copy("saved")
+        val inner = worlds.copy("pack").resolve("arenas").createDirectories().copy("pit")
+        val leftover = worlds.copy("skyfall-copy-1")
+
+        ArenaFiles.sweep(worlds, emptyList(), started, listOf(template, inner)) { folder, why -> kept += folder.name to why.message }
+
+        assertTrue(template.resolve("level.dat").exists())
+        assertTrue(inner.resolve("level.dat").exists())
+        assertFalse(leftover.exists())
+        assertTrue(kept.isEmpty())
+    }
+
+    @Test
+    fun `a sweep that decided to delete a leftover never deletes a copy made under its name since`(
+        @TempDir worlds: Path,
+        @TempDir other: Path,
+    ) {
+        val name = worlds.copy("skyfall-copy-1")
+        val template = other.resolve("template").createDirectories()
+        template.resolve("level.dat").writeText("fresh")
+        val decided = CountDownLatch(1)
+        val proceed = CountDownLatch(1)
+        val first = thread(isDaemon = true) {
+            sweep(worlds) { copy ->
+                decided.countDown()
+                proceed.await(WAIT_SECONDS, TimeUnit.SECONDS)
+                ArenaFiles.delete(copy)
+            }
+        }
+        assertTrue(decided.await(WAIT_SECONDS, TimeUnit.SECONDS))
+        val second = thread(isDaemon = true) {
+            sweep(worlds)
+            ArenaFiles.copyTemplate(template, name)
+        }
+        // Either it waits for the first sweep, or it has finished and the first one goes on over what it made.
+        while (second.state != Thread.State.BLOCKED && second.isAlive) Thread.onSpinWait()
+        proceed.countDown()
+        listOf(first, second).forEach { it.join(TimeUnit.SECONDS.toMillis(WAIT_SECONDS)) }
+        assertEquals("fresh", name.resolve("level.dat").readText())
+        assertTrue(kept.isEmpty())
+    }
 
     @Test
     fun `a sweep deletes marked copies that are not loaded and nothing else`(@TempDir worlds: Path) {
@@ -189,5 +265,9 @@ class ArenaTest {
         assertEquals(point, ReturnPoint.decode(point.encode()))
         assertNull(ReturnPoint.decode("minecraft:overworld|1|2"))
         assertNull(ReturnPoint.decode("minecraft:overworld|x|2|3|4|5"))
+    }
+
+    private companion object {
+        const val WAIT_SECONDS = 10L
     }
 }

@@ -177,7 +177,8 @@ public object Arenas {
      * A fresh copy of the world folder [template] for every game, named `<id>-copy-<n>`: copied off the
      * tick threads, loaded through [Worlds.create] on the global region, and unloaded without saving
      * and deleted once its game ends. Copies a crash left behind are deleted before the first copy; a
-     * copy made since this server started, or holding a loaded world, is never one of them.
+     * copy made since this server started, or holding a loaded world or a template of this plugin, is never
+     * one of them.
      *
      * On 1.21.11 and before [template] is a world folder, `level.dat` and `region` included; on 26.1
      * and later, where one level holds every dimension, it is a dimension folder holding `region`,
@@ -215,6 +216,10 @@ private class CopiedArenas(
     private val counter = AtomicInteger()
     private val swept = AtomicBoolean()
     private val namespace = NamespacedKey(runtime.plugin, "arena").namespace
+
+    init {
+        templates.add(template)
+    }
 
     override val capacity: Int get() = settings.maxCopies
 
@@ -274,14 +279,8 @@ private class CopiedArenas(
             val name = "${spec.id}-copy-${counter.incrementAndGet()}"
             val key = WorldKey(NamespacedKey(runtime.plugin, name).asString())
             val folder = folderOf(key, name)
-            if (WorldKeys.world(key) == null) {
-                try {
-                    ArenaFiles.copyTemplate(template, folder)
-                    return Copy(name, key, folder)
-                } catch (taken: FileAlreadyExistsException) {
-                    // A folder that could not be swept, such as one another server process holds; try the next name.
-                }
-            }
+            // A taken folder is one that could not be swept, such as one another server process holds; try the next name.
+            if (WorldKeys.world(key) == null && ArenaFiles.copyTemplate(template, folder)) return Copy(name, key, folder)
         }
         throw IOException("no free folder for a copy of ${spec.id} after $MAX_NAME_TRIES names")
     }
@@ -298,7 +297,7 @@ private class CopiedArenas(
 
     private fun sweep(loaded: List<Path?>) {
         val started = Instant.ofEpochMilli(ManagementFactory.getRuntimeMXBean().startTime)
-        ArenaFiles.sweep(copiesFolder(), loaded, started) { folder, failure ->
+        ArenaFiles.sweep(copiesFolder(), loaded, started, templates.toList()) { folder, failure ->
             runtime.log.warn("$folder may hold arena copies an earlier run left behind, but could not be cleaned up and is kept.", failure)
         }
     }
@@ -314,6 +313,9 @@ private class CopiedArenas(
 
     private companion object {
         const val MAX_NAME_TRIES = 100
+
+        // Of every provider, as each one's sweep goes through the copies of all of them.
+        val templates: MutableSet<Path> = ConcurrentHashMap.newKeySet()
     }
 }
 
@@ -330,19 +332,45 @@ internal object ArenaFiles {
     const val MARKER = ".sculk-arena-copy"
 
     // A copied uid.dat would give the copy the template's world id, which the server refuses to load twice.
-    private val SKIPPED = setOf("uid.dat", "session.lock")
+    // A template that was a copy itself has the marker, whose age tells when this copy was made.
+    private val SKIPPED = setOf("uid.dat", "session.lock", MARKER)
 
-    /** Copies [template] into [destination], which must not exist yet, then marks it as a copy. */
-    fun copyTemplate(template: Path, destination: Path) {
+    /**
+     * Copies [template] into [destination] and then marks it as a copy; false, changing nothing, when [destination]
+     * exists already. A copy that fails is deleted again before the failure is thrown.
+     */
+    fun copyTemplate(
+        template: Path,
+        destination: Path,
+        copy: (Path, Path) -> Unit = { source, target -> Files.copy(source, target) },
+    ): Boolean {
         if (!template.isDirectory()) throw IOException("The arena template $template is not a folder.")
         Files.createDirectories(destination.parent)
-        Files.createDirectory(destination)
+        try {
+            Files.createDirectory(destination)
+        } catch (taken: FileAlreadyExistsException) {
+            return false
+        }
+        try {
+            fill(template, destination, copy)
+        } catch (failure: Throwable) {
+            try {
+                delete(destination)
+            } catch (kept: IOException) {
+                failure.addSuppressed(kept)
+            }
+            throw if (failure is UncheckedIOException) failure.cause ?: failure else failure
+        }
+        return true
+    }
+
+    private fun fill(template: Path, destination: Path, copy: (Path, Path) -> Unit) {
         Files.walk(template).use { paths ->
             paths.forEach { source ->
                 val relative = template.relativize(source)
                 if (relative.toString().isEmpty() || relative.getName(0).name in SKIPPED) return@forEach
                 val target = destination.resolve(relative.toString())
-                if (source.isDirectory()) Files.createDirectories(target) else Files.copy(source, target)
+                if (source.isDirectory()) Files.createDirectories(target) else copy(source, target)
             }
         }
         Files.createFile(destination.resolve(MARKER))
@@ -360,34 +388,47 @@ internal object ArenaFiles {
 
     /**
      * Deletes every copy in [parent] marked before [started], when this server did, unless one of the
-     * [loaded] world folders is it or lies in it. Keeps every copy while a loaded world's folder is
-     * unknown (null) or cannot be resolved, and any copy that cannot be read or deleted; [onKept] hears why.
+     * [loaded] world folders or [templates] is it or lies in it. Keeps every copy while a loaded world's
+     * folder is unknown (null) or one of those cannot be resolved, and any copy that cannot be read or
+     * deleted; [onKept] hears why.
      */
     fun sweep(
         parent: Path,
         loaded: List<Path?>,
         started: Instant,
+        templates: List<Path> = emptyList(),
         delete: (Path) -> Unit = ::delete,
         onKept: (Path, IOException) -> Unit,
     ) {
         if (!parent.isDirectory()) return
         val copies: List<Path>
         val inUse: List<Path>
+        val sweeping: String
         try {
             copies = parent.listDirectoryEntries().filter { it.isDirectory(LinkOption.NOFOLLOW_LINKS) && it.resolve(MARKER).exists() }
-            inUse = loaded.map { resolved(it ?: throw IOException("a loaded world does not say where its files are")) }
+            inUse = loaded.map { resolved(it ?: throw IOException("a loaded world does not say where its files are")) } +
+                templates.map(::resolved)
+            // Interned, so one object for every plugin's own copy of this class: they share the folder as well.
+            sweeping = "sculk-arena-sweep ${resolved(parent)}".intern()
         } catch (unknown: IOException) {
             return onKept(parent, unknown)
         }
         copies.forEach { copy ->
             try {
-                val folder = copy.toRealPath()
-                val leftover = copy.resolve(MARKER).getLastModifiedTime().toInstant() < started && inUse.none { it.startsWith(folder) }
-                if (leftover) delete(copy)
+                // Held from reading the marker until the copy is gone: a second sweep deciding meanwhile could delete what
+                // was made under the freed name since. Making one needs no lock, as the name is free only then.
+                synchronized(sweeping) { if (isLeftover(copy, inUse, started)) delete(copy) }
             } catch (failure: IOException) {
                 onKept(copy, failure)
             }
         }
+    }
+
+    private fun isLeftover(copy: Path, inUse: List<Path>, started: Instant): Boolean {
+        val marker = copy.resolve(MARKER)
+        if (!marker.exists()) return false
+        val folder = copy.toRealPath()
+        return marker.getLastModifiedTime().toInstant() < started && inUse.none { it.startsWith(folder) }
     }
 
     // Links resolved as far as the path exists, so one folder named two ways compares equal.
