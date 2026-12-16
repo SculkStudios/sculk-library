@@ -1,5 +1,6 @@
 package studio.sculk.placeholder
 
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -230,6 +231,60 @@ class ChangeSignalTest {
         dependent.close()
         source.invalidate()
         assertEquals(listOf(PlaceholderChange.Everyone(source.key)), changes)
+    }
+
+    @Test
+    fun `a value invalidated again while it reloads reaches a linked placeholder, even when that reload brings the old one`() {
+        var ledger = 100
+        var gate: CompletableDeferred<Unit>? = null
+        val balance = placeholders.globalAsync("shop:balance", Refresh.UntilInvalidated, initial = 0) { ledger.also { gate?.await() } }
+        val line = placeholders.global("shop:line", Refresh.UntilInvalidated) { balance.value().getOrNull() }
+        line.invalidateWith(balance)
+        balance.value()
+        executor.tick()
+        assertEquals(100, line.value().getOrNull())
+        val paused = CompletableDeferred<Unit>().also { gate = it }
+        balance.invalidate()
+        line.value()
+        executor.tick()
+        ledger = 70
+        balance.invalidate()
+        assertEquals(100, line.value().getOrNull(), "the reload that read 100 still runs")
+        gate = null
+        paused.complete(Unit)
+        repeat(4) {
+            executor.tick()
+            line.value()
+        }
+        assertEquals(70, line.value().getOrNull())
+    }
+
+    @Test
+    fun `a value invalidated again while its reload fails is loaded again for a linked placeholder`() {
+        var ledger = 100
+        var gate: CompletableDeferred<Unit>? = null
+        val balance = placeholders.globalAsync("shop:balance", Refresh.UntilInvalidated, initial = 0) {
+            gate?.await()?.let { error("database down") }
+            ledger
+        }
+        val line = placeholders.global("shop:line", Refresh.UntilInvalidated) { balance.value().getOrNull() }
+        line.invalidateWith(balance)
+        balance.value()
+        executor.tick()
+        val paused = CompletableDeferred<Unit>().also { gate = it }
+        balance.invalidate()
+        line.value()
+        executor.tick()
+        ledger = 70
+        balance.invalidate()
+        line.value()
+        gate = null
+        paused.complete(Unit)
+        repeat(4) {
+            executor.tick()
+            line.value()
+        }
+        assertEquals(70, line.value().getOrNull())
     }
 
     @Test
