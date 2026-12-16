@@ -15,7 +15,10 @@ internal sealed interface OfflineLease {
         /** All local timestamps are Unix seconds. Only the lifetime comes from the signed clock. */
         fun decide(stored: ByteArray?, state: Receipt?, binding: Binding, context: VerificationContext): OfflineLease {
             if (stored == null) return Denied("LK-05", context.revokedKids)
-            val opened = Envelope.open(stored, context)
+            return decide(Envelope.open(stored, context), state, binding, context)
+        }
+
+        fun decide(opened: Opened, state: Receipt?, binding: Binding, context: VerificationContext): OfflineLease {
             fun deny(lk: String) = Denied(lk, opened.revokedKids)
             if (opened !is Opened.Verified) return deny("LK-08")
             val lease = opened.payload as? Payload.Lease ?: return deny("LK-08")

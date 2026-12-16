@@ -1,0 +1,218 @@
+package studio.sculk.licensing
+
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
+import studio.sculk.execution.SculkScope
+import studio.sculk.runtime.SculkLog
+import kotlin.random.Random
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+internal class LicenseSession(
+    private val owner: SculkScope,
+    private val dispatcher: CoroutineDispatcher,
+    private val exchange: LicenseExchange,
+    private val log: SculkLog,
+) {
+    private val mutex = Mutex()
+    private val changed = Channel<Unit>(Channel.CONFLATED)
+    private val store = exchange.store
+    private val product = exchange.product
+    private val clock = exchange.clock
+    private var stopped = false
+    private var interval = 1.minutes
+    private var backoff = 1.minutes
+    private var near = false
+    private var expired = false
+    private var diskWarning = false
+
+    @Volatile
+    private var diagnostics = Diagnostics(exchange.selected)
+
+    val key: ResolvedKey get() = diagnostics.key
+
+    fun facts(): LicenseFacts = diagnostics.facts(product.id, exchange.install, clock.now().epochSecond)
+
+    suspend fun boot(runtime: SculkFailure?): SculkResult<Unit> {
+        val check = if (runtime == null) exchange.ask(boot = true) else ExchangeResult(Response.Unreachable("LK-20"))
+        val response = check.response
+        val result = if (response is Response.Verdict) {
+            record(response, check.bytes, boot = true, deactivate = false)
+        } else {
+            offline(check, runtime)
+        }
+        warnDisk()
+        return result
+    }
+
+    private fun offline(check: ExchangeResult, runtime: SculkFailure?): SculkResult<Unit> {
+        val stored = exchange.stored()
+        val selected = exchange.selected
+        val state = store.state
+        if (state.refused != null && state.refusedKey == selected.key.fingerprint) return LicenseFailure(state.refused)
+        val info = when (val result = stored.result) {
+            is OfflineLease.Allowed -> LeaseInfo(checkNotNull(stored.answer), checkNotNull(stored.lease).received, selected)
+            is OfflineLease.Denied -> {
+                if (runtime != null) {
+                    return LicenseBroken("This Java installation cannot verify licences. Install a supported JDK.", runtime.cause)
+                }
+                if (clock.now() < product.checksEnd) {
+                    val code = if (state.refusedKey != null) LicenseCode.LK_05 else LicenseCode.from(result.lk)
+                    return LicenseFailure(code, LicenseMessages.message(check.problem()))
+                }
+                null
+            }
+        }
+        diagnostics = Diagnostics(selected, info)
+        outage(check)
+        return SculkResult.ok()
+    }
+
+    fun startRefresh() {
+        owner.launch(dispatcher) {
+            while (true) {
+                try {
+                    val snapshot = mutex.withLock {
+                        if (stopped) return@launch
+                        diagnostics to interval
+                    }
+                    if (withTimeoutOrNull(snapshot.second) { changed.receive() } != null) continue
+                    mutex.withLock {
+                        // A manual operation that won the lock has already scheduled the next check.
+                        if (!stopped && diagnostics === snapshot.first) refresh(false)
+                    }
+                } catch (_: Throwable) {
+                    currentCoroutineContext().ensureActive()
+                    // Even if diagnostics themselves are unavailable, retry without spinning.
+                    mutex.withLock { interval = 1.minutes }
+                }
+            }
+        }
+    }
+
+    suspend fun manual(deactivate: Boolean): SculkResult<Unit> {
+        if (owner.isClosed) return SculkFailure.Closed("Licence")
+        return owner.onWorker(dispatcher) {
+            mutex.withLock {
+                if (stopped) return@withLock LicenseFailure(LicenseCode.LK_40)
+                refresh(deactivate).also { changed.trySend(Unit) }
+            }
+        }
+    }
+
+    private suspend fun refresh(deactivate: Boolean): SculkResult<Unit> {
+        val check = exchange.ask(boot = false, deactivate = deactivate)
+        val response = check.response
+        val result = if (response is Response.Verdict) {
+            record(response, check.bytes, boot = false, deactivate = deactivate)
+        } else {
+            outage(check)
+            LicenseFailure(check.problem())
+        }
+        warnDisk()
+        return result
+    }
+
+    private fun record(verdict: Response.Verdict, bytes: ByteArray?, boot: Boolean, deactivate: Boolean): SculkResult<Unit> {
+        val answer = verdict.answer
+        val selected = exchange.selected
+        val skew = verdict.warnings.firstOrNull()?.let(LicenseCode::from)
+        val previous = diagnostics
+        val result = when (val payload = answer.payload) {
+            is Payload.Lease -> {
+                val received = clock.now().epochSecond
+                if (!store.accept(checkNotNull(bytes), received, answer) && boot && exchange.stored().result !is OfflineLease.Allowed) {
+                    return unwritable()
+                }
+                diagnostics = Diagnostics(selected, LeaseInfo(answer, received, selected), skew = skew)
+                if (previous.offline || previous.refusal != null) line("The licence has been renewed.")
+                if (deactivate) LicenseFailure(LicenseCode.LK_35) else SculkResult.ok()
+            }
+            is Payload.Refusal, Payload.Deactivated -> {
+                val refusal = payload as? Payload.Refusal
+                stopped = refusal == null || refusal.code == RefusalCode.INSTALL_DEACTIVATED
+                val code = if (stopped) LicenseCode.LK_40 else LicenseCode.from(checkNotNull(refusal).lk)
+                store.refuse(answer, code, stopped, exchange.context())
+                diagnostics = Diagnostics(selected, refusal = code, skew = skew)
+                if (!boot && previous.refusal != code) {
+                    line("${LicenseMessages.message(code)} This plugin keeps running until the server restarts.", error = true)
+                }
+                when {
+                    boot || (deactivate && refusal != null) || (!deactivate && stopped) -> LicenseFailure(code)
+                    else -> SculkResult.ok()
+                }
+            }
+        }
+        if (skew != null && skew != previous.skew) line(LicenseMessages.message(skew), warn = true)
+        backoff = 1.minutes
+        near = false
+        expired = false
+        if (!stopped) schedule(Random.nextLong(6.hours.inWholeSeconds * 4 / 5, 6.hours.inWholeSeconds * 6 / 5 + 1).seconds)
+        return result
+    }
+
+    private fun outage(check: ExchangeResult) {
+        val info = diagnostics.lease
+        val now = clock.now().epochSecond
+        if (!diagnostics.offline) {
+            val detail = when {
+                info != null -> "The offline lease has ${info.hours(now)} hours left."
+                diagnostics.refusal != null -> "The previous licence decision still applies at restart."
+                else -> "The check period for this release has ended. Startup will continue."
+            }
+            line("${LicenseMessages.message(check.problem())} $detail", warn = true)
+        }
+        if (info != null && now > info.until && !expired) {
+            expired = true
+            line("The offline lease has expired. This plugin keeps running. Reconnect before restarting.", error = true)
+        } else if (info != null && now in (info.until - 3600)..info.until && !near) {
+            near = true
+            line("The offline lease expires within an hour. Restore connectivity before restarting.", warn = true)
+        }
+        diagnostics = diagnostics.copy(offline = true)
+        schedule(maxOf(backoff, check.retry).coerceAtMost(1.hours))
+        backoff = (backoff * 2).coerceAtMost(1.hours)
+    }
+
+    private fun schedule(after: Duration) {
+        interval = after
+        diagnostics = diagnostics.copy(next = clock.now().plusSeconds(after.inWholeSeconds))
+    }
+
+    private fun warnDisk() {
+        if (store.writeFailed && !diskWarning) {
+            diskWarning = true
+            line("Could not save licence data. Check free space and folder permissions before restarting.", warn = true)
+        }
+    }
+
+    private fun line(text: String, warn: Boolean = false, error: Boolean = false) {
+        try {
+            val message = "[${product.displayName}] $text"
+            when {
+                error -> log.error(message)
+                warn -> log.warn(message)
+                else -> log.info(message)
+            }
+        } catch (_: Throwable) {
+            // The host logger can be unavailable while a plugin is reloaded.
+        }
+    }
+
+    fun close() = owner.close()
+}
+
+private fun ExchangeResult.problem(): LicenseCode = when (val reply = response) {
+    is Response.Unreachable -> LicenseCode.from(reply.lk)
+    is Response.Untrusted -> LicenseCode.from(reply.lk)
+    is Response.Verdict -> error("A verified reply does not need an outage message.")
+}

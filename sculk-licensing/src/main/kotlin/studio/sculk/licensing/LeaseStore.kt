@@ -1,0 +1,201 @@
+package studio.sculk.licensing
+
+import studio.sculk.io.DurableFiles
+import java.io.IOException
+import java.nio.file.FileSystemException
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.NoSuchFileException
+import java.nio.file.Path
+import java.util.Base64
+
+internal class StoredLease(val bytes: ByteArray, val received: Long, val iat: Long)
+
+internal data class LicenseState(
+    val highWater: Long = Long.MIN_VALUE,
+    val revoked: Set<String> = emptySet(),
+    val refused: LicenseCode? = null,
+    val refusedKey: String? = null,
+    val leaseNonce: String? = null,
+    val answerIat: Long = Long.MIN_VALUE,
+    val removedInstall: String? = null,
+) {
+    fun accepted(received: Long, claims: Claims): LicenseState =
+        LicenseState(received, revoked, leaseNonce = claims.nonce, answerIat = claims.iat)
+}
+
+internal class StoredDecision(val result: OfflineLease, val lease: StoredLease? = null, val answer: Opened.Verified? = null)
+
+/** Per-handle state. Access is serialized with the request that produced each answer. */
+internal class LeaseStore(
+    folder: Path,
+    private val write: (Path, ByteArray?) -> Unit = ::replaceFile,
+) {
+    private val installFile = folder.resolve("license.install")
+    private val leaseFile = folder.resolve("license.lease")
+    private val stateFile = folder.resolve("license.state")
+    var state = LicenseState()
+        private set
+    var writeFailed = false
+        private set
+    private var runningNonce: String? = null
+
+    fun begin(nowMillis: Long, compiled: Set<String>): String? {
+        state = readState()
+        val previous = try {
+            read(installFile)?.get("id")?.takeIf { Envelope.decode(it)?.size == 16 }
+        } catch (_: Exception) {
+            null
+        }
+        remember(compiled)
+        if (previous != null && previous != state.removedInstall) return previous
+        val id = newId()
+        return id.takeIf { save(installFile, "id=$id\ncreated=$nowMillis\n") }
+    }
+
+    fun remember(kids: Set<String>) {
+        if (!state.revoked.containsAll(kids)) persist(state.copy(revoked = state.revoked + kids))
+    }
+
+    // Only the lease file commits an acceptance. Never clear an old refusal on disk if the new receipt did not land.
+    fun accept(bytes: ByteArray, received: Long, answer: Opened.Verified): Boolean {
+        val claims = answer.claims
+        runningNonce = claims.nonce
+        val encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+        if (!save(leaseFile, "lease_received=$received\nlease_iat=${claims.iat}\nenvelope=$encoded\n")) {
+            remember(answer.revokedKids)
+            return false
+        }
+        persist(state.accepted(received, claims).copy(revoked = answer.revokedKids))
+        return true
+    }
+
+    // Record the nonce of the actual file, even if a previous renewal failed to write its state.
+    fun refuse(answer: Opened.Verified, code: LicenseCode, removed: Boolean, context: VerificationContext) {
+        val previous = try {
+            readLease()?.let {
+                val opened = Envelope.open(it.bytes, context)
+                (opened as? Opened.Verified)?.claims?.nonce
+            }
+        } catch (_: Exception) {
+            null
+        }
+        val claims = answer.claims
+        persist(
+            state.copy(
+                revoked = answer.revokedKids,
+                refused = code,
+                refusedKey = claims.keyFp,
+                leaseNonce = previous ?: runningNonce ?: state.leaseNonce ?: "unknown",
+                answerIat = claims.iat,
+                removedInstall = claims.installId.takeIf { removed },
+            ),
+        )
+        // If writing state failed, still try to retire the obsolete lease.
+        save(leaseFile, null)
+        if (removed) save(installFile, null)
+    }
+
+    fun offline(binding: Binding, context: VerificationContext): StoredDecision {
+        fun deny(lk: String) = StoredDecision(OfflineLease.Denied(lk, state.revoked))
+        val stored = try {
+            readLease() ?: return deny("LK-05")
+        } catch (_: Exception) {
+            return deny("LK-08")
+        }
+        val answer = Envelope.open(stored.bytes, context)
+        remember(answer.revokedKids)
+        if (answer !is Opened.Verified) return deny("LK-08")
+        val claims = answer.claims
+        val lease = answer.payload as? Payload.Lease ?: return deny("LK-08")
+        if (!lease.withinCaps(claims.iat)) return deny("LK-08")
+        if (!claims.matches(binding) || !lease.covers(binding.major)) return deny("LK-07")
+        if (claims.iat != stored.iat) return deny("LK-08")
+
+        // A crash after replacing the receipt leaves the old nonce in state. An older backup cannot undo a refusal.
+        if (claims.nonce != state.leaseNonce && claims.iat >= state.answerIat) {
+            persist(state.accepted(stored.received, claims))
+        }
+        if (state.refusedKey == binding.keyFp && state.refused != null) return deny("LK-05")
+        val receipt = Receipt(stored.received, stored.iat, state.highWater)
+        val result = OfflineLease.decide(answer, receipt, binding, context)
+        if (result is OfflineLease.Allowed) {
+            runningNonce = claims.nonce
+            if (result.highWater != state.highWater) persist(state.copy(highWater = result.highWater))
+        }
+        return StoredDecision(result, stored, answer)
+    }
+
+    private fun persist(next: LicenseState) {
+        state = next
+        save(
+            stateFile,
+            "high_water=${next.highWater}\nrevoked_kids=${next.revoked.sorted().joinToString(",")}\n" +
+                "refused=${next.refused?.lk.orEmpty()}\nrefused_key=${next.refusedKey.orEmpty()}\n" +
+                "lease_nonce=${next.leaseNonce.orEmpty()}\nanswer_iat=${next.answerIat}\n" +
+                "removed_install=${next.removedInstall.orEmpty()}\n",
+        )
+    }
+
+    private fun readState(): LicenseState = try {
+        val map = read(stateFile).orEmpty()
+        LicenseState(
+            map["high_water"]?.toLongOrNull() ?: Long.MIN_VALUE,
+            map["revoked_kids"].orEmpty().split(',').filter { Regex("(prod|test)-[a-z0-9-]{1,48}").matches(it) }.toSet(),
+            map["refused"]?.takeIf(String::isNotEmpty)?.let(LicenseCode::from),
+            map["refused_key"]?.takeIf { Regex("[a-f0-9]{12}").matches(it) },
+            map["lease_nonce"]?.takeIf { it == "unknown" || Envelope.decode(it)?.size == 16 },
+            map["answer_iat"]?.toLongOrNull() ?: Long.MIN_VALUE,
+            map["removed_install"]?.takeIf { Envelope.decode(it)?.size == 16 },
+        )
+    } catch (_: Exception) {
+        LicenseState()
+    }
+
+    private fun readLease(): StoredLease? {
+        val map = read(leaseFile) ?: return null
+        return StoredLease(
+            requireNotNull(Envelope.decode(map.getValue("envelope"))),
+            map.getValue("lease_received").toLong(),
+            map.getValue("lease_iat").toLong(),
+        )
+    }
+
+    private fun read(path: Path): Map<String, String>? {
+        val bytes = try {
+            Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).use { it.readNBytes(65537) }
+        } catch (_: NoSuchFileException) {
+            return null
+        }
+        require(bytes.size <= 65536)
+        val fields = mutableMapOf<String, String>()
+        bytes.decodeToString(throwOnInvalidSequence = true).lineSequence().filter(String::isNotEmpty).forEach {
+            require('=' in it && fields.put(it.substringBefore('='), it.substringAfter('=')) == null)
+        }
+        require(fields["format"] == "1")
+        return fields
+    }
+
+    private fun save(path: Path, text: String?): Boolean = try {
+        write(path, text?.let { "format=1\n$it".encodeToByteArray() })
+        true
+    } catch (_: Exception) {
+        writeFailed = true
+        false
+    }
+}
+
+internal fun replaceFile(path: Path, bytes: ByteArray?) {
+    if (bytes == null) {
+        Files.deleteIfExists(path)
+        return
+    }
+    DurableFiles.replace(path, bytes, DurableFiles.OWNER_ONLY) { from, to ->
+        try {
+            DurableFiles.moveAtomically(from, to)
+        } catch (failure: FileSystemException) {
+            // A receipt must never fall back to an in-place write on a single-file bind mount.
+            throw IOException("Cannot replace licence file atomically.", failure)
+        }
+    }
+}

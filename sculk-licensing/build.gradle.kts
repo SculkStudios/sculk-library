@@ -3,7 +3,7 @@ plugins {
     id("sculk.publish")
 }
 
-description = "Sculk Studio licence checks for signed responses and stored leases."
+description = "Sculk Studio licence checks at startup, offline leases, automatic renewal and Doctor diagnostics."
 
 kotlin {
     compilerOptions {
@@ -12,6 +12,8 @@ kotlin {
 }
 
 dependencies {
-    implementation(project(":sculk-core"))
+    api(project(":sculk-platform-api"))
+    implementation(project(":sculk-config"))
     implementation(libs.serialization.json)
+    testImplementation(project(":sculk-testkit"))
 }
