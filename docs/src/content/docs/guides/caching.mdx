@@ -141,8 +141,9 @@ val settings = CacheSettings(
 ```
 
 A value older than `refreshAfterWrite` is still returned at once, and that lookup starts a reload in
-the background. The reload replaces the value; if it fails, the old value stays and the failure goes
-to `onFailure` (the plugin's log by default). Only entries that are read are refreshed, so pair it
+the background. The reload replaces the value, unless the key was `put` or invalidated while it ran;
+if it fails, the old value stays and the failure goes to `onFailure` (the plugin's log by default),
+once for a batch. Only entries that are read are refreshed, so pair it
 with a longer `expireAfterWrite`.
 
 ### Stats
@@ -186,7 +187,7 @@ profiles.invalidateIf { it in kickedPlayers }
 profiles.invalidateAll()
 ```
 
-A `put` or invalidation that happens while a load of the same key is running keeps that load's
+A `put` or invalidation that happens while a load or a refresh of the same key is running keeps its
 result out of the cache, so an old value read just before the change never comes back. The callers
 already waiting on the load still get what it read.
 

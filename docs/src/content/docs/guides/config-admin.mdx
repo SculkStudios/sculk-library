@@ -135,7 +135,9 @@ be empty, from `ConfigFile.collections()`: text, toggles, whole and decimal numb
 nested sections, and the entries of lists and maps at any depth. The engine underneath is
 [Editing lists and maps](/guides/config/#editing-lists-and-maps). Sealed choices are left to the file. The
 `editable` filter judges a list by the settings inside it: a list with settings shows while it shows one
-of them, and an empty list by the settings its first entry would have.
+of them, and an empty list by the settings its first entry would have. An entry moves past the next one
+the editor shows. A copy, rename or move that would carry a setting the filter keeps out into view, or one it
+shows out of view, is refused.
 
 Two kinds of setting are shown but not editable. A setting whose value comes from an environment
 placeholder (`${NAME}`) stays in the file, since saving it would replace the placeholder with its value:

@@ -123,9 +123,9 @@ chat.onFlag { flagged -> staffLog.add(flagged) }
 
 - Filters run in `order`, each seeing the text as earlier ones left it. `Block` stops the message
   and tells the sender the reason (as a value, in `ChatSettings.blocked`); `Rewrite` changes it for
-  everyone; `Flag` lets it through and reports it to `onFlag`. A filter that throws blocks the
-  message and is logged: filters fail closed. A filter slower than `ChatSettings.slowFilter` is
-  logged by name.
+  everyone; `Flag` lets it through and reports it to `onFlag`. A filter or a mute check that throws
+  blocks the message and is logged: both fail closed. A filter slower than `ChatSettings.slowFilter`
+  is logged by name.
 - `antiSpam` blocks bursts and repeats, lower-cases shouting and cuts character floods. `links`
   masks or blocks URLs, `name.tld` hosts and IPv4 addresses; spelled-out evasions are not caught.
 - Messages are bounded before any filter runs: `maxLength` (256, the client's own limit, up to

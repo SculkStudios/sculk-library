@@ -280,7 +280,9 @@ All of a command's flags travel in one trailing argument that the client sees as
 it with the same rules on every platform and suggests the flags not yet written. Brigadier has no
 flag nodes, and building them from literals and redirects does not work: a redirect drops the
 arguments parsed before it, every order of _n_ flags needs its own path, and the combined `-sa` and
-`--amount=5` forms have no tree at all. Declare flags after the arguments and before the body.
+`--amount=5` forms have no tree at all. Declare flags after the arguments and before the body. The
+trailing argument is called `flags`, so a command with flags cannot have an argument of that name; the
+builder throws.
 
 ## Argument types
 

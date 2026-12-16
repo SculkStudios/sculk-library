@@ -52,9 +52,11 @@ copy.
 
 - `name` and `lore` are trusted MiniMessage templates rendered with your [theme](/guides/text/).
   Pass a resolver to `create(text, resolver)` to fill [placeholders](/guides/placeholders/) for a
-  viewer. Lore lines are not italic unless the template says so.
+  viewer. Lore lines are not italic unless the template says so, and a line that sets no colour is
+  gray.
 - `name` sets the item's own name (`item_name`), which an anvil rename overrides and which is
-  never italic.
+  never italic. Minecraft names heads, potions, written books and some other items from what they
+  hold; on those `name` is written as `custom_name` too, so it is the name that shows.
 - Also available: `amount`, `glint`, `hideTooltip`, `model` (an item model key), `customModel`
   (floats, flags, strings and colours for 1.21.4+ model definitions), `maxStackSize`, `maxDamage`,
   `damage`, `rarity` and `dyedColor`.

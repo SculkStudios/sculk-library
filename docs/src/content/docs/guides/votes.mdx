@@ -313,7 +313,7 @@ error with its time. `health().describe()` is one line ready for a log or a diag
 | --- | --- | --- |
 | `readTimeout` | 5 seconds | The whole time a connection may take to send its vote and, with an acknowledging handler, to have it answered |
 | `maxMessageBytes` | 2048 | A v2 message; a v1 vote is always one 256-byte block |
-| `connectionsPerAddress` per `rateWindow` | 120 per minute | Connections from one address |
+| `connectionsPerAddress` per `rateWindow` | 120 per minute | Connections from one address; an IPv6 address counts by its /64 network |
 | `maxConnections` | 64 | Connections open at once, including those waiting for the acknowledging handler |
 | `backlog` | 50 | Connections the system queues before the receiver accepts them, the server socket's listen backlog |
 
