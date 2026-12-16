@@ -183,6 +183,15 @@ class ConfigPreviewTest {
     }
 
     @Test
+    fun `a change that keeps a value and loses its placeholder is refused`() {
+        val config = crates("sites:\n  2: \${TITLE}")
+        // The save writes the key as 4, so the file's own line for 04 would be taken for another entry.
+        assertRefused(config.save(everything, ConfigEdit.Rename("sites.2", "04")), "change", "read from the environment")
+        config.save(everything, ConfigEdit.Rename("sites.2", "4")).getOrThrow()
+        assertTrue("'4': \${TITLE}" in file.readText(), file.readText())
+    }
+
+    @Test
     fun `the saved settings an editor hands on leave out what it keeps out`() {
         val config = crates("broadcast: [A, internal, B]")
         val preview = config.preview(listOf(ConfigEdit.Move("broadcast[0]", 2))) { it.current != "internal" }
