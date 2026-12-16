@@ -36,9 +36,14 @@ public class CronExpression private constructor(
     private val dayOfWeekRestricted: Boolean,
 ) {
     /** The first matching time strictly after [time], or null when none exists within five years. */
-    public fun nextAfter(time: ZonedDateTime): ZonedDateTime? {
+    public fun nextAfter(time: ZonedDateTime): ZonedDateTime? = nextWithin(time, SEARCH_YEARS)
+
+    /** [nextAfter] however far away: dates and weekdays repeat every 400 years, so what [parse] accepts matches within them. */
+    internal fun nextEver(time: ZonedDateTime): ZonedDateTime? = nextWithin(time, CALENDAR_CYCLE_YEARS)
+
+    private fun nextWithin(time: ZonedDateTime, years: Long): ZonedDateTime? {
         var candidate = time.toLocalDateTime().truncatedTo(ChronoUnit.MINUTES).plusMinutes(1)
-        val limit = candidate.plusYears(SEARCH_YEARS)
+        val limit = candidate.plusYears(years)
         while (candidate.isBefore(limit)) {
             candidate = when {
                 !months[candidate.monthValue] -> candidate.withDayOfMonth(1).truncatedTo(ChronoUnit.DAYS).plusMonths(1)
@@ -80,6 +85,7 @@ public class CronExpression private constructor(
     @SculkStable
     public companion object {
         private const val SEARCH_YEARS = 5L
+        private const val CALENDAR_CYCLE_YEARS = 400L
         private val MONTH_NAMES = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
         private val DAY_NAMES = listOf("sun", "mon", "tue", "wed", "thu", "fri", "sat")
 

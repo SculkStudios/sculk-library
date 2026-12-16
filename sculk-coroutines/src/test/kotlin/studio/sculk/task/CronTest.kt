@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.SculkScope
 import studio.sculk.testkit.FakeClock
 import studio.sculk.testkit.FakeExecutor
@@ -11,7 +12,9 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.toKotlinDuration
 
+@OptIn(SculkExperimental::class)
 class CronTest {
     private val executor = FakeExecutor()
     private val failures = mutableListOf<Throwable>()
@@ -59,4 +62,37 @@ class CronTest {
         assertEquals(2, runs)
         assertEquals(listOf("one bad run"), failures.map { it.message })
     }
+
+    @Test
+    fun `a schedule whose next run is more than five years away waits for it, read once or at every check`() {
+        // 1 February is next a Sunday in 2032.
+        clock.advance(between(clock.now(), "2026-02-01T00:00:00Z"))
+        val distant = every("0 0 */31 feb */7")
+        val runs = mutableListOf<String>()
+        scope.cron(distant, ZoneOffset.UTC, clock = clock) { runs += "fixed ${clock.now()}" }
+        scope.cron({ distant }, { ZoneOffset.UTC }, clock = clock) { runs += "reloadable ${clock.now()}" }
+        run(40)
+        assertEquals(emptyList<Throwable>(), failures)
+        clock.advance(between(clock.now(), "2031-12-31T23:59:59Z"))
+        run(40)
+        assertEquals(emptyList<String>(), runs)
+        clock.advance(between(clock.now(), "2032-02-01T00:00:00Z"))
+        executor.tick(20)
+        assertEquals(listOf("fixed 2032-02-01T00:00:00Z", "reloadable 2032-02-01T00:00:00Z"), runs.sorted())
+        assertEquals(emptyList<Throwable>(), failures)
+    }
+
+    @Test
+    fun `a schedule waiting for a distant date takes up a nearer one when it is reloaded`() {
+        clock.advance(between(clock.now(), "2026-02-01T00:00:00Z"))
+        var expression = every("0 0 */31 feb */7")
+        var runs = 0
+        scope.cron({ expression }, { ZoneOffset.UTC }, clock = clock) { runs++ }
+        run(40)
+        expression = every("* * * * *")
+        run(20 * 61)
+        assertEquals(1, runs)
+    }
+
+    private fun between(from: Instant, to: String) = Duration.between(from, Instant.parse(to)).toKotlinDuration()
 }
