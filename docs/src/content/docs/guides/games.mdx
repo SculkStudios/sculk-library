@@ -106,6 +106,12 @@ participants, registered for as long as the state lasts. `after(ticks) { }` runs
 `every(ticks) { }` repeatedly, and `launch { }` starts a coroutine in the state's scope: leaving the state
 cancels all three.
 
+A handler may change another game as well, and never waits for it. A game that is free changes at once; one that
+another thread is changing right then changes as soon as the handler's own game is free again, in the order you
+asked. Only `join`, `spectate` and `chooseTeam` need their answer now, and fail in that case with
+`SculkFailure.OperationFailed`: ask again a tick later, or queue the member in a pool. Closing a pool inside a
+handler turns new members away at once and ends its games after the handler.
+
 A countdown counts down where players see it and runs its block at zero. While fewer than the minimum of
 players are connected, `belowMinimum` decides: `Pause` (the default) holds it, `Restart` holds it and starts
 over from the full length, `Continue` ignores the minimum, and `Cancel(to)` moves the game to another state. A

@@ -32,7 +32,7 @@ internal class PlayerStates(
         var applied: GameParticipant? = null
         var original: PlayerSnapshot? = null
 
-        /** What a disconnected player was like in the game, given back when they return. */
+        /** What a disconnected player was like in the game, given back when they return; their own state is on them until then. */
         var away: PlayerSnapshot? = null
 
         /** Identifies the return point last written or followed, so a late arrival never clears a newer one. */
@@ -59,9 +59,7 @@ internal class PlayerStates(
 
     /** Keeps the game's state for a return and puts the player's own back, so they are saved as they were. */
     fun disconnected(player: Player, participant: GameParticipant) = step(player) { current ->
-        if (applied !== participant) return@step
-        away = PlayerSnapshot.capture(current, settings.saved)
-        original?.restore(current, withLocation = false)
+        if (applied === participant) stepOut(current)
     }
 
     fun reconnected(player: Player, participant: GameParticipant) = step(player) { current ->
@@ -113,14 +111,18 @@ internal class PlayerStates(
 
     /**
      * Runs [leave], which takes the quitting [player] out of their game, and every change still waiting for
-     * them, before the server saves them. On their thread, during their quit event: later nothing can run.
+     * them, before the server saves them. On their thread, during their quit event: later nothing can run, so
+     * they get their own state back even when their game is busy and hears of it only afterwards.
      */
     fun quit(player: Player, leave: () -> Unit) {
         val id = player.uniqueId
         quitting += id
         try {
             leave()
-            lanes[id]?.let { run(it, player) }
+            lanes[id]?.let { lane ->
+                synchronized(lane) { lane.steps.addLast { current -> if (applied != null) stepOut(current) } }
+                run(lane, player)
+            }
         } finally {
             quitting -= id
         }
@@ -156,6 +158,13 @@ internal class PlayerStates(
         val mode = if (participant.role == ParticipantRole.PLAYER) settings.playerMode else settings.spectatorMode
         mode?.let(player::setGameMode)
         if (player.uniqueId !in quitting) arrival()?.let { player.teleportAsync(it, PlayerTeleportEvent.TeleportCause.PLUGIN) }
+    }
+
+    // Once: a second call would take the player's own state for the game's.
+    private fun Lane.stepOut(player: Player) {
+        if (away != null) return
+        away = PlayerSnapshot.capture(player, settings.saved)
+        original?.restore(player, withLocation = false)
     }
 
     private fun Lane.writeReturn(player: Player, location: Location) {

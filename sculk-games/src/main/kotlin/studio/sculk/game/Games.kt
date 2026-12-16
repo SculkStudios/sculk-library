@@ -78,9 +78,6 @@ public class Games(public val scope: SculkScope, public val host: GameHost) {
         return game.takeIf { it.reconnect(member) }
     }
 
-    /** Whether this thread is inside a change of any game here, and so holds that game's lock. */
-    internal fun isChangingGame(): Boolean = live.any { it.isChangedHere }
-
     internal fun claim(member: UUID, game: Game<*>): Boolean = (members.putIfAbsent(member, game) ?: game) === game
 
     internal fun release(member: UUID, game: Game<*>) {

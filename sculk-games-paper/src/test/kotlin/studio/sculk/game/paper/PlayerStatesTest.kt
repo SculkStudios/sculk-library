@@ -265,6 +265,25 @@ class PlayerStatesTest {
         assertTrue(key in state.data)
     }
 
+    @Test
+    fun `a player quitting while their game cannot be told is saved as they were, and returns to the game as they left it`() {
+        val game = games.start(spec(RejoinPolicy.Within(100)))
+        game.join(member()).getOrThrow()
+        game.transition("playing")
+        runWaiting()
+        state.level = 3
+        playersThread { states.quit(player) { } }
+        assertUntouched()
+        games.disconnected(state.id)
+        runWaiting()
+        games.reconnected(member())
+        runWaiting()
+        assertEquals(3, state.level)
+        game.leave(state.id)
+        runWaiting()
+        assertUntouched()
+    }
+
     private fun world(name: String): World = proxy(World::class.java) { method, _ ->
         when (method) {
             "getKey" -> NamespacedKey("minecraft", name)
