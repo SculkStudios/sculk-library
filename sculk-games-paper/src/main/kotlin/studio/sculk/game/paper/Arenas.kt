@@ -250,7 +250,7 @@ private class CopiedArenas(
 
             is SculkFailure -> {
                 // Another world under the key may keep its files in this folder; the next start's sweep can tell.
-                if (!copy.isReplaced()) withAsync { ArenaFiles.delete(copy.folder) }
+                if (!copy.isReplaced()) delete(copy, "could not be loaded")
                 created
             }
         }
@@ -263,10 +263,14 @@ private class CopiedArenas(
             runtime.log.warn("Arena copy ${copy.name} is not deleted: ${unloaded.message}")
             return
         }
+        delete(copy, "was unloaded")
+    }
+
+    private suspend fun delete(copy: ArenaCopy, after: String) {
         try {
             withAsync { ArenaFiles.delete(copy.folder) }
         } catch (failed: IOException) {
-            runtime.log.warn("Arena copy ${copy.name} was unloaded, but its folder could not be deleted.", failed)
+            runtime.log.warn("Arena copy ${copy.name} $after, but its folder could not be deleted; the next start tries again.", failed)
         }
     }
 
