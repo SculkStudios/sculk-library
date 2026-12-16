@@ -1,8 +1,10 @@
 package studio.sculk.game
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -14,6 +16,7 @@ import studio.sculk.execution.SculkExecutor
 import studio.sculk.game.testing.FakeVenues
 import studio.sculk.game.testing.GameTester
 import studio.sculk.game.testing.RecordingGameHost
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -229,6 +232,59 @@ class GamePoolTest {
             test.advanceUntil { pool.waiting.isEmpty() }
             assertTrue(pool.games.single().players.isEmpty())
             assertNull(test.games.gameOf(test.member("Alice").id))
+        }
+    }
+
+    @Test
+    fun `a member who queues again while being placed keeps the new place, and the next in line is placed`() {
+        lateinit var pool: GamePool<Phase>
+        val first = GameMember.of(UUID(0, 1), "Alice")
+        val again = GameMember.of(first.id, "Alice")
+        var armed = true
+        val spec = plainGame(max = 1) {
+            admit { member ->
+                // Only once a game is open, so on the way into it rather than as they queue.
+                if (armed && member === first && pool.games.isNotEmpty()) {
+                    armed = false
+                    pool.dequeue(first.id)
+                    pool.enqueue(again)
+                }
+                null
+            }
+        }
+        GameTester(spec).use { test ->
+            pool = test.pool(FakeVenues(capacity = 1))
+            pool.enqueue(first)
+            test.enqueue(pool, "Bob")
+            test.advance(5)
+            assertFalse(armed)
+            assertEquals(listOf("Bob"), pool.games.single().players.map { it.name })
+            assertSame(again, pool.waiting.single())
+        }
+    }
+
+    @Test
+    fun `a member who joins again by themselves while being placed stays in the game`() {
+        lateinit var pool: GamePool<Phase>
+        val first = GameMember.of(UUID(0, 1), "Alice")
+        val again = GameMember.of(first.id, "Alice")
+        var armed = true
+        val spec = plainGame {
+            onJoin {
+                if (armed) {
+                    armed = false
+                    pool.dequeue(first.id)
+                    game.leave(first.id)
+                    game.join(again)
+                }
+            }
+        }
+        GameTester(spec).use { test ->
+            pool = test.pool(FakeVenues())
+            pool.enqueue(first)
+            test.advanceUntil { pool.games.isNotEmpty() && !armed }
+            assertSame(again, pool.games.single().players.single().member)
+            assertTrue(pool.waiting.isEmpty())
         }
     }
 

@@ -77,7 +77,7 @@ public class GamePool<S : Any> internal constructor(
 
     // The games whose venue is not given back yet, ended ones included.
     private val instances = mutableListOf<Game<S>>()
-    private val queue = LinkedHashMap<UUID, GameMember>()
+    private val queue = LinkedHashMap<UUID, Queued>()
     private var opening = 0
     private val reconcileQueued = AtomicBoolean()
 
@@ -86,6 +86,9 @@ public class GamePool<S : Any> internal constructor(
 
     @Volatile private var closed = false
 
+    // One stay in the queue, compared by identity: a member who left it and queued again is another one.
+    private class Queued(val member: GameMember)
+
     /** The most games that run at once: [PoolSettings.maxGames], or fewer when the venues have fewer. */
     public val capacity: Int get() = minOf(settings.maxGames, venues.capacity)
 
@@ -93,7 +96,7 @@ public class GamePool<S : Any> internal constructor(
     public val games: List<Game<S>> get() = synchronized(lock) { instances.filter { !it.isEnded } }
 
     /** The members waiting, next to be placed first. */
-    public val waiting: List<GameMember> get() = synchronized(lock) { queue.values.toList() }
+    public val waiting: List<GameMember> get() = synchronized(lock) { queue.values.map { it.member } }
 
     /** Why the last attempt to open a game failed, or null when none has. */
     @Volatile
@@ -123,7 +126,7 @@ public class GamePool<S : Any> internal constructor(
         }
         val position = synchronized(lock) {
             if (closed) return refused(member, GameRefused.Reason.CLOSED)
-            queue.putIfAbsent(member.id, member)
+            queue.putIfAbsent(member.id, Queued(member))
             queue.keys.indexOf(member.id) + 1
         }
         requestReconcile()
@@ -243,13 +246,14 @@ public class GamePool<S : Any> internal constructor(
 
     private fun placeWaiting() {
         while (true) {
-            val member = synchronized(lock) { if (closed) null else queue.values.firstOrNull() } ?: return
+            val queued = synchronized(lock) { if (closed) null else queue.values.firstOrNull() } ?: return
+            val member = queued.member
             val gone = service.gameOf(member.id) != null || admissionRules(spec, spec.id, member) != null
             val placed = if (gone) null else place(member)
             if (!gone && placed == null && service.gameOf(member.id) == null) return
-            val waited = synchronized(lock) { queue.remove(member.id) != null }
-            // They were taken out of the queue while they joined, as by quitting, so they leave the game too.
-            if (placed != null && !waited) placed.first.leave(member.id)
+            val waited = synchronized(lock) { queue.remove(member.id, queued) }
+            // They were taken out of the queue while they joined, as by quitting, so what they joined as leaves the game too.
+            if (placed != null && !waited) placed.first.withdraw(placed.second)
         }
     }
 

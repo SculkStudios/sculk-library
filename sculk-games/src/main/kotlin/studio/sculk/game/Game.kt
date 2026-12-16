@@ -169,6 +169,11 @@ public class Game<S : Any> internal constructor(
         }
     }
 
+    /** Removes [participant] itself as [LeaveReason.LEFT], and never someone who joined since with the same id. */
+    internal fun withdraw(participant: GameParticipant) {
+        change { if (byId[participant.id] === participant) remove(participant, LeaveReason.LEFT) }
+    }
+
     /**
      * Makes the player with [id] a spectator for the rest of the game and runs `onEliminate`. False
      * when they are not a player of this game.
