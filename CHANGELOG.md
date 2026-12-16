@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Experimental `sculk-licensing` checks paid plugin licences at startup, keeps a lease for offline restarts and
+  renews it in the plugin scope. Includes Doctor diagnostics and testkit fakes (ADR-0065).
+
 ## [6.3.0]
 
 Sculk 6.3 is the release plugins asked for while moving onto 6.2: config files editable in game down to every list

@@ -80,7 +80,7 @@ export const CATEGORIES: readonly { id: string; label: string; icon: string; pag
 		pages: [{ id: 'guides/databases' }, { id: 'guides/player-data' }, { id: 'guides/caching' }, { id: 'guides/leaderboards' }, { id: 'guides/profiles' }, { id: 'guides/networking' }, { id: 'guides/connections' }, { id: 'guides/web' }, { id: 'guides/discord' }],
 	},
 	{ id: 'integrations', label: 'Integrations', icon: 'layers', pages: [{ id: 'guides/integrations' }, { id: 'guides/votes' }] },
-	{ id: 'release', label: 'Release', icon: 'file', pages: [{ id: 'guides/publishing', label: 'Publishing' }, { id: 'guides/updates' }, { id: 'guides/docs-manifest' }] },
+	{ id: 'release', label: 'Release', icon: 'file', pages: [{ id: 'guides/publishing', label: 'Publishing' }, { id: 'guides/updates' }, { id: 'guides/license-checks' }, { id: 'guides/docs-manifest' }] },
 	{
 		id: 'migrate',
 		label: 'Migrating',

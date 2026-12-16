@@ -36,6 +36,7 @@ framework enforces and the module that owns it.
 | [Forged or replayed dialog answers](#forged-or-replayed-dialog-answers) | One answer per showing, only for the latest showing | `sculk-dialogs` |
 | [Staff editing configuration in game](#staff-editing-configuration-in-game) | Treated as operator-equivalent; permission checked at every save | `sculk-config-admin` |
 | Discord mention and markdown injection | Relayed text is escaped and allowed mentions default to none | `sculk-discord` |
+| [Licence replies](#licence-replies) | HTTPS, bounded replies and verified offline leases | `sculk-licensing` |
 | [Web authentication](#web-authentication) | Nothing open by default; constant-time auth; bounded requests; confined file serving | `sculk-web` |
 | Unbounded caches and queues | Every cache is bounded; every queue has a capacity and a documented overflow policy | `sculk-cache`, `sculk-core` |
 | [Cache events on Valkey](#cache-events-on-valkey) | Events and stored values signed and length-checked before decoding | `sculk-cache-valkey` |
@@ -167,6 +168,14 @@ Editing configuration is treated as operator-equivalent. An editor built with a 
 when it opens and again on the player's thread at every save, so staff who lose it while the editor is
 open save nothing; an `editable` filter keeps settings out of it. Text entered is literal, and settings
 read from the environment stay in the file.
+
+### Licence replies
+
+The licence client sends the key only in the HTTPS request body to a plugin-supplied endpoint. The default
+transport follows no redirects and limits each reply to 16 KiB. A provider supplies bytes for verification.
+Only a verified answer bound to this request can refuse startup. The client retains the signed receipt for
+offline use and writes its own files with owner-only permissions on POSIX. Keep key sources and request
+bodies out of logs, reports and support bundles.
 
 ### Web authentication
 
