@@ -1,6 +1,7 @@
 import org.cyclonedx.gradle.CyclonedxDirectTask
 import org.cyclonedx.model.ExternalReference
 import studio.sculk.gradle.StripSbomTimestamp
+import studio.sculk.gradle.VerifyJarLicence
 
 // Coordinates, POM metadata, signing and the Central Portal target of every published artifact, the code-free BOM, catalog
 // and sculk-paper-all included. Code modules apply sculk.publish on top (sources, Dokka javadoc, licence gate); the root's
@@ -14,6 +15,25 @@ plugins {
 tasks.withType<AbstractArchiveTask>().configureEach {
     isPreserveFileTimestamps = false
     isReproducibleFileOrder = true
+}
+
+// MIT asks that every copy carries its text, the copy inside a sold plugin included. The path is Sculk's own, so a plugin
+// that shades many modules meets one identical file, and no library's META-INF/LICENSE is displaced by it.
+plugins.withId("java") {
+    val text = isolated.rootProject.projectDirectory.file("LICENSE")
+    val name = "LICENSE-sculk-studio.txt"
+    val jar = tasks.named<Jar>("jar") {
+        metaInf { from(text) { rename { name } } }
+    }
+    val verifyJarLicence = tasks.register<VerifyJarLicence>("verifyJarLicence") {
+        group = LifecycleBasePlugin.VERIFICATION_GROUP
+        description = "Checks that the published jar carries the repository's LICENSE."
+        archive = jar.flatMap { it.archiveFile }
+        licence = text
+        entry = "META-INF/$name"
+        report = layout.buildDirectory.file("reports/jar-licence.txt")
+    }
+    tasks.named("check") { dependsOn(verifyJarLicence) }
 }
 
 // What this artifact puts on a consumer's runtime classpath (`classpath` is java-platform's), not the

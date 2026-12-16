@@ -186,6 +186,13 @@ class SculkMavenPluginFunctionalTest {
         zip.getInputStream(zip.getEntry(entry) ?: error("$entry is not in the jar")).readBytes().toString(Charsets.UTF_8)
     }
 
+    /** Sculk's licence is in the jar once, word for word, however many modules brought it. */
+    private fun assertShipsWithSculksLicence() = ZipFile(jar()).use { zip ->
+        val texts = zip.entries().asSequence().filter { "sculk-studio" in it.name }
+            .map { zip.getInputStream(it).readBytes().decodeToString().trim() }.toList()
+        assertEquals(listOf(File(System.getProperty("sculk.licence")).readText().trim()), texts)
+    }
+
     @ParameterizedTest(name = "Maven {0}")
     @MethodSource("mavens")
     fun `a Bukkit-style plugin lists its libraries in plugin yml and shades the integrations`(maven: Maven) {
@@ -238,6 +245,7 @@ class SculkMavenPluginFunctionalTest {
         assertFalse(entries.any { it == "studio/sculk/SculkResult.class" }, "sculk-core is loaded, not shaded")
         assertFalse(entries.any { it.startsWith("kotlin/") }, "Kotlin is loaded, not shaded")
         assertFalse(entries.any { it.startsWith("net/luckperms/") })
+        assertShipsWithSculksLicence()
         assertTrue(projectDir.resolve("target/sculk/doctor.json").readText().contains("\"errors\": 0"))
     }
 
@@ -378,9 +386,19 @@ class SculkMavenPluginFunctionalTest {
             """,
         )
         val velocityApi = dependency("velocity-api", "provided", "com.velocitypowered", System.getProperty("sculk.velocityApi"))
+        val licensed = listOf("one", "two").onEach { name ->
+            val base = "repo/com/example/$name/1/$name-1"
+            val pom = "<project><modelVersion>4.0.0</modelVersion><groupId>com.example</groupId>" +
+                "<artifactId>$name</artifactId><version>1</version></project>"
+            write("$base.pom", pom)
+            ZipOutputStream(projectDir.resolve("$base.jar").outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("META-INF/LICENSE"))
+                zip.write("Licence of $name\n".toByteArray())
+            }
+        }.map { dependency(it, group = "com.example", version = "1") }
         val printed = buildWithPrintedShadeConfiguration(maven.launcher) { shade ->
             pom(
-                listOf(velocityApi, dependency("sculk-velocity")).joinToString("\n"),
+                (listOf(velocityApi, dependency("sculk-velocity")) + licensed).joinToString("\n"),
                 """
                 <flavour>VELOCITY</flavour>
                 <pluginName>Network Hub</pluginName>
@@ -392,6 +410,9 @@ class SculkMavenPluginFunctionalTest {
                 release = 25,
                 extraPlugins = shade,
             )
+            val pom = projectDir.resolve("pom.xml")
+            val repo = "<repository><id>licensed</id><url>${projectDir.resolve("repo").toURI()}</url></repository>"
+            pom.writeText(pom.readText().replace("<repositories>", "<repositories>$repo"))
         }
         assertTrue(printed.contains("<shadedPattern>com.example.hub.libs.kotlin</shadedPattern>"), printed)
         build(maven.launcher, "verify")
@@ -408,6 +429,9 @@ class SculkMavenPluginFunctionalTest {
         assertTrue(entries.any { it.startsWith("com/example/hub/libs/kotlinx/coroutines/") })
         assertFalse(entries.any { it.startsWith("studio/") || it.startsWith("kotlin/") || it.startsWith("kotlinx/") })
         assertFalse(entries.any { it.startsWith("com/velocitypowered/") })
+        assertShipsWithSculksLicence()
+        val merged = jarText("META-INF/LICENSE")
+        listOf("Licence of one", "Licence of two").forEach { assertEquals(2, merged.split(it).size, merged) }
         assertTrue(projectDir.resolve("target/sculk/doctor.json").readText().contains("\"errors\": 0"))
     }
 

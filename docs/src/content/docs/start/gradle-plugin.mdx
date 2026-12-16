@@ -140,7 +140,9 @@ Under `SHADE`, `studio.sculk`, `kotlin` and `kotlinx` are relocated under `reloc
 merged, and nothing is minimised unless you ask. Every packaging leaves out files no server reads (the Android
 shrinker rules under `META-INF/proguard` and `META-INF/com.android.tools`, and coroutines' `DebugProbesKt.bin`), and
 keeps every distinct licence and notice text the shaded libraries carry: a library's `META-INF/LICENSE` that differs
-from the others is added to the same file instead of being dropped.
+from the others is added to the same file instead of being dropped. Sculk's own is at
+`META-INF/LICENSE-sculk-studio.txt`, and bStats' at `META-INF/LICENSE-bstats.txt` when you shade it, so the
+jar you sell already carries the notices both ask for.
 
 ### Use experimental API without `@OptIn`
 
@@ -496,7 +498,7 @@ sculk {
 because bStats refuses to run unrelocated; `org.bstats` is relocated to `bstats` under `relocationPrefix`.
 `generateSculkMetrics` writes `metricsClass`, a Java class with `SERVICE_ID` and `start(plugin)` (on Velocity,
 `start(factory, plugin)` with the injected `Metrics.Factory`). Call it from your plugin; see
-[Metrics](/guides/updates/#metrics).
+[Metrics](/guides/updates/#metrics). The jar also carries bStats' licence, which bStats' own jars leave out.
 
 ## Translations
 
