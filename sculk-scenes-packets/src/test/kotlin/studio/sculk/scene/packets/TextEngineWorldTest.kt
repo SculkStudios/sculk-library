@@ -3,6 +3,7 @@ package studio.sculk.scene.packets
 import net.kyori.adventure.text.Component
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -10,6 +11,8 @@ import studio.sculk.execution.WorldKey
 import studio.sculk.packet.EntityField
 import studio.sculk.packet.EntityMetadata
 import studio.sculk.packet.EntityValues
+import studio.sculk.scene.RenderedText
+import studio.sculk.scene.ViewerText
 import studio.sculk.testkit.FakeEntity
 import studio.sculk.testkit.FakePackets
 import studio.sculk.testkit.FakeRuntime
@@ -183,6 +186,54 @@ class TextEngineWorldTest {
         text.send(steve.id, Component.text("News"))
         queued.removeFirst()()
         assertEquals(listOf(Component.text("Hello"), Component.text("News")), packets.received(steve.id).map(::textIn))
+    }
+
+    /** Draws the display again with a text that was read before [meanwhile] ran. */
+    private fun ViewerText.redraw(old: String, meanwhile: () -> Unit) = assertInstanceOf(RenderedText::class.java, this)
+        .redraw(steve.id) { Component.text(old).also { meanwhile() } }
+
+    @Test
+    fun `a text that was still rendering when its viewer got the display again is not sent over the new one`() {
+        var greeting = "Old"
+        val text = engine.attach(overworld, display) { Component.text(greeting) }
+        packets.serverSends(steve.id, pairing)
+        text.redraw("Old but different") {
+            greeting = "New"
+            engine.leftWorld(steve.id, overworld)
+            assertEquals(Component.text("New"), textIn(packets.serverSends(steve.id, pairing)))
+            packets.clearReceived(steve.id)
+        }
+        assertTrue(packets.received(steve.id).isEmpty())
+    }
+
+    @Test
+    fun `a text that began to render before the first one of the same display is not sent over it`() {
+        val text = engine.attach(overworld, display) { Component.text("New") }
+        inline = false
+        packets.serverSends(steve.id, pairing)
+        packets.clearReceived(steve.id)
+        text.redraw("Old") { queued.removeFirst()() }
+        while (queued.isNotEmpty()) queued.removeFirst()()
+        assertEquals(listOf(Component.text("New")), packets.received(steve.id).map(::textIn))
+
+        // The other way round it is the newer one, and replaces a first render that has not begun.
+        engine.leftWorld(steve.id, overworld)
+        packets.serverSends(steve.id, pairing)
+        packets.clearReceived(steve.id)
+        text.redraw("Newer") {}
+        queued.removeFirst()()
+        assertEquals(listOf(Component.text("Newer")), packets.received(steve.id).map(::textIn))
+    }
+
+    @Test
+    fun `a redraw that waits in the queue is kept over one that began before it`() {
+        val text = engine.attach(overworld, display) { Component.text("First") }
+        packets.serverSends(steve.id, pairing)
+        packets.clearReceived(steve.id)
+        inline = false
+        text.redraw("Old") { text.redraw("New") {} }
+        queued.removeFirst()()
+        assertEquals(listOf(Component.text("New")), packets.received(steve.id).map(::textIn))
     }
 
     @Test

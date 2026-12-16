@@ -71,12 +71,23 @@ internal class SceneServer : AutoCloseable {
             }
         }
     }
+
+    /** Who has the displays drawn per viewer, and what happens once a text for one of them is asked for, before it renders. */
+    var watching = emptySet<UUID>()
+    var rendering: () -> Unit = {}
+
+    /** Every text rendered again for a viewer. */
+    val redrawn = mutableListOf<Component>()
     private val texts = object : ViewerTexts {
         override fun attach(world: UUID, entityId: Int, render: (UUID) -> Component): ViewerText {
             attachments++
-            return object : ViewerText {
-                override val viewers = emptySet<UUID>()
-                override fun send(viewer: UUID, text: Component) = Unit
+            return object : RenderedText {
+                override val viewers get() = watching
+                override fun send(viewer: UUID, text: Component) = error("sent without saying when it was rendered")
+                override fun redraw(viewer: UUID, render: () -> Component) {
+                    rendering()
+                    if (viewer in watching) redrawn += render()
+                }
                 override fun close() {
                     attachments--
                     if (failClose) error("close failed")

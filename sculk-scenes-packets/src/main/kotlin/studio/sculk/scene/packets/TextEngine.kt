@@ -10,11 +10,13 @@ import studio.sculk.packet.PacketHandle
 import studio.sculk.packet.PacketPriority
 import studio.sculk.packet.PacketType
 import studio.sculk.packet.Packets
+import studio.sculk.scene.RenderedText
 import studio.sculk.scene.ViewerText
 import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Runs work for one viewer on that viewer's own thread: at once when the caller owns them, later otherwise. When
@@ -40,6 +42,9 @@ internal class TextEngine(
 ) {
     private val byId = ConcurrentHashMap<Int, CopyOnWriteArrayList<Entry>>()
     private val sessions = ConcurrentHashMap<UUID, Session>()
+
+    // Numbers every text as its render begins, so one that took long never replaces one that began, and read, later.
+    private val renders = AtomicLong()
     private val handles: List<PacketHandle>
 
     init {
@@ -104,15 +109,15 @@ internal class TextEngine(
     }
 
     /**
-     * Has [shown] brought to [text], or with null to its first render, on the viewer's thread. Everything that waits
-     * for a viewer shares one turn there: a placeholder that every scene shows changes hundreds of displays at once.
+     * Has [shown] brought to the text [asked], on the viewer's thread. Everything that waits for a viewer shares one
+     * turn there: a placeholder that every scene shows changes hundreds of displays at once.
      */
-    private fun ask(shown: Shown, text: Component?) {
+    private fun ask(shown: Shown, asked: Asked) {
         val session = shown.session
         val turn = Any()
         synchronized(session) {
             if (session.ended) return
-            if (text != null || shown !in session.waiting) session.waiting[shown] = text
+            if (asked.order >= (session.waiting[shown]?.order ?: 0)) session.waiting[shown] = asked
             if (session.turn != null) return
             session.turn = turn
         }
@@ -132,9 +137,9 @@ internal class TextEngine(
             if (!session.has(turn)) return
             val world = worldOf?.invoke(session.viewer)
             while (true) {
-                val (shown, text) = session.next(turn) ?: break
+                val (shown, asked) = session.next(turn) ?: break
                 try {
-                    serve(shown, text, world)
+                    serve(shown, asked, world)
                 } catch (thrown: Exception) {
                     // Thrown once the others were served, who get no other turn for what they wait for.
                     if (failure == null) failure = thrown
@@ -146,21 +151,25 @@ internal class TextEngine(
         failure?.let { throw it }
     }
 
-    /** Renders [shown] unless [queued] is its new text, and sends it to its viewer, who is in the world [now]. */
-    private fun serve(shown: Shown, queued: Component?, now: UUID?) {
+    /** Renders [shown] unless [asked] has its new text, and sends it to its viewer, who is in the world [now]. */
+    private fun serve(shown: Shown, asked: Asked, now: UUID?) {
         val entry = shown.entry
         if (!entry.has(shown)) return
         // Changing worlds clears a client's entities without a destroy packet; what it has under this id there is not the display.
         if (worldOf != null && now != entry.world) return entry.forget(shown.session)
-        if (queued == null && shown.text != null) return
-        val text = queued ?: try {
+        if (asked.text == null && shown.text != null) return
+        val order = if (asked.text == null) renders.incrementAndGet() else asked.order
+        if (order < shown.order) return
+        val text = asked.text ?: try {
             entry.render(shown.session.viewer)
         } catch (failure: Exception) {
             // The shared text stays until the next packet of the display asks again.
             return failed(failure)
         }
+        if (!entry.has(shown)) return
+        shown.order = order
         // The same text again is sent only when it did not get through before.
-        if (!entry.has(shown) || (shown.text == text && !shown.unsent)) return
+        if (shown.text == text && !shown.unsent) return
         val rides = shown.asker === Thread.currentThread()
         shown.text = text
         shown.unsent = !rides
@@ -171,6 +180,9 @@ internal class TextEngine(
         if (sent is SculkResult.Success) shown.unsent = false
     }
 
+    /** A text whose render began as number [order]; without [text], the first render, which begins in the viewer's turn. */
+    private class Asked(val text: Component?, val order: Long)
+
     /**
      * One client of [viewer], from its first display until they leave. Its lock guards what is in here and who is
      * added to it, and is never held while a text renders or a packet is sent.
@@ -178,8 +190,8 @@ internal class TextEngine(
     private class Session(val viewer: UUID) {
         var ended = false
 
-        /** The newest text asked for per display, null for its first render. */
-        val waiting = LinkedHashMap<Shown, Component?>()
+        /** The newest text asked for per display. */
+        val waiting = LinkedHashMap<Shown, Asked>()
 
         /** The one turn asked of the viewer's thread, from then until it has served everything that waits. */
         var turn: Any? = null
@@ -188,7 +200,7 @@ internal class TextEngine(
         fun has(turn: Any): Boolean = this.turn === turn
 
         @Synchronized
-        fun next(turn: Any): Pair<Shown, Component?>? {
+        fun next(turn: Any): Pair<Shown, Asked>? {
             val first = waiting.entries.firstOrNull()
             if (first == null) give(turn)
             return first?.toPair()?.also { waiting.remove(it.first) }
@@ -204,14 +216,16 @@ internal class TextEngine(
     private class Shown(val entry: Entry, val session: Session) {
         @Volatile var text: Component? = null
 
-        // Whether [text] still has to reach the client in a packet of its own; only the session's turn uses it.
+        // The number of [text], and whether it still has to reach the client in a packet of its own; only the session's
+        // turn uses them.
+        var order = 0L
         var unsent = false
 
         // The thread inside textFor while it asks for a render: a render run inline there rides on that packet.
         @Volatile var asker: Thread? = null
     }
 
-    private inner class Entry(val world: UUID, val entityId: Int, val render: (UUID) -> Component) : ViewerText {
+    private inner class Entry(val world: UUID, val entityId: Int, val render: (UUID) -> Component) : RenderedText {
         // A viewer is here exactly while their client has the entity.
         private val shown = ConcurrentHashMap<UUID, Shown>()
 
@@ -227,7 +241,7 @@ internal class TextEngine(
             mine.text?.let { return it }
             mine.asker = Thread.currentThread()
             try {
-                ask(mine, null)
+                ask(mine, Asked(null, 0))
             } catch (failure: Exception) {
                 // Not for the guard to fail over: it would be detached for everyone after a few of these.
                 failed(failure)
@@ -254,7 +268,13 @@ internal class TextEngine(
         }
 
         override fun send(viewer: UUID, text: Component) {
-            shown[viewer]?.let { ask(it, text) }
+            shown[viewer]?.let { ask(it, Asked(text, renders.incrementAndGet())) }
+        }
+
+        override fun redraw(viewer: UUID, render: () -> Component) {
+            val its = shown[viewer] ?: return
+            val order = renders.incrementAndGet()
+            ask(its, Asked(render(), order))
         }
 
         override fun close() {

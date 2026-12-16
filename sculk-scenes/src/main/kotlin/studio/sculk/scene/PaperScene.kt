@@ -576,7 +576,13 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
 
     private fun redrawViewers(slot: SceneSlot, viewers: Set<UUID>) {
         val perViewer = slot.perViewer ?: return
-        viewers.forEach { perViewer.send(it, renderer.renderFor(slot, it)) }
+        viewers.forEach { viewer ->
+            if (perViewer is RenderedText) {
+                perViewer.redraw(viewer) { renderer.renderFor(slot, viewer) }
+            } else {
+                perViewer.send(viewer, renderer.renderFor(slot, viewer))
+            }
+        }
     }
 
     private fun content(slot: SceneSlot, node: SceneNode, parts: Set<Part>): Content? = when (node) {

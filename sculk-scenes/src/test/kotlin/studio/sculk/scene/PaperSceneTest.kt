@@ -1,5 +1,6 @@
 package studio.sculk.scene
 
+import net.kyori.adventure.text.Component
 import org.bukkit.Location
 import org.bukkit.World
 import org.bukkit.entity.Entity
@@ -56,6 +57,23 @@ class PaperSceneTest {
         server.settle()
         assertTrue(scene.isSpawned)
         assertEquals(1, server.attachments)
+    }
+
+    @Test
+    fun `a text drawn again per viewer renders only once its display is asked for it`() {
+        server.load(15)
+        val scene = server.spawn(scene { text("label", "Hello", perViewer = true) }, border)
+        server.settle()
+        server.watching = setOf(server.players.first().uniqueId)
+        scene.refresh()
+        server.settle()
+        assertEquals(listOf(Component.text("Hello")), server.redrawn)
+
+        // Their client loses the display just before the text would render.
+        server.rendering = { server.watching = emptySet() }
+        scene.refresh()
+        server.settle()
+        assertEquals(1, server.redrawn.size)
     }
 
     @Test

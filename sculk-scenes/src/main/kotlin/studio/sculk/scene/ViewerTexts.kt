@@ -3,6 +3,7 @@ package studio.sculk.scene
 import net.kyori.adventure.text.Component
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.text.Text
 import java.util.UUID
 
@@ -35,6 +36,19 @@ public interface ViewerText : SculkHandle {
 
     /** Sends [text] to [viewer], if their client has the entity and was last sent something else. */
     public fun send(viewer: UUID, text: Component)
+}
+
+/**
+ * A [ViewerText] that knows which of two texts was rendered first, so one that took long never replaces a newer one, such
+ * as the first text of a client that lost the display and got it again meanwhile.
+ */
+@SculkInternal
+public interface RenderedText : ViewerText {
+    /**
+     * Runs [render] here and now and sends what it gives to [viewer], as [send] does, unless their client lost the display
+     * since it began or got a text whose render began later. Renders nothing for a viewer without the display.
+     */
+    public fun redraw(viewer: UUID, render: () -> Component)
 }
 
 /**
