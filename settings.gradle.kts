@@ -268,6 +268,7 @@ include(
     ":integration-tests:startup",
     ":integration-tests:world",
     ":integration-tests:threading",
+    ":integration-tests:tutorial",
     ":integration-tests:valkey",
     ":integration-tests:velocity",
     ":integration-tests:velocity-backend",
