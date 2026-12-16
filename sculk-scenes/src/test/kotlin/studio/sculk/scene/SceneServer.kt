@@ -149,7 +149,7 @@ internal class SceneServer : AutoCloseable {
         when (method) {
             "getPluginManager" -> manager
             "getOnlinePlayers" -> players
-            "getWorld" -> world
+            "getWorld" -> if (args[0] is String && args[0] != "world") null else world
             "isOwnedByCurrentRegion" -> (args[0] as? Entity)?.let { executor.owns(ExecutionContext.Entity(it.ref)) }
             else -> null
         }

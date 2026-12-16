@@ -370,8 +370,8 @@ command or another Sculk coroutine. `create` answers `PlaceChange.EXISTS` when t
 not save is a failure, and nothing changes.
 
 `showAll()` shows what the file holds; call it again after reloading the file. A place whose world is not loaded,
-whose name the plugin does not show or whose spec is refused is skipped, and the optional `onProblem` hears why,
-with the remedy in the failure's `hint`. `refreshEvery(ticks)` asks each spec again and redraws the text, for a
+whose name the plugin does not show or whose spec is refused is skipped, and your plugin's log gets one warning for
+it with the remedy. Pass `onProblem` to hear it yourself instead. `refreshEvery(ticks)` asks each spec again and redraws the text, for a
 leaderboard that changes without a placeholder signalling it; a scene whose chunk is not loaded is skipped and
 costs nothing, and each change runs on its scene's own region on Folia.
 

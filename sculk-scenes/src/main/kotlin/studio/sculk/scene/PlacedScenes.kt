@@ -132,7 +132,8 @@ public interface PlacedScenes : SculkHandle {
 /**
  * Placed scenes kept in [file], each showing [spec] for its place, owned by [scope]. [spec] returns null for a name
  * the plugin does not show, and is called from any thread, so it must not touch the world. [onProblem] hears why a
- * place in the file could not be shown, with the remedy in [SculkFailure.hint]. Shows nothing until [PlacedScenes.showAll].
+ * place in the file could not be shown, with the remedy in [SculkFailure.hint]; left out, each such place is one warning
+ * in the plugin's log per [PlacedScenes.showAll]. Shows nothing until [PlacedScenes.showAll].
  *
  * ```kotlin
  * val holograms = scenes.placed(file, sculk.scope) { place -> boards[place.name]?.let(::hologram) }
@@ -144,7 +145,7 @@ public interface PlacedScenes : SculkHandle {
 public fun Scenes.placed(
     file: ConfigFile<PlacedScenesFile>,
     scope: SculkScope,
-    onProblem: (ScenePlace, SculkFailure) -> Unit = { _, _ -> },
+    onProblem: (ScenePlace, SculkFailure) -> Unit = LoggedProblems(scope),
     spec: (ScenePlace) -> SceneSpec?,
 ): PlacedScenes = placed(file, PlacedScenesFile::placed, { current, places -> current.copy(placed = places) }, scope, onProblem, spec)
 
@@ -158,7 +159,7 @@ public fun <T : Any> Scenes.placed(
     places: (T) -> List<ScenePlace>,
     withPlaces: (T, List<ScenePlace>) -> T,
     scope: SculkScope,
-    onProblem: (ScenePlace, SculkFailure) -> Unit = { _, _ -> },
+    onProblem: (ScenePlace, SculkFailure) -> Unit = LoggedProblems(scope),
     spec: (ScenePlace) -> SceneSpec?,
 ): PlacedScenes = FilePlacedScenes(
     this,
@@ -169,6 +170,20 @@ public fun <T : Any> Scenes.placed(
     worldOf = { name -> withGlobal { Bukkit.getWorld(name) } },
     whereIs = { player -> withEntity(player) { player.location }.getOrNull() },
 )
+
+/**
+ * Reports each place's problem through [SculkScope.failures] once until [forget], since a refresh meets the same
+ * problem again every time.
+ */
+internal class LoggedProblems(private val scope: SculkScope) : (ScenePlace, SculkFailure) -> Unit {
+    private val reported = ConcurrentHashMap.newKeySet<ScenePlace>()
+
+    override fun invoke(place: ScenePlace, failure: SculkFailure) {
+        if (reported.add(place)) scope.failures.report(failure)
+    }
+
+    fun forget() = reported.clear()
+}
 
 // The world and the player are read through [worldOf] and [whereIs], which unit tests replace.
 internal class FilePlacedScenes(
@@ -229,6 +244,7 @@ internal class FilePlacedScenes(
 
     override suspend fun showAll() {
         edits.withLock {
+            (onProblem as? LoggedProblems)?.forget()
             showing.values.forEach { it.close() }
             showing.clear()
             val seen = HashSet<String>()
