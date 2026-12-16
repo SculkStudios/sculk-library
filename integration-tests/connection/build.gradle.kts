@@ -12,13 +12,14 @@ dependencies {
 }
 
 // Real clients go through gates, steps, cookies, links, transfers and a status ping (ADR-0055): on the
-// newest anchor and a pre-release one with cookies at login and configuration-phase steps, on the oldest with neither.
+// newest anchor, a pre-release one, Folia and Canvas with cookies at login and configuration-phase steps, on the oldest
+// with neither.
 val matrix = serverMatrix()
 registerServerSuite(
     "verifyConnection",
-    "Drives real clients through login gates, steps, cookies, links, transfers and a status ping on the oldest and newest Paper anchors " +
-        "and a pre-release one.",
-    listOfNotNull(matrix.paperFloor, matrix.paperCurrent, matrix.paperPreview),
+    "Drives real clients through login gates, steps, cookies, links, transfers and a status ping on the oldest and newest Paper anchors, " +
+        "a pre-release one, Folia and Canvas.",
+    listOfNotNull(matrix.paperFloor, matrix.paperCurrent, matrix.paperPreview) + matrix.folia + matrix.canvas,
     runPrefix = "connection",
     firstPort = 25891,
     resultsPath = "plugins/SculkConnection/results.properties",

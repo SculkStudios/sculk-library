@@ -250,25 +250,32 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
             }
         }
 
-        // Both logins pass the gates. A full server then refuses the second one, except 1.21.4, which first drops the older
-        // session and so makes room.
+        // Both logins pass the gates. A full server then refuses the second one, or drops the older session first and so makes
+        // room, as 1.21.4 and Canvas do. Folia drops the older one and still refuses the second. Whoever is online keeps theirs.
         private fun secondLogin() {
             BotDriver("TwiceBot", server.port).use { first ->
                 first.await("JOINED", 60)
                 val id = awaitPlayer("TwiceBot")
+                val older = server.getPlayer(id)
                 val room = server.maxPlayers
                 server.maxPlayers = server.onlinePlayers.size
                 try {
-                    BotDriver("TwiceBot", server.port).use { second ->
+                    BotDriver("TwiceBot", server.port).use {
                         results.verdict("of-two-logins-of-one-player-the-one-that-ends-releases-only-its-own-data") {
-                            val (ends, stays) = if (configurable) 2 to 1 else 1 to 2
-                            val gone = (if (configurable) second else first).await("DISCONNECTED", 30)
-                            if (!configurable) second.await("JOINED", 60)
-                            awaitValue(10.seconds, 250.milliseconds) { true.takeIf { ofTwiceBot().isNotEmpty() } }
-                            val kept = connections.login.preloaded(id, profile)
-                            val ok = server.getPlayer(id) != null && ofTwiceBot() == listOf("login $ends of TwiceBot") &&
-                                kept == "login $stays of TwiceBot"
-                            ok to "login $ends ended with ${gone.fields}, released ${ofTwiceBot()}, the player online has '$kept'"
+                            // By identity: two sessions of one player are equal.
+                            fun expected(): Pair<List<String>, String?> {
+                                val online = server.getPlayer(id)
+                                return when {
+                                    online == null -> listOf("login 1 of TwiceBot", "login 2 of TwiceBot") to null
+                                    online === older -> listOf("login 2 of TwiceBot") to "login 1 of TwiceBot"
+                                    else -> listOf("login 1 of TwiceBot") to "login 2 of TwiceBot"
+                                }
+                            }
+                            fun found() = ofTwiceBot().sorted() to connections.login.preloaded(id, profile)
+                            val settled = awaitValue(20.seconds, 250.milliseconds) { true.takeIf { twice.get() == 2 && found() == expected() } }
+                            // Long enough for a late close event of either connection to release the wrong one.
+                            Thread.sleep(SETTLE_MILLIS)
+                            (settled == true && found() == expected()) to "released and kept ${found()}, expected ${expected()}"
                         }
                     }
                 } finally {
@@ -464,6 +471,7 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
         const val CONTACT = "ops@sculk.test"
         val SLOW_TIMEOUT = 2.seconds
         const val SLOW_LOAD_MILLIS = 6_000L
+        const val SETTLE_MILLIS = 1_000L
 
         // Any version answers a status request; this one is 1.21.4's.
         const val STATUS_PROTOCOL = 769
