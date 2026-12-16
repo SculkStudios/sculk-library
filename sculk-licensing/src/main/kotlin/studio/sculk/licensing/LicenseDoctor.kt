@@ -27,6 +27,13 @@ public object LicenseDoctor {
     }
 }
 
+private val sensitiveText = Regex("(?i)SLK-|[A-Za-z0-9_-]{60,}")
+
+internal fun String.ownerText(key: ResolvedKey): String? = takeUnless {
+    it.isBlank() || it.contains(key.key.normalised.reveal(), ignoreCase = true) ||
+        sensitiveText.containsMatchIn(it) || it.any(Char::isISOControl)
+}
+
 internal class LeaseInfo(answer: Opened.Verified, val received: Long, key: ResolvedKey) {
     private val lease = answer.payload as Payload.Lease
     val kid = answer.claims.kid.takeUnless { it.contains(key.key.normalised.reveal(), ignoreCase = true) } ?: "hidden"
@@ -34,14 +41,7 @@ internal class LeaseInfo(answer: Opened.Verified, val received: Long, key: Resol
     val until = received + (lease.notAfter - answer.claims.iat)
     val due = received + (lease.renewAfter - answer.claims.iat)
     val notices = lease.notices.map { notice ->
-        // Keep diagnostics to a line of owner-facing text. Do not echo credentials or opaque blobs.
-        if (notice.contains(key.key.normalised.reveal(), ignoreCase = true) ||
-            Regex("(?i)SLK-|[A-Za-z0-9_-]{60,}").containsMatchIn(notice) || notice.any(Char::isISOControl)
-        ) {
-            "A licence notice is available. Contact support for details."
-        } else {
-            notice
-        }
+        notice.ownerText(key) ?: "A licence notice is available. Contact support for details."
     }
 
     fun hours(now: Long): Long = (until - now).coerceAtLeast(0) / 3600
@@ -51,7 +51,8 @@ internal data class Diagnostics(
     val key: ResolvedKey,
     val lease: LeaseInfo? = null,
     val offline: Boolean = false,
-    val refusal: LicenseCode? = null,
+    val refusal: LicenseFailure? = null,
+    val unsaved: Boolean = false,
     val skew: LicenseCode? = null,
     val next: Instant? = null,
 ) {
@@ -62,11 +63,14 @@ internal data class Diagnostics(
         }
         val summary = "Key ${key.key.fingerprint} from ${key.origin.label}. Install ${install.take(8)}. Next check ${next ?: "none"}."
         report("source", Severity.INFO, summary)
+        if (unsaved) {
+            report("unsaved", Severity.WARNING, "The last renewal could not be saved completely.", "Check permissions and free space.")
+        }
         if (refusal != null) {
-            report("refused", Severity.ERROR, LicenseMessages.message(refusal), refusal.advice)
-        } else if (lease == null) {
+            report("refused", Severity.ERROR, refusal.message, refusal.hint ?: refusal.code.advice)
+        } else if (lease == null && !unsaved) {
             report("checks-ended", Severity.WARNING, "This release can start without a reply.", "Check for a newer release.")
-        } else {
+        } else if (lease != null) {
             val details = "Last success ${Instant.ofEpochSecond(lease.received)}. " +
                 "Key ${lease.kid} expires ${Instant.ofEpochSecond(lease.expiry)}."
             when {

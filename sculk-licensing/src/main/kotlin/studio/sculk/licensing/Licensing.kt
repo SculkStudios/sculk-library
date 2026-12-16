@@ -55,8 +55,9 @@ public object Licensing {
             val result: SculkResult<License> = owner.onWorker(dispatcher) {
                 val resolved = keys.resolve().getOrElse { return@onWorker it }
                 val runtime = checkRuntime().failureOrNull()
-                val install = store.begin(clock.now().toEpochMilli(), product.revokedKids)
-                    ?: return@onWorker unwritable()
+                val now = clock.now()
+                val install = store.begin(now.toEpochMilli(), product)
+                    ?: if (now >= product.checksEnd) newId() else return@onWorker unwritable()
                 val exchange = LicenseExchange(product, store, clock, install, resolved, version, platform, provider)
                 val session = LicenseSession(owner, dispatcher, exchange, log)
                 session.boot(runtime).getOrElse { return@onWorker it }

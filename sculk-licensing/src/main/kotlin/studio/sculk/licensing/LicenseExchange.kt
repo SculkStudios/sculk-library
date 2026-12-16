@@ -36,16 +36,17 @@ internal class LicenseExchange(
 
     private fun binding(key: ResolvedKey): Binding = Binding(install, product.id, key.key.fingerprint, major)
 
-    fun stored(): StoredDecision {
+    fun stored(): Pair<ResolvedKey, StoredDecision> {
         val initial = store.offline(binding(selected), context())
-        val other = keys.replacement
-        if (other == null || selected == other || initial.result is OfflineLease.Allowed) return initial
+        val other = if (selected == keys.primary) keys.replacement else keys.primary
+        if (other == null || initial.result is OfflineLease.Allowed) return selected to initial
         val alternate = store.offline(binding(other), context())
         if (alternate.result is OfflineLease.Allowed || store.state.refusedKey == other.key.fingerprint) {
-            selected = other
-            return alternate
+            // A replacement may be awaiting its first answer while the download's lease covers this boot.
+            if (other == keys.replacement) selected = other
+            return other to alternate
         }
-        return initial
+        return selected to initial
     }
 
     suspend fun ask(boot: Boolean, deactivate: Boolean = false): ExchangeResult {

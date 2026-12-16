@@ -14,7 +14,8 @@ internal class StoredLease(val bytes: ByteArray, val received: Long, val iat: Lo
 internal data class LicenseState(
     val highWater: Long = Long.MIN_VALUE,
     val revoked: Set<String> = emptySet(),
-    val refused: LicenseCode? = null,
+    val refused: String? = null,
+    val unknownRefusal: Boolean = false,
     val refusedKey: String? = null,
     val leaseNonce: String? = null,
     val answerIat: Long = Long.MIN_VALUE,
@@ -35,19 +36,41 @@ internal class LeaseStore(folder: Path, private val write: (Path, ByteArray?) ->
         private set
     var writeFailed = false
         private set
+    private val unreadable = mutableSetOf<Path>()
+    val readFailed: Boolean get() = unreadable.isNotEmpty()
     private var runningNonce: String? = null
+    var hadLease = false
+        private set
 
-    fun begin(nowMillis: Long, compiled: Set<String>): String? {
+    fun begin(nowMillis: Long, product: LicenseProduct): String? {
         state = readState()
         val previous = try {
             read(installFile)?.get("id")?.takeIf { Envelope.decode(it)?.size == 16 }
         } catch (_: Exception) {
             null
         }
-        remember(compiled)
+        remember(product.revokedKids)
+        val receipt = try {
+            readLease()
+        } catch (_: Exception) {
+            null
+        }
+        hadLease = receipt != null || leaseFile in unreadable
         if (previous != null && previous != state.removedInstall) return previous
-        val id = newId()
-        return id.takeIf { save(installFile, "id=$id\ncreated=$nowMillis\n") }
+        val recovered = receipt?.let { recoverInstall(it, product, nowMillis / 1000) }
+        val id = recovered ?: newId()
+        val saved = save(installFile, "id=$id\ncreated=$nowMillis\n")
+        return id.takeIf { saved || recovered != null }
+    }
+
+    private fun recoverInstall(receipt: StoredLease, product: LicenseProduct, now: Long): String? {
+        val opened = Envelope.open(receipt.bytes, product.context(state.revoked, now))
+        remember(opened.revokedKids)
+        if (opened !is Opened.Verified) return null
+        val lease = opened.payload as? Payload.Lease ?: return null
+        val claims = opened.claims
+        if (claims.product != product.id || receipt.iat != claims.iat || !lease.withinCaps(claims.iat)) return null
+        return claims.installId.takeIf { it != state.removedInstall && Envelope.decode(it)?.size == 16 }
     }
 
     fun remember(kids: Set<String>) {
@@ -63,6 +86,7 @@ internal class LeaseStore(folder: Path, private val write: (Path, ByteArray?) ->
             remember(answer.revokedKids)
             return false
         }
+        hadLease = true
         persist(state.accepted(received, claims).copy(revoked = answer.revokedKids))
         return true
     }
@@ -81,7 +105,8 @@ internal class LeaseStore(folder: Path, private val write: (Path, ByteArray?) ->
         persist(
             state.copy(
                 revoked = answer.revokedKids,
-                refused = code,
+                refused = (answer.payload as? Payload.Refusal)?.lk ?: code.lk,
+                unknownRefusal = code == LicenseCode.UNKNOWN_REFUSAL,
                 refusedKey = claims.keyFp,
                 leaseNonce = previous ?: runningNonce ?: state.leaseNonce ?: "unknown",
                 answerIat = claims.iat,
@@ -113,7 +138,7 @@ internal class LeaseStore(folder: Path, private val write: (Path, ByteArray?) ->
         if (claims.nonce != state.leaseNonce && claims.iat >= state.answerIat) {
             persist(state.accepted(stored.received, claims))
         }
-        if (state.refusedKey == binding.keyFp && state.refused != null) return deny("LK-05")
+        if (state.refused != null) return deny("LK-05")
         val receipt = Receipt(stored.received, stored.iat, state.highWater)
         val result = OfflineLease.decide(answer, receipt, binding, context)
         if (result is OfflineLease.Allowed) {
@@ -128,7 +153,8 @@ internal class LeaseStore(folder: Path, private val write: (Path, ByteArray?) ->
         save(
             stateFile,
             "high_water=${next.highWater}\nrevoked_kids=${next.revoked.sorted().joinToString(",")}\n" +
-                "refused=${next.refused?.lk.orEmpty()}\nrefused_key=${next.refusedKey.orEmpty()}\n" +
+                "refused=${next.refused.orEmpty()}\nrefused_key=${next.refusedKey.orEmpty()}\n" +
+                "unknown_refusal=${next.unknownRefusal}\n" +
                 "lease_nonce=${next.leaseNonce.orEmpty()}\nanswer_iat=${next.answerIat}\n" +
                 "removed_install=${next.removedInstall.orEmpty()}\n",
         )
@@ -139,7 +165,8 @@ internal class LeaseStore(folder: Path, private val write: (Path, ByteArray?) ->
         LicenseState(
             map["high_water"]?.toLongOrNull() ?: Long.MIN_VALUE,
             map["revoked_kids"].orEmpty().split(',').filter { Regex("(prod|test)-[a-z0-9-]{1,48}").matches(it) }.toSet(),
-            map["refused"]?.takeIf(String::isNotEmpty)?.let(LicenseCode::from),
+            map["refused"]?.takeIf { Regex("LK-[0-9]{2}").matches(it) },
+            map["unknown_refusal"] == "true",
             map["refused_key"]?.takeIf { Regex("[a-f0-9]{12}").matches(it) },
             map["lease_nonce"]?.takeIf { it == "unknown" || Envelope.decode(it)?.size == 16 },
             map["answer_iat"]?.toLongOrNull() ?: Long.MIN_VALUE,
@@ -163,6 +190,12 @@ internal class LeaseStore(folder: Path, private val write: (Path, ByteArray?) ->
             Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).use { it.readNBytes(65537) }
         } catch (_: NoSuchFileException) {
             return null
+        } catch (failure: IOException) {
+            unreadable.add(path)
+            throw failure
+        } catch (failure: SecurityException) {
+            unreadable.add(path)
+            throw failure
         }
         require(bytes.size <= 65536)
         val fields = mutableMapOf<String, String>()
@@ -173,12 +206,19 @@ internal class LeaseStore(folder: Path, private val write: (Path, ByteArray?) ->
         return fields
     }
 
-    private fun save(path: Path, text: String?): Boolean = try {
-        write(path, text?.let { "format=1\n$it".encodeToByteArray() })
-        true
-    } catch (_: Exception) {
-        writeFailed = true
-        false
+    fun resetWriteFailure() {
+        writeFailed = false
+    }
+
+    private fun save(path: Path, text: String?): Boolean {
+        if (path in unreadable) return false
+        return try {
+            write(path, text?.let { "format=1\n$it".encodeToByteArray() })
+            true
+        } catch (_: Exception) {
+            writeFailed = true
+            false
+        }
     }
 }
 

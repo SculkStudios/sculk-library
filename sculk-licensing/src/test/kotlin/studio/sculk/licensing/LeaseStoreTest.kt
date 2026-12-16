@@ -49,7 +49,7 @@ internal class LeaseStoreTest {
                 writes++
                 if (writes == step) throw Interrupted()
             }
-            store.begin(clock.now().toEpochMilli(), emptySet())
+            store.begin(clock.now().toEpochMilli(), server.product())
             val received = clock.now().epochSecond
             assertThrows(Interrupted::class.java) { store.accept(checkNotNull(result.bytes), received, answer) }
             server.failWith(503)
@@ -82,7 +82,7 @@ internal class LeaseStoreTest {
                 writes++
                 if (writes == step) throw Interrupted()
             }
-            store.begin(clock.now().toEpochMilli(), emptySet())
+            store.begin(clock.now().toEpochMilli(), server.product())
             assertThrows(Interrupted::class.java) { store.refuse(answer, LicenseCode.LK_11, false, exchange.context()) }
             assertEquals(step < 2, lease.exists())
             server.failWith(503)
@@ -92,7 +92,7 @@ internal class LeaseStoreTest {
 
     private fun ClientFixture.exchange(): LicenseExchange {
         val store = LeaseStore(folder)
-        val id = checkNotNull(store.begin(clock.now().toEpochMilli(), emptySet()))
+        val id = checkNotNull(store.begin(clock.now().toEpochMilli(), server.product()))
         return LicenseExchange(server.product(), store, clock, id, sources.resolve().getOrThrow(), "1", null, provider)
     }
 
@@ -190,7 +190,7 @@ internal class LeaseStoreTest {
                 if (path == interruptedAt && bytes == null) throw Interrupted()
                 replaceFile(path, bytes)
             }
-            store.begin(clock.now().toEpochMilli(), emptySet())
+            store.begin(clock.now().toEpochMilli(), server.product())
             assertThrows(Interrupted::class.java) { store.refuse(answer, LicenseCode.LK_40, true, exchange.context()) }
             assertTrue(install.exists())
             open().close()

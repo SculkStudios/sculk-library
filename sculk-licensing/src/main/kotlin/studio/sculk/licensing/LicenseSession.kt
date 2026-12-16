@@ -34,6 +34,8 @@ internal class LicenseSession(
     private var near = false
     private var expired = false
     private var diskWarning = false
+    private var readWarning = false
+    private var loopWarning = false
 
     @Volatile
     private var diagnostics = Diagnostics(exchange.selected)
@@ -55,15 +57,17 @@ internal class LicenseSession(
     }
 
     private fun offline(check: ExchangeResult, runtime: SculkFailure?): SculkResult<Unit> {
-        val stored = exchange.stored()
-        val selected = exchange.selected
+        val (selected, stored) = exchange.stored()
         val state = store.state
-        if (state.refused != null && state.refusedKey == selected.key.fingerprint) return LicenseFailure(state.refused)
+        if (state.refused != null && state.refusedKey == selected.key.fingerprint) {
+            val code = LicenseCode.refusal(state.refused, state.unknownRefusal)
+            return LicenseFailure(code, LicenseMessages.message(LicenseCode.LK_20), state.refused)
+        }
         val info = when (val result = stored.result) {
             is OfflineLease.Allowed -> LeaseInfo(checkNotNull(stored.answer), checkNotNull(stored.lease).received, selected)
 
             is OfflineLease.Denied -> {
-                if (runtime != null) {
+                if (runtime != null && clock.now() < product.checksEnd) {
                     return LicenseBroken("This Java installation cannot verify licences. Install a supported JDK.", runtime.cause)
                 }
                 if (clock.now() < product.checksEnd) {
@@ -93,8 +97,11 @@ internal class LicenseSession(
                     }
                 } catch (_: Throwable) {
                     currentCoroutineContext().ensureActive()
-                    // Even if diagnostics themselves are unavailable, retry without spinning.
-                    mutex.withLock { interval = 1.minutes }
+                    mutex.withLock {
+                        if (!loopWarning) line("Licence renewal failed. Retrying in a minute.", warn = true)
+                        loopWarning = true
+                        interval = 1.minutes
+                    }
                 }
             }
         }
@@ -102,15 +109,22 @@ internal class LicenseSession(
 
     suspend fun manual(deactivate: Boolean): SculkResult<Unit> {
         if (owner.isClosed) return SculkFailure.Closed("Licence")
-        return owner.onWorker(dispatcher) {
-            mutex.withLock {
-                if (stopped) return@withLock LicenseFailure(LicenseCode.LK_40)
-                refresh(deactivate).also { changed.trySend(Unit) }
+        return try {
+            owner.onWorker(dispatcher) {
+                mutex.withLock {
+                    if (stopped) return@withLock LicenseFailure(LicenseCode.LK_40)
+                    refresh(deactivate).also { changed.trySend(Unit) }
+                }
             }
+        } catch (failure: IllegalStateException) {
+            // Closing the owner can race either dispatch or await. Caller cancellation must still propagate.
+            currentCoroutineContext().ensureActive()
+            if (owner.isClosed) SculkFailure.Closed("Licence") else throw failure
         }
     }
 
     private suspend fun refresh(deactivate: Boolean): SculkResult<Unit> {
+        store.resetWriteFailure()
         val check = exchange.ask(boot = false, deactivate = deactivate)
         val response = check.response
         val result = if (response is Response.Verdict) {
@@ -119,6 +133,7 @@ internal class LicenseSession(
             outage(check)
             LicenseFailure(check.problem())
         }
+        loopWarning = false
         warnDisk()
         return result
     }
@@ -131,10 +146,16 @@ internal class LicenseSession(
         val result = when (val payload = answer.payload) {
             is Payload.Lease -> {
                 val received = clock.now().epochSecond
-                if (!store.accept(checkNotNull(bytes), received, answer) && boot && exchange.stored().result !is OfflineLease.Allowed) {
-                    return unwritable()
+                val saved = store.accept(checkNotNull(bytes), received, answer)
+                if (!saved && boot && !store.hadLease && clock.now() < product.checksEnd) return unwritable()
+                val receipt = if (saved) {
+                    LeaseInfo(answer, received, selected)
+                } else {
+                    previous.lease ?: exchange.stored().let { (key, disk) ->
+                        disk.answer?.let { LeaseInfo(it, checkNotNull(disk.lease).received, key) }
+                    }
                 }
-                diagnostics = Diagnostics(selected, LeaseInfo(answer, received, selected), skew = skew)
+                diagnostics = Diagnostics(selected, receipt, skew = skew, unsaved = !saved || store.writeFailed || store.readFailed)
                 if (previous.offline || previous.refusal != null) line("The licence has been renewed.")
                 if (deactivate) LicenseFailure(LicenseCode.LK_35) else SculkResult.ok()
             }
@@ -142,16 +163,15 @@ internal class LicenseSession(
             is Payload.Refusal, Payload.Deactivated -> {
                 val refusal = payload as? Payload.Refusal
                 stopped = refusal == null || refusal.code == RefusalCode.INSTALL_DEACTIVATED
-                val code = if (stopped) LicenseCode.LK_40 else LicenseCode.from(checkNotNull(refusal).lk)
+                val lk = if (stopped) LicenseCode.LK_40.lk else checkNotNull(refusal).lk
+                val code = LicenseCode.refusal(lk, refusal?.code == RefusalCode.OTHER)
+                val failure = LicenseFailure(code, refusal?.message?.ownerText(selected), lk)
                 store.refuse(answer, code, stopped, exchange.context())
-                diagnostics = Diagnostics(selected, refusal = code, skew = skew)
-                if (!boot && previous.refusal != code) {
-                    line("${LicenseMessages.message(code)} This plugin keeps running until the server restarts.", error = true)
+                diagnostics = Diagnostics(selected, refusal = failure, skew = skew)
+                if (!boot && previous.refusal?.lk != lk) {
+                    line("${failure.describe()} This plugin keeps running until the server restarts.", error = true)
                 }
-                when {
-                    boot || (deactivate && refusal != null) || (!deactivate && stopped) -> LicenseFailure(code)
-                    else -> SculkResult.ok()
-                }
+                if (deactivate && refusal == null) SculkResult.ok() else failure
             }
         }
         if (skew != null && skew != previous.skew) line(LicenseMessages.message(skew), warn = true)
@@ -168,6 +188,7 @@ internal class LicenseSession(
         if (!diagnostics.offline) {
             val detail = when {
                 info != null -> "The offline lease has ${info.hours(now)} hours left."
+                diagnostics.unsaved -> "The last renewal was not saved. Reconnect before restarting."
                 diagnostics.refusal != null -> "The previous licence decision still applies at restart."
                 else -> "The check period for this release has ended. Startup will continue."
             }
@@ -176,9 +197,9 @@ internal class LicenseSession(
         if (info != null && now > info.until && !expired) {
             expired = true
             line("The offline lease has expired. This plugin keeps running. Reconnect before restarting.", error = true)
-        } else if (info != null && now in (info.until - 3600)..info.until && !near) {
+        } else if (info != null && now in (info.until - 7200)..info.until && !near) {
             near = true
-            line("The offline lease expires within an hour. Restore connectivity before restarting.", warn = true)
+            line("The offline lease expires within two hours. Restore connectivity before restarting.", warn = true)
         }
         diagnostics = diagnostics.copy(offline = true)
         schedule(maxOf(backoff, check.retry).coerceAtMost(1.hours))
@@ -191,6 +212,10 @@ internal class LicenseSession(
     }
 
     private fun warnDisk() {
+        if (store.readFailed && !readWarning) {
+            readWarning = true
+            line("Could not read licence data. Check folder permissions before restarting.", warn = true)
+        }
         if (store.writeFailed && !diskWarning) {
             diskWarning = true
             line("Could not save licence data. Check free space and folder permissions before restarting.", warn = true)

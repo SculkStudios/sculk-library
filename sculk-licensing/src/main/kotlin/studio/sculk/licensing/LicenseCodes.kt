@@ -38,28 +38,37 @@ public enum class LicenseCode(internal val advice: String) {
     LK_36("The server clock differs by over five minutes. Enable time synchronisation."),
     LK_37("The server clock differs by over twelve hours. Enable time synchronisation."),
     LK_38("The service returned an unexpected lease. Contact support with this code."),
-    LK_40("This install has been removed. Restart to request a new place within your licence limits."),
+    LK_40("This install was removed. Start with a connection to request a new place within your licence limits."),
+    UNKNOWN_REFUSAL("The licence service refused this request. Contact support with this code."),
     ;
 
-    /** The reference to quote to support, such as LK-03. */
-    public val lk: String = name.replace('_', '-')
+    internal val lk: String = name.replace('_', '-')
 
     internal companion object {
+        fun refusal(lk: String, unknown: Boolean): LicenseCode {
+            if (unknown) return UNKNOWN_REFUSAL
+            return entries.firstOrNull { it.lk == lk && (it == LK_40 || it in LK_10..LK_19) } ?: UNKNOWN_REFUSAL
+        }
+
         fun from(lk: String): LicenseCode = entries.firstOrNull { it.lk == lk } ?: LK_30
     }
 }
 
 /** The same plain text for startup, the console and Doctor. */
-@SculkExperimental
-public object LicenseMessages {
+internal object LicenseMessages {
     /** A single line suitable for the server console. */
-    public fun message(code: LicenseCode): String = "[${code.lk}] ${code.advice}"
+    fun message(code: LicenseCode, lk: String = code.lk): String = "[$lk] ${code.advice}"
 }
 
 /** Startup could not proceed, or a requested operation could not complete. */
 @SculkExperimental
-public class LicenseFailure internal constructor(public val code: LicenseCode, override val hint: String? = null) : SculkFailure() {
-    override val message: String get() = LicenseMessages.message(code)
+public class LicenseFailure internal constructor(
+    public val code: LicenseCode,
+    override val hint: String? = null,
+    /** The original support reference, including codes introduced by a newer service. */
+    public val lk: String = code.lk,
+) : SculkFailure() {
+    override val message: String get() = LicenseMessages.message(code, lk)
 }
 
 /** The local runtime cannot verify licences or this installation cannot keep its first receipt. */

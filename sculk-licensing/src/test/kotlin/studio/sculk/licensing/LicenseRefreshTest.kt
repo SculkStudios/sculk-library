@@ -135,7 +135,7 @@ internal class LicenseRefreshTest {
         assertEquals(1, log.size)
         advance(68.hours)
         assertTrue(license.facts().findings.any { it.kind == "overdue" })
-        assertEquals(1, log.count { "within an hour" in it })
+        assertEquals(1, log.count { "within two hours" in it })
         advance(2.hours)
         advance(2.hours)
         assertEquals(1, log.count { "has expired" in it })
