@@ -8,6 +8,7 @@ import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.entity.Player
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -151,14 +152,14 @@ class HudEngineTest {
             sidebar("Title", "Coins <coins>")
         }
         val hud = HudEngine(layout, player, ::render, boards, renderFor)
-        hud.appeared(listOf(late))
+        hud.appeared(listOf(late)) { throw it }
         assertTrue(rendered.isEmpty(), "nothing has been drawn yet, so the first draw covers them")
         hud.wake(0)
         sink.sent.clear()
         rendered.clear()
 
         viewers += late
-        hud.appeared(listOf(late))
+        hud.appeared(listOf(late)) { throw it }
         assertEquals(listOf(late to "<rel> ", late to ""), rendered)
         assertEquals(listOf("$late ally "), handed)
         hud.wake(1)
@@ -166,10 +167,52 @@ class HudEngineTest {
 
         rendered.clear()
         assertTrue(hud.mark("rel"))
-        hud.appeared(listOf(late))
+        hud.appeared(listOf(late)) { throw it }
         assertTrue(rendered.isEmpty(), "the draw that is due renders for them too")
         hud.wake(2)
         assertEquals(viewers, rendered.filter { it.second == "<rel> " }.map { it.first })
+    }
+
+    @Test
+    fun `a render that fails for one viewer who appears keeps no other from their own text`() {
+        val (broken, healthy) = List(2) { UUID.randomUUID() }
+        val handed = mutableListOf<Pair<UUID, Component>>()
+        val boards = object : HudSink by sink {
+            override val perViewer: Boolean get() = true
+
+            override fun nametag(shown: Shown.Nametag?, perViewer: PerViewer<NametagText>?): Boolean {
+                perViewer?.forViewer(healthy)
+                return true
+            }
+
+            override fun belowName(shown: Shown.BelowName?, perViewer: PerViewer<Component>?): Boolean {
+                perViewer?.forViewer(healthy)
+                return true
+            }
+
+            override fun nametagFor(viewer: UUID, text: NametagText): Boolean = handed.add(viewer to text.prefix)
+
+            override fun belowNameFor(viewer: UUID, text: Component): Boolean = handed.add(viewer to text)
+        }
+        var fails = true
+        val layout = hud {
+            nametag(prefix = "<rel> ")
+            belowName("<rel>")
+        }
+        val hud = HudEngine(layout, player, ::render, boards, { viewer, template ->
+            if (viewer == broken && fails) {
+                fails = false
+                error("relation unknown")
+            }
+            Rendered(Component.text(template), setOf("rel"))
+        })
+        hud.wake(0)
+
+        val failures = mutableListOf<Exception>()
+        assertFalse(hud.appeared(listOf(broken, healthy), failures::add))
+        assertEquals(listOf("relation unknown"), failures.map { it.message })
+        val line = Component.text("<rel>")
+        assertEquals(listOf(healthy to Component.text("<rel> "), broken to line, healthy to line), handed)
     }
 
     @Test

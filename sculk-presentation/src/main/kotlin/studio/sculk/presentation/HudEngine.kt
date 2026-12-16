@@ -130,14 +130,23 @@ internal class HudEngine(
     /**
      * Renders the names this HUD shows for each of [viewers] alone, who appeared after they were drawn. A name that
      * is about to draw again includes them there. True when another plugin has taken a name over, so that the driver
-     * wakes this engine, which then tries that name again as after any draw that yielded.
+     * wakes this engine, which then tries that name again as after any draw that yielded. A viewer whose render fails
+     * keeps the text for everyone until the name draws again; [failed] is told, and the others get theirs.
      */
-    fun appeared(viewers: Collection<UUID>): Boolean {
+    fun appeared(viewers: Collection<UUID>, failed: (Exception) -> Unit): Boolean {
         var taken = false
         for (state in states) {
             if (!state.relational || state.dirty || state.sent == null) continue
             val used = HashSet<String>()
-            if (!viewers.all { drawFor(it, state.surface, used) }) {
+            val ours = viewers.all { viewer ->
+                try {
+                    drawFor(viewer, state.surface, used)
+                } catch (failure: Exception) {
+                    failed(failure)
+                    true
+                }
+            }
+            if (!ours) {
                 yielded(state)
                 taken = true
             }

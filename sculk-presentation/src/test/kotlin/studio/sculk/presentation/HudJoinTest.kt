@@ -30,7 +30,7 @@ class HudJoinTest {
     private val online = LinkedHashMap<UUID, Player>()
     private val server = proxy<Server> { method, args ->
         when (method) {
-            "getPlayer" -> online[args[0]]
+            "getPlayer" -> if (args[0] == failing) error("lookup failed") else online[args[0]]
             "getPluginManager" -> proxy<PluginManager> { _, _ -> null }
             else -> error(method)
         }
@@ -44,6 +44,7 @@ class HudJoinTest {
     private val boards = JoinBoards()
     private var pairReads = 0
     private var ownReads = 0
+    private var failing: UUID? = null
 
     // Each template here has one tag. A pair's text is parsed in full, and MiniMessage resolves every tag of such a parse twice.
     private val pairRenders get() = pairReads / 2
@@ -157,6 +158,16 @@ class HudJoinTest {
     }
 
     @Test
+    fun `a render that fails for one player who joins is logged and the others who join get their text`() {
+        warm(1, boards)
+        val joined = List(3) { arrive() }
+        failing = joined.first()
+        executor.tick(3)
+        assertEquals(joined.drop(1).toSet(), boards.own.toSet())
+        assertEquals(1, log.errors.size)
+    }
+
+    @Test
     fun `boards that know no single viewer still get the whole redraw they ask for`() {
         warm(30, object : HudBoards by boards {})
         arrive()
@@ -171,6 +182,7 @@ class HudJoinTest {
         private val asking = mutableListOf<(UUID) -> Unit>()
         var taken = false
         var drawn = 0
+        val own = mutableListOf<UUID>()
 
         fun join(viewer: UUID) {
             viewers += viewer
@@ -193,7 +205,10 @@ class HudJoinTest {
 
                 override fun belowName(text: Component, perViewer: PerViewer<Component>?): Boolean = true
 
-                override fun nametagFor(viewer: UUID, text: NametagText): Boolean = !taken
+                override fun nametagFor(viewer: UUID, text: NametagText): Boolean {
+                    own += viewer
+                    return !taken
+                }
 
                 override fun belowNameFor(viewer: UUID, text: Component): Boolean = !taken
 

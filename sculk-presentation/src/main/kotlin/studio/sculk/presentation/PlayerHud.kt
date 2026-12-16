@@ -116,11 +116,14 @@ public class PlayerHud internal constructor(
             tags.remove()
         }
         // Before the marked surfaces draw: the engine leaves a name that is about to draw for everyone to that draw.
+        var failure: Exception? = null
         try {
-            if (newcomers.isNotEmpty() && engine.appeared(newcomers.filter(newcomers::remove))) marked = true
+            if (newcomers.isNotEmpty() && engine.appeared(newcomers.filter(newcomers::remove)) { failure = failure ?: it }) marked = true
         } finally {
             if (marked) run(now())
         }
+        // To the owner's task, which logs it.
+        failure?.let { throw it }
     }
 
     // The player has gone: nothing can be sent and the server drops their bars, but their board stays
