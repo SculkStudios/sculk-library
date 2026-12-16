@@ -369,7 +369,8 @@ An empty line is left out.
 does, the bounds, `(secret)` and the rest. An empty hint is left out. `problem` is what a save would
 refuse, with `<path>`, `<expected>` and `<found>`; the text of `<expected>` and `<found>` comes from the
 configuration itself, as a failed load prints it, so a rule in your `validate` block speaks the language
-you wrote it in. `sections` gives one section, list or map its own item, by its path:
+you wrote it in. `problem-elsewhere` stands in for it when the setting is one the editor keeps out.
+`sections` gives one section, list or map its own item, by its path:
 
 ```yaml title="config.yml"
 editor:
@@ -405,7 +406,10 @@ Editing a configuration is an operator's power: a setting may name a database, a
 An editor built without `permission` checks none, so who may open it is your decision. With a
 `permission` it is checked when the editor opens and again on every save, on the player's thread,
 so staff who lose it while the editor is open save nothing and keep their unsaved changes on screen.
-The `editable` filter keeps settings out of the editor altogether:
+The `editable` filter keeps settings out of the editor altogether. No item, summary or reply names one
+or shows its value, so an [entry look](#entry-icons-and-items) is not asked about an entry that holds
+one: the entry shows the editor's own item and the settings the filter lets through. When a save fails
+on such a setting, the operator reads `words.problem-elsewhere` instead of its name:
 
 ```kotlin
 import studio.sculk.config.admin.ConfigAdmin

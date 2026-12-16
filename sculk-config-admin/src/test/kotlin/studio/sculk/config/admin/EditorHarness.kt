@@ -119,6 +119,8 @@ internal class EditorHarness<T : Any>(
         { work, _ -> if (holdSaves) held += work else work() },
         "Shop",
         chat,
+        editable,
+        look.words,
     )
 
     // While set, no question starts, as when the plugin is disabling; the last one that did is [asked].

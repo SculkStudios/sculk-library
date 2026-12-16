@@ -149,7 +149,7 @@ internal class ChestEditor(
             } else {
                 val fields = file.fields(edits)
                 val held = file.collections(edits)
-                stale = (fields as? SculkFailure ?: held as? SculkFailure)?.let(::reason)
+                stale = (fields as? SculkFailure ?: held as? SculkFailure)?.let { saves.reason(file, edits, it) }
                 all = fields.getOrNull() ?: file.fields()
                 collections = (held.getOrNull() ?: file.collections()).associateBy { it.path }
                 problem = if (stale == null) file.check(edits) as? SculkFailure else null
@@ -158,10 +158,11 @@ internal class ChestEditor(
 
         val fields: Map<String, ConfigField> = all.filter(editable).associateBy { it.path }
 
-        // Every path with a setting inside, with one the editor shows inside, and the collections strictly inside each:
-        // a list asks about each of its entries, so none of these may be a walk over the whole file.
+        // Every path with a setting inside, with one the editor shows inside, with one it keeps out inside, and the collections
+        // strictly inside each: a list asks about each of its entries, so none of these may be a walk over the whole file.
         private val known = all.flatMapTo(HashSet()) { EditorPaths.enclosing(it.path) }
         private val reached = fields.keys.flatMapTo(HashSet()) { EditorPaths.enclosing(it) }
+        private val keptOut = all.filter { it.path !in fields }.flatMapTo(HashSet()) { EditorPaths.enclosing(it.path) }
         private val nested = HashMap<String, MutableList<String>>().apply {
             collections.keys.forEach { path ->
                 (EditorPaths.enclosing(path).drop(1) + "").forEach { getOrPut(it, ::ArrayList) += path }
@@ -268,6 +269,7 @@ internal class ChestEditor(
             val failure = problem ?: return null
             if (failure !is InvalidConfig) return if (path.isEmpty()) clip(failure.message, PROBLEM) else null
             if (!EditorPaths.within(failure.path, path)) return null
+            if (failure.path in known && failure.path !in reached) return words.problemElsewhere.ifEmpty { null }
             if (words.problem.isEmpty()) return null
             val inner = failure.path.removePrefix(path).removePrefix(".")
             val where = inner.ifEmpty { EditorPaths.label(path) }.ifEmpty { failure.file }
@@ -275,7 +277,10 @@ internal class ChestEditor(
             return clip(said, PROBLEM)
         }
 
+        // A hook is handed everything the entry holds and may show any of it, so one that holds a setting the filter keeps
+        // out is drawn from the settings the editor shows instead.
         fun lookOf(path: String): EntryLook? = looks.getOrPut(path) {
+            if (path in keptOut) return@getOrPut null
             val hook = hooks.lookFor(file, path) ?: return@getOrPut null
             try {
                 hook.draw(file, path, draft.all())
@@ -881,7 +886,7 @@ internal class ChestEditor(
             file.collections(candidate) as? SculkFailure
         }
         if (refusal != null) {
-            text.tell(player, messages.notChanged, "reason" to reason(refusal))
+            text.tell(player, messages.notChanged, "reason" to saves.reason(file, candidate, refusal))
             return false
         }
         val view = view()
@@ -943,7 +948,7 @@ internal class ChestEditor(
                             typed = answer.value
                             val changed = changedSince(seen)
                             if (changed != null) {
-                                text.tell(player, messages.notChanged, "reason" to reason(changed))
+                                text.tell(player, messages.notChanged, "reason" to saves.reason(file, draft.all(), changed))
                                 break
                             }
                             reopen = accept(typed, seen) ?: continue
@@ -1022,8 +1027,6 @@ internal class ChestEditor(
         val template = if (field.fromEnvironment) messages.fromEnvironment else messages.tooLong
         text.tell(player, template, "setting" to field.path)
     }
-
-    private fun reason(failure: SculkFailure): String = listOfNotNull(failure.message, failure.hint).joinToString(" ")
 
     private fun empty(stack: ItemStack): Boolean = stack.isEmpty
 

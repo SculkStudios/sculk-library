@@ -10,7 +10,10 @@ import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.config.ConfigCollection
 import studio.sculk.config.ConfigEdit
+import studio.sculk.config.ConfigField
 import studio.sculk.config.ConfigFile
+import studio.sculk.config.InvalidConfig
+import studio.sculk.getOrNull
 import studio.sculk.inventory.MenuClick
 import studio.sculk.inventory.MenuSpec
 import studio.sculk.prompt.TextQuestion
@@ -149,7 +152,21 @@ internal class Saves(
     private val schedule: (work: () -> Unit, refused: () -> Unit) -> Unit,
     private val owner: String,
     private val messages: ConfigAdminMessages = ConfigAdminMessages(),
+    private val editable: (ConfigField) -> Boolean = { true },
+    private val words: ConfigAdminWords = ConfigAdminWords(),
 ) {
+    /**
+     * Why [failure] refused [edits] to [file], as the player reads it. A setting the editor keeps out is neither named nor
+     * quoted, though a rule may refuse its value because of one the editor shows.
+     */
+    fun reason(file: ConfigFile<*>, edits: List<ConfigEdit>, failure: SculkFailure): String {
+        if (failure is InvalidConfig && failure.path.isNotEmpty()) {
+            val inside = (file.fields(edits).getOrNull() ?: file.fields()).filter { EditorPaths.within(it.path, failure.path) }
+            if (inside.isNotEmpty() && inside.none(editable)) return words.problemElsewhere
+        }
+        return listOfNotNull(failure.message, failure.hint).joinToString(" ")
+    }
+
     /** Saves [changes], each a path from [ConfigFile.fields] to its new value, after [guards], as [save] with edits does. */
     fun save(player: Player, file: ConfigFile<*>, changes: Map<String, String>, guards: List<ConfigEdit>, then: (Boolean) -> Unit = {}) =
         save(player, file, changes.map { (path, value) -> ConfigEdit.Set(path, value) }, guards, then)
@@ -186,10 +203,7 @@ internal class Saves(
                         onSaved?.invoke(ConfigAdminEdit(player, file, edits.map { it.path }.distinct()))
                     }
 
-                    is SculkFailure -> {
-                        val reason = listOfNotNull(result.message, result.hint).joinToString(" ")
-                        text.tell(player, messages.notSaved, "reason" to reason)
-                    }
+                    is SculkFailure -> text.tell(player, messages.notSaved, "reason" to reason(file, guards + edits, result))
                 }
             } finally {
                 then(saved)

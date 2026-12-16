@@ -65,7 +65,9 @@ public class EntryLooks(build: Builder.() -> Unit = {}) {
 
         /**
          * Shows each entry and section that holds what [serializer] reads as [look] says, given what it holds with the
-         * unsaved changes. A look in [ConfigAdminMenuConfig.sections] for the same path goes first.
+         * unsaved changes. A look in [ConfigAdminMenuConfig.sections] for the same path goes first. What holds a setting
+         * the editor's `editable` filter keeps out is never handed to [look]: it shows the editor's own item, summed up by
+         * the settings the editor shows.
          */
         public fun <E> look(serializer: KSerializer<E>, look: (E) -> EntryLook) {
             looks.removeAll { it.serializer.descriptor.serialName == serializer.descriptor.serialName }

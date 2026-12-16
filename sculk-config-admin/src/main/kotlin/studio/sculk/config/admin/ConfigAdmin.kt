@@ -65,7 +65,8 @@ public class ConfigAdminEdit internal constructor(public val player: Player, pub
  * Editing a plugin's configuration gives the power of a server operator: a setting may name a database, a URL or a
  * command. Build the editor with a permission, which [open] checks and every save checks again on the player's
  * thread, so staff who lose it while the editor is open save nothing; without one, who may open it is the caller's
- * decision. An `editable` filter keeps settings out of the editor altogether.
+ * decision. An `editable` filter keeps settings out of the editor altogether: no item, summary or reply names one or
+ * shows its value.
  */
 @SculkStable
 public class ConfigAdmin private constructor(
@@ -139,7 +140,7 @@ public class ConfigAdmin private constructor(
             // The plugin's lifetime bounds every save: a task that starts once it is disabling writes nothing.
             if (runtime.plugin.isEnabled) work()
         }
-    }, runtime.plugin.name, messages)
+    }, runtime.plugin.name, messages, editable, look.words)
 
     private val sessions =
         EditorSessions(text, messages, { message, failure -> runtime.plugin.logger.log(Level.SEVERE, message, failure) }) {
