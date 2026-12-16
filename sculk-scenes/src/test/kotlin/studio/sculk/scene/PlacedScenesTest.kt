@@ -6,6 +6,7 @@ import org.bukkit.entity.Player
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -116,6 +117,52 @@ class PlacedScenesTest {
         assertEquals("daily", name)
         assertTrue(failure.hint.orEmpty().contains("loaded"))
     }
+
+    @Test
+    fun `a place appears once when its world loads after the scenes were shown`() {
+        val file = file()
+        val event = ScenePlace("daily", "event_world")
+        file.save(PlacedScenesFile(listOf(ScenePlace("alltime", "spawn"), event, event.copy(name = "DAILY"))))
+        val worlds = mutableMapOf("spawn" to world)
+        val holograms = placed(file, worlds)
+        worlds["event_world"] = world("event_world")
+        holograms.loaded("event_world")
+        assertEquals(emptyMap<String, Scene>(), holograms.shown, "nothing shows before the plugin asks for it")
+
+        worlds.remove("event_world")
+        run { holograms.showAll() }
+        val late = world("event_world").also { worlds["event_world"] = it }
+        repeat(2) { holograms.loaded("event_world") }
+        assertEquals(setOf("alltime", "daily"), holograms.shown.keys)
+        assertEquals(2, scenes.spawned.size, "each place once, however often its world is reported")
+        assertSame(late, standsIn(holograms.shown.getValue("daily")))
+    }
+
+    @Test
+    fun `a world that unloads takes its scenes down, and loading it again shows them in the new world`() {
+        val file = file()
+        file.save(PlacedScenesFile(listOf(ScenePlace("alltime", "spawn"), ScenePlace("daily", "event_world"))))
+        val worlds = mutableMapOf("spawn" to world, "event_world" to world("event_world"))
+        val holograms = placed(file, worlds)
+        run { holograms.showAll() }
+        val before = holograms.shown.getValue("daily")
+        holograms.unloading("event_world")
+        assertFalse(before.isOpen)
+        assertEquals(setOf("alltime"), holograms.shown.keys)
+
+        val again = world("event_world").also { worlds["event_world"] = it }
+        holograms.loaded("event_world")
+        assertSame(again, standsIn(holograms.shown.getValue("daily")))
+        assertEquals(3, scenes.spawned.size)
+        assertEquals(2, scenes.open.size)
+
+        holograms.close()
+        holograms.unloading("event_world")
+        holograms.loaded("event_world")
+        assertTrue(scenes.open.isEmpty())
+    }
+
+    private fun standsIn(scene: Scene): World? = (scene.anchor as Anchor.At).location.world
 
     @Test
     fun `refreshing redraws only the scenes whose chunk is loaded and updates a spec that changed`() {

@@ -35,6 +35,7 @@ registerServerSuite(
         "it-waits-for-its-chunk-to-load",
         "it-comes-back-after-its-chunk-unloads",
         "it-follows-across-a-far-teleport",
+        "placed-scenes-follow-a-world-that-loads-late-unloads-and-loads-again",
         "closing-the-scope-removes-everything",
     ),
 )

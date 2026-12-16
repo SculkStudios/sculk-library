@@ -13,8 +13,11 @@ import org.bukkit.event.player.PlayerInteractEntityEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.event.world.ChunkLoadEvent
+import org.bukkit.event.world.WorldLoadEvent
+import org.bukkit.event.world.WorldUnloadEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.plugin.Plugin
+import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
@@ -28,6 +31,7 @@ import studio.sculk.time.ClickLimiter
 import studio.sculk.time.SculkClock
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 import java.util.logging.Level
 import kotlin.time.Duration
@@ -68,6 +72,7 @@ internal class PaperScenes(
     // Kept from join and quit events rather than asked of the server, whose player maps are not
     // meant to be read from region and async threads.
     private val online = ConcurrentHashMap<UUID, Player>()
+    private val worldWatchers = CopyOnWriteArrayList<WorldWatcher>()
     private val listener = SceneListener()
     private val counter = AtomicLong()
 
@@ -138,6 +143,12 @@ internal class PaperScenes(
         }
     }
 
+    /** Tells [watcher] of every world loading and unloading until the handle closes. */
+    fun follow(watcher: WorldWatcher): SculkHandle {
+        worldWatchers += watcher
+        return SculkHandle { worldWatchers -= watcher }
+    }
+
     fun player(id: UUID): Player? = online[id]
 
     fun own(entity: UUID, scene: PaperScene) {
@@ -183,6 +194,16 @@ internal class PaperScenes(
         fun onChunkLoad(event: ChunkLoadEvent) {
             val chunk = ChunkKey(event.world.uid, event.chunk.x, event.chunk.z)
             waiting[chunk]?.forEach { it.chunkLoaded(chunk) }
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR)
+        fun onWorldLoad(event: WorldLoadEvent) {
+            worldWatchers.forEach { it.loaded(event.world.name) }
+        }
+
+        @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+        fun onWorldUnload(event: WorldUnloadEvent) {
+            worldWatchers.forEach { it.unloading(event.world.name) }
         }
 
         // Each half of a right click fires its own event, on the clicking player's thread.

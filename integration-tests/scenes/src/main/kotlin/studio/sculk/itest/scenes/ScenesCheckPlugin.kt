@@ -7,6 +7,8 @@ import org.bukkit.Bukkit
 import org.bukkit.Color
 import org.bukkit.Location
 import org.bukkit.Material
+import org.bukkit.World
+import org.bukkit.WorldCreator
 import org.bukkit.entity.Display
 import org.bukkit.entity.Interaction
 import org.bukkit.entity.Player
@@ -14,6 +16,7 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerJoinEvent
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.config.SculkConfig
 import studio.sculk.effect.track
 import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
@@ -27,10 +30,13 @@ import studio.sculk.paper.SculkPaperPlugin
 import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.placeholder.Refresh
 import studio.sculk.scene.Anchor
+import studio.sculk.scene.PlacedScenesFile
+import studio.sculk.scene.ScenePlace
 import studio.sculk.scene.Scenes
 import studio.sculk.scene.Transform
 import studio.sculk.scene.Vec3
 import studio.sculk.scene.Visibility
+import studio.sculk.scene.placed
 import studio.sculk.scene.scene
 import java.io.File
 import java.util.concurrent.CompletableFuture
@@ -340,6 +346,28 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
             (near(start, home) && near(arrived, away) && badge.isOpen) to "started at ${start.fields}, arrived at ${arrived.fields}"
         }
 
+        results.verdict("placed-scenes-follow-a-world-that-loads-late-unloads-and-loads-again") {
+            if (sculk.platform.kind.isRegionized) throw SkipScenario("Folia and Canvas cannot create or unload a world while they run")
+            dataFolder.mkdirs()
+            val file = SculkConfig.load(File(dataFolder, "placed.yml").toPath(), PlacedScenesFile.serializer()).getOrThrow()
+            file.save(PlacedScenesFile(listOf(ScenePlace("board", EVENT_WORLD, 8.5, 100.0, 8.5)))).getOrThrow()
+            val placed = scenes.placed(file, scope) { scene { text("board", "Placed") } }
+            val asked = CompletableFuture<Unit>()
+            scope.launch {
+                placed.showAll()
+                asked.complete(Unit)
+            }
+            asked.get(10, TimeUnit.SECONDS)
+            val before = placed.shown.size
+            val late = displaysIn(onGlobal(::eventWorld))
+            onGlobal { check(Bukkit.unloadWorld(EVENT_WORLD, false)) { "the server refused to unload $EVENT_WORLD" } }
+            val gone = waitFor(5_000) { placed.shown.isEmpty() }
+            val again = displaysIn(onGlobal(::eventWorld))
+            placed.close()
+            (before == 0 && late == 1 && gone && again == 1) to
+                "shown before the world $before, displays once it loaded $late, taken down on unload $gone, displays once it loaded again $again"
+        }
+
         results.verdict("closing-the-scope-removes-everything") {
             scope.close()
             badgeId?.let { id -> bot.awaitState("DISPLAYGONE", id) { true } }
@@ -367,6 +395,16 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
     private fun displaysNear(location: Location): Int =
         onRegion(location) { location.world.getNearbyEntitiesByType(Display::class.java, location, 32.0).size }
 
+    private fun eventWorld(): World = checkNotNull(WorldCreator(EVENT_WORLD).createWorld()).also { it.setChunkForceLoaded(0, 0, true) }
+
+    // Waits for the first display, then a second more, so one placed twice is counted twice.
+    private fun displaysIn(world: World): Int {
+        val count = { onGlobal { world.getEntitiesByClass(Display::class.java).size } }
+        waitFor(10_000) { count() > 0 }
+        Thread.sleep(1_000)
+        return count()
+    }
+
     private fun text(event: BotEvent): String? = values(event).firstOrNull { it.startsWith("text:") }?.removePrefix("text:")
 
     private fun values(event: BotEvent): List<String> = event.fields.drop(1).map { it.substringAfter('=') }
@@ -390,12 +428,20 @@ class ScenesCheckPlugin : SculkPaperPlugin(), Listener {
         return result.get(10, TimeUnit.SECONDS)
     }
 
+    private fun <T> onGlobal(action: () -> T): T {
+        val result = CompletableFuture<T>()
+        server.globalRegionScheduler.run(this) { runCatching(action).fold(result::complete, result::completeExceptionally) }
+        return result.get(60, TimeUnit.SECONDS)
+    }
+
     private fun <T> onRegion(location: Location, action: () -> T): T {
         val result = CompletableFuture<T>()
         Bukkit.getRegionScheduler().run(this, location) { result.complete(action()) }
         return result.get(10, TimeUnit.SECONDS)
     }
 }
+
+private const val EVENT_WORLD = "itest_event"
 
 /** The glowing bit of an entity's shared flags. */
 private const val GLOWING = 0x40
