@@ -112,7 +112,7 @@ internal class RowPlayerStore<T : Any, K : Any>(
         val where = checkNotNull(keyField) { "Counters need the key column." } eq key(playerId)
         repeat(ATTEMPTS) {
             // The first update locks the row, so the counters read next stay current until the upsert commits.
-            val written = database.transaction {
+            val written = database.transaction(SAVE_TRANSACTION) {
                 val exists = counters.all { counter ->
                     repository.update(where, counter.field plus counter.get(profile) - counter.get(base)).getOrThrow() > 0
                 }

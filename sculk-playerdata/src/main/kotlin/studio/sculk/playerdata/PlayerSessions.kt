@@ -5,8 +5,12 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.future.asCompletableFuture
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -26,6 +30,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
@@ -136,6 +141,8 @@ public class PlayerSessions<T : Any>(
     // A store counts the profiles it stores, so one given as a PlayerStore<T> is a CountingStore<T>.
     @Suppress("UNCHECKED_CAST")
     private val counting: CountingStore<T>? = (store as? CountingStore<T>)?.takeIf { it.counters.isNotEmpty() }
+
+    private val savesAtOnce: Int = savesAtOnce(settings, store)
 
     // Loads waiting for another server to let go of a profile, woken by its network message or a join here.
     private val released = ConcurrentHashMap<UUID, CompletableDeferred<Unit>>()
@@ -675,8 +682,14 @@ public class PlayerSessions<T : Any>(
         val result = try {
             write(entry, snapshot.value)
         } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
+            currentCoroutineContext().ensureActive()
+            // Not this save's caller but the store gave up, such as by a timeout of its own: that save failed.
+            SculkFailure.OperationFailed("save the '$name' profile of ${entry.id}", cancelled)
+        } catch (fatal: VirtualMachineError) {
+            throw fatal
+        } catch (failure: Throwable) {
+            // An Error too, such as a class missing from a jar replaced while the server ran: thrown on, it would
+            // stop the other players' saves and keep the leases.
             SculkFailure.OperationFailed("save the '$name' profile of ${entry.id}", failure)
         }
         when (result) {
@@ -752,27 +765,46 @@ public class PlayerSessions<T : Any>(
 
     private fun Unsaved.notSaved(kept: Boolean): ProfilesNotSaved? = reason?.let { ProfilesNotSaved(name, failed, it, kept) }
 
-    /** Saves every changed profile in turn. Reports a profile as lost once, the first time a save finds it taken over. */
+    /** What saving [id] gave, and whether its profile was [known] to be lost before. */
+    private class Outcome(val id: UUID, val known: Boolean, val result: SculkResult<Unit>)
+
+    /**
+     * Saves every changed profile, [savesAtOnce] players at a time, and returns once none of those saves runs any
+     * more. Reports a profile as lost once, the first time a save finds it taken over.
+     */
     private suspend fun saveChanged(): Unsaved {
+        val round = entries.values.toList()
+        // By position rather than by who finished first, so the same failures are always named in the same order.
+        val outcomes = arrayOfNulls<Outcome>(round.size)
+        val next = AtomicInteger()
+        coroutineScope {
+            repeat(minOf(savesAtOnce, round.size)) {
+                launch {
+                    while (true) {
+                        val index = next.getAndIncrement()
+                        val entry = round.getOrNull(index) ?: break
+                        if (entry.isDirty) outcomes[index] = Outcome(entry.id, entry.lost != null, save(entry))
+                    }
+                }
+            }
+        }
         val failed = mutableListOf<UUID>()
         var first: SculkFailure? = null
         val lost = mutableListOf<UUID>()
         var lostReason: SculkFailure? = null
         val found = mutableListOf<UUID>()
-        for (entry in entries.values.toList()) {
-            if (!entry.isDirty) continue
-            val known = entry.lost != null
-            when (val result = save(entry)) {
+        for (outcome in outcomes.filterNotNull()) {
+            when (val result = outcome.result) {
                 is SculkResult.Success -> Unit
 
                 is ProfileOwnedElsewhere -> {
-                    lost += entry.id
-                    if (!known) found += entry.id
+                    lost += outcome.id
+                    if (!outcome.known) found += outcome.id
                     if (lostReason == null) lostReason = result
                 }
 
                 is SculkFailure -> {
-                    failed += entry.id
+                    failed += outcome.id
                     if (first == null) first = result
                 }
             }
@@ -910,4 +942,15 @@ public class PlayerSessions<T : Any>(
         const val RENEWALS_PER_LEASE = 3
         const val ATTEMPTS = 3
     }
+}
+
+// The most profiles a round of saves writes at once unless the settings ask for more.
+private const val MAX_SAVES_AT_ONCE = 4
+
+/** How many players' profiles a round of saves into [store] writes at once, as [PlayerDataSettings.savesAtOnce] describes. */
+internal fun savesAtOnce(settings: PlayerDataSettings, store: PlayerStore<*>): Int {
+    val asked = settings.savesAtOnce
+    val connections = (store as? SqlBacked)?.database?.stats()?.connections ?: return asked ?: 1
+    // More saves than connections would only queue behind each other, and in front of a login's load.
+    return (asked ?: (connections / 2).coerceAtMost(MAX_SAVES_AT_ONCE)).coerceIn(1, maxOf(1, connections))
 }

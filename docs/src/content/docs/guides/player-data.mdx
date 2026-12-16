@@ -312,6 +312,12 @@ A save that fails is reported to the plugin's log as `ProfilesNotSaved`, once pe
 once per autosave, naming every player affected; the profiles stay in memory and are tried again. A
 failure while closing names the players whose changes were lost.
 
+An autosave, `saveAll` and closing write several players at once when the store has the connections for it: up to
+four, and at most half the pool, for a SQL store that knows its database. SQLite has one connection, so it writes
+one player after another, as do file stores and stores of your own. `savesAtOnce` in the settings sets the number
+yourself; a store of your own that may write different players side by side gains from it at a stop with many
+players online, where every save must fit in `closeTimeout`. One player's saves never overlap.
+
 ## Stores
 
 | Store | Keeps | Use it for |

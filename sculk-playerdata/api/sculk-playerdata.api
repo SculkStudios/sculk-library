@@ -37,6 +37,8 @@ public final class studio/sculk/playerdata/PlayerData$Companion {
 public final class studio/sculk/playerdata/PlayerDataSettings {
 	public static final field Companion Lstudio/sculk/playerdata/PlayerDataSettings$Companion;
 	public synthetic fun <init> (Ljava/lang/String;JLnet/kyori/adventure/text/Component;JJJLstudio/sculk/playerdata/PlayerHandoff;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;JLnet/kyori/adventure/text/Component;JJJLstudio/sculk/playerdata/PlayerHandoff;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;JLnet/kyori/adventure/text/Component;JJJLstudio/sculk/playerdata/PlayerHandoff;Ljava/lang/Integer;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/lang/String;JLnet/kyori/adventure/text/Component;JJJLstudio/sculk/playerdata/PlayerHandoff;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAutosaveEvery-UwyO8pc ()J
 	public final fun getCloseTimeout-UwyO8pc ()J
@@ -44,6 +46,7 @@ public final class studio/sculk/playerdata/PlayerDataSettings {
 	public final fun getKickMessage ()Lnet/kyori/adventure/text/Component;
 	public final fun getLoadTimeout-UwyO8pc ()J
 	public final fun getName ()Ljava/lang/String;
+	public final fun getSavesAtOnce ()Ljava/lang/Integer;
 	public final fun getUnloadAfter-UwyO8pc ()J
 	public fun toString ()Ljava/lang/String;
 }
