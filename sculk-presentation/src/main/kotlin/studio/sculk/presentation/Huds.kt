@@ -303,7 +303,8 @@ public class Huds internal constructor(
 
     /**
      * Shows [title] and [subtitle] as [title] above does, with [values] as placeholders in both, never
-     * parsed as markup: `huds.title(player, "<primary>Welcome", "<muted><address>", mapOf("address" to address))`.
+     * parsed as markup and winning over a registered one of the same name:
+     * `huds.title(player, "<primary>Welcome", "<muted><address>", mapOf("address" to address))`.
      */
     @SculkExperimental
     public fun title(player: Player, title: String, subtitle: String, values: Map<String, Any?>, times: Title.Times = Title.DEFAULT_TIMES) {
@@ -312,7 +313,7 @@ public class Huds internal constructor(
 
     private fun showTitle(player: Player, title: String, subtitle: String, values: TagResolver, times: Title.Times) {
         val show = {
-            val resolver = TagResolver.resolver(values, placeholders?.resolver(player) ?: TagResolver.empty())
+            val resolver = placeholders.beneath(values, player)
             player.showTitle(Title.title(text.render(title, resolver), text.render(subtitle, resolver), times))
         }
         tasks.onEntity(player, action = show)
@@ -373,3 +374,7 @@ private const val DEFAULT_RECHECK_TICKS = 100
 // checks that each runs on the global tick.
 internal val REGIONIZED: Boolean by lazy { PaperProbes.classExists("io.papermc.paper.threadedregions.RegionizedServer") }
 internal val SCOREBOARDS: Boolean by lazy { !REGIONIZED || PaperProbes.classExists("io.canvasmc.canvas.region.RegionTickData") }
+
+/** This registry's placeholders for [player] with a message's own [values] over them: the last resolver that has a tag answers it. */
+internal fun PlaceholderRegistry?.beneath(values: TagResolver, player: Player): TagResolver =
+    if (this == null) values else TagResolver.resolver(resolver(player), values)

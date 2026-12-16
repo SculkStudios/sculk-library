@@ -3,6 +3,7 @@
 package studio.sculk.presentation
 
 import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText
 import org.bukkit.Server
 import org.bukkit.World
 import org.bukkit.entity.Player
@@ -21,6 +22,7 @@ import studio.sculk.execution.SculkScope
 import studio.sculk.getOrThrow
 import studio.sculk.paper.OwnerTasks
 import studio.sculk.paper.PlayerArrivals
+import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.testkit.FakeExecutor
 import studio.sculk.testkit.RecordingLog
 import studio.sculk.text.Text
@@ -103,6 +105,18 @@ class HudsTest {
         assertSame(arena, huds.hud(alex)?.layout)
         scope.close()
         assertEquals(0, events.handlers().size)
+    }
+
+    @Test
+    fun `a message's own value wins over a registered placeholder of the same name`() {
+        val registry = PlaceholderRegistry(SculkScope.root("placeholders", executor) { throw it })
+        registry.global("shop:site") { "Shared" }
+        registry.global("shop:other") { "Registered" }
+        val text = Text.DEFAULT
+        val own = text.placeholders(mapOf("shop_site" to "Local"))
+        val resolver = registry.beneath(own, alex)
+        assertEquals("Local Registered", plainText().serialize(text.render("<shop_site> <shop_other>", resolver)))
+        assertEquals("Local", plainText().serialize(text.render("<shop_site>", null.beneath(own, alex))))
     }
 
     private fun world(): World {
