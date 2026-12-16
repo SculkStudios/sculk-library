@@ -74,9 +74,10 @@ public class FakeRegions(override val scope: SculkScope, override val index: Reg
      */
     public fun move(player: Player, world: WorldKey, x: Double, y: Double, z: Double, cause: CrossingCause = CrossingCause.MOVE): Boolean {
         require(cause != CrossingCause.QUIT) { "Use quit to make a player leave the server." }
-        if (!tracker.update(player, world, x, y, z, cause)) return false
-        positions[player.uniqueId] = Position(player, world, x, y, z)
-        return true
+        return tracker.update(player, world, x, y, z, cause) {
+            // Index changes inside observers must see the position that actually committed.
+            positions[player.uniqueId] = Position(player, world, x, y, z)
+        }
     }
 
     /** [player] leaving the server, and so every region they were in. */

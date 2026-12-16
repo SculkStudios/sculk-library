@@ -87,6 +87,36 @@ class CrossingTest {
     }
 
     @Test
+    fun `a nested teleport stays the current position when a later index change reexamines the player`() {
+        regions.join(daisy, OVERWORLD, 50.0, 64.0, 0.0)
+        regions.events.listen<RegionEntered> {
+            if (it.cause == CrossingCause.MOVE) regions.move(daisy, OVERWORLD, 100.0, 64.0, 0.0, CrossingCause.TELEPORT)
+        }
+        regions.move(daisy, OVERWORLD, 5.0, 64.0, 0.0)
+        assertTrue(regions.regions(daisy).isEmpty())
+        regions.index.put(Region("shop", Sphere(OVERWORLD, 100, 64, 0, 2.0)))
+        assertEquals(listOf("shop"), regions.regions(daisy).names)
+    }
+
+    @Test
+    fun `an index edit by an observer reexamines the player at the committed destination`() {
+        regions.join(daisy, OVERWORLD, 50.0, 64.0, 0.0)
+        regions.events.observe<RegionEntered> { if (it.region == spawn) regions.index.put(spawn.copy(name = "shop")) }
+        assertTrue(regions.move(daisy, OVERWORLD, 5.0, 64.0, 0.0))
+        assertEquals(listOf("RegionEntered spawn MOVE", "RegionEntered shop REGIONS_CHANGED"), seen)
+        assertEquals(listOf("shop", "spawn"), regions.regions(daisy).names)
+    }
+
+    @Test
+    fun `an entry listener that changes the destination causes only the new entry to be decided too`() {
+        regions.join(daisy, OVERWORLD, 50.0, 64.0, 0.0)
+        regions.events.listen<RegionEntered> { if (it.region == spawn) regions.index.put(spawn.copy(name = "shop")) }
+        assertTrue(regions.move(daisy, OVERWORLD, 5.0, 64.0, 0.0))
+        assertEquals(listOf("RegionEntered spawn MOVE", "RegionEntered shop MOVE"), seen)
+        assertEquals(listOf("shop", "spawn"), regions.regions(daisy).names)
+    }
+
+    @Test
     fun `a refused exit keeps the player inside`() {
         regions.join(daisy, OVERWORLD, 5.0, 64.0, 5.0)
         regions.events.listen<RegionLeft> { it.isCancelled = true }

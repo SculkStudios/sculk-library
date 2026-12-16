@@ -152,11 +152,47 @@ class MoveListenerTest {
     }
 
     @Test
+    fun `a walk cancelled at highest can be reinstated and refused by the entry handler`() {
+        events.listen<RegionEntered> { it.isCancelled = true }
+        val event = PlayerMoveEvent(daisy, at(50.0), at(5.0))
+        event.isCancelled = true
+        listener.onMove(event)
+        assertTrue(asked.isEmpty())
+        event.isCancelled = false
+        listener.onMoved(event)
+        assertTrue(event.isCancelled)
+        assertEquals(listOf("in claim"), asked)
+        assertTrue(happened.isEmpty())
+        assertTrue(here().isEmpty())
+    }
+
+    @Test
+    fun `a reinstated walk cannot overwrite a teleport that happened while it was cancelled`() {
+        val event = PlayerMoveEvent(daisy, at(50.0), at(5.0))
+        event.isCancelled = true
+        listener.onMove(event)
+        teleport(50.0, 105.0)
+        event.isCancelled = false
+        listener.onMoved(event)
+        assertEquals(listOf("in vault"), asked)
+        assertEquals(asked, happened)
+        assertEquals(listOf("vault"), here())
+    }
+
+    @Test
     fun `a teleport committed inside a walk handler supersedes the walk`() {
         events.listen<RegionEntered> { if (it.cause == CrossingCause.MOVE) teleport(50.0, 105.0) }
         move(50.0, 5.0)
         assertEquals(listOf("in vault"), happened)
         assertEquals(listOf("vault"), here())
+    }
+
+    @Test
+    fun `an outer teleport keeps its entry decision when a nested teleport adds an exit`() {
+        teleport(50.0, 5.0) { teleport(50.0, 105.0) }
+        assertEquals(listOf("in claim", "in vault", "out vault"), asked)
+        assertEquals(listOf("in vault", "out vault", "in claim"), happened)
+        assertEquals(listOf("claim"), here())
     }
 
     @Test
@@ -167,12 +203,79 @@ class MoveListenerTest {
     }
 
     @Test
+    fun `an entry added at the destination alone is decided before it is observed even with an empty source`() {
+        index.clear()
+        val calls = mutableListOf<String>()
+        events.listen<RegionCrossing> { calls += "listen ${it.describe()}" }
+        events.observe<RegionCrossing> { calls += "observe ${it.describe()}" }
+        move(50.0, 5.0) {
+            index.put(Region("gate", Cuboid.between(OVERWORLD, 0, 0, 0, 9, 100, 9)))
+            tracker.update(daisy, OVERWORLD, 50.0, 64.0, 5.0, CrossingCause.REGIONS_CHANGED)
+        }
+        assertEquals(listOf("gate"), here())
+        assertEquals(listOf("listen in gate", "observe in gate"), calls)
+    }
+
+    @Test
+    fun `a removed destination is never observed even before the source is reexamined`() {
+        move(50.0, 5.0) { index.remove("claim") }
+        assertEquals(listOf("in claim"), asked)
+        assertTrue(happened.isEmpty())
+        assertTrue(here().isEmpty())
+    }
+
+    @Test
+    fun `an added destination is decided once without repeating the exit or the original entry`() {
+        index.put(Region("start", Cuboid.between(OVERWORLD, 45, 0, 0, 55, 100, 9)))
+        tracker.update(daisy, OVERWORLD, 50.0, 64.0, 5.0, CrossingCause.REGIONS_CHANGED)
+        asked.clear()
+        happened.clear()
+        move(50.0, 5.0) {
+            index.put(Region("gate", Cuboid.between(OVERWORLD, 0, 0, 0, 9, 100, 9)))
+            tracker.update(daisy, OVERWORLD, 50.0, 64.0, 5.0, CrossingCause.REGIONS_CHANGED)
+        }
+        assertEquals(listOf("out start", "in claim", "in gate"), asked)
+        assertEquals(asked, happened)
+        assertEquals(listOf("claim", "gate"), here())
+    }
+
+    @Test
+    fun `a replacement destination with different rules gets its own decision`() {
+        events.listen<RegionEntered> { if (it.region.priority == 1) it.isCancelled = true }
+        val event = move(50.0, 5.0) { index.put(requireNotNull(index.find("claim")).copy(priority = 1)) }
+        assertTrue(event.isCancelled)
+        assertEquals(listOf("in claim", "in claim"), asked)
+        assertTrue(happened.isEmpty())
+        assertTrue(here().isEmpty())
+    }
+
+    @Test
+    fun `a new entry may refuse the whole move at settlement`() {
+        events.listen<RegionEntered> { if (it.region.name == "gate") it.isCancelled = true }
+        val event = move(50.0, 5.0) { index.put(Region("gate", Cuboid.between(OVERWORLD, 0, 0, 0, 9, 100, 9))) }
+        assertTrue(event.isCancelled)
+        assertEquals(listOf("in claim", "in gate"), asked)
+        assertTrue(happened.isEmpty())
+        assertTrue(here().isEmpty())
+    }
+
+    @Test
+    fun `settling a changed index checks changes made by the new listener too`() {
+        events.listen<RegionEntered> { if (it.region.name == "gate") index.remove("claim") }
+        move(50.0, 5.0) { index.put(Region("gate", Cuboid.between(OVERWORLD, 0, 0, 0, 9, 100, 9))) }
+        assertEquals(listOf("in claim", "in gate"), asked)
+        assertEquals(listOf("in gate"), happened)
+        assertEquals(listOf("gate"), here())
+    }
+
+    @Test
     fun `a region changed while a move is decided does not lose the move`() {
         move(50.0, 5.0) {
             index.put(Region("field", Cuboid.between(OVERWORLD, 0, 0, 0, 60, 100, 9)))
             tracker.update(daisy, OVERWORLD, 50.0, 64.0, 5.0, CrossingCause.REGIONS_CHANGED)
         }
         assertEquals(setOf("claim", "field"), here().toSet())
+        assertEquals(listOf("in claim", "in field"), asked)
         assertEquals(listOf("in field", "in claim"), happened)
     }
 
