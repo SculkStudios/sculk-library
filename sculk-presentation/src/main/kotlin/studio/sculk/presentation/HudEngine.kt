@@ -1,4 +1,4 @@
-@file:OptIn(SculkExperimental::class)
+@file:OptIn(SculkExperimental::class, SculkInternal::class)
 
 package studio.sculk.presentation
 
@@ -7,6 +7,7 @@ import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.Style
 import org.bukkit.entity.Player
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import java.util.UUID
 
 /** What a surface rendered to; equal values mean nothing needs sending. */
@@ -38,7 +39,10 @@ internal interface HudSink {
 
     fun tabList(shown: Shown.TabList?)
 
-    /** Shows or, with null, removes the sidebar; false when another plugin's board holds the player and Sculk yields. */
+    /**
+     * Shows or, with null, removes the sidebar; false when another plugin's board holds the player and Sculk yields, or
+     * when some of it did not reach them.
+     */
     fun sidebar(shown: Shown.Sidebar?): Boolean
 
     /**
@@ -54,10 +58,10 @@ internal interface HudSink {
     fun belowName(shown: Shown.BelowName?, perViewer: PerViewer<Component>? = null): Boolean
 
     /** Gives [viewer] alone their own text around a nametag already shown; false as for [nametag], which then removed it. */
-    fun nametagFor(viewer: UUID, text: NametagText): Boolean = true
+    fun nametagFor(viewer: BoardViewer, text: NametagText): Boolean = true
 
     /** Gives [viewer] alone their own text of a below-name line already shown; false as for [belowName], which then removed it. */
-    fun belowNameFor(viewer: UUID, text: Component): Boolean = true
+    fun belowNameFor(viewer: BoardViewer, text: Component): Boolean = true
 
     /** Lets go of whatever the HUD still holds once it closed or the player left. */
     fun release() {}
@@ -71,7 +75,8 @@ internal typealias ViewerRender = (viewer: UUID, template: String) -> Rendered?
 
 /**
  * One player's HUD as a render graph: each surface remembers what it last sent and the
- * placeholder tags it used, and [wake] renders only what is dirty, due or newly shown or hidden.
+ * placeholder tags it used, and [wake] renders only what is dirty, due or newly shown or hidden. A render for
+ * one viewer that fails is told to [failed], and leaves them the text for everyone until the surface draws again.
  * Not thread-safe: the driver calls it on the player's thread only.
  */
 internal class HudEngine(
@@ -80,6 +85,7 @@ internal class HudEngine(
     private val render: (String) -> Rendered,
     private val sink: HudSink,
     private val renderFor: ViewerRender = { _, _ -> null },
+    private val failed: (Exception) -> Unit = { throw it },
     private val sections: () -> List<SidebarSection> = { emptyList() },
 ) {
     private inner class State(val surface: Surface) {
@@ -130,10 +136,9 @@ internal class HudEngine(
     /**
      * Renders the names this HUD shows for each of [viewers] alone, who appeared after they were drawn. A name that
      * is about to draw again includes them there. True when another plugin has taken a name over, so that the driver
-     * wakes this engine, which then tries that name again as after any draw that yielded. A viewer whose render fails
-     * keeps the text for everyone until the name draws again; [failed] is told, and the others get theirs.
+     * wakes this engine, which then tries that name again as after any draw that yielded.
      */
-    fun appeared(viewers: Collection<UUID>, failed: (Exception) -> Unit): Boolean {
+    fun appeared(viewers: Collection<BoardViewer>): Boolean {
         var taken = false
         for (state in states) {
             if (!state.relational || state.dirty || state.sent == null) continue
@@ -156,11 +161,11 @@ internal class HudEngine(
     }
 
     /** Draws the name [surface] for [viewer] alone, if they are still online; false when another plugin has taken it over. */
-    private fun drawFor(viewer: UUID, surface: Surface, used: MutableSet<String>): Boolean = when (surface) {
-        is Surface.Nametag -> renderEach(viewer, listOf(surface.prefix, surface.suffix), used)
+    private fun drawFor(viewer: BoardViewer, surface: Surface, used: MutableSet<String>): Boolean = when (surface) {
+        is Surface.Nametag -> renderEach(viewer.id, listOf(surface.prefix, surface.suffix), used)
             ?.let { sink.nametagFor(viewer, NametagText(it[0], it[1])) }
 
-        is Surface.BelowName -> renderEach(viewer, listOf(surface.text), used)?.let { sink.belowNameFor(viewer, it[0]) }
+        is Surface.BelowName -> renderEach(viewer.id, listOf(surface.text), used)?.let { sink.belowNameFor(viewer, it[0]) }
 
         else -> null
     } ?: true
@@ -269,7 +274,7 @@ internal class HudEngine(
 
                 is Shown.TabList -> sink.tabList(shown)
 
-                // Another plugin holds the board, team or slot: stay dirty and try again later.
+                // Another plugin holds the board, team or slot, or not all of it arrived: stay dirty and try again later.
                 is Shown.Sidebar -> if (!sink.sidebar(shown)) return yielded(state)
 
                 is Shown.Nametag -> {
@@ -293,6 +298,10 @@ internal class HudEngine(
             state.yielded = false
             state.sent = shown
             state.lastSend = now
+        } catch (failure: Exception) {
+            // Some of it may have arrived, so what was sent before is no longer what the player has.
+            state.yielded = true
+            throw failure
         } finally {
             val used = if (viewerTags.isEmpty()) tags else tags + viewerTags
             if (used != state.tags) index(state, used)
@@ -317,8 +326,14 @@ internal class HudEngine(
         override fun forViewer(viewer: UUID): T? {
             if (relational == false) return null
             val tags = HashSet<String>()
-            val rendered = renderEach(viewer, templates, tags) ?: return null
-            used += tags
+            val rendered = try {
+                renderEach(viewer, templates, tags) ?: return null
+            } catch (failure: Exception) {
+                failed(failure)
+                return null
+            } finally {
+                used += tags
+            }
             if (relational == null) relational = !shared.containsAll(tags)
             return if (relational == true) build(rendered) else null
         }

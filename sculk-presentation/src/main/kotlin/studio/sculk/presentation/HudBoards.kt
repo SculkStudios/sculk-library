@@ -43,7 +43,7 @@ public fun interface PerViewer<T : Any> {
 
 /**
  * The scoreboard surfaces of one player's HUD. Called on that player's thread. A show that answers
- * false has yielded to another plugin, and the HUD tries it again a second later.
+ * false has yielded to another plugin, or did not reach the player in full, and the HUD tries it again a second later.
  */
 @SculkExperimental
 public interface HudBoard {

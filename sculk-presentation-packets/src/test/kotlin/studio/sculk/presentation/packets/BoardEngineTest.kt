@@ -1,3 +1,5 @@
+@file:OptIn(SculkInternal::class)
+
 package studio.sculk.presentation.packets
 
 import net.kyori.adventure.text.Component
@@ -11,6 +13,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.execution.WorldKey
 import studio.sculk.packet.ClientboundPacket
 import studio.sculk.packet.DisplayObjective
@@ -21,6 +24,7 @@ import studio.sculk.packet.ScoreboardObjective
 import studio.sculk.packet.ScoreboardScore
 import studio.sculk.packet.ScoreboardSlot
 import studio.sculk.packet.ScoreboardTeam
+import studio.sculk.presentation.BoardViewer
 import studio.sculk.presentation.NametagText
 import studio.sculk.presentation.PerViewer
 import studio.sculk.presentation.SidebarRow
@@ -159,7 +163,7 @@ class BoardEngineTest {
     @Test
     fun `a per-viewer nametag gives each client its own text and a late viewer asks the HUD to render for them`() {
         val relation = mutableMapOf(steve.id to "ally", alex.id to "enemy")
-        val asked = mutableListOf<UUID>()
+        val asked = mutableListOf<BoardViewer>()
         val board = engine.open(steve.id, "Steve") { asked += it }
         val perViewer = PerViewer { viewer -> relation[viewer]?.let { NametagText(text("[$it] "), text("")) } }
         board.nametag(NametagText(text("[?] "), text("")), perViewer)
@@ -176,39 +180,115 @@ class BoardEngineTest {
         packets.join(late, world)
         engine.joined(late.id)
         assertEquals("[?] ", plain((received(late.id).single() as ScoreboardTeam).prefix))
-        assertEquals(listOf(late.id), asked)
+        assertEquals(listOf(late.id), asked.map { it.id })
         received(steve.id)
         received(alex.id)
-        board.nametagFor(late.id, NametagText(text("[enemy] "), text("")))
-        board.nametagFor(late.id, NametagText(text("[enemy] "), text("")))
+        repeat(2) { board.nametagFor(asked.single(), NametagText(text("[enemy] "), text(""))) }
         assertEquals(listOf(ScoreboardTeam("skabc123t1", ScoreboardTeam.Action.UPDATE, text("[enemy] "), text(""))), received(late.id))
         assertTrue(received(steve.id).isEmpty() && received(alex.id).isEmpty(), "nobody else is sent anything")
 
         engine.left(late.id)
-        board.nametagFor(late.id, NametagText(text("[ally] "), text("")))
+        board.nametagFor(asked.single(), NametagText(text("[ally] "), text("")))
         assertTrue(received(late.id).isEmpty(), "the viewer has left")
     }
 
     @Test
     fun `a late viewer's own below-name line changes only theirs, and nothing once the line hides`() {
-        val asked = mutableListOf<UUID>()
+        val asked = mutableListOf<BoardViewer>()
         val board = engine.open(steve.id, "Steve") { asked += it }
         board.belowName(text("?")) { viewer -> text(if (viewer == alex.id) "enemy" else "ally") }
         val late = FakeEntity("Player Late")
         packets.join(late, world)
         engine.joined(late.id)
-        assertEquals(listOf(late.id), asked)
+        assertEquals(listOf(late.id), asked.map { it.id })
         listOf(steve, alex, late).forEach { received(it.id) }
 
-        board.belowNameFor(late.id, text("enemy"))
+        board.belowNameFor(asked.single(), text("enemy"))
         val score = received(late.id).single() as ScoreboardScore
         assertEquals(ScoreFormat.Fixed(text("enemy")), score.format)
         assertTrue(received(steve.id).isEmpty() && received(alex.id).isEmpty())
 
         board.hideBelowName()
         received(late.id)
-        board.belowNameFor(late.id, text("ally"))
+        board.belowNameFor(asked.single(), text("ally"))
         assertTrue(received(late.id).isEmpty())
+    }
+
+    @Test
+    fun `text rendered for a viewer who has come back since is not theirs any more`() {
+        val asked = mutableListOf<BoardViewer>()
+        val board = engine.open(steve.id, "Steve") { asked += it }
+        board.nametag(NametagText(text("?"), text(""))) { NametagText(text("ally"), text("")) }
+        board.belowName(text("?")) { text("ally") }
+        repeat(2) {
+            engine.left(alex.id)
+            engine.joined(alex.id)
+        }
+        received(alex.id)
+        val (old, new) = asked.distinct()
+        board.nametagFor(old, NametagText(text("old"), text("")))
+        board.belowNameFor(old, text("old"))
+        assertTrue(received(alex.id).isEmpty())
+        board.nametagFor(new, NametagText(text("new"), text("")))
+        board.belowNameFor(new, text("new"))
+        assertEquals(2, received(alex.id).size)
+    }
+
+    @Test
+    fun `a line that stayed shown while the server had its slot is seen again once another line is drawn there`() {
+        val steves = engine.open(steve.id, "Steve")
+        val alexs = engine.open(alex.id, "Alex")
+        steves.belowName(text("10"))
+        alexs.belowName(text("3"))
+        server.belowNameTaken = true
+        assertFalse(steves.belowName(text("10")))
+        server.belowNameTaken = false
+        listOf(steve, alex).forEach { received(it.id) }
+        assertTrue(steves.belowName(text("10")))
+        val back = listOf(
+            DisplayObjective(ScoreboardSlot.BELOW_NAME, "skabc123b"),
+            ScoreboardScore("Steve", "skabc123b", 0, format = ScoreFormat.Fixed(text("10"))),
+        )
+        for (viewer in listOf(steve, alex)) assertEquals(back, received(viewer.id))
+    }
+
+    @Test
+    fun `a viewer who leaves while a name is sent to them holds nothing of it when they are back`() {
+        val engine = BoardEngine(unsteady, server, "abc123").also { it.joined(steve.id) }
+        val board = engine.open(steve.id, "Steve")
+        fun leaveAt(which: (ClientboundPacket) -> Boolean) {
+            unsteady.next = { packet ->
+                if (which(packet)) {
+                    unsteady.next = { null }
+                    engine.left(steve.id)
+                }
+                null
+            }
+        }
+        leaveAt { it is ScoreboardTeam }
+        board.nametag(NametagText(text("a"), text("")))
+        engine.joined(steve.id)
+        received(steve.id)
+        leaveAt { it is ScoreboardObjective }
+        board.belowName(text("c"))
+        leaveAt { it is ScoreboardObjective }
+        board.sidebar(text("Sculk"), rows("One"))
+        received(steve.id)
+
+        engine.joined(steve.id)
+        board.sidebar(text("Sculk"), rows("One"))
+        assertEquals(
+            listOf(
+                ScoreboardTeam("skabc123t1", ScoreboardTeam.Action.CREATE, text("a"), text(""), listOf("Steve")),
+                ScoreboardObjective("skabc123b", ScoreboardObjective.Action.CREATE),
+                DisplayObjective(ScoreboardSlot.BELOW_NAME, "skabc123b"),
+                ScoreboardScore("Steve", "skabc123b", 0, format = ScoreFormat.Fixed(text("c"))),
+                ScoreboardObjective("skabc123s", ScoreboardObjective.Action.CREATE, text("Sculk"), ScoreFormat.Blank),
+                DisplayObjective(ScoreboardSlot.SIDEBAR, "skabc123s"),
+                ScoreboardScore("skabc123s.0", "skabc123s", 1, text("One")),
+            ),
+            received(steve.id),
+        )
     }
 
     @Test
@@ -308,32 +388,67 @@ class BoardEngineTest {
         }
     }
 
-    @Test
-    fun `a sidebar of which a line could not be sent is sent whole by the next draw, and never created twice`() {
-        val board = boardOverUnsteady()
-        unsteady.failOnce()
-        board.sidebar(text("Sculk"), rows("One"))
-        assertTrue(received(steve.id).isEmpty(), "without its objective no line would show")
-        board.sidebar(text("Sculk"), rows("One", "Two"))
-        val created = ScoreboardObjective("skabc123s", ScoreboardObjective.Action.CREATE, text("Sculk"), ScoreFormat.Blank)
-        assertEquals(created, received(steve.id).first())
+    /** Draws with [part] failing once by its result, then by throwing: that draw says so, and the next sends [missing] of it alone. */
+    private fun redraw(part: ClientboundPacket, missing: (throwing: Boolean) -> List<ClientboundPacket>, before: List<SidebarRow>?) {
+        for (throwing in listOf(false, true)) {
+            val board = boardOverUnsteady()
+            before?.let { board.sidebar(text("Before"), it) }
+            received(steve.id)
+            unsteady.failOnce(throwing) { it == part }
+            val complete = runCatching { board.sidebar(text("Sculk"), rows("One", "Two")) }
+            assertEquals(if (throwing) null else false, complete.getOrNull(), "$part")
+            val sent = received(steve.id)
+            assertTrue(sent.none(missing(throwing)::contains), "$part")
+            assertTrue(board.sidebar(text("Sculk"), rows("One", "Two")))
+            assertEquals(missing(throwing), received(steve.id))
+            assertTrue(board.sidebar(text("Sculk"), rows("One", "Two")))
+            assertTrue(received(steve.id).isEmpty())
+            board.close()
+            received(steve.id)
+        }
+    }
 
-        unsteady.failOnce { it is ResetScore }
+    @Test
+    fun `whatever part of a sidebar could not be sent, its draw says so and the next one sends what is missing`() {
+        val first = listOf(
+            ScoreboardObjective("skabc123s", ScoreboardObjective.Action.CREATE, text("Sculk"), ScoreFormat.Blank),
+            DisplayObjective(ScoreboardSlot.SIDEBAR, "skabc123s"),
+            ScoreboardScore("skabc123s.0", "skabc123s", 2, text("One")),
+            ScoreboardScore("skabc123s.1", "skabc123s", 1, text("Two")),
+        )
+        // Nothing follows an objective that is not there, or a packet that threw.
+        first.forEachIndexed { at, part -> redraw(part, { if (it || at == 0) first.drop(at) else listOf(part) }, before = null) }
+
+        val change = listOf(
+            ScoreboardObjective("skabc123s", ScoreboardObjective.Action.UPDATE, text("Sculk"), ScoreFormat.Blank),
+            ScoreboardScore("skabc123s.0", "skabc123s", 2, text("One")),
+            ScoreboardScore("skabc123s.1", "skabc123s", 1, text("Two")),
+            ResetScore("skabc123s.2", "skabc123s"),
+        )
+        change.forEachIndexed { at, part ->
+            redraw(part, { if (it) change.drop(at) else listOf(part) }, before = rows("One", "Two", "Three"))
+        }
+    }
+
+    @Test
+    fun `an objective whose removal could not be sent is not created again`() {
+        val board = boardOverUnsteady()
         board.sidebar(text("Sculk"), rows("One"))
+        board.belowName(text("c"))
+        for (hide in listOf(board::hideSidebar, board::hideBelowName)) {
+            unsteady.failOnce { (it as? ScoreboardObjective)?.action == ScoreboardObjective.Action.REMOVE }
+            hide()
+        }
         received(steve.id)
-        board.sidebar(text("Sculk"), rows("One"))
-        val again = received(steve.id)
+        board.sidebar(text("Sculk"), rows("Two"))
+        board.belowName(text("d"))
         assertEquals(
             listOf(
-                ScoreboardObjective("skabc123s", ScoreboardObjective.Action.UPDATE, text("Sculk"), ScoreFormat.Blank),
-                DisplayObjective(ScoreboardSlot.SIDEBAR, "skabc123s"),
-                ScoreboardScore("skabc123s.0", "skabc123s", 1, text("One")),
-                ResetScore("skabc123s.1", "skabc123s"),
+                ScoreboardScore("skabc123s.0", "skabc123s", 1, text("Two")),
+                ScoreboardScore("Steve", "skabc123b", 0, format = ScoreFormat.Fixed(text("d"))),
             ),
-            again.take(4),
+            received(steve.id),
         )
-        board.sidebar(text("Sculk"), rows("One"))
-        assertTrue(received(steve.id).isEmpty())
     }
 
     /** Draws a name during whose second render Steve reconnects, now with [relation] or with none. */
@@ -377,14 +492,17 @@ class BoardEngineTest {
         board.belowName(text("c"))
         listOf(steve, alex).forEach { received(it.id) }
 
+        val viewer = object : BoardViewer {
+            override val id = alex.id
+        }
         server.teams += "Steve"
-        assertFalse(board.nametagFor(alex.id, NametagText(text("own"), text("b"))))
+        assertFalse(board.nametagFor(viewer, NametagText(text("own"), text("b"))))
         val gone = ScoreboardTeam("skabc123t1", ScoreboardTeam.Action.REMOVE)
         assertEquals(listOf(gone), received(alex.id))
         assertEquals(listOf(gone), received(steve.id))
 
         server.belowNameTaken = true
-        assertFalse(board.belowNameFor(alex.id, text("own")))
+        assertFalse(board.belowNameFor(viewer, text("own")))
         val cleared = listOf(ResetScore("Steve", "skabc123b"), ScoreboardObjective("skabc123b", ScoreboardObjective.Action.REMOVE))
         assertEquals(cleared, received(alex.id))
         assertEquals(cleared, received(steve.id))

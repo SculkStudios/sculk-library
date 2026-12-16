@@ -19,6 +19,7 @@ import studio.sculk.annotation.SculkInternal
 import studio.sculk.packet.Packets
 import studio.sculk.packet.packets
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.presentation.BoardViewer
 import studio.sculk.presentation.HudBoard
 import studio.sculk.presentation.HudBoards
 import studio.sculk.presentation.ViewerBoard
@@ -74,7 +75,8 @@ public class PacketBoards private constructor(packets: Packets, scope: ResourceS
     override fun attach(player: Player, redraw: () -> Unit): HudBoard = attach(player.uniqueId, player.name, redraw)
 
     @SculkInternal
-    override fun open(player: Player, appeared: (viewer: UUID) -> Unit): ViewerBoard = engine.open(player.uniqueId, player.name, appeared)
+    override fun open(player: Player, appeared: (viewer: BoardViewer) -> Unit): ViewerBoard =
+        engine.open(player.uniqueId, player.name, appeared)
 
     /** The drawing for the player [viewer] named [entry], as [open] makes it for a HUD. */
     public fun attach(viewer: UUID, entry: String, redraw: () -> Unit = {}): HudBoard = engine.open(viewer, entry) { redraw() }

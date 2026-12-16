@@ -172,6 +172,33 @@ class HudJoinTest {
     }
 
     @Test
+    fun `a render that fails for one player who joins as a name draws for everyone keeps nobody else's text from them`() {
+        warm(1, boards)
+        val joined = List(3) { arrive() }
+        failing = joined.first()
+        boards.ownInDraw.clear()
+        placeholders.registered.single { it.key.tag == "team_color" }.invalidate()
+        executor.tick(3)
+        assertEquals(online.keys - joined.first(), boards.ownInDraw.toSet())
+        assertEquals(1, log.errors.size)
+    }
+
+    @Test
+    fun `a sidebar that did not arrive in full is drawn again a second later, or at once by a refresh`() {
+        boards.sidebarArrives = false
+        val huds = warm(1, boards)
+        boards.sidebars = 0
+        executor.tick(25)
+        assertEquals(1, boards.sidebars)
+        boards.sidebarArrives = true
+        huds.hud(online.values.single())?.refresh()
+        executor.tick(3)
+        assertEquals(2, boards.sidebars)
+        executor.tick(45)
+        assertEquals(2, boards.sidebars, "and then it is left alone")
+    }
+
+    @Test
     fun `boards that know no single viewer still get the whole redraw they ask for`() {
         warm(30, object : HudBoards by boards {})
         arrive()
@@ -183,38 +210,49 @@ class HudJoinTest {
     /** Boards that draw nothing, but ask for text as packet boards do: for each viewer, and for one who joins later. */
     private class JoinBoards : ViewerBoards {
         private val viewers = mutableListOf<UUID>()
-        private val asking = mutableListOf<(UUID) -> Unit>()
+        private val asking = mutableListOf<(BoardViewer) -> Unit>()
         var taken = false
         var drawn = 0
+        var sidebarArrives = true
+        var sidebars = 0
+
+        /** Who was given their own text alone, and who in a draw for everyone. */
         val own = mutableListOf<UUID>()
+        val ownInDraw = mutableListOf<UUID>()
 
         fun join(viewer: UUID) {
             viewers += viewer
-            asking.toList().forEach { it(viewer) }
+            val client = object : BoardViewer {
+                override val id = viewer
+            }
+            asking.toList().forEach { it(client) }
         }
 
         override fun attach(player: Player, redraw: () -> Unit): HudBoard = open(player) { redraw() }
 
-        override fun open(player: Player, appeared: (viewer: UUID) -> Unit): ViewerBoard {
+        override fun open(player: Player, appeared: (viewer: BoardViewer) -> Unit): ViewerBoard {
             asking += appeared
             return object : ViewerBoard {
-                override fun sidebar(title: Component, rows: List<SidebarRow>, numberStyle: Style?): Boolean = true
+                override fun sidebar(title: Component, rows: List<SidebarRow>, numberStyle: Style?): Boolean {
+                    sidebars++
+                    return sidebarArrives
+                }
 
                 override fun nametag(text: NametagText, perViewer: PerViewer<NametagText>?): Boolean {
                     if (taken) return false
                     drawn++
-                    viewers.forEach { perViewer?.forViewer(it) }
+                    viewers.forEach { if (perViewer?.forViewer(it) != null) ownInDraw += it }
                     return true
                 }
 
                 override fun belowName(text: Component, perViewer: PerViewer<Component>?): Boolean = true
 
-                override fun nametagFor(viewer: UUID, text: NametagText): Boolean {
-                    own += viewer
+                override fun nametagFor(viewer: BoardViewer, text: NametagText): Boolean {
+                    own += viewer.id
                     return !taken
                 }
 
-                override fun belowNameFor(viewer: UUID, text: Component): Boolean = !taken
+                override fun belowNameFor(viewer: BoardViewer, text: Component): Boolean = !taken
 
                 override fun hideSidebar() = Unit
 

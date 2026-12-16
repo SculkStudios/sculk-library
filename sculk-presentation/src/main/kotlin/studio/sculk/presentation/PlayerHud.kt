@@ -35,13 +35,16 @@ public class PlayerHud internal constructor(
         } ?: native
     }
     private val renderer = HudRenderer(layout, text, ::now, ::watch)
-    private val engine = HudEngine(layout, player, ::render, sink, ::renderFor) { huds.liveSections }
+    private val engine = HudEngine(layout, player, ::render, sink, ::renderFor, ::failed) { huds.liveSections }
     private val start = TimeSource.Monotonic.markNow()
     private var pending: Long? = null
 
+    // The first render for one viewer that failed in this task; player thread only.
+    private var failure: Exception? = null
+
     // Tags changed and viewers who appeared since the last hop to the player's thread, and whether that hop is scheduled.
     private val signalled = ConcurrentHashMap.newKeySet<String>()
-    private val newcomers = ConcurrentHashMap.newKeySet<UUID>()
+    private val newcomers = ConcurrentHashMap.newKeySet<BoardViewer>()
     private val signalling = AtomicBoolean()
 
     // Every tag a render of this HUD has asked for, so a change to any other costs no task. Written on
@@ -93,7 +96,7 @@ public class PlayerHud internal constructor(
     }
 
     // A board found that viewer needs their own text of this player's name.
-    private fun appeared(viewer: UUID) {
+    private fun appeared(viewer: BoardViewer) {
         if (!isOpen) return
         newcomers += viewer
         hop()
@@ -116,14 +119,20 @@ public class PlayerHud internal constructor(
             tags.remove()
         }
         // Before the marked surfaces draw: the engine leaves a name that is about to draw for everyone to that draw.
-        var failure: Exception? = null
-        try {
-            if (newcomers.isNotEmpty() && engine.appeared(newcomers.filter(newcomers::remove)) { failure = failure ?: it }) marked = true
-        } finally {
-            if (marked) run(now())
-        }
-        // To the owner's task, which logs it.
-        failure?.let { throw it }
+        if (newcomers.isNotEmpty() && engine.appeared(newcomers.filter(newcomers::remove))) marked = true
+        if (marked) run(now())
+        raise()
+    }
+
+    private fun failed(render: Exception) {
+        if (failure == null) failure = render
+    }
+
+    /** Ends a task once all its work is done: what failed goes to the owner's task, which logs it. */
+    private fun raise() {
+        val first = failure ?: return
+        failure = null
+        throw first
     }
 
     // The player has gone: nothing can be sent and the server drops their bars, but their board stays
@@ -162,6 +171,7 @@ public class PlayerHud internal constructor(
         if (pending == tick) pending = null
         if (!isOpen) return
         engine.wake(now())?.let(::wakeAt)
+        raise()
     }
 
     // Game ticks since this HUD began, at the nominal rate: frames advance on schedule even when the server lags.
