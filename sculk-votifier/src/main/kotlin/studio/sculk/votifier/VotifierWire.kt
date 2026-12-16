@@ -68,6 +68,7 @@ internal object VotifierWire {
         Reason.TIMEOUT -> "The vote was not sent in time."
         Reason.MALFORMED -> "The message is not a valid vote."
         Reason.CONNECTION_CAP -> "Too many connections."
+        Reason.BAD_PROXY_HEADER -> "The connection did not begin with the PROXY header expected of it."
         Reason.PROTOCOL_DISABLED -> "This protocol is switched off on this server."
         Reason.REFUSED -> "The server refused the vote."
         Reason.HANDLER_TIMEOUT -> "The server could not record the vote in time."

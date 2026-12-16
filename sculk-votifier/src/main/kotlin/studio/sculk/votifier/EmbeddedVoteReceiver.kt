@@ -44,6 +44,7 @@ internal class EmbeddedVoteReceiver private constructor(
     private val settings: VoteReceiverSettings,
     private val server: ServerSocket,
     private val tokens: VotifierTokens,
+    private val proxies: TrustedProxies,
     private val uniqueIds: (String) -> UUID?,
     private val clock: SculkClock,
     private val onFailure: FailureReporter,
@@ -62,6 +63,9 @@ internal class EmbeddedVoteReceiver private constructor(
 
         object Silent : Outcome
     }
+
+    /** Where a connection came from: a proxy's own address until its header was read. */
+    private class Origin(val address: InetAddress, val proxied: Boolean)
 
     override val address: InetSocketAddress = server.localSocketAddress as InetSocketAddress
 
@@ -167,7 +171,9 @@ internal class EmbeddedVoteReceiver private constructor(
 
     private fun admit(socket: Socket) {
         val remote = socket.inetAddress
-        if (!rateLimit.tryAcquire(remote)) {
+        val proxied = remote in proxies
+        // Everyone behind a proxy shares its address, so those connections are counted once their header named their own.
+        if (!proxied && !rateLimit.tryAcquire(remote)) {
             closeQuietly(socket)
             turnAway(Reason.RATE_LIMITED, remote)
             return
@@ -181,12 +187,27 @@ internal class EmbeddedVoteReceiver private constructor(
         connections += socket
         // close() may have taken its snapshot of connections before this one was added.
         if (closed.get()) closeQuietly(socket)
-        Thread.ofVirtual().name("sculk-votifier-${address.port}-connection").start { serve(socket, remote) }
+        Thread.ofVirtual().name("sculk-votifier-${address.port}-connection").start { serve(socket, Origin(remote, proxied)) }
     }
 
-    private fun serve(socket: Socket, remote: InetAddress) {
+    private fun serve(socket: Socket, origin: Origin) {
+        val deadline = System.nanoTime() + limits.readTimeout.inWholeNanoseconds
+        var remote = origin.address
         val outcome = try {
-            converse(socket)
+            val header = if (origin.proxied) proxyHeader(socket, deadline) else null
+            if (header is ProxyProtocol.Header.From) remote = header.address ?: remote
+            when {
+                header is ProxyProtocol.Header.Nothing -> Outcome.Silent
+
+                header is ProxyProtocol.Header.Malformed -> Outcome.Rejected(Reason.BAD_PROXY_HEADER, null, null)
+
+                header != null && !rateLimit.tryAcquire(remote) -> {
+                    turnAway(Reason.RATE_LIMITED, remote)
+                    Outcome.Silent
+                }
+
+                else -> converse(socket, deadline)
+            }
         } finally {
             connections -= socket
             closeQuietly(socket)
@@ -201,8 +222,20 @@ internal class EmbeddedVoteReceiver private constructor(
         }
     }
 
-    private fun converse(socket: Socket): Outcome {
-        val deadline = System.nanoTime() + limits.readTimeout.inWholeNanoseconds
+    /**
+     * The header a proxy sends at once, before the greeting a list waits for; a proxy that sends none is cut off at
+     * [deadline]. Nothing when the connection broke.
+     */
+    private fun proxyHeader(socket: Socket, deadline: Long): ProxyProtocol.Header = try {
+        val input = socket.getInputStream()
+        ProxyProtocol.read { buffer, offset, length -> read(socket, input, buffer, offset, length, deadline) }
+    } catch (_: SocketTimeoutException) {
+        ProxyProtocol.Header.Malformed
+    } catch (_: IOException) {
+        ProxyProtocol.Header.Nothing
+    }
+
+    private fun converse(socket: Socket, deadline: Long): Outcome {
         var protocol: VotifierProtocol? = null
         return try {
             socket.tcpNoDelay = true
@@ -273,6 +306,7 @@ internal class EmbeddedVoteReceiver private constructor(
         ) {
             return Outcome.Rejected(Reason.MALFORMED, VotifierProtocol.V1, null)
         }
+        if (ProxyProtocol.startsIn(block)) return Outcome.Rejected(Reason.BAD_PROXY_HEADER, null, null)
         return when (val decoded = VotifierWire.decodeV1(block, keys.privateKey)) {
             is Decoded.Accepted -> Outcome.Voted(toVote(decoded))
             is Decoded.Refused -> Outcome.Rejected(decoded.reason, VotifierProtocol.V1, decoded.service)
@@ -443,6 +477,7 @@ internal class EmbeddedVoteReceiver private constructor(
                 )
             }
             val tokens = VotifierTokens.of(settings.tokens).getOrElse { return it }
+            val proxies = TrustedProxies.of(settings.proxies).getOrElse { return it }
             val host = try {
                 InetAddress.getByName(settings.host)
             } catch (_: UnknownHostException) {
@@ -461,7 +496,7 @@ internal class EmbeddedVoteReceiver private constructor(
                         "and give the lists the new one.",
                 )
             }
-            val receiver = EmbeddedVoteReceiver(scope, settings, server, tokens, uniqueIds, clock, onFailure)
+            val receiver = EmbeddedVoteReceiver(scope, settings, server, tokens, proxies, uniqueIds, clock, onFailure)
             try {
                 scope.resources.own(receiver)
             } catch (closedMeanwhile: IllegalStateException) {

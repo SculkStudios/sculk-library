@@ -99,14 +99,15 @@ public final class studio/sculk/votifier/VoteReceiverSettings {
 	public static final field DEFAULT_PORT I
 	public static final field DEFAULT_SERVICE Ljava/lang/String;
 	public fun <init> ()V
-	public fun <init> (ILjava/lang/String;Lstudio/sculk/votifier/VotifierKeys;Ljava/util/Map;ZZLstudio/sculk/votifier/VoteReceiverLimits;)V
-	public synthetic fun <init> (ILjava/lang/String;Lstudio/sculk/votifier/VotifierKeys;Ljava/util/Map;ZZLstudio/sculk/votifier/VoteReceiverLimits;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (ILjava/lang/String;Lstudio/sculk/votifier/VotifierKeys;Ljava/util/Map;ZZLstudio/sculk/votifier/VoteReceiverLimits;Ljava/util/Set;)V
+	public synthetic fun <init> (ILjava/lang/String;Lstudio/sculk/votifier/VotifierKeys;Ljava/util/Map;ZZLstudio/sculk/votifier/VoteReceiverLimits;Ljava/util/Set;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAcceptV1 ()Z
 	public final fun getAcceptV2 ()Z
 	public final fun getHost ()Ljava/lang/String;
 	public final fun getKeys ()Lstudio/sculk/votifier/VotifierKeys;
 	public final fun getLimits ()Lstudio/sculk/votifier/VoteReceiverLimits;
 	public final fun getPort ()I
+	public final fun getProxies ()Ljava/util/Set;
 	public final fun getTokens ()Ljava/util/Map;
 	public fun toString ()Ljava/lang/String;
 }
@@ -129,6 +130,7 @@ public final class studio/sculk/votifier/VoteRejection {
 
 public final class studio/sculk/votifier/VoteRejection$Reason : java/lang/Enum {
 	public static final field BAD_CHALLENGE Lstudio/sculk/votifier/VoteRejection$Reason;
+	public static final field BAD_PROXY_HEADER Lstudio/sculk/votifier/VoteRejection$Reason;
 	public static final field BAD_RSA_BLOCK Lstudio/sculk/votifier/VoteRejection$Reason;
 	public static final field BAD_SIGNATURE Lstudio/sculk/votifier/VoteRejection$Reason;
 	public static final field CONNECTION_CAP Lstudio/sculk/votifier/VoteRejection$Reason;

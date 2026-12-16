@@ -220,6 +220,26 @@ player connects, or on one backend, and hand the vote on with [networking](/guid
 several servers do receive the same vote, such as a receiver on every backend,
 [claim it once](/guides/networking/#claim-once-across-servers) before paying it.
 
+### Behind a proxy
+
+A proxy such as HAProxy or TCPShield hides the address a vote came from, unless it sends the PROXY
+protocol. Switch that on at the proxy and name its addresses or ranges in `proxies`:
+
+```kotlin
+VoteReceiverSettings(
+    keys = keys,
+    tokens = tokens,
+    proxies = setOf("203.0.113.7", "198.51.100.0/24"),
+)
+```
+
+A connection from one of them must begin with a version 1 or 2 header. The limits then count the address
+it names, and rejections show it. A header from any other address is never believed, and votes that
+arrive without the proxy work as before. Name only the proxy's own addresses, and keep others
+off the port with the firewall: whoever can connect from a trusted address decides which address the
+limits count. A `BAD_PROXY_HEADER` rejection means that the proxy sends no header, or that it sends one and
+its address is missing here.
+
 ### Folia and Velocity
 
 The receiver never touches the world: it accepts and reads on virtual threads of its own, so it is
@@ -294,7 +314,7 @@ Every connection the receiver turns away is reported with its reason, the addres
 protocol when it got that far, and the service name it claimed. The reasons are `BAD_RSA_BLOCK` (the
 list holds another public key), `BAD_SIGNATURE` (another token), `UNKNOWN_SERVICE` (no token for
 that list and no default), `BAD_CHALLENGE`, `PAYLOAD_TOO_LARGE`, `RATE_LIMITED`, `TIMEOUT`,
-`MALFORMED`, `CONNECTION_CAP` and `PROTOCOL_DISABLED`, and for a vote the
+`MALFORMED`, `CONNECTION_CAP`, `BAD_PROXY_HEADER` and `PROTOCOL_DISABLED`, and for a vote the
 [acknowledging handler](#storing-a-vote-before-the-list-is-answered) did not accept, `REFUSED`,
 `HANDLER_TIMEOUT` and `HANDLER_FAILED`. Each reason has a `remedy`, one sentence telling the owner what
 to do, which names no file, so add where the fix lives in your configuration. Rejections have the same

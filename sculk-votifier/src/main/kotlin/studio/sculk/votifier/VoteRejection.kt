@@ -23,7 +23,7 @@ public enum class VotifierProtocol {
 @SculkExperimental
 public class VoteRejection(
     public val reason: Reason,
-    /** Where the connection came from. */
+    /** Where the connection came from: the address a proxy's header named, for one through [VoteReceiverSettings.proxies]. */
     public val remoteAddress: InetAddress,
     /** The protocol the connection spoke, or null when it was turned away before saying. */
     public val protocol: VotifierProtocol?,
@@ -61,6 +61,12 @@ public class VoteRejection(
 
         /** A connection beyond [VoteReceiverLimits.maxConnections] open at once. */
         CONNECTION_CAP,
+
+        /**
+         * A connection from one of [VoteReceiverSettings.proxies] without a valid PROXY header, or one with a header from an
+         * address that is not among them.
+         */
+        BAD_PROXY_HEADER,
 
         /** A vote in a protocol the settings switched off. */
         PROTOCOL_DISABLED,
@@ -109,6 +115,10 @@ public class VoteRejection(
                         "16 characters; nothing to change unless a list reports failed votes."
 
                 CONNECTION_CAP -> "Too many connections were open at once: raise the connection limit if votes arrive in bursts."
+
+                BAD_PROXY_HEADER ->
+                    "The proxy in front of the receiver and the receiver disagree: either the proxy does not send the PROXY " +
+                        "protocol, or its address is missing from the proxies the receiver trusts."
 
                 PROTOCOL_DISABLED ->
                     "The list used a Votifier protocol the receiver has switched off: switch it on, or " +
