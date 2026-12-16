@@ -186,8 +186,10 @@ class SculkMavenPluginFunctionalTest {
         zip.getInputStream(zip.getEntry(entry) ?: error("$entry is not in the jar")).readBytes().toString(Charsets.UTF_8)
     }
 
-    /** Sculk's licence is in the jar once, word for word, however many modules brought it. */
-    private fun assertShipsWithSculksLicence() = ZipFile(jar()).use { zip ->
+    /** Sculk's licence is in the jar once, word for word, however many modules brought it, and no test fake is. */
+    private fun assertShipsWithoutFakesAndWithSculksLicence() = ZipFile(jar()).use { zip ->
+        val fakes = zip.entries().asSequence().map { it.name }.filter { "/testing/" in it }.toList()
+        assertTrue(fakes.isEmpty(), fakes.toString())
         val texts = zip.entries().asSequence().filter { "sculk-studio" in it.name }
             .map { zip.getInputStream(it).readBytes().decodeToString().trim() }.toList()
         assertEquals(listOf(File(System.getProperty("sculk.licence")).readText().trim()), texts)
@@ -245,7 +247,7 @@ class SculkMavenPluginFunctionalTest {
         assertFalse(entries.any { it == "studio/sculk/SculkResult.class" }, "sculk-core is loaded, not shaded")
         assertFalse(entries.any { it.startsWith("kotlin/") }, "Kotlin is loaded, not shaded")
         assertFalse(entries.any { it.startsWith("net/luckperms/") })
-        assertShipsWithSculksLicence()
+        assertShipsWithoutFakesAndWithSculksLicence()
         assertTrue(projectDir.resolve("target/sculk/doctor.json").readText().contains("\"errors\": 0"))
     }
 
@@ -429,7 +431,7 @@ class SculkMavenPluginFunctionalTest {
         assertTrue(entries.any { it.startsWith("com/example/hub/libs/kotlinx/coroutines/") })
         assertFalse(entries.any { it.startsWith("studio/") || it.startsWith("kotlin/") || it.startsWith("kotlinx/") })
         assertFalse(entries.any { it.startsWith("com/velocitypowered/") })
-        assertShipsWithSculksLicence()
+        assertShipsWithoutFakesAndWithSculksLicence()
         val merged = jarText("META-INF/LICENSE")
         listOf("Licence of one", "Licence of two").forEach { assertEquals(2, merged.split(it).size, merged) }
         assertTrue(projectDir.resolve("target/sculk/doctor.json").readText().contains("\"errors\": 0"))

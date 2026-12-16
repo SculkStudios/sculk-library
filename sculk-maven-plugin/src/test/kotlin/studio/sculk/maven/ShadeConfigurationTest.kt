@@ -27,13 +27,14 @@ class ShadeConfigurationTest {
     }
 
     @Test
-    fun `every printed configuration keeps the licences of all libraries`() {
+    fun `every printed configuration leaves out Sculk's test fakes and keeps the licences of all libraries`() {
         val relocations = PluginLayout.relocations("com.example.hub.libs")
         val printed = listOf(
             ShadeConfiguration.pluginXml(emptyList(), relocations, "com.example.hub"),
             ShadeConfiguration.pluginXml(listOf("studio.sculk:sculk-luckperms"), emptyList(), "com.example.hud"),
         )
         for (xml in printed) {
+            assertTrue(xml.contains("<exclude>studio/sculk/**/testing/**</exclude>"), xml)
             listOf("LICENSE", "LICENSE.txt", "NOTICE", "NOTICE.txt").forEach {
                 assertTrue(xml.contains("<resource>META-INF/$it</resource>"), xml)
             }

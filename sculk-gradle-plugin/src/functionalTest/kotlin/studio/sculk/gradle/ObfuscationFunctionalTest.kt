@@ -257,6 +257,7 @@ class ObfuscationFunctionalTest {
             assertTrue("${prefix.replace('.', '/')}/kotlinx/serialization/KSerializer.class" in shipped)
             assertFalse("com/example/shop/Settings.class" in shipped)
             assertFalse("kotlinx/serialization/KSerializer.class" in shipped)
+            assertFalse(shipped.any { "/testing/" in it }, shipped.filter { "/testing/" in it }.toString())
             listOf("META-INF/LICENSE-sculk-studio.txt", "META-INF/LICENSE-bstats.txt").forEach { assertTrue(it in shipped, it) }
         }
     }

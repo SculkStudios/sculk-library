@@ -356,6 +356,7 @@ public abstract class SculkPlugin : Plugin<Project> {
             shadow.mergeServiceFiles()
             shadow.transform(MergedLicenceTexts::class.java)
             shadow.exclude(MinimizeRules.DEAD_FILES)
+            shadow.exclude(UnusedTestFakes(project.files(sourceSets.named("main").map { it.output.classesDirs }, classpaths.shade)))
             shadow.dependencies { filter -> filter.exclude(CarriedByVelocityRuntime(classpaths.carried)) }
             // Rewrites .kotlin_module files so relocated top-level declarations stay discoverable.
             shadow.transform(KotlinModuleMetadataTransformer::class.java)

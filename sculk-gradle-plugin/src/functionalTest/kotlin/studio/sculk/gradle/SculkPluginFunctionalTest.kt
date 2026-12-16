@@ -167,6 +167,7 @@ class SculkPluginFunctionalTest {
         assertFalse(entries.any { it.startsWith("kotlin/") }, "Kotlin is loaded, not shaded")
         assertFalse(entries.any { it.startsWith("net/luckperms/") })
         assertTrue(projectDir.resolve("build/reports/sculk/doctor.json").readText().contains("\"errors\": 0"))
+        assertFalse(entries.any { "/testing/" in it }, entries.filter { "/testing/" in it }.toString())
         assertOneSculkLicence()
     }
 
@@ -287,6 +288,7 @@ class SculkPluginFunctionalTest {
         assertFalse(entries.any { it.startsWith("com/velocitypowered/") })
         val dead = listOf("DebugProbesKt.bin", "META-INF/proguard/", "META-INF/com.android.tools/")
         assertFalse(entries.any { entry -> dead.any(entry::startsWith) }, entries.toString())
+        assertFalse(entries.any { "/testing/" in it }, entries.filter { "/testing/" in it }.toString())
         assertOneSculkLicence()
     }
 
@@ -297,6 +299,36 @@ class SculkPluginFunctionalTest {
                 .map { zip.getInputStream(it).readBytes().decodeToString().trim() }.toList()
             assertEquals(listOf(File(System.getProperty("sculk.licence")).readText().trim()), texts)
         }
+    }
+
+    @ParameterizedTest
+    @MethodSource("gradleVersions")
+    fun `a plugin that runs one of Sculk's fakes keeps them`(gradleVersion: String) {
+        fixture(
+            header("VELOCITY") + """
+            tasks.withType<JavaCompile>().configureEach { options.release = 25 }
+
+            dependencies {
+                compileOnly("com.velocitypowered:velocity-api:$velocityApi")
+            }
+
+            sculk {
+                mainClass = "com.example.hub.Hub"
+                modules("velocity")
+            }
+            """,
+            "com/example/hub/Hub.java" to """
+                package com.example.hub;
+
+                public final class Hub {
+                    public String name() {
+                        return studio.sculk.testing.Faults.class.getName();
+                    }
+                }
+            """,
+        )
+        buildTwice(gradleVersion)
+        assertTrue("com/example/hub/libs/sculk/testing/Faults.class" in jarEntries())
     }
 
     @ParameterizedTest
@@ -384,10 +416,8 @@ class SculkPluginFunctionalTest {
         // sculk-core loads integration adapters by name, so all of it ships.
         val integration = "com/example/hub/libs/sculk/integration/"
         assertEquals(wholeEntries.filter { it.startsWith(integration) }, entries.filter { it.startsWith(integration) })
-        // The LuckPerms adapter is named only in a string sculk-core loads; the module's unreached fake still goes.
+        // The LuckPerms adapter is named only in a string sculk-core loads.
         assertTrue("com/example/hub/libs/sculk/luckperms/LuckPermsAdapter.class" in entries, entries.toString())
-        assertTrue(wholeEntries.any { it.startsWith("com/example/hub/libs/sculk/luckperms/testing/") })
-        assertFalse(entries.any { it.startsWith("com/example/hub/libs/sculk/luckperms/testing/") })
         assertTrue(runner(gradleVersion, "build", "-Pminimize").build().output.contains("Reusing configuration cache"))
     }
 

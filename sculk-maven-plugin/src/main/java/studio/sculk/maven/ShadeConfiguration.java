@@ -15,6 +15,7 @@ import org.w3c.dom.Node;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
 import studio.sculk.annotation.SculkInternal;
+import studio.sculk.tooling.TestFakes;
 import studio.sculk.tooling.doctor.Relocation;
 
 /**
@@ -34,7 +35,8 @@ public final class ShadeConfiguration {
     /**
      * The {@code <plugin>} element to paste into a POM: shade only {@code includes} when non-empty (the
      * library loader brings the rest), relocate by {@code relocations} keeping {@code ownPackage} in place,
-     * merge service files, keep every library's licence text and drop signatures that no longer match the shaded jar.
+     * merge service files, keep every library's licence text, drop signatures that no longer match the shaded jar
+     * and leave out Sculk's test fakes.
      */
     public static String pluginXml(List<String> includes, List<Relocation> relocations, String ownPackage) {
         StringBuilder xml = new StringBuilder();
@@ -88,6 +90,13 @@ public final class ShadeConfiguration {
         for (String signature : List.of("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")) {
             xml.append("              <exclude>").append(signature).append("</exclude>\n");
         }
+        xml.append("            </excludes>\n");
+        xml.append("          </filter>\n");
+        xml.append("          <!-- Sculk's fakes for your tests. Remove this filter if the plugin itself uses one. -->\n");
+        xml.append("          <filter>\n");
+        xml.append("            <artifact>studio.sculk:*</artifact>\n");
+        xml.append("            <excludes>\n");
+        xml.append("              <exclude>").append(TestFakes.PATTERN).append("</exclude>\n");
         xml.append("            </excludes>\n");
         xml.append("          </filter>\n");
         xml.append("        </filters>\n");

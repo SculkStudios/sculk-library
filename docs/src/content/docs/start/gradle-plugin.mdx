@@ -144,6 +144,9 @@ from the others is added to the same file instead of being dropped. Sculk's own 
 `META-INF/LICENSE-sculk-studio.txt`, and bStats' at `META-INF/LICENSE-bstats.txt` when you shade it, so the
 jar you sell already carries the notices both ask for.
 
+The fakes Sculk publishes for your tests, in the `testing` packages of its modules, stay out of the jar too. If
+the plugin's own classes use one on the server, such as a demo economy, all of them are kept.
+
 ### Use experimental API without `@OptIn`
 
 Most new modules start out `@SculkExperimental`, which warns at every call that has not opted in.
