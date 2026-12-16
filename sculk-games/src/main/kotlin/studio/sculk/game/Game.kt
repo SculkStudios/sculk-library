@@ -433,8 +433,19 @@ public class Game<S : Any> internal constructor(
     }
 
     private fun admit(member: GameMember, role: ParticipantRole): SculkResult<GameParticipant> {
-        if (!games.claim(member.id, this)) return refused(member, GameRefused.Reason.ALREADY_JOINED)
-        val participant = GameParticipant(member, this, scope.child("participant/${member.name}"), joins++)
+        if (games.gameOf(member.id) != null) return refused(member, GameRefused.Reason.ALREADY_JOINED)
+        // Made before the claim: a closing scope refuses it, while the end still waits for this lock, and a claim made
+        // first would then be nobody's to give back.
+        val participantScope = try {
+            scope.child("participant/${member.name}")
+        } catch (closing: IllegalStateException) {
+            return refused(member, GameRefused.Reason.ENDED)
+        }
+        if (!games.claim(member.id, this)) {
+            participantScope.close()
+            return refused(member, GameRefused.Reason.ALREADY_JOINED)
+        }
+        val participant = GameParticipant(member, this, participantScope, joins++)
         participant.role = role
         byId[member.id] = participant
         roster = roster + participant

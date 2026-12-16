@@ -78,7 +78,8 @@ public class Games(public val scope: SculkScope, public val host: GameHost) {
         return game.takeIf { it.reconnect(member) }
     }
 
-    internal fun claim(member: UUID, game: Game<*>): Boolean = (members.putIfAbsent(member, game) ?: game) === game
+    // Only for a member with no claim, one of [game] itself included: that one is still being released.
+    internal fun claim(member: UUID, game: Game<*>): Boolean = members.putIfAbsent(member, game) == null
 
     internal fun release(member: UUID, game: Game<*>) {
         members.remove(member, game)

@@ -2,6 +2,7 @@ package studio.sculk.game
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -209,6 +210,41 @@ class GameLockTest {
             test.leave("Alice")
             assertEquals(listOf(null, Phase.Playing), seen)
             assertSame(other, test.games.gameOf(test.member("Alice").id))
+        }
+    }
+
+    @Test
+    fun `a member joining while the game's scope closes is refused and free to join another game`() {
+        val admitting = CountDownLatch(1)
+        val proceed = CountDownLatch(1)
+        val spec = plainGame {
+            admit {
+                admitting.countDown()
+                proceed.reached()
+                null
+            }
+        }
+        GameTester(spec).use { test ->
+            val game = test.game
+            val alice = test.member("Alice")
+            val answer = AtomicReference<SculkResult<GameParticipant>>()
+            together(
+                { answer.set(game.join(alice)) },
+                {
+                    admitting.reached()
+                    game.scope.close()
+                },
+                {
+                    admitting.reached()
+                    // Once closed it refuses new children, while its end waits for the join to leave the lock.
+                    while (!game.scope.isClosed) Thread.onSpinWait()
+                    proceed.countDown()
+                },
+            )
+            assertEquals(GameRefused.Reason.ENDED, answer.get().refusal())
+            assertTrue(game.isEnded)
+            assertNull(test.games.gameOf(alice.id))
+            assertInstanceOf(SculkResult.Success::class.java, test.games.start(plainGame()).join(alice))
         }
     }
 

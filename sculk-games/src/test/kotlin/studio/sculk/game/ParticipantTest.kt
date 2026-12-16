@@ -278,4 +278,25 @@ class ParticipantTest {
             assertNull(next.join(alice).refusal())
         }
     }
+
+    @Test
+    fun `a member being released from a game joins neither it nor another until that is done, and then one at most`() {
+        val attempts = mutableListOf<GameRefused.Reason?>()
+        GameTester(plainGame()).use { test ->
+            val platform = object : GameHost by test.host {
+                override fun released(game: Game<*>, participant: GameParticipant, reason: LeaveReason) {
+                    attempts += game.join(participant.member).refusal()
+                }
+            }
+            val games = Games(test.scope, platform)
+            val (left, next) = List(2) { games.start(plainGame()) }
+            val alice = test.member("Alice")
+            left.join(alice)
+            left.leave(alice.id)
+            assertEquals(listOf<GameRefused.Reason?>(GameRefused.Reason.ALREADY_JOINED), attempts.toList())
+            assertNull(next.join(alice).refusal())
+            assertEquals(emptyList<GameParticipant>(), left.participants)
+            assertSame(next, games.gameOf(alice.id))
+        }
+    }
 }
