@@ -53,6 +53,22 @@ class RedactorYamlTest {
     }
 
     @Test
+    fun `a star in a secret path stands for one key of any name`() {
+        val sites = "vote:\n  sites:\n    topg:\n      key: SEC1\n      url: KEEP1\n    play.example.org:\n      key: SEC2\n" +
+            "  key: KEEP2\nkey: KEEP3"
+        check(sites, "vote.sites.*.key")
+        check("a: b: c\n$sites", "vote.sites.*.key")
+        check("sites:\n  a:\n    b:\n      key: KEEP1\n    key: SEC1", "sites.*.key")
+        check("sites:\n  a: SEC1\n  b:\n    c: SEC2\nport: KEEP", "sites.*")
+        check("sites:\n  a:\n    - key: SEC1\n    - key: SEC2\n      id: KEEP", "sites.*[0].key")
+        check("a:\n  x:\n    b:\n      y:\n        key: SEC1\n        id: KEEP", "a.*.b.*.key")
+        check("a: b: c\nvote: {sites: {topg: {key: SEC1}}}\nport: KEEP", "vote.sites.*.key")
+        check("a: b: c\nvote:\n  sites: {topg: {key: SEC1}}\n  other: {topg: {key: KEEP}}", "vote.sites.*.key")
+        check("sites:\n  '*':\n    key: SEC1\n  a:\n    key: KEEP", "sites.\"*\".key")
+        check("sites:\n  a*:\n    key: SEC1\n  ab:\n    key: KEEP", "sites.a*.key")
+    }
+
+    @Test
     fun `a map in braces over several lines is masked when a key on any of them names a secret`() {
         check("db: {host: a, user: b,\n  ssl: true, license-key: SEC1}\nport: KEEP")
         check("tokens: [\nSEC1,\nSEC2]\nport: KEEP")

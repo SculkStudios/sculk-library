@@ -5,15 +5,15 @@ internal class KeyPath(name: String, private val parent: KeyPath?) {
     val name: String = name.lowercase()
     val depth: Int = (parent?.depth ?: 0) + 1
 
-    /** The keys from the top, joined by dots and unquoted, which is how [SecretKeys] compares paths. */
-    fun joined(): String {
+    /** The keys from the top, joined by [separator] and unquoted, which is how [SecretKeys] compares paths. */
+    fun joined(separator: String = "."): String {
         val names = ArrayList<String>()
         var at: KeyPath? = this
         while (at != null) {
             names += at.name
             at = at.parent
         }
-        return names.asReversed().joinToString(".")
+        return names.asReversed().joinToString(separator)
     }
 }
 
@@ -21,12 +21,16 @@ internal class KeyPath(name: String, private val parent: KeyPath?) {
 internal class SecretKeys(private val given: List<String>, private val paths: Set<String>) {
     private val words = given.map { it.lowercase() }.map { squash(it).ifEmpty { it } }.distinct()
 
+    private val wild = paths.filter { ANY in it }.map(::WildPath)
+
     // Most keys end no secret path, so their own path never has to be built.
     private val ends = paths.mapTo(HashSet()) { it.substringAfterLast('.') }
 
     fun withoutPaths(): SecretKeys = SecretKeys(given, emptySet())
 
-    fun matches(path: KeyPath): Boolean = named(path.name) || (endsPath(path.name) && path.joined() in paths)
+    fun matches(path: KeyPath): Boolean = named(path.name) || (endsPath(path.name) && (path.joined() in paths || isWild(path)))
+
+    private fun isWild(path: KeyPath): Boolean = wild.isNotEmpty() && path.joined(BETWEEN).let { at -> wild.any { it.matches(at) } }
 
     /** Whether [key] inside a `{ … }` at [under] is secret, at whatever depth inside it stands. */
     fun matchesWithin(under: KeyPath?, key: String): Boolean {
@@ -34,17 +38,40 @@ internal class SecretKeys(private val given: List<String>, private val paths: Se
         if (named(name)) return true
         if (!endsPath(name)) return false
         val start = under?.let { it.joined() + "." }.orEmpty()
-        return paths.any { it.startsWith(start) && (it == start + name || it.endsWith(".$name")) }
+        if (paths.any { it.startsWith(start) && (it == start + name || it.endsWith(".$name")) }) return true
+        return wild.isNotEmpty() && under?.joined(BETWEEN).let { at -> wild.any { it.matchesWithin(at, name) } }
     }
 
-    private fun endsPath(name: String) = name.substringAfterLast('.') in ends
+    private fun endsPath(name: String) = name.substringAfterLast('.') in ends || ANY in ends
 
     private fun named(name: String): Boolean {
         val plain = squash(name)
         return plain.substringAfterLast('.') in WHOLE || words.any { it in plain || it in name }
     }
 
+    /** A path with [ANY] in it. A dot in the rest may separate two keys or stand in one, as it may in any other path. */
+    private class WildPath(path: String) {
+        private val parts = path.split('.').map { if (it == ANY) "[^$BETWEEN]+" else Regex.escape(it) }
+        private val whole = join(parts)
+        private val heads = (1 until parts.size).map { join(parts.take(it)) }
+        private val tails = parts.indices.map { join(parts.drop(it)) }
+
+        fun matches(path: String) = whole.matches(path)
+
+        /** Whether [key] can end this path somewhere below [under], the top when null. */
+        fun matchesWithin(under: String?, key: String): Boolean {
+            val from = if (under == null) 0 else heads.indexOfFirst { it.matches(under) } + 1
+            return (under == null || from > 0) && tails.drop(from).any { it.matches(key) }
+        }
+
+        private fun join(parts: List<String>) = Regex(parts.joinToString("[.$BETWEEN]"))
+    }
+
     companion object {
+        /** A key of any name, in [path]'s result; a name in quotes keeps its `*`. */
+        private const val ANY = "\u0001"
+        private const val BETWEEN = "\u0000"
+
         // Inside a longer name they mean something else, as in `compass` or `author`.
         private val WHOLE = setOf("pass", "license", "licence", "auth", "jwt")
         private val SEPARATORS = Regex("[-_\\s]+")
@@ -54,7 +81,7 @@ internal class SecretKeys(private val given: List<String>, private val paths: Se
 
         /**
          * [path] as [KeyPath.joined] writes it: list indices left out and quoted keys unquoted, as a Sculk configuration
-         * quotes `servers."play.example.org".dsn`.
+         * quotes `servers."play.example.org".dsn`. A key that is only a `*` outside quotes becomes [ANY].
          */
         fun path(path: String): String = buildString {
             var at = 0
@@ -70,6 +97,11 @@ internal class SecretKeys(private val given: List<String>, private val paths: Se
                             if (path[at] == '\\' && at + 1 < path.length) at++
                             append(path[at++])
                         }
+                        at++
+                    }
+
+                    char == '*' && (at == 0 || path[at - 1] == '.') && (at + 1 == path.length || path[at + 1] in ".[") -> {
+                        append(ANY)
                         at++
                     }
 

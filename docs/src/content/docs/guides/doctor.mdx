@@ -121,7 +121,7 @@ with an empty user, and HTTP and HTTPS Discord webhooks on subdomains. YAML keys
 inside nested lists. Review the bundle before sharing it, especially for unusual file formats.
 
 Secret paths are those of the settings as loaded. If owners add entries to a map of secrets, such as one
-database per server, pass `"config.yml" to shopConfig.redactedText()` in `extras` instead of the file: it masks
+database per server, a `*` stands for every entry: `withSecretPaths(listOf("servers.*.dsn"))`. Or pass `"config.yml" to shopConfig.redactedText()` in `extras` instead of the file: it masks
 every secret the configuration holds, by position.
 
 ```kotlin

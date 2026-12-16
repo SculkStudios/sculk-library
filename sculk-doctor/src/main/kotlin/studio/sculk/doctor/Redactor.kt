@@ -76,8 +76,9 @@ public class Redactor private constructor(
 
     /**
      * Also masks the YAML values at [paths], dotted from the top as a configuration file names them (`database.url`,
-     * `hooks[2].url`, `servers."play.example.org".dsn`); a list index matches every entry of the list, while an entry of a
-     * map needs its own path. For a Sculk configuration file, pass the paths of its secret fields:
+     * `hooks[2].url`, `servers."play.example.org".dsn`); a list index matches every entry of the list, and a `*` every
+     * entry of a map, so `sites.*.key` masks the key of each site an owner names; a key that is a `*` itself is written
+     * `"*"`. For a Sculk configuration file, pass the paths of its secret fields:
      * `config.fields().filter { it.secret }.map { it.path }`. They are those of the settings as loaded, so an entry added
      * to the file since then is masked only when its key names a secret.
      */
