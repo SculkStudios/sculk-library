@@ -27,6 +27,7 @@ import studio.sculk.packet.RotateHead
 import studio.sculk.packet.ScoreboardTeam
 import studio.sculk.packet.SkinParts
 import studio.sculk.packet.VirtualEntity
+import studio.sculk.packet.sendingAfter
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ThreadLocalRandom
@@ -88,6 +89,9 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
     // them and their own, never every NPC on the server.
     private val cells = ConcurrentHashMap<Cell, MutableSet<DrawnBody>>()
     private val seen = ConcurrentHashMap<UUID, MutableSet<DrawnBody>>()
+
+    // Of those, the ones whose head follows viewers: the only ones a tick between two checks has anything to do for.
+    private val turning = ConcurrentHashMap<UUID, MutableSet<DrawnBody>>()
     private val due: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
 
     @Volatile private var metadataGuard: PacketHandle? = null
@@ -104,6 +108,7 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
             if (body.mainHand != Arm.RIGHT) set(EntityField.MAIN_HAND, body.mainHand)
         }
         val entity = entities.spawn(PLAYER, body.world, body.position, values)
+        if (body.equipment.isNotEmpty()) entity.equip(body.equipment)
         val description = body.description?.let { text ->
             val at = body.position.copy(y = body.position.y + height(body.pose) + DESCRIPTION_LIFT)
             entities.spawn(
@@ -129,7 +134,15 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
         cells.compute(Cell.of(body.world, body.position.x, body.position.z)) { _, here ->
             (here ?: ConcurrentHashMap.newKeySet()).also { it += npc }
         }
+        refuseOnceClosed(npc::close)
         return npc
+    }
+
+    // Asked once a drawing is listed: whoever closes this from then on closes the drawing too.
+    private fun refuseOnceClosed(undo: () -> Unit) {
+        if (!closed) return
+        undo()
+        error("These packet NPCs are closed.")
     }
 
     // Eight colour codes print nothing, so the nametag shows only the team prefix, and no real player can have the name.
@@ -147,13 +160,12 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
      * NPC's name for this viewer, on this thread.
      */
     fun tick(viewer: UUID, world: WorldKey, x: Double, y: Double, z: Double, tick: Long, names: (UUID) -> Component?) {
-        val shown = seen[viewer]
         if (tick % VIEW_EVERY != 0L && !due.remove(viewer)) {
-            shown?.forEach { it.look(viewer, x, y, z, tick) }
+            turningFor(viewer).forEach { it.look(viewer, x, y, z, tick) }
             return
         }
         val near = HashSet<DrawnBody>()
-        shown?.let(near::addAll)
+        seen[viewer]?.let(near::addAll)
         val reach = range + HYSTERESIS
         val (minX, maxX) = Cell.span(x, reach)
         val (minZ, maxZ) = Cell.span(z, reach)
@@ -168,25 +180,42 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
         due += viewer
     }
 
+    /** The NPCs [viewer] is shown whose heads follow them. */
+    internal fun turningFor(viewer: UUID): Set<DrawnBody> = turning[viewer].orEmpty()
+
     /** Draws everything again for [viewer] at their next tick, after a respawn that replaced what their client had. */
     fun resync(viewer: UUID) {
         seen[viewer]?.toList()?.forEach { it.hide(viewer) }
+        forgetNames(viewer) { true }
         recheck(viewer)
+    }
+
+    /** [viewer] left [world], and their client dropped its mannequins: one they come back to is named anew. */
+    fun leftWorld(viewer: UUID, world: WorldKey) {
+        forgetNames(viewer) { it.world == world }
+        recheck(viewer)
+    }
+
+    private fun forgetNames(viewer: UUID, which: (MannequinNames) -> Boolean) {
+        mannequins.values.forEach { named -> named.forEach { if (which(it)) it.forget(viewer) } }
     }
 
     /** [viewer] left; their client forgot everything. */
     fun left(viewer: UUID) {
         seen.remove(viewer)?.forEach { it.forget(viewer) }
+        turning.remove(viewer)
         due.remove(viewer)
-        mannequins.values.forEach { named -> named.forEach { it.forget(viewer) } }
+        forgetNames(viewer) { true }
     }
 
     private fun shownTo(viewer: UUID, npc: DrawnBody) {
         seen.compute(viewer) { _, here -> (here ?: ConcurrentHashMap.newKeySet()).also { it += npc } }
+        if (npc.body.look != null) turning.compute(viewer) { _, here -> (here ?: ConcurrentHashMap.newKeySet()).also { it += npc } }
     }
 
     private fun hiddenFrom(viewer: UUID, npc: DrawnBody) {
         seen.computeIfPresent(viewer) { _, here -> here.also { it -= npc }.ifEmpty { null } }
+        turning.computeIfPresent(viewer) { _, here -> here.also { it -= npc }.ifEmpty { null } }
     }
 
     fun nameMannequin(id: UUID, entityId: Int, world: WorldKey, shared: Component?): MannequinNames {
@@ -194,6 +223,7 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
         ensureGuard()
         val names = MannequinNames(id, entityId, world, shared)
         mannequins.compute(entityId) { _, others -> others.orEmpty() + names }
+        refuseOnceClosed(names::close)
         return names
     }
 
@@ -251,29 +281,24 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
             }
         }
 
-        private fun show(viewer: UUID, name: Component?) {
-            synchronized(lock) {
-                if (ended || viewer in shown) return
-                shown[viewer] = Named(name)
-                shownTo(viewer, this)
-                packets.send(viewer, PlayerInfoAdd(entity.uuid, profileName, textures, listed = false), silently = true)
-                packets.send(viewer, team(ScoreboardTeam.Action.CREATE, name), silently = true)
-                entity.show(viewer)
-                if (body.equipment.isNotEmpty()) packets.send(viewer, EntityEquipment(entity.entityId, body.equipment), silently = true)
-                description?.show(viewer)
-            }
+        private fun show(viewer: UUID, name: Component?): Unit = sendingAfter(lock) {
+            if (ended || viewer in shown) return@sendingAfter
+            shown[viewer] = Named(name)
+            shownTo(viewer, this)
+            packets.send(viewer, PlayerInfoAdd(entity.uuid, profileName, textures, listed = false), silently = true)
+            packets.send(viewer, team(ScoreboardTeam.Action.CREATE, name), silently = true)
+            entity.show(viewer)
+            description?.show(viewer)
         }
 
-        internal fun hide(viewer: UUID) {
-            synchronized(lock) {
-                if (shown.remove(viewer) == null) return
-                hiddenFrom(viewer, this)
-                following.remove(viewer)
-                description?.hide(viewer)
-                entity.hide(viewer)
-                packets.send(viewer, PlayerInfoRemove(listOf(entity.uuid)), silently = true)
-                packets.send(viewer, ScoreboardTeam(teamName, ScoreboardTeam.Action.REMOVE), silently = true)
-            }
+        internal fun hide(viewer: UUID): Unit = sendingAfter(lock) {
+            if (shown.remove(viewer) == null) return@sendingAfter
+            hiddenFrom(viewer, this)
+            following.remove(viewer)
+            description?.hide(viewer)
+            entity.hide(viewer)
+            packets.send(viewer, PlayerInfoRemove(listOf(entity.uuid)), silently = true)
+            packets.send(viewer, ScoreboardTeam(teamName, ScoreboardTeam.Action.REMOVE), silently = true)
         }
 
         private fun team(action: ScoreboardTeam.Action, name: Component?) = ScoreboardTeam(
@@ -290,16 +315,18 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
             if (tick % look.everyTicks != 0L) return
             val at = body.position
             val eyeY = at.y + eyeHeight(body.pose)
-            synchronized(lock) {
+            val (yaw, pitch) = synchronized(lock) {
                 if (viewer !in shown) return
                 if (distanceSquared(at.copy(y = eyeY), x, y, z) <= look.range * look.range) {
-                    val (yaw, pitch) = facing(at.x, eyeY, at.z, x, y, z)
-                    turn(viewer, yaw, pitch)
                     following += viewer
+                    facing(at.x, eyeY, at.z, x, y, z)
                 } else if (following.remove(viewer)) {
-                    turn(viewer, at.yaw, at.pitch)
+                    at.yaw to at.pitch
+                } else {
+                    return
                 }
             }
+            turn(viewer, yaw, pitch)
         }
 
         private fun turn(viewer: UUID, yaw: Float, pitch: Float) {
@@ -308,12 +335,10 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
         }
 
         /** Shows [name] to [viewer] from now, if they see this NPC. */
-        fun rename(viewer: UUID, name: Component?) {
-            synchronized(lock) {
-                if (ended || viewer !in shown) return
-                shown[viewer] = Named(name)
-                packets.send(viewer, team(ScoreboardTeam.Action.UPDATE, name), silently = true)
-            }
+        fun rename(viewer: UUID, name: Component?): Unit = sendingAfter(lock) {
+            if (ended || viewer !in shown) return@sendingAfter
+            shown[viewer] = Named(name)
+            packets.send(viewer, team(ScoreboardTeam.Action.UPDATE, name), silently = true)
         }
 
         /** Asks the host for every current viewer's name again. */
@@ -333,12 +358,10 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
 
         // On the viewer's thread, so they stay in the world they are in. From another one the entity's id may be a real
         // entity's, which must not get this NPC's equipment; the NPC is drawn again when they are back near it.
-        private fun redraw(viewer: UUID) {
-            synchronized(lock) {
-                val named = shown[viewer] ?: return
-                hide(viewer)
-                if (host.world(viewer) == body.world) show(viewer, named.name)
-            }
+        private fun redraw(viewer: UUID): Unit = sendingAfter(lock) {
+            val named = shown[viewer] ?: return@sendingAfter
+            hide(viewer)
+            if (host.world(viewer) == body.world) show(viewer, named.name)
         }
 
         internal fun forget(viewer: UUID) {
@@ -349,11 +372,11 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
         }
 
         fun close() {
-            synchronized(lock) {
-                if (ended) return
+            val ends = sendingAfter(lock) {
                 shown.keys.toList().forEach(::hide)
-                ended = true
+                !ended.also { ended = true }
             }
+            if (!ends) return
             entity.close()
             description?.close()
             drawn.remove(body.id, this)
@@ -368,25 +391,30 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
     inner class MannequinNames(private val id: UUID, private val entityId: Int, val world: WorldKey, private val shared: Component?) {
         private val names = ConcurrentHashMap<UUID, Named>()
 
-        // Viewers whose name renders, each with a token of that render: one asked for before they left answers nobody after.
-        private val pending = ConcurrentHashMap<UUID, Any>()
+        // Viewers whose name renders: one asked for before they left answers nobody after.
+        private val pending = ConcurrentHashMap<UUID, Render>()
 
         @Volatile private var ended = false
 
         /** The name the guard writes for [viewer]: theirs once rendered, until then the shared one while theirs renders. */
         internal fun nameFor(viewer: UUID): Component {
             names[viewer]?.let { return it.name ?: Component.empty() }
-            val render = Any()
+            val render = Render(Thread.currentThread())
             if (pending.putIfAbsent(viewer, render) == null) {
-                host.renderName(viewer, id, never = { pending.remove(viewer, render) }) { name ->
-                    if (pending.remove(viewer, render)) named(viewer, name)
+                try {
+                    host.renderName(viewer, id, never = { pending.remove(viewer, render) }) { name ->
+                        if (pending.remove(viewer, render)) named(viewer, name, announce = render.asker !== Thread.currentThread())
+                    }
+                } finally {
+                    render.asker = null
                 }
             }
-            // A guard called on the viewer's own thread, as ProtocolLib may on Paper, renders at once: this packet must carry it.
+            // A guard called on the viewer's own thread, as ProtocolLib may on Paper, renders at once: this packet carries it.
             return names[viewer]?.let { it.name ?: Component.empty() } ?: shared ?: Component.empty()
         }
 
-        private fun named(viewer: UUID, name: Component?) {
+        /** Keeps [name] for [viewer], and sends it in a packet of its own when [announce]d. */
+        private fun named(viewer: UUID, name: Component?, announce: Boolean) {
             if (ended) return
             // Gone to another world, where this id may be any entity; the name renders again when they are back.
             if (host.world(viewer) != world) {
@@ -394,6 +422,7 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
                 return
             }
             names[viewer] = Named(name)
+            if (!announce) return
             val values = EntityValues.of {
                 set(EntityField.CUSTOM_NAME, name ?: Component.empty())
                 set(EntityField.CUSTOM_NAME_VISIBLE, true)
@@ -402,7 +431,7 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
         }
 
         fun refreshNames() {
-            names.keys.toList().forEach { viewer -> host.renderName(viewer, id) { name -> named(viewer, name) } }
+            names.keys.toList().forEach { viewer -> host.renderName(viewer, id) { name -> named(viewer, name, announce = true) } }
         }
 
         internal fun forget(viewer: UUID) {
@@ -415,6 +444,9 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
             mannequins.computeIfPresent(entityId) { _, named -> (named - this).ifEmpty { null } }
         }
     }
+
+    /** One render of a mannequin's name; [asker] is the thread whose packet asked for it, while it still asks. */
+    private class Render(@Volatile var asker: Thread?)
 
     /** A square of 64 blocks a side of one world. */
     private data class Cell(val world: WorldKey, val x: Int, val z: Int) {

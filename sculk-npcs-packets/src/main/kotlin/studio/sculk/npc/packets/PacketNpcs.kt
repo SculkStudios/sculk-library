@@ -15,7 +15,6 @@ import org.bukkit.event.player.PlayerRespawnEvent
 import org.bukkit.event.player.PlayerTeleportEvent
 import org.bukkit.inventory.MainHand
 import studio.sculk.SculkFailure
-import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.ExecutionContext
@@ -67,11 +66,9 @@ public class PacketNpcs(
     public val range: Double = DEFAULT_RANGE,
 ) : NpcDrawings {
     private val npcs = ConcurrentHashMap<UUID, DrawnNpc>()
-    private val ticking = ConcurrentHashMap<UUID, SculkHandle>()
+    private val ticking = ViewerTicks { runtime.scope.execution.executor }
     private val engine: NpcEngine
     private val listener = Viewers()
-
-    @Volatile private var closed = false
 
     private val executor: SculkExecutor get() = runtime.scope.execution.executor
 
@@ -140,38 +137,21 @@ public class PacketNpcs(
         }
     }
 
-    // Each player's view is ticked on their own thread; a retired task (the player left or was removed) ends quietly.
     private fun startTicking(player: Player) {
-        if (closed) return
         val viewer = player.uniqueId
-        var tick = 0L
-        val work = object : SculkExecutor.Work {
-            override fun run() {
-                val eye = player.eyeLocation
-                val world = eye.world ?: return
-                engine.tick(viewer, WorldKey(world.key.asString()), eye.x, eye.y, eye.z, tick, { id -> npcs[id]?.nameFor(player) })
-                tick += PERIOD
-            }
-
-            override fun retired() {
-                ticking.remove(viewer)
-            }
+        ticking.start(player.ref, PERIOD) { tick ->
+            val eye = player.eyeLocation
+            val world = eye.world ?: return@start
+            engine.tick(viewer, WorldKey(world.key.asString()), eye.x, eye.y, eye.z, tick, { id -> npcs[id]?.nameFor(player) })
         }
-        val handle = try {
-            executor.scheduleRepeating(ExecutionContext.Entity(player.ref), PERIOD, PERIOD, work)
-        } catch (_: IllegalStateException) {
-            return
-        }
-        ticking.put(viewer, handle)?.close()
     }
 
     private fun close() {
-        if (closed) return
-        closed = true
         HandlerList.unregisterAll(listener)
-        ticking.values.forEach(SculkHandle::close)
-        ticking.clear()
+        ticking.close()
         engine.close()
+        // After the engine, which draws nothing more: an NPC listed since is taken back by the drawing it fails.
+        npcs.clear()
     }
 
     private inner class Host : NpcHost {
@@ -224,7 +204,7 @@ public class PacketNpcs(
         @EventHandler(priority = EventPriority.MONITOR)
         fun onQuit(event: PlayerQuitEvent) {
             val viewer = event.player.uniqueId
-            ticking.remove(viewer)?.close()
+            ticking.stop(viewer)
             engine.left(viewer)
         }
 
@@ -236,14 +216,14 @@ public class PacketNpcs(
 
         @EventHandler(priority = EventPriority.MONITOR)
         fun onWorldChange(event: PlayerChangedWorldEvent) {
-            engine.recheck(event.player.uniqueId)
+            engine.leftWorld(event.player.uniqueId, WorldKey(event.from.key.asString()))
         }
 
         // A respawn gives the client a new level and its chunks again; everything is drawn afresh.
         @EventHandler(priority = EventPriority.MONITOR)
         fun onRespawn(event: PlayerRespawnEvent) {
             engine.resync(event.player.uniqueId)
-            if (!ticking.containsKey(event.player.uniqueId)) startTicking(event.player)
+            if (!ticking.has(event.player.uniqueId)) startTicking(event.player)
         }
     }
 
