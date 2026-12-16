@@ -11,11 +11,9 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
-import org.bukkit.event.player.PlayerChangedWorldEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerMoveEvent
 import org.bukkit.event.player.PlayerQuitEvent
-import org.bukkit.event.player.PlayerRespawnEvent
 import org.bukkit.event.player.PlayerTeleportEvent
 import org.bukkit.plugin.Plugin
 import studio.sculk.SculkHandle
@@ -24,6 +22,7 @@ import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
 import studio.sculk.paper.OwnerTasks
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.PlayerArrivals
 import studio.sculk.paper.service
 import studio.sculk.text.Text
 import java.util.UUID
@@ -48,7 +47,7 @@ public fun Chat(
     var made = false
     val chat = runtime.service(ChatEngine::class) {
         made = true
-        val platform = PaperChatPlatform(runtime.plugin, runtime.ownerTasks, runtime.scope.child("chat"))
+        val platform = PaperChatPlatform(runtime.plugin, runtime.ownerTasks, runtime.arrivals, runtime.scope.child("chat"))
         val engine = ChatEngine(
             channels.orEmpty(),
             defaultChannel ?: ChatChannel("global"),
@@ -87,8 +86,12 @@ internal class PaperChatPlayer(val player: Player, private val online: Map<UUID,
     }
 }
 
-internal class PaperChatPlatform(private val plugin: Plugin, private val tasks: OwnerTasks, private val scope: SculkScope) :
-    ChatPlatform,
+internal class PaperChatPlatform(
+    private val plugin: Plugin,
+    private val tasks: OwnerTasks,
+    private val arrivals: PlayerArrivals,
+    private val scope: SculkScope,
+) : ChatPlatform,
     Listener {
     // Kept from join and quit rather than read from the server, whose player maps are not meant for the chat thread.
     private val players = ConcurrentHashMap<UUID, PaperChatPlayer>()
@@ -102,6 +105,10 @@ internal class PaperChatPlatform(private val plugin: Plugin, private val tasks: 
         this.engine = engine
         plugin.server.pluginManager.registerEvents(this, plugin)
         scope.resources.onClose { HandlerList.unregisterAll(this) }
+        arrivals.follow(
+            scope.resources,
+            respawned = { player, to -> players[player.uniqueId]?.seenAt(to) },
+        ) { player, _ -> players[player.uniqueId]?.seenAt(player.location) }
         // Players already online are placed from their own thread; until then range and world filters leave them out.
         plugin.server.onlinePlayers.forEach { player ->
             track(player, locate = false).let { chatter -> onPlayer(player) { chatter.seenAt(player.location) } }
@@ -190,16 +197,6 @@ internal class PaperChatPlatform(private val plugin: Plugin, private val tasks: 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     fun onTeleport(event: PlayerTeleportEvent) {
         players[event.player.uniqueId]?.seenAt(event.to)
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR)
-    fun onWorld(event: PlayerChangedWorldEvent) {
-        players[event.player.uniqueId]?.seenAt(event.player.location)
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR)
-    fun onRespawn(event: PlayerRespawnEvent) {
-        players[event.player.uniqueId]?.seenAt(event.respawnLocation)
     }
 
     // locate only on the player's own thread, where reading their location is safe: the join event's.

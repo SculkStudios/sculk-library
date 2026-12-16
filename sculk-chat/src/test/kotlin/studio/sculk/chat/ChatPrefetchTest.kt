@@ -12,8 +12,10 @@ import org.bukkit.plugin.Plugin
 import org.bukkit.plugin.PluginManager
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import studio.sculk.event.LocalEventBus
 import studio.sculk.execution.SculkScope
 import studio.sculk.paper.OwnerTasks
+import studio.sculk.paper.PlayerArrivals
 import studio.sculk.testkit.FakeClock
 import studio.sculk.testkit.FakeExecutor
 import studio.sculk.testkit.RecordingLog
@@ -33,7 +35,8 @@ class ChatPrefetchTest {
     private val executor = FakeExecutor()
     private val scope = SculkScope.root("chat", executor) { throw AssertionError(it) }
     private val tasks = OwnerTasks(executor, RecordingLog(), "chat", stopping = { false })
-    private val platform = PaperChatPlatform(plugin, tasks, scope)
+    private val arrivals = PlayerArrivals(LocalEventBus(scope) { _, failure -> throw failure }, regionized = false) { emptyList() }
+    private val platform = PaperChatPlatform(plugin, tasks, arrivals, scope)
     private val engine = ChatEngine(emptyList(), ChatChannel("global"), ChatSettings(), Text.DEFAULT, FakeClock(), platform)
     private val pending = mutableListOf<CompletableDeferred<String>>()
 
