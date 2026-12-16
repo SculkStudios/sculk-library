@@ -16,6 +16,7 @@ dependencies {
     implementation(project(":sculk-presentation-packets"))
     implementation(project(":sculk-scenes-packets"))
     implementation(project(":sculk-effects-packets"))
+    implementation(project(":sculk-regions"))
     implementation(project(":integration-tests:bot-driver"))
 }
 
@@ -98,6 +99,11 @@ val required = listOf(
     "closing-the-hud-removes-the-packet-boards-from-every-client",
     "a-toast-reaches-its-player-and-leaves-no-advancement",
     "a-per-viewer-tab-name-reaches-only-that-viewer",
+    "a-world-change-takes-regions-a-boss-bar-and-a-hud-rule-along",
+    "a-respawn-in-another-world-takes-them-along-and-is-one-respawn-crossing",
+    "a-respawn-in-the-same-world-is-one-respawn-crossing",
+    "a-waypoint-drawn-with-packets-is-sent-again-after-a-respawn",
+    "a-region-handler-can-teleport-a-player-who-just-changed-world",
 )
 val resultsPath = "plugins/SculkPackets/results.properties"
 
