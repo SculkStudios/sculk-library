@@ -106,9 +106,10 @@ public interface PlayerData<T : Any> : SculkHandle {
     public suspend fun save(playerId: UUID): SculkResult<Unit>
 
     /**
-     * Saves every changed profile now, one after another. Fails with [ProfilesNotSaved] naming every
-     * player whose profile could not be saved; those stay in memory for the next autosave, except one
-     * another server took over ([PlayerHandoff]), whose changes here are lost: then `kept` is false.
+     * Saves every changed profile now, up to [PlayerDataSettings.savesAtOnce] players side by side and
+     * never two saves of one player at once. Fails with [ProfilesNotSaved] naming every player whose
+     * profile could not be saved; those stay in memory for the next autosave, except one another server
+     * took over ([PlayerHandoff]), whose changes here are lost: then `kept` is false.
      */
     public suspend fun saveAll(): SculkResult<Unit>
 

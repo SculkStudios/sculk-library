@@ -2,11 +2,15 @@
 
 package studio.sculk.playerdata
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
@@ -138,6 +142,41 @@ class SaveRoundTest {
     }
 
     @Test
+    fun `a store that cancels the job it runs in fails that player's save and no other's`() = harness {
+        val store = SelfCancellingStore()
+        val profiles = changed(store, settings(savesAtOnce = 1), players = 3)
+        val failure = assertInstanceOf(ProfilesNotSaved::class.java, profiles.saveAll())
+        assertEquals(listOf(store.cancelledFor), failure.players)
+        assertEquals(2, store.stored.size)
+        profiles.saveAll().getOrThrow()
+        assertEquals(3, store.stored.size, "the profile stayed changed, so the next round writes it")
+    }
+
+    @Test
+    fun `a store that cancels the job it runs in while the data closes is reported and the others are saved`() = harness {
+        val store = SelfCancellingStore()
+        val profiles = changed(store, settings(savesAtOnce = 1), players = 3)
+        profiles.close()
+        val failure = assertInstanceOf(ProfilesNotSaved::class.java, failures.single())
+        assertEquals(listOf(store.cancelledFor), failure.players)
+        assertEquals(2, store.stored.size)
+    }
+
+    @Test
+    fun `cancelling the caller of a round ends it without calling anything saved`() = harness {
+        val store = SlowStore { 50.milliseconds }
+        val profiles = changed(store, settings(savesAtOnce = 1), players = 2)
+        val round = test.async { profiles.saveAll() }
+        test.testScheduler.runCurrent()
+        assertEquals(1, store.saves.get())
+        round.cancel()
+        assertThrows<CancellationException> { round.await() }
+        assertTrue(store.stored.isEmpty())
+        profiles.saveAll().getOrThrow()
+        assertEquals(2, store.stored.size)
+    }
+
+    @Test
     fun `a save that throws an Error fails that player alone and closing still saves the others`() = harness {
         val broken = player(0)
         val inner = FakePlayerStore<Profile>()
@@ -251,6 +290,25 @@ private class SlowStore(private val fail: Boolean = false, private val time: () 
         delay(time())
         running -= playerId
         if (fail) return SculkFailure.OperationFailed("write $playerId", IllegalStateException("refused"))
+        stored[playerId] = profile
+        return SculkResult.ok()
+    }
+}
+
+/** A store that cancels the job its first write runs in. */
+private class SelfCancellingStore : PlayerStore<Profile> {
+    val stored = ConcurrentHashMap<UUID, Profile>()
+
+    @Volatile var cancelledFor: UUID? = null
+
+    override suspend fun load(playerId: UUID): SculkResult<Profile?> = SculkResult.success(null)
+
+    override suspend fun save(playerId: UUID, profile: Profile): SculkResult<Unit> {
+        if (cancelledFor == null) {
+            cancelledFor = playerId
+            currentCoroutineContext().cancel()
+            currentCoroutineContext().ensureActive()
+        }
         stored[playerId] = profile
         return SculkResult.ok()
     }

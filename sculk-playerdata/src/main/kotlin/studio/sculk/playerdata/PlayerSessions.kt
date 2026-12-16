@@ -687,7 +687,8 @@ public class PlayerSessions<T : Any>(
         if (snapshot == null || snapshot.version <= entry.savedVersion) return SculkResult.ok()
         // No timeout here: a save given up on could still land after a newer one and undo it.
         val result = try {
-            write(entry, snapshot.value)
+            // In a job of its own, so a store that cancels the job it runs in ends this save and not the round it is part of.
+            coroutineScope { write(entry, snapshot.value) }
         } catch (cancelled: CancellationException) {
             currentCoroutineContext().ensureActive()
             // Not this save's caller but the store gave up, such as by a timeout of its own: that save failed.
