@@ -49,6 +49,22 @@ class AsyncPlaceholderTest {
     }
 
     @Test
+    fun `a list of arguments changed after the read does not move the value to the changed ones`() {
+        val stat = PlaceholderArgument.text("stat")
+        val top = placeholders.globalAsync("stats:top", Refresh.UntilInvalidated, initial = "loading", arguments = listOf(stat)) {
+            "best at ${this[stat]}"
+        }
+        val reused = mutableListOf("kills")
+        top.value(reused)
+        reused[0] = "deaths"
+        executor.tick()
+        assertEquals("best at kills", top.value(listOf("kills")).getOrNull())
+        assertEquals("loading", top.value(listOf("deaths")).getOrNull(), "nothing has loaded for deaths yet")
+        executor.tick()
+        assertEquals("best at deaths", top.value(listOf("deaths")).getOrNull())
+    }
+
+    @Test
     fun `a load runs in the async context, never on the rendering thread`() {
         val contexts = mutableListOf<Boolean>()
         val motd = placeholders.globalAsync("server:motd", Refresh.UntilInvalidated) {

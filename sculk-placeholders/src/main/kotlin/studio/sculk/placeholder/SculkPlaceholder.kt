@@ -129,6 +129,15 @@ public sealed class SculkPlaceholder<T : Any>(
     /** [dependent] is invalidated with [source] through [subscription]. */
     private class Link(val source: SculkPlaceholder<*>, val dependent: SculkPlaceholder<*>, val subscription: SculkHandle)
 
+    /**
+     * What [read] gives for [arguments], as written and parsed. It gets a copy: the written ones become part of a kept
+     * value's key, and a caller may go on to change the list it passed.
+     */
+    internal inline fun <R> reading(arguments: List<String>, read: (written: List<String>, parsed: List<Any>) -> R): SculkResult<R> {
+        val written = if (arguments.isEmpty()) emptyList() else java.util.List.copyOf(arguments)
+        return parse(written).map { read(written, it) }
+    }
+
     /** The tag's [raw] arguments read against [arguments]; a missing, extra or invalid one is a failure naming it. */
     internal fun parse(raw: List<String>): SculkResult<List<Any>> {
         // Most tags take no arguments, and every render of one passes here.
@@ -173,7 +182,7 @@ public class GlobalPlaceholder<T : Any> internal constructor(
      * placeholder the last loaded value while a newer one loads. Invalid arguments are a failure.
      */
     public fun value(arguments: List<String> = emptyList()): SculkResult<T?> =
-        parse(arguments).map { values.read(Slot(null, null, arguments), PlaceholderContext(key, this.arguments, it)) }
+        reading(arguments) { written, parsed -> values.read(Slot(null, null, written), PlaceholderContext(key, this.arguments, parsed)) }
 
     override fun invalidate() {
         values.invalidate(null)
@@ -212,8 +221,9 @@ public class AudiencePlaceholder<T : Any> internal constructor(
     public val answersOffline: Boolean = offline
 
     /** The value for [audience] and [arguments] under the refresh policy, as [GlobalPlaceholder.value] describes. */
-    public fun value(audience: Audience, arguments: List<String> = emptyList()): SculkResult<T?> =
-        parse(arguments).map { values.read(Slot(identity(audience), null, arguments), AudienceContext(key, this.arguments, it, audience)) }
+    public fun value(audience: Audience, arguments: List<String> = emptyList()): SculkResult<T?> = reading(arguments) { written, parsed ->
+        values.read(Slot(identity(audience), null, written), AudienceContext(key, this.arguments, parsed, audience))
+    }
 
     /**
      * The value for the audience with [uniqueId], such as an offline player, whose [name] is known or
@@ -231,8 +241,8 @@ public class AudiencePlaceholder<T : Any> internal constructor(
             )
         }
         val audience = OfflineAudience(uniqueId, name)
-        return parse(arguments).map {
-            values.read(Slot(uniqueId, null, arguments), AudienceContext(key, this.arguments, it, audience, false))
+        return reading(arguments) { written, parsed ->
+            values.read(Slot(uniqueId, null, written), AudienceContext(key, this.arguments, parsed, audience, false))
         }
     }
 
@@ -284,9 +294,10 @@ public class RelationalPlaceholder<T : Any> internal constructor(
         registry.store("Placeholder <${key.tag}>", refresh, source, relational = true) { signal(changeOf(it.subject, it.target)) }
 
     /** The value for [viewer] seeing [target] with [arguments], as [GlobalPlaceholder.value] describes. */
-    public fun value(viewer: Audience, target: Audience, arguments: List<String> = emptyList()): SculkResult<T?> = parse(arguments).map {
-        values.read(Slot(identity(viewer), identity(target), arguments), RelationalContext(key, this.arguments, it, viewer, target))
-    }
+    public fun value(viewer: Audience, target: Audience, arguments: List<String> = emptyList()): SculkResult<T?> =
+        reading(arguments) { written, parsed ->
+            values.read(Slot(identity(viewer), identity(target), written), RelationalContext(key, this.arguments, parsed, viewer, target))
+        }
 
     override fun invalidate() {
         values.invalidate(null)
