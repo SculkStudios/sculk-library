@@ -258,7 +258,7 @@ public class AudiencePlaceholder<T : Any> internal constructor(
     public fun invalidate(uniqueId: UUID): Unit = invalidateSubject(uniqueId)
 
     private fun invalidateSubject(subject: Any) {
-        values.invalidate { it.subject == subject }
+        if (arguments.isEmpty()) values.invalidate(Slot(subject, null, emptyList())) else values.invalidate { it.subject == subject }
         signal(changeOf(subject))
     }
 
@@ -308,7 +308,11 @@ public class RelationalPlaceholder<T : Any> internal constructor(
     public fun invalidate(viewer: Audience, target: Audience): Unit = invalidatePair(identity(viewer), identity(target))
 
     private fun invalidatePair(viewer: Any, target: Any) {
-        values.invalidate { it.subject == viewer && it.target == target }
+        if (arguments.isEmpty()) {
+            values.invalidate(Slot(viewer, target, emptyList()))
+        } else {
+            values.invalidate { it.subject == viewer && it.target == target }
+        }
         signal(changeOf(viewer, target))
     }
 

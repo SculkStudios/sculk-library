@@ -63,10 +63,8 @@ internal class ValueStore<C : PlaceholderContext, T : Any>(
         val sequence: Long,
         val startedAt: Long,
         val lifetime: Long,
-        val invalidatedAt: Long,
-    ) {
-        fun invalidated(at: Long): Entry<T> = Entry(value, hasValue, sequence, startedAt, lifetime, at)
-    }
+        var invalidatedAt: Long,
+    )
 
     private val lock = Any()
     private val entries = object : LinkedHashMap<Slot, Entry<T>>(INITIAL_CAPACITY, LOAD_FACTOR, true) {
@@ -237,8 +235,20 @@ internal class ValueStore<C : PlaceholderContext, T : Any>(
                 everyoneInvalidatedAt = at
                 return
             }
-            entries.replaceAll { slot, entry -> if (matches(slot)) entry.invalidated(at) else entry }
+            entries.forEach { (slot, entry) -> if (matches(slot)) entry.invalidatedAt = at }
             inFlight.forEach { (slot, flight) -> if (matches(slot)) flight.invalidatedAt = at }
+        }
+    }
+
+    /**
+     * Marks [slot] alone stale, by lookup: for a value with no arguments, of which a full cache holds thousands of
+     * others. The lookup counts as a use, so it leaves the cache later, as whoever shows it is about to read it again.
+     */
+    fun invalidate(slot: Slot) {
+        synchronized(lock) {
+            val at = ++sequence
+            entries[slot]?.invalidatedAt = at
+            inFlight[slot]?.invalidatedAt = at
         }
     }
 
