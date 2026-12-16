@@ -198,4 +198,49 @@ class BalancePurchaseTest {
             ledger.withdraw(account, amount).also { buyer?.cancel() }
         }
     }
+
+    @Test
+    fun `a refused refund reaches the scope's failure handler when the buyer is cancelled while it runs`() {
+        val holder = FakeEntity("Player who left").also(executor::remove)
+        val purchases = mapOf<String, suspend (Balance<Long>) -> SculkResult<Unit>>(
+            "a holder who is gone" to { it.purchase(buyer.id, holder, 30L) { } },
+            "a delivery that throws" to { it.purchase(buyer.id, buyer, 30L) { error("inventory full") } },
+            "a custom delivery that fails" to { ledger ->
+                purchase(
+                    charge = { SculkResult.success("30 of ${buyer.id}") },
+                    refund = { ledger.deposit(buyer.id, 30L) },
+                    deliver = { SculkFailure.OperationFailed("deliver", IllegalStateException("inventory full")) },
+                )
+            },
+            "a custom delivery that throws" to { ledger ->
+                purchase(
+                    charge = { SculkResult.success("30 of ${buyer.id}") },
+                    refund = { ledger.deposit(buyer.id, 30L) },
+                    deliver = { error("inventory full") },
+                )
+            },
+        )
+        for ((name, buy) in purchases) {
+            val reported = mutableListOf<Throwable>()
+            val scope = SculkScope.root("plugin", executor) { reported += it }
+            points.set(buyer.id, 50L)
+            var buying: Job? = null
+            val refusing = object : Balance<Long> by points {
+                override suspend fun deposit(account: UUID, amount: Long): SculkResult<Long?> {
+                    buying?.cancel()
+                    return SculkFailure.OperationFailed("deposit", IllegalStateException("database down"))
+                }
+            }
+            val bought = scope.async(start = CoroutineStart.LAZY) { buy(refusing) }
+            var seen: Throwable? = null
+            bought.invokeOnCompletion { seen = it }
+            buying = bought
+            bought.start()
+            executor.tickUntil { bought.isCompleted }
+            assertInstanceOf(CancellationException::class.java, seen, name)
+            assertEquals(1, checkNotNull(seen).suppressed.size, name)
+            val message = checkNotNull(reported.single().message)
+            assertTrue("30" in message && "${buyer.id}" in message && "database down" in message, "$name: $message")
+        }
+    }
 }
