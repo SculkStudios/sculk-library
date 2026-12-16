@@ -7,6 +7,7 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
+import java.security.MessageDigest
 import java.util.Base64
 
 internal class StoredLease(val bytes: ByteArray, val received: Long, val iat: Long)
@@ -20,9 +21,20 @@ internal data class LicenseState(
     val leaseNonce: String? = null,
     val answerIat: Long = Long.MIN_VALUE,
     val removedInstall: String? = null,
+    val retiredKey: String? = null,
+    val disclosed: Boolean = false,
+    val noticeHashes: Set<String> = emptySet(),
 ) {
-    fun accepted(received: Long, claims: Claims): LicenseState =
-        LicenseState(received, revoked, leaseNonce = claims.nonce, answerIat = claims.iat)
+    fun interruptedAcceptance(claims: Claims): Boolean = claims.nonce != leaseNonce && claims.iat >= answerIat
+
+    fun accepted(received: Long, claims: Claims): LicenseState = LicenseState(
+        received,
+        revoked,
+        leaseNonce = claims.nonce,
+        answerIat = claims.iat,
+        disclosed = disclosed,
+        noticeHashes = noticeHashes,
+    )
 }
 
 internal class StoredDecision(val result: OfflineLease, val lease: StoredLease? = null, val answer: Opened.Verified? = null)
@@ -73,6 +85,20 @@ internal class LeaseStore(folder: Path, private val write: (Path, ByteArray?) ->
         return claims.installId.takeIf { it != state.removedInstall && Envelope.decode(it)?.size == 16 }
     }
 
+    fun disclosed() {
+        persist(state.copy(disclosed = true))
+    }
+
+    fun newNotices(notices: List<String>): List<String> {
+        val seen = state.noticeHashes.toMutableSet()
+        val fresh = notices.filter { text ->
+            val digest = MessageDigest.getInstance("SHA-256").digest(text.encodeToByteArray())
+            seen.add(Base64.getUrlEncoder().withoutPadding().encodeToString(digest))
+        }
+        if (fresh.isNotEmpty()) persist(state.copy(noticeHashes = seen.toList().takeLast(16384).toSet()))
+        return fresh
+    }
+
     fun remember(kids: Set<String>) {
         if (!state.revoked.containsAll(kids)) persist(state.copy(revoked = state.revoked + kids))
     }
@@ -92,29 +118,34 @@ internal class LeaseStore(folder: Path, private val write: (Path, ByteArray?) ->
     }
 
     // Record the nonce of the actual file, even if a previous renewal failed to write its state.
-    fun refuse(answer: Opened.Verified, code: LicenseCode, removed: Boolean, context: VerificationContext) {
+    fun refuse(answer: Opened.Verified, code: LicenseCode, removed: Boolean, context: VerificationContext, alsoRefused: String? = null) {
         val previous = try {
             readLease()?.let {
                 val opened = Envelope.open(it.bytes, context)
-                (opened as? Opened.Verified)?.claims?.nonce
+                (opened as? Opened.Verified)?.claims
             }
         } catch (_: Exception) {
             null
         }
         val claims = answer.claims
+        // Retire a different receipt only when its own key also received a verified refusal.
+        // A later acceptance of that key may have committed its receipt but failed to update the state.
+        val retired = previous?.takeUnless(state::interruptedAcceptance)?.keyFp
+            ?.takeIf { it == state.refusedKey || it == state.retiredKey } ?: alsoRefused
         persist(
             state.copy(
                 revoked = answer.revokedKids,
                 refused = (answer.payload as? Payload.Refusal)?.lk ?: code.lk,
                 unknownRefusal = code == LicenseCode.UNKNOWN_REFUSAL,
                 refusedKey = claims.keyFp,
-                leaseNonce = previous ?: runningNonce ?: state.leaseNonce ?: "unknown",
+                retiredKey = retired,
+                leaseNonce = previous?.nonce ?: runningNonce ?: state.leaseNonce ?: "unknown",
                 answerIat = claims.iat,
                 removedInstall = claims.installId.takeIf { removed },
             ),
         )
         // If writing state failed, still try to retire the obsolete lease.
-        save(leaseFile, null)
+        if (previous != null && (previous.keyFp == claims.keyFp || previous.keyFp == alsoRefused)) save(leaseFile, null)
         if (removed) save(installFile, null)
     }
 
@@ -135,10 +166,10 @@ internal class LeaseStore(folder: Path, private val write: (Path, ByteArray?) ->
         if (claims.iat != stored.iat) return deny("LK-08")
 
         // A crash after replacing the receipt leaves the old nonce in state. An older backup cannot undo a refusal.
-        if (claims.nonce != state.leaseNonce && claims.iat >= state.answerIat) {
+        if (state.interruptedAcceptance(claims)) {
             persist(state.accepted(stored.received, claims))
         }
-        if (state.refused != null) return deny("LK-05")
+        if (state.refusedKey == binding.keyFp || state.retiredKey == binding.keyFp) return deny("LK-05")
         val receipt = Receipt(stored.received, stored.iat, state.highWater)
         val result = OfflineLease.decide(answer, receipt, binding, context)
         if (result is OfflineLease.Allowed) {
@@ -156,7 +187,8 @@ internal class LeaseStore(folder: Path, private val write: (Path, ByteArray?) ->
                 "refused=${next.refused.orEmpty()}\nrefused_key=${next.refusedKey.orEmpty()}\n" +
                 "unknown_refusal=${next.unknownRefusal}\n" +
                 "lease_nonce=${next.leaseNonce.orEmpty()}\nanswer_iat=${next.answerIat}\n" +
-                "removed_install=${next.removedInstall.orEmpty()}\n",
+                "removed_install=${next.removedInstall.orEmpty()}\nretired_key=${next.retiredKey.orEmpty()}\n" +
+                "disclosed=${next.disclosed}\nnotices=${next.noticeHashes.joinToString(",")}\n",
         )
     }
 
@@ -171,6 +203,9 @@ internal class LeaseStore(folder: Path, private val write: (Path, ByteArray?) ->
             map["lease_nonce"]?.takeIf { it == "unknown" || Envelope.decode(it)?.size == 16 },
             map["answer_iat"]?.toLongOrNull() ?: Long.MIN_VALUE,
             map["removed_install"]?.takeIf { Envelope.decode(it)?.size == 16 },
+            map["retired_key"]?.takeIf { Regex("[a-f0-9]{12}").matches(it) },
+            map["disclosed"] == "true",
+            map["notices"].orEmpty().split(',').filter { it.length == 43 && Envelope.decode(it)?.size == 32 }.toSet(),
         )
     } catch (_: Exception) {
         LicenseState()
@@ -186,8 +221,9 @@ internal class LeaseStore(folder: Path, private val write: (Path, ByteArray?) ->
     }
 
     private fun read(path: Path): Map<String, String>? {
+        val limit = if (path == stateFile) 1024 * 1024 else 65536
         val bytes = try {
-            Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).use { it.readNBytes(65537) }
+            Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).use { it.readNBytes(limit + 1) }
         } catch (_: NoSuchFileException) {
             return null
         } catch (failure: IOException) {
@@ -197,7 +233,7 @@ internal class LeaseStore(folder: Path, private val write: (Path, ByteArray?) ->
             unreadable.add(path)
             throw failure
         }
-        require(bytes.size <= 65536)
+        require(bytes.size <= limit)
         val fields = mutableMapOf<String, String>()
         bytes.decodeToString(throwOnInvalidSequence = true).lineSequence().filter(String::isNotEmpty).forEach {
             require('=' in it && fields.put(it.substringBefore('='), it.substringAfter('=')) == null)

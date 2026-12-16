@@ -126,13 +126,14 @@ internal class LicenseRefreshTest {
             advance(interval)
         }
         assertTrue(intervals.size > 1)
+        val linesBeforeOutage = log.size
         server.failWith(503)
         license.recheck()
         for (minutes in listOf(1, 2, 4, 8, 16, 32, 60, 60)) {
             assertEquals(minutes.minutes, next(license))
             advance(minutes.minutes)
         }
-        assertEquals(1, log.size)
+        assertEquals(linesBeforeOutage + 1, log.size)
         advance(68.hours)
         assertTrue(license.facts().findings.any { it.kind == "overdue" })
         assertEquals(1, log.count { "within two hours" in it })

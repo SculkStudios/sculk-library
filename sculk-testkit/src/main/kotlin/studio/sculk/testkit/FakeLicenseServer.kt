@@ -48,6 +48,7 @@ public class FakeLicenseServer(private val clock: SculkClock = SculkClock.SYSTEM
         revokedKids: Set<String> = emptySet(),
         endpoints: List<String> = listOf("https://license.invalid"),
         checksEnd: Instant = Instant.MAX,
+        helpUrl: String? = null,
     ): LicenseProduct = LicenseProduct(
         id,
         "Example",
@@ -56,6 +57,7 @@ public class FakeLicenseServer(private val clock: SculkClock = SculkClock.SYSTEM
         endpoints,
         checksEnd,
         "test",
+        helpUrl,
     )
 
     /** Returns to normal service, optionally issuing shorter leases or notices. */

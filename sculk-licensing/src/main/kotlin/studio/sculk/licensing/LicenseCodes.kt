@@ -6,11 +6,11 @@ import studio.sculk.annotation.SculkExperimental
 /** Stable support references. Each comes with a local explanation and a next step. */
 @SculkExperimental
 public enum class LicenseCode(internal val advice: String) {
-    LK_01("This download has no key. Download it again or set license.key in config.yml."),
-    LK_02("This copy needs a key. Download it from your purchase or set license.key in config.yml."),
-    LK_03("No licence key is configured. Set license.key in config.yml."),
+    LK_01("This download has no key. Download it again or supply a licence key."),
+    LK_02("This copy needs a key. Use a fresh download or supply your licence key."),
+    LK_03("No licence key is configured. Enter your key and restart the server."),
     LK_04("The licence key could not be read. Check the setting and copy the complete key again."),
-    LK_05("No offline lease is available. Allow outbound HTTPS and start the server again."),
+    LK_05("This server has no saved licence. Restore the connection, then restart the server."),
     LK_06("The offline lease has expired. Restore connectivity and restart."),
     LK_07("The saved lease belongs to another setup. Connect to the licence service and retry."),
     LK_08("The offline lease could not be used. Check the server clock and reconnect."),
@@ -54,7 +54,7 @@ public enum class LicenseCode(internal val advice: String) {
     }
 }
 
-/** The same plain text for startup, the console and Doctor. */
+/** Local guidance when the service has no verified message for this case. */
 internal object LicenseMessages {
     /** A single line suitable for the server console. */
     fun message(code: LicenseCode, lk: String = code.lk): String = "[$lk] ${code.advice}"
@@ -64,11 +64,16 @@ internal object LicenseMessages {
 @SculkExperimental
 public class LicenseFailure internal constructor(
     public val code: LicenseCode,
-    override val hint: String? = null,
+    hint: String? = null,
     /** The original support reference, including codes introduced by a newer service. */
     public val lk: String = code.lk,
+    private val sentence: String? = null,
+    private val help: String = "",
 ) : SculkFailure() {
-    override val message: String get() = LicenseMessages.message(code, lk)
+    override val hint: String? = hint?.plus(help)
+    override val message: String = "[$lk] ${sentence ?: code.advice}" + if (hint == null) help else ""
+
+    internal fun withHelp(product: LicenseProduct): LicenseFailure = LicenseFailure(code, hint, lk, sentence, product.help(lk))
 }
 
 /** The local runtime cannot verify licences or this installation cannot keep its first receipt. */

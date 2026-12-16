@@ -298,8 +298,8 @@ public final class studio/sculk/testkit/FakeLicenseServer : studio/sculk/licensi
 	public final fun getKid ()Ljava/lang/String;
 	public final fun hang ()Lstudio/sculk/testkit/FakeLicenseServer;
 	public fun post (Ljava/net/URI;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun product (Ljava/lang/String;Ljava/util/Set;Ljava/util/List;Ljava/time/Instant;)Lstudio/sculk/licensing/LicenseProduct;
-	public static synthetic fun product$default (Lstudio/sculk/testkit/FakeLicenseServer;Ljava/lang/String;Ljava/util/Set;Ljava/util/List;Ljava/time/Instant;ILjava/lang/Object;)Lstudio/sculk/licensing/LicenseProduct;
+	public final fun product (Ljava/lang/String;Ljava/util/Set;Ljava/util/List;Ljava/time/Instant;Ljava/lang/String;)Lstudio/sculk/licensing/LicenseProduct;
+	public static synthetic fun product$default (Lstudio/sculk/testkit/FakeLicenseServer;Ljava/lang/String;Ljava/util/Set;Ljava/util/List;Ljava/time/Instant;Ljava/lang/String;ILjava/lang/Object;)Lstudio/sculk/licensing/LicenseProduct;
 	public final fun refuse (Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;)Lstudio/sculk/testkit/FakeLicenseServer;
 	public static synthetic fun refuse$default (Lstudio/sculk/testkit/FakeLicenseServer;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;ILjava/lang/Object;)Lstudio/sculk/testkit/FakeLicenseServer;
 	public final fun tamper (Lstudio/sculk/testkit/FakeLicenseServer$Tamper;)Lstudio/sculk/testkit/FakeLicenseServer;

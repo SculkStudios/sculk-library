@@ -22,6 +22,7 @@ public object Licensing {
      * context. Call from a coroutine and never block a server or region thread waiting for the result.
      *
      * On success the handle belongs to [scope]. Only this startup decision can prevent the plugin from starting.
+     * This method logs startup guidance and a support reference on failure.
      * Supply [platform] for server and game version diagnostics. No files are created until a key resolves.
      */
     public suspend fun open(
@@ -53,14 +54,17 @@ public object Licensing {
         var retained = false
         try {
             val result: SculkResult<License> = owner.onWorker(dispatcher) {
-                val resolved = keys.resolve().getOrElse { return@onWorker it }
+                val console = LicenseConsole(product, version, log, clock)
+                val resolved = keys.resolve().getOrElse { return@onWorker console.failed(it, sources = keys) }
                 val runtime = checkRuntime().failureOrNull()
                 val now = clock.now()
                 val install = store.begin(now.toEpochMilli(), product)
-                    ?: if (now >= product.checksEnd) newId() else return@onWorker unwritable()
+                    ?: if (now >= product.checksEnd) newId() else return@onWorker console.failed(unwritable(), resolved.primary)
                 val exchange = LicenseExchange(product, store, clock, install, resolved, version, platform, provider)
-                val session = LicenseSession(owner, dispatcher, exchange, log)
-                session.boot(runtime).getOrElse { return@onWorker it }
+                val session = LicenseSession(owner, dispatcher, exchange, console)
+                session.boot(runtime).getOrElse {
+                    return@onWorker console.failed(it, session.key, install, exchange.lastRequestId)
+                }
                 session.startRefresh()
                 SculkResult.success(License(session))
             }

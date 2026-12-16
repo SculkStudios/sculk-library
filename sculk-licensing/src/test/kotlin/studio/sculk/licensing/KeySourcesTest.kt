@@ -60,7 +60,7 @@ internal class KeySourcesTest {
     }
 
     @Test
-    fun `only a verified revocation gives way to a different configured key`() = client(folder) {
+    fun `a verified download refusal gives way to a different configured key`() = client(folder) {
         val file = folder.resolve("key.txt")
         file.writeText(fixtureKey(1))
         val chain = KeySources.firstOf(sources, KeySources.file(file))
@@ -80,7 +80,7 @@ internal class KeySourcesTest {
         start(chain).getOrThrow().also { assertEquals(LicenseSource.FILE, it.origin) }.close()
         server.refuse("key_suspended", "LK-11")
         start(chain).expect(LicenseCode.LK_11)
-        assertEquals(5, provider.requests.size)
+        assertEquals(6, provider.requests.size)
     }
 
     @Test

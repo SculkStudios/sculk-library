@@ -43,6 +43,7 @@ internal class LicenseTransportTest {
 
                         "/busy" -> {
                             it.responseHeaders.add("Retry-After", "30")
+                            it.responseHeaders.add("X-Request-Id", "019bb123-abcd-7123-8123-000000000001")
                             it.sendResponseHeaders(503, -1)
                         }
 
@@ -91,7 +92,9 @@ internal class LicenseTransportTest {
                 }
                 assertEquals(307, send("redirect").status)
                 assertEquals(1, server.requests.get())
-                assertEquals(30.seconds, send("busy").retryAfter)
+                val busy = send("busy")
+                assertEquals(30.seconds, busy.retryAfter)
+                assertEquals("019bb123-abcd-7123-8123-000000000001", busy.requestId)
                 assertEquals(16384, send("limit").bytes?.size)
                 val over = send("over")
                 assertEquals(200, over.status)

@@ -32,7 +32,10 @@ import kotlin.time.toJavaDuration
 internal val requestLimit = 15.seconds
 internal const val BODY_LIMIT = 16384L
 
-/** Per-release values supplied by the plugin. Root values are unpadded base64url Ed25519 public keys. */
+/**
+ * Per-release settings. Root values are unpadded base64url Ed25519 public keys.
+ * [helpUrl] optionally points to an HTTPS page with a section per code, such as #lk-20. The client never fetches it.
+ */
 @SculkExperimental
 public class LicenseProduct(
     public val id: String,
@@ -42,6 +45,7 @@ public class LicenseProduct(
     endpoints: List<String>,
     public val checksEnd: Instant,
     internal val releaseEnv: String = "prod",
+    internal val helpUrl: String? = null,
 ) {
     internal val endpoints = endpoints.map { https(URI.create(it.trimEnd('/'))) }
     internal val revokedKids: Set<String> = java.util.Set.copyOf(revokedKids)
@@ -55,10 +59,16 @@ public class LicenseProduct(
     init {
         require(validProduct(id)) { "A product needs its own lower-case slug." }
         require(displayName.isNotBlank() && displayName.none(Char::isISOControl))
+        helpUrl?.let {
+            require(it.all { char -> char in '!'..'~' })
+            https(URI.create(it))
+        }
         require(releaseEnv == "prod" || releaseEnv == "test")
         require(pinned.isNotEmpty() && this.endpoints.isNotEmpty())
         require(this.revokedKids.all { Regex("(test|prod)-[a-z0-9-]{1,48}").matches(it) })
     }
+
+    internal fun help(lk: String): String = helpUrl?.let { " Help: $it#${lk.lowercase()}" }.orEmpty()
 
     internal fun context(revoked: Set<String>, now: Long): VerificationContext =
         VerificationContext(pinned, java.util.Set.copyOf(revokedKids + revoked), releaseEnv, now)
@@ -137,9 +147,24 @@ public class LicenseRequest internal constructor(
     }.toString().encodeToByteArray()
 }
 
-/** An unverified reply. A null status represents no connection. The caller owns its copy of the bytes. */
+/**
+ * An unverified reply. A null status represents no connection. The caller owns its copy of the bytes.
+ * Supply the service's X-Request-Id UUID as [requestId] for support. It has no effect on verification.
+ */
 @SculkExperimental
-public class LicenseResponse(public val status: Int?, body: ByteArray? = null, public val retryAfter: Duration? = null) {
+public class LicenseResponse(
+    public val status: Int?,
+    body: ByteArray? = null,
+    public val retryAfter: Duration? = null,
+    internal val requestId: String? = null,
+) {
+    internal var issue: ConnectionIssue? = null
+        private set
+
+    internal constructor(issue: ConnectionIssue) : this(status = null) {
+        this.issue = issue
+    }
+
     internal val bytes = body?.copyOf(minOf(body.size, BODY_LIMIT.toInt() + 1))
 }
 
@@ -173,10 +198,12 @@ internal object JdkTransport : LicenseTransport {
         .connectTimeout(requestLimit.toJavaDuration())
         .build()
 
-    fun handler(status: AtomicReference<Int?>): HttpResponse.BodyHandler<ByteArray> = HttpResponse.BodyHandler { info ->
-        status.set(info.statusCode())
-        BoundedBody.bytes(BODY_LIMIT).apply(info)
-    }
+    fun handler(status: AtomicReference<Int?>, id: AtomicReference<String?> = AtomicReference()): HttpResponse.BodyHandler<ByteArray> =
+        HttpResponse.BodyHandler { info ->
+            id.set(info.headers().firstValue("x-request-id").orElse(null))
+            status.set(info.statusCode())
+            BoundedBody.bytes(BODY_LIMIT).apply(info)
+        }
 
     override suspend fun post(endpoint: URI, body: ByteArray): LicenseResponse = post(https(endpoint), body, client())
 
@@ -187,17 +214,18 @@ internal object JdkTransport : LicenseTransport {
             .POST(HttpRequest.BodyPublishers.ofByteArray(body))
             .build()
         val status = AtomicReference<Int?>()
+        val id = AtomicReference<String?>()
         try {
-            val reply = withTimeoutOrNull(requestLimit) { client.sendAsync(request, handler(status)).await() }
-                ?: return LicenseResponse(null)
+            val reply = withTimeoutOrNull(requestLimit) { client.sendAsync(request, handler(status, id)).await() }
+                ?: return LicenseResponse(ConnectionIssue.TIMEOUT)
             val retry = reply.headers().firstValue("Retry-After").orElse(null)
-            return LicenseResponse(reply.statusCode(), reply.body(), retry?.let { retryAfter(it, Instant.now()) })
+            return LicenseResponse(reply.statusCode(), reply.body(), retry?.let { retryAfter(it, Instant.now()) }, id.get())
         } catch (_: BodyTooLargeException) {
             // Preserve the over-limit classification without retaining any body bytes from the connection.
-            return LicenseResponse(status.get(), ByteArray(BODY_LIMIT.toInt() + 1))
-        } catch (_: Exception) {
+            return LicenseResponse(status.get(), ByteArray(BODY_LIMIT.toInt() + 1), requestId = id.get())
+        } catch (failure: Exception) {
             currentCoroutineContext().ensureActive()
-            return LicenseResponse(null)
+            return ConnectionIssue.of(failure)?.let { LicenseResponse(it) } ?: LicenseResponse(null)
         } finally {
             client.shutdownNow()
         }

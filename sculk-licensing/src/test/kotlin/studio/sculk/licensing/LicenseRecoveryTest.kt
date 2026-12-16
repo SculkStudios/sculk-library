@@ -183,7 +183,7 @@ internal class LicenseRecoveryTest {
     fun `verified hints keep owner guidance and suppress sensitive text`() = client(folder) {
         val hint = "Review this network at https://portal.invalid."
         server.refuse("activation_limit", "LK-16", 409, hint)
-        assertEquals(hint, (start() as LicenseFailure).hint)
+        assertEquals("[LK-16] $hint", (start() as LicenseFailure).describe())
         for (unsafe in listOf(fixtureKey(), "line\nbreak", "x".repeat(90))) {
             server.refuse("activation_limit", "LK-16", 409, unsafe)
             assertFalse((start() as LicenseFailure).describe().contains(unsafe))
@@ -195,8 +195,8 @@ internal class LicenseRecoveryTest {
         server.refuse("future_refusal", "LK-88")
         val failure = start() as LicenseFailure
         assertTrue("LK-88" in failure.message)
-        assertTrue("refus" in failure.message.lowercase())
-        assertEquals("Contact support.", failure.hint)
+        assertEquals(LicenseCode.UNKNOWN_REFUSAL, failure.code)
+        assertEquals("[LK-88] Contact support.", failure.describe())
         server.failWith(503)
         val offline = start() as LicenseFailure
         assertTrue("LK-88" in offline.message)

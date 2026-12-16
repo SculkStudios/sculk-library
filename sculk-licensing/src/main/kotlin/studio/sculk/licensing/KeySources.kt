@@ -27,6 +27,7 @@ internal class KeyReader(
     val origin: LicenseSource,
     val markers: BuildMarkers? = null,
     val fallbackTexts: Set<String> = emptySet(),
+    val config: Path? = null,
     val read: () -> String?,
 )
 
@@ -72,30 +73,32 @@ public object KeySources {
     }
 
     /** Reads a dotted path without loading, migrating or saving the plugin's typed configuration. */
-    public fun yaml(path: Path, field: String = "license.key"): KeySource = source(LicenseSource.YAML) {
-        if (Files.notExists(path)) return@source null
-        val values = when (val result = SculkConfig.read(path)) {
-            is SculkResult.Success -> result.value
-            is InvalidConfig -> throw BadYaml(path.fileName.toString(), result.line)
-            else -> throw BadYaml(path.fileName.toString(), null)
-        }
-        var value: Any? = values
-        for (part in field.split('.')) {
+    public fun yaml(path: Path, field: String = "license.key"): KeySource =
+        source(LicenseSource.YAML, path.takeIf { field == "license.key" }) {
+            if (Files.notExists(path)) return@source null
+            val values = when (val result = SculkConfig.read(path)) {
+                is SculkResult.Success -> result.value
+                is InvalidConfig -> throw BadYaml(path.fileName.toString(), result.line)
+                else -> throw BadYaml(path.fileName.toString(), null)
+            }
+            var value: Any? = values
+            for (part in field.split('.')) {
+                if (value == null) return@source null
+                require(value is Map<*, *>)
+                value = value[part]
+            }
             if (value == null) return@source null
-            require(value is Map<*, *>)
-            value = value[part]
+            require(value is String)
+            environmentReference.replace(value) { match -> requireNotNull(System.getenv(match.groupValues[1])) }
         }
-        if (value == null) return@source null
-        require(value is String)
-        environmentReference.replace(value) { match -> requireNotNull(System.getenv(match.groupValues[1])) }
-    }
 
     /** Combines sources, remembering later copies and a possible configured replacement for an embedded key. */
     public fun firstOf(vararg sources: KeySource): KeySource = KeySource(sources.flatMap { it.readers })
 
     private val environmentReference = Regex("""\$\{([A-Za-z_][A-Za-z0-9_]*)}""")
 
-    private fun source(origin: LicenseSource, read: () -> String?): KeySource = KeySource(listOf(KeyReader(origin, read = read)))
+    private fun source(origin: LicenseSource, config: Path? = null, read: () -> String?): KeySource =
+        KeySource(listOf(KeyReader(origin, config = config, read = read)))
 }
 
 internal fun KeySource.resolve(): SculkResult<ResolvedKeys> {
