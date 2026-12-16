@@ -64,8 +64,8 @@ public class FakeLicenseServer(private val clock: SculkClock = SculkClock.SYSTEM
     }
 
     /** Sends a signed refusal with a wire code and its support reference. */
-    public fun refuse(code: String, lk: String, status: Int = 403): FakeLicenseServer = apply {
-        mode = { uri, bytes -> reply(uri, bytes, code = code, lk = lk, status = status) }
+    public fun refuse(code: String, lk: String, status: Int = 403, message: String = "Contact support."): FakeLicenseServer = apply {
+        mode = { uri, bytes -> reply(uri, bytes, code = code, lk = lk, status = status, message = message) }
     }
 
     /** Changes every subsequent answer until the next mode is selected. */
@@ -94,6 +94,7 @@ public class FakeLicenseServer(private val clock: SculkClock = SculkClock.SYSTEM
         change: Tamper? = null,
         code: String? = null,
         lk: String = "",
+        message: String = "",
         status: Int = 200,
         leaseHours: Int = 72,
         renewHours: Int = 12,
@@ -123,7 +124,7 @@ public class FakeLicenseServer(private val clock: SculkClock = SculkClock.SYSTEM
                     put("typ", "refusal")
                     put("code", code)
                     put("lk", lk)
-                    put("msg", "Contact support.")
+                    put("msg", message)
                     put("retry", false)
                 }
 

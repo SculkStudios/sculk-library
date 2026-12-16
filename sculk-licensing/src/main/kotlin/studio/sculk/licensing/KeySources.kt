@@ -43,7 +43,10 @@ private fun filled(value: String?): String? = value?.trim()?.takeUnless { it.isE
 /** Sources are tried in the order supplied. Only the first usable key is sent on the initial request. */
 @SculkExperimental
 public object KeySources {
-    /** Reads constants set when the plugin was downloaded. Supply the exact fallback texts used by the download service. */
+    /**
+     * Reads constants set when the plugin was downloaded. Supply the exact fallback texts used by the download service.
+     * The optional buyer id and up to four download nonces are sent to the service with licence checks.
+     */
     public fun embedded(
         key: String,
         buyerId: String? = null,
