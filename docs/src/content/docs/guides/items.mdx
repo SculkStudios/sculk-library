@@ -338,7 +338,8 @@ item(Material.IRON_SWORD) {
 `ItemSpec.from(stack)` returns a spec that recreates the stack exactly: every component it carries,
 including those Sculk does not model, those Paper does not expose (another plugin's custom data) and
 its persistent data. Its properties start unset, so `with { }` changes the item on top and keeps the
-rest; a Nexo or ItemsAdder item stays that item.
+rest; a Nexo or ItemsAdder item stays that item. A `name` you set always shows, so it also replaces a
+name the stack was given in an anvil.
 
 ```kotlin
 val tagged = ItemSpec.from(stack).getOrThrow().with {

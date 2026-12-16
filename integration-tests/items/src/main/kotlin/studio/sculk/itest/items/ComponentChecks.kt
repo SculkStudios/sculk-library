@@ -461,8 +461,10 @@ internal class ComponentChecks(private val server: Server, private val verdict: 
             val stack = everything.create()
             val again = ItemSpec.from(stack).getOrThrow().create()
             val changed = ItemSpec.from(stack).getOrThrow().with { name = "<primary>Changed" }.create()
-            val keptUnderChange = changed.matchesWithoutData(stack, setOf(DataComponentTypes.ITEM_NAME))
-            val renamed = changed.getData(DataComponentTypes.ITEM_NAME)?.let(plain::serialize)
+            // A new name is written over the stack's custom name too, or the old one would still show.
+            val keptUnderChange =
+                changed.matchesWithoutData(stack, setOf(DataComponentTypes.ITEM_NAME, DataComponentTypes.CUSTOM_NAME))
+            val renamed = plain.serialize(changed.effectiveName())
             (again == stack && keptUnderChange && renamed == "Changed") to
                 "equal ${again == stack}, kept under a change $keptUnderChange, renamed $renamed"
         }
