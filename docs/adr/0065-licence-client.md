@@ -25,8 +25,15 @@ clearing a previous refusal. Record a refusal before retiring the old lease. The
 reference let a restart recognise a completed replacement after a crash. Each fresh online lease starts a
 new local clock record. Offline starts can only raise it.
 
+The three data files keep `format=1` permanently. Later versions may only add fields. Readers ignore
+unknown names and preserve their values when rewriting a record. A new verified lease can replace an
+unreadable receipt. Never replace an unreadable installation ID or discard unread revocations and refusals.
+A short file lock on `.license.lock` coordinates identity creation, receipt replacement and removal.
+Recheck the installation before acting on a delayed refusal. Never hold this lock during network work.
+
 A verified download refusal allows one switch to a different configured key within the same deadline.
-An installation removal remains terminal. Keep an unrelated receipt when recording a refusal.
+A removal ends renewal. At startup only, if the download key gets a removal and a verified receipt belongs
+to the configured key, ask that key about the same installation. Keep unrelated receipts on refusal.
 If both keys were refused, record both references before removing their receipt so an interrupted deletion
 cannot restore it. If the replacement gets no answer, an otherwise valid saved lease can cover startup.
 
@@ -34,7 +41,12 @@ Show the fields sent before the first check. Save that fact and hashes of displa
 state. Only verified messages supply owner guidance. Strip formatting and controls, keep links and local
 paths out of Doctor, and use a separate support line with short references. A response header can supply
 a UUID for support but never a licence decision. Each failed host gets one explanation per outage.
-Optional help links use a local code fragment and add no network requests.
+Optional help links use a local code fragment and add no network requests. Validate the type of every
+notice and refusal message. Display up to three notices and shorten each message to 200 UTF-16 units
+without ending on a high surrogate. Keep all decision fields and the 16 KiB envelope limit strict.
+
+After two failed rounds a usable saved lease can cover startup immediately. Otherwise allow two more
+rounds within the same 15 seconds, leaving a chance to retry after a cached name failure clears.
 
 ## Consequences
 

@@ -11,7 +11,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Experimental `sculk-licensing` checks paid plugin licences at startup, keeps a lease for offline restarts and
   renews it in the plugin scope. Owners get setup instructions, a shareable support line, per-host connection
   guidance and signed notices. Plugins can supply a fallback key and code-specific help links. Includes
-  Doctor diagnostics and testkit fakes (ADR-0065).
+  Doctor diagnostics and testkit fakes (ADR-0065). Startup retries temporary name lookup failures within
+  the same 15 seconds and uses a saved licence after two unsuccessful rounds.
 
 ## [6.3.0]
 

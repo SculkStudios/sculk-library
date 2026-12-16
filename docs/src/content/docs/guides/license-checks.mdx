@@ -60,8 +60,9 @@ suspend fun openLicence(
 The first usable source wins. The YAML source reads `license.key` without creating or migrating the file.
 It accepts an environment reference such as `${EXAMPLE_LICENSE}`. For a dedicated file use
 `KeySources.file(path)`. When the service refuses the download key, the client tries the first different
-configured key in the same startup budget. A confirmed removal ends the check. A connection failure alone
-never switches the online request to another key. The console names the source used on success.
+configured key in the same startup budget. A confirmed removal ends the check unless the saved licence
+belongs to the configured key at startup. A connection failure alone never switches the online request to
+another key. The console names the source used on success.
 
 If there is no key, the console shows how to create or edit the YAML file at the path you supplied.
 For the default field the owner replaces `YOUR-KEY` with their key, saves the file and restarts the server.
@@ -76,10 +77,13 @@ product and version, installation ID, a fresh request number, time, protocol and
 game version when available, Java version and OS family. An embedded source can also supply a buyer ID
 and download codes. Deactivation sends only the protocol version, key, product, installation ID and request number.
 
-Startup suspends for up to 15 seconds of network work plus local file access and scheduling. Never block a
+Startup suspends for up to 15 seconds of network work plus local file access and scheduling. When requests
+fail immediately, a saved licence can cover a restart after 2.5 seconds. Without one, the client tries
+again at 6.5 and 12.5 seconds so a temporary name lookup failure has time to clear. Never block a
 server or region thread waiting for it. On failure return from startup. `open` already logs the guidance.
 Ask the owner to share just the line marked `Support`. It includes the code, product and version, short key
-reference, source, shortened installation ID, request ID when available and UTC time. The surrounding
+reference, source, shortened installation ID, request ID when available, UTC time, any earlier download
+refusal code and the cause of the last attempt. The surrounding
 console output may include local paths or private links. Never ask owners for their key or a request body.
 
 ## Renewal and release
@@ -96,6 +100,7 @@ a reply or a usable lease. A confirmed refusal for the current key still applies
 
 The data folder holds `license.install`, `license.lease` and `license.state`. Keep them together when
 restoring this server. They contain the installation reference, receipt and local renewal information.
+The empty `.license.lock` file coordinates local writes. Leave it in place while the server is running.
 The client never writes the customer key. Keep any key file or configuration you supply private.
 
 ## Show the owner what happened
