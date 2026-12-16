@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import studio.sculk.FailureReporter
 import studio.sculk.SculkFailure
@@ -96,7 +97,8 @@ internal class Entry<T : Any>(val id: UUID) {
  * saved. With [leases] (network mode) an entry is loaded only once its lease is taken, every save is
  * fenced by that lease, and an entry nobody holds is saved, unloaded and its lease let go at once. An
  * entry whose lease another server holds may be held before it loaded, by [claimLogin] and [attach].
- * Background work runs in [scope] on [work]; [scope] belongs to this engine, which closes it.
+ * Background work runs in [scope] on [work], and so does every save, whoever asks for it, though not in [scope];
+ * [scope] belongs to this engine, which closes it.
  */
 @SculkInternal
 public class PlayerSessions<T : Any>(
@@ -450,7 +452,7 @@ public class PlayerSessions<T : Any>(
                 if (before.unloaded) return closedFailure()
                 val next = transform(before.value)
                 if (entry.state.compareAndSet(before, Snapshot(next, before.version + 1))) {
-                    return when (val saved = save(entry)) {
+                    return when (val saved = apart { save(entry) }) {
                         is SculkResult.Success -> SculkResult.success(next)
                         is SculkFailure -> saved
                     }
@@ -464,13 +466,13 @@ public class PlayerSessions<T : Any>(
     override suspend fun save(playerId: UUID): SculkResult<Unit> {
         if (closed) return closedFailure()
         refusedInTransaction("save the '$name' profile of $playerId")?.let { return it }
-        return entries[playerId]?.let { save(it) } ?: SculkResult.ok()
+        return entries[playerId]?.let { entry -> apart { save(entry) } } ?: SculkResult.ok()
     }
 
     override suspend fun saveAll(): SculkResult<Unit> {
         if (closed) return closedFailure()
         refusedInTransaction("save the '$name' profiles")?.let { return it }
-        val unsaved = saveChanged()
+        val unsaved = apart { saveChanged() }
         val reason = unsaved.reason ?: unsaved.lostReason ?: return SculkResult.ok()
         return ProfilesNotSaved(name, unsaved.failed + unsaved.lost, reason, kept = unsaved.lost.isEmpty(), lost = unsaved.lost)
     }
@@ -494,13 +496,21 @@ public class PlayerSessions<T : Any>(
         val entry = entries[playerId]?.takeIf { it.state.get()?.unloaded == false }
             ?: return addStored(counting, playerId, counter, by, default(playerId))
         // Under the save lock, so the store's row, the base a save measures from and the live copy move together.
-        return entry.saving.withLock {
-            val base = entry.base ?: default(playerId)
-            addStored(counting, playerId, counter, by, base).also { added ->
-                if (added is SculkResult.Success) matchStore(entry, { counter.add(base, by) }) { adjust(entry) { counter.add(it, by) } }
+        return apart {
+            entry.saving.withLock {
+                val base = entry.base ?: default(playerId)
+                addStored(counting, playerId, counter, by, base).also { added ->
+                    if (added is SculkResult.Success) matchStore(entry, { counter.add(base, by) }) { adjust(entry) { counter.add(it, by) } }
+                }
             }
         }
     }
+
+    /**
+     * Runs [block], which takes save locks, on [work] rather than on the caller's dispatcher: closing may block the thread
+     * a caller resumes on, and would wait in vain for a lock that is let go only there.
+     */
+    private suspend fun <R> apart(block: suspend () -> R): R = withContext(work) { block() }
 
     override fun close(): Unit = scope.close()
 

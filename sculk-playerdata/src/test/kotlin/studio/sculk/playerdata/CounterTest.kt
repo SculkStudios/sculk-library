@@ -85,7 +85,7 @@ class CounterTest {
                     gate.await()
                 }
         }
-        val profiles = FakePlayerData(scope, store, Harness.SETTINGS, failures::add, work, clock) { Profile() }
+        val profiles = FakePlayerData(scope, store, Harness.SETTINGS, failures::add, Dispatchers.IO, clock) { Profile() }
         profiles.join(steve).getOrThrow()
         profiles.update(steve) { it.copy(coins = it.coins + 1) }
 

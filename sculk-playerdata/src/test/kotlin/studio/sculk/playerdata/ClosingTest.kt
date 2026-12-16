@@ -1,0 +1,94 @@
+package studio.sculk.playerdata
+
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import studio.sculk.SculkResult
+import studio.sculk.getOrThrow
+import studio.sculk.playerdata.testing.FakePlayerData
+import studio.sculk.playerdata.testing.FakePlayerStore
+import java.util.UUID
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.coroutines.CoroutineContext
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/** Closing while callers outside the data's own scope still load, change or save profiles. */
+class ClosingTest {
+    private val coins = PlayerCounter("coins", Profile::coins) { profile, coins -> profile.copy(coins = coins) }
+
+    /** A thread that runs what it was given only when the test says so, as a server thread does with its next tick. */
+    private class Steps : CoroutineDispatcher() {
+        private val queue = ConcurrentLinkedQueue<Runnable>()
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            queue += block
+        }
+
+        fun run(most: Int = Int.MAX_VALUE) {
+            repeat(most) { (queue.poll() ?: return).run() }
+        }
+    }
+
+    /** Waits in real time until [done], running [steps] meanwhile. */
+    private suspend fun until(steps: Steps? = null, done: () -> Boolean) = withContext(Dispatchers.IO) {
+        withTimeout(5.seconds) {
+            while (!done()) {
+                steps?.run()
+                delay(1.milliseconds)
+            }
+        }
+    }
+
+    /** Has [change] store something for a caller on a thread that then closes the data itself, before it runs anything else. */
+    private fun closedByTheCaller(expected: Profile, change: suspend (PlayerData<Profile>) -> SculkResult<*>) = harness {
+        val inner = FakePlayerStore(listOf(coins))
+        val store = object : PlayerStore<Profile> by inner, CountingStore<Profile> by inner {
+            override suspend fun saveCounted(playerId: UUID, profile: Profile, base: Profile): SculkResult<Profile> =
+                withContext(Dispatchers.IO) { inner.saveCounted(playerId, profile, base) }
+
+            override suspend fun add(playerId: UUID, counter: PlayerCounter<Profile>, by: Long): SculkResult<Boolean> =
+                withContext(Dispatchers.IO) { inner.add(playerId, counter, by) }
+        }
+        inner.put(steve, Profile())
+        val settings = PlayerDataSettings("test", closeTimeout = 2.seconds)
+        val profiles = FakePlayerData(scope, store, settings, failures::add, Dispatchers.IO) { Profile() }
+        profiles.join(steve).getOrThrow()
+        profiles.update(steve) { it.copy(stats = mapOf("kills" to 1)) }
+
+        val tick = Steps()
+        val changing = test.async(tick) { change(profiles) }
+        tick.run()
+        until { inner.saved(steve) != Profile() }
+        profiles.update(steve) { it.copy(stats = mapOf("kills" to 2)) }
+        profiles.close()
+
+        assertTrue(failures.isEmpty(), failures.toString())
+        assertEquals(expected, inner.saved(steve))
+        until(tick) { changing.isCompleted }
+        changing.await().getOrThrow()
+    }
+
+    private val killed = Profile(stats = mapOf("kills" to 2))
+
+    @Test
+    fun `closing on the thread a save resumes on still saves what changed after it`() = closedByTheCaller(killed) { it.save(steve) }
+
+    @Test
+    fun `closing on the thread a round of saves resumes on still saves what changed after it`() = closedByTheCaller(killed) { it.saveAll() }
+
+    @Test
+    fun `closing on the thread an edit resumes on still saves what changed after it`() =
+        closedByTheCaller(killed.copy(coins = 3)) { profiles -> profiles.edit(steve) { it.copy(coins = 3) } }
+
+    @Test
+    fun `closing on the thread an increment resumes on still saves what changed after it`() =
+        closedByTheCaller(killed.copy(coins = 5)) { it.increment(steve, coins, 5) }
+}
