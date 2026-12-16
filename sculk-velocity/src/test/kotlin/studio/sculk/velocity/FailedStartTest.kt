@@ -74,6 +74,7 @@ class FailedStartTest {
         }
 
         override fun stop() {
+            sculk.log.info("Goodbye.")
             events += "stopped"
         }
     }
@@ -144,8 +145,20 @@ class FailedStartTest {
     private fun assertClosedOnce() {
         assertTrue(closed.await(10, TimeUnit.SECONDS), "the runtime never closed: $events, $logged")
         assertEquals(listOf("stopped", "saved", "store closed"), events)
-        assertEquals(1, logged.size, "only the failed start is reported: $logged")
-        assertTrue(logged.single().startsWith("failing failed to start."), logged.single())
+        assertEquals(2, logged.size, "only the failed start is reported: $logged")
+        assertTrue(logged.first().startsWith("failing failed to start."), logged.first())
+        assertEquals("Goodbye.", logged.last())
+    }
+
+    @Test
+    fun `stop reaches the runtime when the proxy shuts down, and afterwards nothing does`() {
+        val created = Plugin { }
+        initialize(created)
+        created.handle("onProxyShutdown", ProxyShutdownEvent())
+        created.handle("onProxyShutdown", ProxyShutdownEvent())
+        assertEquals(listOf("stopped", "saved", "store closed"), events)
+        assertEquals(listOf("Goodbye."), logged)
+        assertThrows(IllegalStateException::class.java) { created.sculk }
     }
 
     private fun initialize(created: SculkVelocityPlugin) {

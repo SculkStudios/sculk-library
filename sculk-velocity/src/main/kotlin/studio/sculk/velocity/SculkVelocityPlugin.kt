@@ -12,7 +12,7 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.runtime.startFailed
 import java.nio.file.Path
-import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -43,10 +43,12 @@ public abstract class SculkVelocityPlugin(
     protected val dataDirectory: Path,
     protected val container: PluginContainer,
 ) {
-    private val runtime = AtomicReference<VelocityRuntime?>()
+    @Volatile
+    private var runtime: VelocityRuntime? = null
+    private val stopping = AtomicBoolean()
 
-    /** The runtime; available from [start] until shutdown, or until a failed start closes it. */
-    public val sculk: VelocityRuntime get() = checkNotNull(runtime.get()) { "${container.description.id} has no Sculk runtime." }
+    /** The runtime; available from [start] until [stop] has returned and the runtime has closed. */
+    public val sculk: VelocityRuntime get() = checkNotNull(runtime) { "${container.description.id} has no Sculk runtime." }
 
     /** Registers the plugin's commands, listeners and tasks. */
     protected abstract suspend fun start()
@@ -58,7 +60,7 @@ public abstract class SculkVelocityPlugin(
     @Subscribe(order = PostOrder.FIRST)
     private fun onProxyInitialize(@Suppress("UNUSED_PARAMETER") event: ProxyInitializeEvent) {
         val created = SculkVelocity.attach(proxy, container, logger)
-        runtime.set(created)
+        runtime = created
         created.scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 start()
@@ -87,16 +89,17 @@ public abstract class SculkVelocityPlugin(
     // Velocity finds a handler by its event parameter, which the body does not need.
     @Subscribe(order = PostOrder.LAST)
     private fun onProxyShutdown(@Suppress("UNUSED_PARAMETER") event: ProxyShutdownEvent) {
-        runtime.get()?.let { shutDown(it) }
+        runtime?.let { shutDown(it) }
     }
 
-    // A failed start and proxy shutdown can race; whichever takes the runtime stops and closes it, once.
+    // A failed start and proxy shutdown can race; whichever comes first stops and closes the runtime, once.
     private fun shutDown(current: VelocityRuntime) {
-        if (!runtime.compareAndSet(current, null)) return
+        if (!stopping.compareAndSet(false, true)) return
         try {
             stop()
         } finally {
             current.close()
+            runtime = null
         }
     }
 }
