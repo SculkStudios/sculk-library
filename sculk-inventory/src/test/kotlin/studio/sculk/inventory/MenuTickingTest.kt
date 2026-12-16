@@ -249,6 +249,50 @@ class MenuTickingTest {
     }
 
     @Test
+    fun `a placeholder that changes while the menu is about to change size is shown also when it keeps its size`() {
+        val registry = PlaceholderRegistry(server.scope("placeholders"))
+        val values = mutableMapOf("shop:coins" to 1, "shop:gems" to 1)
+        val (coins, gems) = values.keys.toList().map { key ->
+            registry.global(key, refresh = Refresh.UntilInvalidated) { values.getValue(key) }
+        }
+        val shown = mutableMapOf<String, String>()
+        menus.icon = { spec, text, resolver ->
+            val name = spec.name.orEmpty()
+            shown[name] = text.render(name, resolver).toPlainText()
+            null
+        }
+        var tall = false
+        val shop = menu<Int>(MenuLayout.chest(1)) {
+            placeholders(registry)
+            layout { MenuLayout.chest(if (tall) 2 else 1) }
+            render {
+                slot(0, item(Material.GOLD_INGOT) { name = "Coins <shop_coins>" })
+                slot(1, item(Material.EMERALD) { name = "Gems <shop_gems>" })
+            }
+        }
+        menus.show(steve.player, shop, 0)
+        server.tick()
+        val first = steve.menu
+
+        fun change(value: Int, alsoGems: Boolean) {
+            tall = true
+            values["shop:coins"] = value
+            coins.invalidate()
+            tall = false
+            if (alsoGems) {
+                values["shop:gems"] = value
+                gems.invalidate()
+            }
+            repeat(2) { server.tick() }
+            assertSame(first, steve.menu)
+        }
+        change(2, alsoGems = true)
+        assertEquals(setOf("Coins 2", "Gems 2"), shown.values.toSet(), "the next draw brings what was skipped")
+        change(3, alsoGems = false)
+        assertEquals(setOf("Coins 3", "Gems 2"), shown.values.toSet(), "and so does the reopen that is not needed after all")
+    }
+
+    @Test
     fun `a placeholder only the title shows reopens the window, and one only an item shows leaves the title alone`() {
         val registry = PlaceholderRegistry(server.scope("placeholders"))
         var coins = 5

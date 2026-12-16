@@ -551,6 +551,10 @@ public class MenuSession<S : Any> internal constructor(
     // Player thread only: draws so far, so a tick knows whether its hook already drew.
     private var draws = 0L
 
+    // Player thread only: whether a draw was skipped because the window had another layout. What changed for it is not
+    // remembered, so the next draw in the same window builds every item.
+    private var skipped = false
+
     internal val size: Int get() = layout.size
     internal val allowsPlayerInventory: Boolean get() = menu.allowPlayerInventory
 
@@ -682,6 +686,7 @@ public class MenuSession<S : Any> internal constructor(
         titleShown = component
         titleTags = shownTags
         slotTags.clear()
+        skipped = false
         rendered = emptyMap()
         // A new window: a click the client sent to the old one never reaches this one, so nothing here is fresh.
         keys = emptyMap()
@@ -819,14 +824,16 @@ public class MenuSession<S : Any> internal constructor(
         val render = menu.draw(current, player, history, ticks)
         if (render.layout == layout) {
             val again = when {
-                rebuild -> render.icons
+                rebuild || skipped -> render.icons
                 tag != null -> render.icons.filterKeys { slot -> slotTags[slot]?.contains(tag) == true }
                 else -> emptyMap()
             }
             draw(render, resolver(), again)
+            skipped = false
         } else {
             // The window cannot show the new layout's slots: until it reopens, no click acts on a state it does not show.
             handlers = emptyMap()
+            skipped = true
         }
         scheduleTicks()
         reopenIfChanged(values = rebuild || (tag != null && tag in titleTags))
@@ -841,6 +848,8 @@ public class MenuSession<S : Any> internal constructor(
             if (!isOpen) return@onPlayer
             // A later update in the same tick may have restored the title and layout.
             if (windowChanged()) return@onPlayer reopen()
+            // This window stays after all, without what was skipped while it was about to go.
+            if (skipped) repaint()
             if (!titleValuesChanged()) return@onPlayer
             reopen()
             if (isOpen) restTitle()
