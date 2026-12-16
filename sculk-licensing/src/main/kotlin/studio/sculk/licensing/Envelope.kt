@@ -167,15 +167,19 @@ internal object Envelope {
         val renew = lease.integer("renew_after")
         val end = lease.integer("not_after")
         require(renew in iat..end && end > iat)
-        return Payload.Lease(licence, min, max, ent.strings("features", 16), renew, end, obj.strings("notices", 3, 200))
+        val notices = obj.strings("notices").take(3).map { it.displayText() }
+        return Payload.Lease(licence, min, max, ent.strings("features", 16), renew, end, notices)
     }
 
     private fun refusal(obj: JsonObject): Payload.Refusal {
         val lk = obj.string("lk")
         require(lkPattern.matches(lk))
         val retry = (obj["retry"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull ?: malformed()
-        return Payload.Refusal(obj.string("code", 64), lk, obj.string("msg", 200), retry)
+        return Payload.Refusal(obj.string("code", 64), lk, obj.string("msg").displayText(), retry)
     }
+
+    // Display limits are for senders. Keep types strict, including notices beyond the three shown.
+    private fun String.displayText(): String = take(200).dropLastWhile(Char::isHighSurrogate)
 
     private class Certificate(val kid: String, val key: ByteArray, val start: Long, val end: Long)
 

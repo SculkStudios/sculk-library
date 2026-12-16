@@ -34,7 +34,7 @@ import kotlin.io.path.readBytes
 import kotlin.io.path.readLines
 import kotlin.io.path.readText
 
-private const val MANIFEST_HASH = "48b4654b198b4d7db003999eb1cb8d599483596de1cdfad7fd72db7a928cdbac"
+private const val MANIFEST_HASH = "a27952bf1b0bd3812cc7881eaac709add3767e8312f39fbaa2810b66505d3aba"
 private val directory = Path.of("src/test/resources/vectors")
 private val manifest = directory.resolve("MANIFEST.sha256")
 
@@ -205,6 +205,7 @@ internal class VectorsTest {
                         assertTrue(expected.text("code") == payload.wireCode)
                         assertTrue(expected.text("code") == payload.code.name.lowercase())
                         assertTrue(expected.text("lk") == payload.lk)
+                        if ("msg" in expected) assertEquals(expected.text("msg"), payload.message)
                     }
 
                     Payload.Deactivated -> assertEquals("deactivated", expected.text("outcome"))

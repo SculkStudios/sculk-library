@@ -7,21 +7,21 @@
       "status": 404,
       "lk": "LK-10",
       "messages": {
-        "default": "This licence key was not recognised. Check that the key was copied in full, or contact support with this line."
+        "default": "This licence key was not recognised. Check that the key was copied in full, or contact support with the Support line below."
       }
     },
     {
       "code": "key_suspended",
       "status": 403,
       "lk": "LK-11",
-      "messages": { "default": "This licence is suspended. Contact support with this line." }
+      "messages": { "default": "This licence is suspended. Contact support with the Support line below." }
     },
     {
       "code": "key_revoked",
       "status": 403,
       "lk": "LK-12",
       "messages": {
-        "default": "This licence has been revoked. Contact support with this line.",
+        "default": "This licence has been revoked. Contact support with the Support line below.",
         "replaced": "This key was replaced by a newer one. Use the current key from your licence portal: {portal_url}"
       }
     },
@@ -29,7 +29,7 @@
       "code": "key_expired",
       "status": 403,
       "lk": "LK-13",
-      "messages": { "default": "This licence has expired. Renew it, or contact support with this line." }
+      "messages": { "default": "This licence has expired. Renew it, or contact support with the Support line below." }
     },
     {
       "code": "product_mismatch",
@@ -42,7 +42,7 @@
       "status": 403,
       "lk": "LK-15",
       "messages": {
-        "default": "This licence does not cover this major version of the plugin. Use a version your licence covers, or contact support with this line."
+        "default": "This licence does not cover this major version of the plugin. Use a version your licence covers, or contact support with the Support line below."
       }
     },
     {
@@ -59,21 +59,21 @@
       "status": 409,
       "lk": "LK-17",
       "messages": {
-        "default": "New servers cannot be added to this licence at the moment. Servers already running keep working. Contact support with this line."
+        "default": "New servers cannot be added to this licence at the moment. Servers already running keep working. Contact support with the Support line below."
       }
     },
     {
       "code": "blocked",
       "status": 403,
       "lk": "LK-18",
-      "messages": { "default": "This server or key is blocked. Contact support with this line." }
+      "messages": { "default": "This server or key is blocked. Contact support with the Support line below." }
     },
     {
       "code": "activation_blocked",
       "status": 409,
       "lk": "LK-19",
       "messages": {
-        "default": "New servers from this network cannot be added to this licence. Contact support with this line."
+        "default": "New servers from this network cannot be added to this licence. Contact support with the Support line below."
       }
     },
     {
