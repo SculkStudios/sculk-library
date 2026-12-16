@@ -37,6 +37,8 @@ and the plain Bukkit way is usually the wrong one here. Look things up instead o
   work after the event is decided.
 - Text: MiniMessage templates with values as placeholders: `player.send("<gray>Balance: <amount>", "amount" to balance)`.
 - Fallible I/O and user input return `SculkResult`: use `fold`, `getOrElse` or `onFailure`.
+- Log a problem that repeats once with `QuietLog`, and an outage when it starts and ends with `Outage`, not with
+  an `AtomicBoolean` of your own.
 - Everything you start (listeners, tasks, menus) belongs to a scope and stops when the scope closes.
 - APIs marked `@SculkExperimental` need `@OptIn(SculkExperimental::class)` and may change in a minor release.
 - Tests use the fakes in `sculk-testkit` (`FakeRuntime`, `FakeExecutor`), not mocks.

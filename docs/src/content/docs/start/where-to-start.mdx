@@ -23,6 +23,7 @@ of them, and the [lobby example](/start/examples/) uses the 6.2 modules together
 | Run code on the right thread, Folia included | `sculk-paper` | `withEntity`, `teleportTo` | `player.teleportTo(location)` | [Threading](/concepts/execution/) |
 | Repeat or delay a task, per player | `sculk-paper` | `repeating`, `everyPlayer` | `sculk.everyPlayer(every = 1.seconds) { }` | [Tasks](/concepts/tasks/) |
 | A cooldown per player or per key | `sculk-core` | `Cooldowns` | `Cooldowns<UUID>(30.minutes).tryUse(id)` | [Cooldowns](/concepts/tasks/#cooldowns) |
+| Log a problem once, or an outage when it starts and ends | `sculk-paper` | `QuietLog`, `Outage` | `QuietLog(sculk.log).warnOnce("vault", "Vault is missing.")` | [Results](/concepts/results/#logging-without-repeating-yourself) |
 | Run a console command | `sculk-paper` | `dispatch` | `sculk.dispatch("give Steve diamond 1")` | [Commands](/guides/commands/#running-a-console-command) |
 | Test without a server | `sculk-testkit` | `FakeCommandSource`, `FakeRuntime` | `CommandDispatcher().execute(source, "hello")` | [Testing](/concepts/testing/) |
 | Check a server for problems | `sculk-doctor-paper` | `/sculk doctor`, `doctorCheck` | `doctor.register(listOf(check)) { facts }` | [Doctor](/guides/doctor/) |

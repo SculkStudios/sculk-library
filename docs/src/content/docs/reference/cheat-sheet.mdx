@@ -294,6 +294,31 @@ suspend fun results() {
 `SculkResult` is for things that fail because of input or the world: files, players, the network. A
 bug in your own code still throws. See [Results](/concepts/results/).
 
+## Logging something once
+
+```kotlin
+import studio.sculk.SculkFailure
+import studio.sculk.runtime.Outage
+import studio.sculk.runtime.QuietLog
+
+class VoteLog {
+    // Create each once, and keep it as long as the part it logs for.
+    private val log = QuietLog(sculk.log)
+    private val database = Outage(sculk.log, "The vote database")
+
+    // However often it is called, one line per key until resetOnce.
+    fun vaultMissing() =
+        log.warnOnce("vault", "Vault is missing; votes pay nothing.")
+
+    // One line when the outage starts and one when it ends.
+    fun saveFailed(failure: SculkFailure) = database.failed(failure)
+
+    fun saved() = database.recovered()
+}
+```
+
+See [logging without repeating yourself](/concepts/results/#logging-without-repeating-yourself).
+
 ## Items and menus
 
 ```kotlin
