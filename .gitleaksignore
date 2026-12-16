@@ -9,3 +9,5 @@
 18d2ca0dcfcb366f19cd9d6cb749dba46729cdf5:sculk-votifier/src/main/kotlin/studio/sculk/votifier/VotifierKeys.kt:private-key:100
 # The PEM armour lines of a NuVotifier import test, built around a key the test generates at run time; no key is in the source.
 652023ede6ed264f1289d0762f08e20442e04acd:sculk-votifier/src/test/kotlin/studio/sculk/votifier/NuVotifierInstallTest.kt:private-key:91
+# A made-up key body in a test that checks a commented-out key is masked; it decodes to no key.
+fc07cb60f1b8580c7d8a4be22f873d8a410016f3:sculk-doctor/src/test/kotlin/studio/sculk/doctor/RedactorYamlTest.kt:private-key:103
