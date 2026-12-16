@@ -50,6 +50,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import javax.imageio.ImageIO
 import kotlin.concurrent.thread
@@ -76,6 +77,7 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
     private val kicks = ConcurrentHashMap<String, String>()
     private val slowStarted = AtomicLong()
     private val released = CopyOnWriteArrayList<String>()
+    private val twice = AtomicInteger()
     private val pings = CopyOnWriteArrayList<String>()
     private val spawnChosen = ConcurrentHashMap<String, Location>()
     private val profile = PreloadKey<String>("profile") { released += it }
@@ -92,7 +94,7 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
                 // A blocking driver call: the timeout must end the wait without interrupting it.
                 Thread.sleep(SLOW_LOAD_MILLIS)
             }
-            "profile of ${attempt.name}"
+            if (attempt.name == "TwiceBot") "login ${twice.incrementAndGet()} of TwiceBot" else "profile of ${attempt.name}"
         }
         val returning = PreloadKey<String>("returning")
         connections.login.preload(returning, onFailure = OnFailure.Allow) { attempt ->
@@ -189,6 +191,7 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
         fun run() {
             section("a-raw-status-ping-gets-the-rendered-motd", ::ping)
             section("a-denied-login-gets-the-gate-message", ::gates)
+            section("of-two-logins-of-one-player-the-one-that-ends-releases-only-its-own-data", ::secondLogin)
             section("a-slow-preload-times-out-on-time-and-releases-its-late-value", ::slowPreload)
             section("steps-run-in-order-in-the-phase-the-server-has", ::steps)
             section("a-signed-cookie-round-trips-through-the-client", ::cookies)
@@ -246,6 +249,39 @@ class ConnectionCheckPlugin : SculkPaperPlugin(), Listener {
                 }
             }
         }
+
+        // Both logins pass the gates. A full server then refuses the second one, except 1.21.4, which first drops the older
+        // session and so makes room.
+        private fun secondLogin() {
+            BotDriver("TwiceBot", server.port).use { first ->
+                first.await("JOINED", 60)
+                val id = awaitPlayer("TwiceBot")
+                val room = server.maxPlayers
+                server.maxPlayers = server.onlinePlayers.size
+                try {
+                    BotDriver("TwiceBot", server.port).use { second ->
+                        results.verdict("of-two-logins-of-one-player-the-one-that-ends-releases-only-its-own-data") {
+                            val (ends, stays) = if (configurable) 2 to 1 else 1 to 2
+                            val gone = (if (configurable) second else first).await("DISCONNECTED", 30)
+                            if (!configurable) second.await("JOINED", 60)
+                            awaitValue(10.seconds, 250.milliseconds) { true.takeIf { ofTwiceBot().isNotEmpty() } }
+                            val kept = connections.login.preloaded(id, profile)
+                            val ok = server.getPlayer(id) != null && ofTwiceBot() == listOf("login $ends of TwiceBot") &&
+                                kept == "login $stays of TwiceBot"
+                            ok to "login $ends ended with ${gone.fields}, released ${ofTwiceBot()}, the player online has '$kept'"
+                        }
+                    }
+                } finally {
+                    server.maxPlayers = room
+                }
+            }
+            results.verdict("a-player-who-leaves-releases-their-data") {
+                val gone = awaitValue(10.seconds, 250.milliseconds) { true.takeIf { ofTwiceBot().size == 2 } }
+                (gone == true) to "released ${ofTwiceBot()}"
+            }
+        }
+
+        private fun ofTwiceBot(): List<String> = released.filter { it.endsWith("TwiceBot") }
 
         private fun slowPreload() {
             BotDriver("SlowBot", server.port).use { bot ->

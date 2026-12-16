@@ -29,6 +29,8 @@ registerServerSuite(
         "a-denied-login-gets-the-gate-message",
         "an-allowed-login-joins-with-its-preloaded-data",
         "client-information-is-reported",
+        "of-two-logins-of-one-player-the-one-that-ends-releases-only-its-own-data",
+        "a-player-who-leaves-releases-their-data",
         "a-slow-preload-times-out-on-time-and-releases-its-late-value",
         "steps-run-in-order-in-the-phase-the-server-has",
         "a-step-can-turn-a-player-away",

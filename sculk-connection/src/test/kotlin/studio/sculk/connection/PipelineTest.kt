@@ -226,6 +226,29 @@ class PipelineTest {
     }
 
     @Test
+    fun `a second login refused while the player is online releases only what it loaded itself`() = runBlocking {
+        val released = CopyOnWriteArrayList<String>()
+        val logins = AtomicInteger()
+        val profile = PreloadKey<String>("profile") { released += it }
+        login.preload(profile) { "login ${logins.incrementAndGet()}" }
+        login.admit(connection())
+        login.joined(steve)
+
+        // Let in here, then refused by the server, which is full; the first session plays on.
+        login.admit(connection())
+        login.closed(steve, online = true)
+        assertEquals(listOf("login 2"), released)
+        assertEquals("login 1", login.preloaded(steve, profile))
+
+        // Refused before this pipeline let it in, so nothing of it is held.
+        login.closed(steve, online = true)
+        assertEquals("login 1", login.preloaded(steve, profile))
+
+        login.closed(steve)
+        assertEquals(listOf("login 2", "login 1"), released)
+    }
+
+    @Test
     fun `closing a login by its connection releases that login and no other of the same player`() = runBlocking {
         val released = CopyOnWriteArrayList<String>()
         val logins = AtomicInteger()
