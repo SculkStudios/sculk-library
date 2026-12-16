@@ -60,8 +60,9 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
     private val teamPrefix = "sk${id}t"
     private var teams = 0
 
-    // Viewers that were sent the shared state; changes go only to them, and a joining viewer gets a replay first.
-    private val synced = LinkedHashSet<UUID>()
+    // Viewers that were sent the shared state; changes go only to them, and a joining viewer gets a replay first. Each
+    // has a token of their session: after a reconnect the same id is a client that holds nothing, with new relations.
+    private val synced = LinkedHashMap<UUID, Any>()
     private val boards = LinkedHashSet<Board>()
     private var belowCreated = false
     private var closed = false
@@ -69,7 +70,7 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
     fun joined(viewer: UUID) {
         val asking = ArrayList<(UUID) -> Unit>()
         synchronized(lock) {
-            if (closed || !synced.add(viewer)) return
+            if (closed || synced.putIfAbsent(viewer, Any()) != null) return
             if (belowCreated) belowObjective().forEach { send(viewer, it) }
             boards.forEach { board -> board.joined(viewer)?.let(asking::add) }
         }
@@ -102,7 +103,7 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
     }
 
     private fun broadcast(packet: ClientboundPacket) {
-        synced.forEach { send(it, packet) }
+        synced.keys.forEach { send(it, packet) }
     }
 
     private fun belowObjective() = listOf(
@@ -158,7 +159,7 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
         /**
          * Runs [draw] under the lock with the text [perViewer] gives each viewer who has their own, or [remove] and
          * false when the server [holds] the surface. It is rendered outside the lock, since that runs a plugin's
-         * placeholders, so a viewer who joined meanwhile is rendered before [draw] runs.
+         * placeholders, so a viewer who joined or reconnected meanwhile is rendered before [draw] runs.
          */
         private fun <T : Any> drawName(
             perViewer: PerViewer<T>?,
@@ -167,7 +168,7 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
             draw: (own: Map<UUID, T>) -> Unit,
         ): Boolean {
             val own = HashMap<UUID, T>()
-            val rendered = HashSet<UUID>()
+            val rendered = HashMap<UUID, Any>()
             while (true) {
                 val missing = synchronized(lock) {
                     if (!active) return true
@@ -175,7 +176,7 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
                         remove()
                         return false
                     }
-                    val missing = if (perViewer == null) emptyList() else synced.filterNot(rendered::contains)
+                    val missing = if (perViewer == null) emptyMap() else synced.filter { (each, session) -> rendered[each] !== session }
                     if (missing.isEmpty()) {
                         boards += this
                         draw(own)
@@ -183,8 +184,9 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
                     }
                     missing
                 }
-                for (each in missing) {
-                    rendered += each
+                for ((each, session) in missing) {
+                    rendered[each] = session
+                    own.remove(each)
                     perViewer?.forViewer(each)?.let { own[each] = it }
                 }
             }
@@ -230,7 +232,7 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
                 val name = team ?: (teamPrefix + (++teams).toString(Character.MAX_RADIX)).also { team = it }
                 nametag = text
                 nametagPerViewer = own.isNotEmpty()
-                for (each in synced) sendNametag(each, name, own[each] ?: text)
+                for (each in synced.keys) sendNametag(each, name, own[each] ?: text)
             }
 
         override fun belowName(text: Component, perViewer: PerViewer<Component>?): Boolean =
@@ -241,7 +243,7 @@ internal class BoardEngine(private val packets: Packets, private val server: Boa
                 }
                 below = text
                 belowPerViewer = own.isNotEmpty()
-                for (each in synced) sendBelow(each, own[each] ?: text)
+                for (each in synced.keys) sendBelow(each, own[each] ?: text)
             }
 
         override fun nametagFor(viewer: UUID, text: NametagText) {

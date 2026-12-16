@@ -233,6 +233,38 @@ class BoardEngineTest {
         assertEquals(listOf("[2] "), seen.map { plain(it.prefix) })
     }
 
+    /** Draws a name during whose second render Steve reconnects, now with [relation] or with none. */
+    private fun <T : Any> drawWhileSteveReconnects(relation: String?, build: (String) -> T, draw: (PerViewer<T>) -> Unit) {
+        val relations = mutableMapOf(steve.id to "ally", alex.id to "ally")
+        var renders = 0
+        draw { viewer ->
+            if (++renders == 2) {
+                engine.left(steve.id)
+                engine.joined(steve.id)
+                if (relation == null) relations -= steve.id else relations[steve.id] = relation
+            }
+            relations[viewer]?.let(build)
+        }
+        assertEquals(3, renders, "both viewers once, and the one who reconnected again")
+    }
+
+    @Test
+    fun `a viewer who reconnects while the first draw renders gets a text of the new session`() {
+        for ((relation, expected) in listOf("enemy" to "enemy", null to "?")) {
+            val nametag = engine.open(steve.id, "Steve")
+            drawWhileSteveReconnects(relation, { NametagText(text(it), text("")) }) { nametag.nametag(NametagText(text("?"), text("")), it) }
+            assertEquals(listOf(expected), received(steve.id).map { plain((it as ScoreboardTeam).prefix) })
+            nametag.close()
+
+            val below = engine.open(steve.id, "Steve")
+            drawWhileSteveReconnects(relation, ::text) { below.belowName(text("?"), it) }
+            val scores = received(steve.id).filterIsInstance<ScoreboardScore>()
+            assertEquals(listOf(ScoreFormat.Fixed(text(expected))), scores.map { it.format })
+            below.close()
+            received(steve.id)
+        }
+    }
+
     @Test
     fun `a nametag that yields renders nobody's text`() {
         val board = engine.open(steve.id, "Steve")
