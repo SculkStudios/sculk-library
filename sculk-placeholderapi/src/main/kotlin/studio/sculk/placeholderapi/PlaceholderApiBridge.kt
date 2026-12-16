@@ -63,7 +63,8 @@ public interface PlaceholderApiBridge {
      * papi.export(registry, "daisyvotes", unknown = { "" }, noAudience = { "0" })
      * ```
      *
-     * The expansion lasts until the handle or the runtime's scope closes. Exporting a namespace
+     * Throws [IllegalArgumentException] unless [namespace] consists of one or more lower-case ASCII
+     * letters, digits or hyphens. The expansion lasts until the handle or the runtime's scope closes. Exporting a namespace
      * another expansion already holds fails with [SculkFailure.InvalidInput].
      */
     public fun export(
@@ -77,6 +78,7 @@ public interface PlaceholderApiBridge {
 
     /**
      * As [export], optionally matching registered names and the literal parts of aliases without case.
+     * [ignoreCase] does not relax the lower-case requirement for [namespace].
      * Arguments, alias captures and the original parameters passed to [unknown] keep their case.
      */
     public fun export(

@@ -31,6 +31,21 @@ class PlaceholderApiTest {
     private val steve = Viewer(UUID.randomUUID())
 
     @Test
+    fun `export rejects invalid namespaces even when matching names without case`() {
+        for (namespace in listOf("Shop", "", "shop_name", "shop.name")) {
+            for (ignoreCase in listOf(false, true)) {
+                val failure = assertThrows<IllegalArgumentException> { papi.export(registry, namespace, ignoreCase = ignoreCase) }
+                assertEquals(
+                    "PlaceholderAPI identifier '$namespace' must be a Sculk placeholder namespace: lower-case letters, digits or '-'.",
+                    failure.message,
+                )
+            }
+        }
+        assertTrue(papi.exported.isEmpty())
+        papi.export(registry, "shop-2").getOrThrow().use { assertEquals(setOf("shop-2"), papi.exported) }
+    }
+
+    @Test
     fun `case folding matches names and alias literals only when requested and preserves arguments`() {
         val name = PlaceholderArgument.text("name")
         registry.global("shop:price", arguments = listOf(name)) { get(name) }

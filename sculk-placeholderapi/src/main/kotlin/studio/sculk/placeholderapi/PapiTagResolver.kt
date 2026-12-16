@@ -75,6 +75,12 @@ internal class PlaceholderExport(
     private val ignoreCase: Boolean,
     private val report: (SculkPlaceholder<*>, Throwable) -> Unit,
 ) {
+    init {
+        require(NAMESPACE.matches(namespace)) {
+            "PlaceholderAPI identifier '$namespace' must be a Sculk placeholder namespace: lower-case letters, digits or '-'."
+        }
+    }
+
     private val known = ConcurrentHashMap<String, SculkPlaceholder<*>>()
 
     fun request(audience: Audience?, params: String): String? {
@@ -155,6 +161,8 @@ internal class PlaceholderExport(
     }
 
     companion object {
+        private val NAMESPACE = Regex("[a-z0-9-]+")
+
         // Section signs with Bukkit's §x hex form: what PlaceholderAPI consumers parse.
         val LEGACY: LegacyComponentSerializer = LegacyComponentSerializer.builder()
             .character(LegacyComponentSerializer.SECTION_CHAR)

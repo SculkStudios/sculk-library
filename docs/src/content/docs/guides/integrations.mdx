@@ -481,7 +481,8 @@ order, and a name none answers is left for PlaceholderAPI to show as written.
 
 Names match exactly by default. Pass `ignoreCase = true` to `export` for older scoreboards that
 use mixed case. This also applies to literal parts of aliases. Arguments and text captured by
-alias holes keep their original case.
+alias holes keep their original case. The export namespace must still contain only lower-case
+ASCII letters, digits or hyphens, with at least one character.
 
 A plugin whose old expansion answered those cases itself keeps that output with two fallbacks.
 `unknown` gets what followed `daisyvotes_` when no name or alias matches it or a matched
