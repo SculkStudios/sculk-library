@@ -65,10 +65,12 @@ internal class KeySourcesTest {
         file.writeText(fixtureKey(1))
         val chain = KeySources.firstOf(sources, KeySources.file(file))
         val actual = SculkLicensingProvider(server)
-        provider.sequence(LicenseProvider {
-            server.refuse("key_revoked", "LK-12")
-            actual.validate(it).also { server.accept() }
-        })
+        provider.sequence(
+            LicenseProvider {
+                server.refuse("key_revoked", "LK-12")
+                actual.validate(it).also { server.accept() }
+            },
+        )
         val license = start(chain).getOrThrow()
         assertEquals(LicenseSource.FILE, license.origin)
         assertEquals("b4854ff5c1e8", license.fingerprint)
@@ -86,7 +88,7 @@ internal class KeySourcesTest {
         for (code in LicenseCode.entries) {
             val line = LicenseMessages.message(code)
             assertTrue(line.contains(code.lk) && line.length in 35..160 && '\n' !in line)
-            val terms = Regex("(?i)signature|payload|nonce|ed25519|envelope|anti.?piracy|tamper|fingerprint|revoked_kid")
+            val terms = Regex("(?i)signature|payload|nonce|ed25519|envelope|cryptography|keycert|tamper|fingerprint|revoked_kid")
             assertFalse(terms.containsMatchIn(line))
         }
     }

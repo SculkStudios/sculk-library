@@ -112,8 +112,11 @@ internal fun KeySource.resolve(): SculkResult<ResolvedKeys> {
         val embedded = reader.origin == LicenseSource.EMBEDDED
         when {
             embedded && raw != null && raw.trim() in reader.fallbackTexts -> failure = failure ?: LicenseFailure(LicenseCode.LK_01)
+
             embedded && filled(raw) == null -> failure = failure ?: LicenseFailure(LicenseCode.LK_02)
+
             raw == null || raw.all { it == ' ' || it in '\t'..'\r' } -> continue
+
             else -> when (val parsed = KeyFormat.parse(raw)) {
                 is KeyParse.Parsed -> found += reader.origin to parsed
                 is KeyParse.Rejected -> failure = LicenseFailure(LicenseCode.LK_04)

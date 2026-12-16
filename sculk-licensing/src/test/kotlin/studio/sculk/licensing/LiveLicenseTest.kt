@@ -19,15 +19,26 @@ internal class LiveLicenseTest {
         fun required(name: String) = requireNotNull(System.getProperty("sculk.license.$name")) { "Missing test property $name." }
         val root = required("rootId")
         val product = LicenseProduct(
-            required("product"), "Example", mapOf(root to required("root")), emptySet(), listOf(required("endpoint")),
-            Instant.MAX, "test",
+            required("product"),
+            "Example",
+            mapOf(root to required("root")),
+            emptySet(),
+            listOf(required("endpoint")),
+            Instant.MAX,
+            "test",
         )
         val keys = KeySources.systemProperty("sculk.license.key")
         val runtime = FakeRuntime().also { it.start() }
         try {
             runtime.executor.run(maxWait = 65.seconds) {
                 suspend fun open(provider: LicenseProvider) = Licensing.open(
-                    runtime.scope, product, keys, folder, required("version"), runtime.logged, provider,
+                    runtime.scope,
+                    product,
+                    keys,
+                    folder,
+                    required("version"),
+                    runtime.logged,
+                    provider,
                 ).getOrThrow()
                 val online = open(SculkLicensingProvider())
                 try {

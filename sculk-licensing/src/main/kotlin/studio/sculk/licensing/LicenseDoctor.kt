@@ -71,9 +71,14 @@ internal data class Diagnostics(
                 "Key ${lease.kid} expires ${Instant.ofEpochSecond(lease.expiry)}."
             when {
                 now > lease.until -> report("lapsed", Severity.ERROR, "Offline lease expired. $details", LicenseCode.LK_06.advice)
+
                 offline -> report(
-                    "offline", Severity.WARNING, "Offline lease has ${lease.hours(now)} hours left. $details", LicenseCode.LK_20.advice,
+                    "offline",
+                    Severity.WARNING,
+                    "Offline lease has ${lease.hours(now)} hours left. $details",
+                    LicenseCode.LK_20.advice,
                 )
+
                 else -> report("validated", Severity.INFO, "Licence validated. $details")
             }
             if (now > lease.due) report("overdue", Severity.WARNING, "Licence renewal is overdue.", LicenseCode.LK_20.advice)

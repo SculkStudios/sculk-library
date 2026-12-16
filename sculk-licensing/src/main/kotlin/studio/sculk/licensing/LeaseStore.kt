@@ -27,10 +27,7 @@ internal data class LicenseState(
 internal class StoredDecision(val result: OfflineLease, val lease: StoredLease? = null, val answer: Opened.Verified? = null)
 
 /** Per-handle state. Access is serialized with the request that produced each answer. */
-internal class LeaseStore(
-    folder: Path,
-    private val write: (Path, ByteArray?) -> Unit = ::replaceFile,
-) {
+internal class LeaseStore(folder: Path, private val write: (Path, ByteArray?) -> Unit = ::replaceFile) {
     private val installFile = folder.resolve("license.install")
     private val leaseFile = folder.resolve("license.lease")
     private val stateFile = folder.resolve("license.state")

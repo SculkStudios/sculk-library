@@ -125,7 +125,14 @@ internal class LicenseStartupTest {
         assertThrows(UnsupportedOperationException::class.java) { (context.revokedKids as MutableSet<*>).clear() }
         val store = LeaseStore(folder)
         val exchange = LicenseExchange(
-            product, store, clock, newId(), sources.resolve().getOrThrow(), "1", null, provider,
+            product,
+            store,
+            clock,
+            newId(),
+            sources.resolve().getOrThrow(),
+            "1",
+            null,
+            provider,
         ) { _, _, _, _, _ -> throw IllegalStateException() }
         assertEquals("LK-30", (exchange.ask(false).response as Response.Untrusted).lk)
     }
@@ -134,13 +141,15 @@ internal class LicenseStartupTest {
     fun `cancellation while opening releases the request and the child scope`() = client(folder) {
         var cancelled = false
         val job = CoroutineScope(currentCoroutineContext()).launch {
-            start(via = LicenseProvider {
-                try {
-                    awaitCancellation()
-                } finally {
-                    cancelled = true
-                }
-            })
+            start(
+                via = LicenseProvider {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        cancelled = true
+                    }
+                },
+            )
         }
         scheduler.runCurrent()
         job.cancelAndJoin()
@@ -205,10 +214,14 @@ internal class LicenseStartupTest {
         val audit = runtime.leakAudit()
         val server = studio.sculk.testkit.FakeLicenseServer()
         val contexts = mutableListOf<Boolean>()
-        val source = KeySource(listOf(KeyReader(LicenseSource.FILE) {
-            contexts += runtime.executor.owns(ExecutionContext.Async)
-            fixtureKey()
-        }))
+        val source = KeySource(
+            listOf(
+                KeyReader(LicenseSource.FILE) {
+                    contexts += runtime.executor.owns(ExecutionContext.Async)
+                    fixtureKey()
+                },
+            ),
+        )
         val provider = LicenseProvider {
             contexts += runtime.executor.owns(ExecutionContext.Async)
             SculkLicensingProvider(server).validate(it)

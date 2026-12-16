@@ -61,6 +61,7 @@ internal class LicenseSession(
         if (state.refused != null && state.refusedKey == selected.key.fingerprint) return LicenseFailure(state.refused)
         val info = when (val result = stored.result) {
             is OfflineLease.Allowed -> LeaseInfo(checkNotNull(stored.answer), checkNotNull(stored.lease).received, selected)
+
             is OfflineLease.Denied -> {
                 if (runtime != null) {
                     return LicenseBroken("This Java installation cannot verify licences. Install a supported JDK.", runtime.cause)
@@ -137,6 +138,7 @@ internal class LicenseSession(
                 if (previous.offline || previous.refusal != null) line("The licence has been renewed.")
                 if (deactivate) LicenseFailure(LicenseCode.LK_35) else SculkResult.ok()
             }
+
             is Payload.Refusal, Payload.Deactivated -> {
                 val refusal = payload as? Payload.Refusal
                 stopped = refusal == null || refusal.code == RefusalCode.INSTALL_DEACTIVATED

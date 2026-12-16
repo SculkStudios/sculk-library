@@ -10,11 +10,7 @@ import java.net.URI
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
-internal class ExchangeResult(
-    val response: Response,
-    val bytes: ByteArray? = null,
-    val retry: Duration = Duration.ZERO,
-)
+internal class ExchangeResult(val response: Response, val bytes: ByteArray? = null, val retry: Duration = Duration.ZERO)
 
 internal class LicenseExchange(
     val product: LicenseProduct,
@@ -68,10 +64,12 @@ internal class LicenseExchange(
                         retry = maxOf(retry, attempt.retry)
                         when (val response = attempt.response) {
                             is Response.Unreachable -> if (best !is Response.Untrusted) best = response
+
                             is Response.Untrusted -> {
                                 store.remember(response.revokedKids)
                                 best = response
                             }
+
                             is Response.Verdict -> {
                                 val refusal = response.answer.payload as? Payload.Refusal
                                 val replacement = keys.replacement

@@ -139,11 +139,7 @@ public class LicenseRequest internal constructor(
 
 /** An unverified reply. A null status represents no connection. The caller owns its copy of the bytes. */
 @SculkExperimental
-public class LicenseResponse(
-    public val status: Int?,
-    body: ByteArray? = null,
-    public val retryAfter: Duration? = null,
-) {
+public class LicenseResponse(public val status: Int?, body: ByteArray? = null, public val retryAfter: Duration? = null) {
     internal val bytes = body?.copyOf(minOf(body.size, BODY_LIMIT.toInt() + 1))
 }
 

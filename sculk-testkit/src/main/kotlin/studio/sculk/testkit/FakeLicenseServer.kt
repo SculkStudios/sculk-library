@@ -49,15 +49,17 @@ public class FakeLicenseServer(private val clock: SculkClock = SculkClock.SYSTEM
         endpoints: List<String> = listOf("https://license.invalid"),
         checksEnd: Instant = Instant.MAX,
     ): LicenseProduct = LicenseProduct(
-        id, "Example", mapOf("test-root" to publicKey(root)), revokedKids, endpoints, checksEnd, "test",
+        id,
+        "Example",
+        mapOf("test-root" to publicKey(root)),
+        revokedKids,
+        endpoints,
+        checksEnd,
+        "test",
     )
 
     /** Returns to normal service, optionally issuing shorter leases or notices. */
-    public fun accept(
-        leaseHours: Int = 72,
-        renewHours: Int = 12,
-        notices: List<String> = emptyList(),
-    ): FakeLicenseServer = apply {
+    public fun accept(leaseHours: Int = 72, renewHours: Int = 12, notices: List<String> = emptyList()): FakeLicenseServer = apply {
         mode = { uri, bytes -> reply(uri, bytes, leaseHours = leaseHours, renewHours = renewHours, notices = notices) }
     }
 
@@ -124,7 +126,9 @@ public class FakeLicenseServer(private val clock: SculkClock = SculkClock.SYSTEM
                     put("msg", "Contact support.")
                     put("retry", false)
                 }
+
                 endpoint.path.endsWith("/deactivate") -> put("typ", "deactivated")
+
                 else -> {
                     put("typ", "lease")
                     put("licence", "lic_01JF8ZK3Q4")

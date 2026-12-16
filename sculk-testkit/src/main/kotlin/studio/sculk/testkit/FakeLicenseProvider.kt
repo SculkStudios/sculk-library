@@ -9,9 +9,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /** Records attempts and runs scripted providers in order before returning to [fallback]. */
 @SculkExperimental
-public class FakeLicenseProvider(
-    private val fallback: LicenseProvider = LicenseProvider { LicenseResponse(null) },
-) : LicenseProvider {
+public class FakeLicenseProvider(private val fallback: LicenseProvider = LicenseProvider { LicenseResponse(null) }) : LicenseProvider {
     private val pending = ConcurrentLinkedQueue<LicenseProvider>()
     private val recorded = CopyOnWriteArrayList<LicenseRequest>()
 

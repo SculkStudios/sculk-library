@@ -126,7 +126,7 @@ internal class LeaseStoreTest {
     fun `refusal uses the actual file nonce after a failed renewal state write`() = client(folder) {
         var full = false
         val store = LeaseStore(folder) { path, bytes ->
-            if (full && path == state || bytes == null && path == lease) throw IOException()
+            if ((full && path == state) || (bytes == null && path == lease)) throw IOException()
             replaceFile(path, bytes)
         }
         val license = start(store = store).getOrThrow()
@@ -151,7 +151,7 @@ internal class LeaseStoreTest {
             server.accept()
             var full = false
             val store = LeaseStore(folder) { target, bytes ->
-                if (target == state && full || target == lease && bytes == null) throw IOException()
+                if ((target == state && full) || (target == lease && bytes == null)) throw IOException()
                 replaceFile(target, bytes)
             }
             val license = start(store = store).getOrThrow()
