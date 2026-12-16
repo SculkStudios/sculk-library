@@ -15,7 +15,6 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Runs work for one viewer on that viewer's own thread: at once when the caller owns them, later otherwise. When
@@ -34,7 +33,7 @@ internal class TextEngine(
     private val packets: Packets,
     private val worldOf: ((UUID) -> UUID?)?,
     private val onViewer: ViewerRunner,
-    private val failed: (RuntimeException) -> Unit,
+    private val failed: (Exception) -> Unit,
 ) {
     private val byId = ConcurrentHashMap<Int, CopyOnWriteArrayList<Entry>>()
 
@@ -67,9 +66,10 @@ internal class TextEngine(
     }
 
     fun left(viewer: UUID) {
-        // Their turn may never come now, and one of their next session would wait behind it.
-        waiting.remove(viewer)
         byId.values.forEach { entries -> entries.forEach { it.forget(viewer) } }
+        // After that, so no text of this session can start another turn. This one may never come now, and the texts of
+        // their next session would wait behind it.
+        waiting.remove(viewer)
     }
 
     /** [viewer] left [world], and their client dropped its displays without a packet that says so. */
@@ -85,49 +85,50 @@ internal class TextEngine(
     }
 
     /**
-     * Has [shown] of [entry] sent on [viewer]'s thread, in one turn with everything else waiting for them: a
-     * placeholder that every scene shows changes hundreds of displays at once for each viewer.
+     * Has [text] sent to what [shown] stands for on [viewer]'s thread, in one turn with everything else waiting for
+     * them: a placeholder that every scene shows changes hundreds of displays at once for each viewer.
      */
-    private fun enqueue(viewer: UUID, entry: Entry, shown: Shown) {
+    private fun enqueue(viewer: UUID, shown: Shown, text: Component) {
         var first: Turn? = null
-        waiting.compute(viewer) { _, turn -> (turn ?: Turn().also { first = it }).apply { add(entry, shown) } }
+        waiting.compute(viewer) { _, turn ->
+            // Checked in here, so a turn is never started for a session that [left] has already ended.
+            if (shown.entry.isShown(viewer, shown)) (turn ?: Turn().also { first = it }).also { it.texts[shown] = text } else turn
+        }
         val turn = first ?: return
-        // Once taken out nothing more is added to it, so what comes during the turn waits for another.
-        onViewer(
-            viewer,
-            {
-                waiting.remove(viewer, turn)
-                turn.forEach { of, its -> of.drop(viewer, its) }
-            },
-        ) {
+        try {
+            onViewer(
+                viewer,
+                {
+                    waiting.remove(viewer, turn)
+                    turn.texts.keys.forEach { it.entry.drop(viewer, it) }
+                },
+            ) { take(viewer, turn) }
+        } catch (refused: Throwable) {
+            // Nobody will take this turn, so the next text must start another.
             waiting.remove(viewer, turn)
-            val world = worldOf?.invoke(viewer)
-            turn.forEach { of, its -> of.sendNext(viewer, its, world) }
+            throw refused
         }
     }
 
-    /** Texts for one viewer in the order they were first asked for; filled only inside [waiting]'s `compute`. */
-    private inner class Turn {
-        private val entries = ArrayList<Entry>()
-        private val texts = ArrayList<Shown>()
-
-        fun add(entry: Entry, shown: Shown) {
-            entries += entry
-            texts += shown
-        }
-
-        /** Runs [action] for each, then throws what the first that failed threw: the others would never get another turn. */
-        fun forEach(action: (Entry, Shown) -> Unit) {
-            var failure: RuntimeException? = null
-            for (index in entries.indices) {
-                try {
-                    action(entries[index], texts[index])
-                } catch (thrown: RuntimeException) {
-                    if (failure == null) failure = thrown
-                }
+    private fun take(viewer: UUID, turn: Turn) {
+        // Once taken out nothing more is added to it, so what comes from here on, also when this fails, waits for another.
+        waiting.remove(viewer, turn)
+        val world = worldOf?.invoke(viewer)
+        var failure: Exception? = null
+        for ((shown, text) in turn.texts) {
+            try {
+                shown.entry.deliver(viewer, shown, text, world)
+            } catch (thrown: Exception) {
+                // Thrown once the others were sent, who get no other turn for what they wait for.
+                if (failure == null) failure = thrown
             }
-            failure?.let { throw it }
         }
+        failure?.let { throw it }
+    }
+
+    /** The newest text for each display one viewer waits for, as first asked for; filled only inside [waiting]'s `compute`. */
+    private class Turn {
+        val texts = LinkedHashMap<Shown, Component>()
     }
 
     // Entity ids are per world from 26.2, so the id of a display may name any other entity in another world.
@@ -138,16 +139,13 @@ internal class TextEngine(
         return entries.firstOrNull { it.world == world }
     }
 
-    /** What one viewer's client has of one entity: null text while it renders, and the shared text shows. */
-    private class Shown {
+    /** What one viewer's client has of the entity of [entry]: null text while it renders, and the shared text shows. */
+    private class Shown(val entry: Entry) {
         @Volatile var text: Component? = null
         val rendering = AtomicBoolean()
 
         // The thread inside textFor while it asks for a render: a render run inline there rides on that packet.
         @Volatile var asker: Thread? = null
-
-        // The newest text to send, until the viewer's thread sent it; however many replaced another, it waits there once.
-        val next = AtomicReference<Component?>()
     }
 
     private inner class Entry(val world: UUID, val entityId: Int, private val render: (UUID) -> Component) : ViewerText {
@@ -161,12 +159,15 @@ internal class TextEngine(
 
         /** The viewer's text, or null while it renders on their thread; a placeholder may block or touch the world. */
         fun textFor(viewer: UUID): Component? {
-            val shown = sent.computeIfAbsent(viewer) { Shown() }
+            val shown = sent.computeIfAbsent(viewer) { Shown(this) }
             shown.text?.let { return it }
             if (shown.rendering.compareAndSet(false, true)) {
                 shown.asker = Thread.currentThread()
                 try {
-                    onViewer(viewer, { sent.remove(viewer, shown) }) { rendered(viewer, shown) }
+                    onViewer(viewer, { drop(viewer, shown) }) { rendered(viewer, shown) }
+                } catch (refused: Throwable) {
+                    shown.rendering.set(false)
+                    throw refused
                 } finally {
                     shown.asker = null
                 }
@@ -178,7 +179,7 @@ internal class TextEngine(
         private fun rendered(viewer: UUID, shown: Shown) {
             val text = try {
                 render(viewer)
-            } catch (failure: RuntimeException) {
+            } catch (failure: Exception) {
                 failed(failure)
                 // The shared text stays until the next packet of the display asks again.
                 shown.rendering.set(false)
@@ -188,7 +189,7 @@ internal class TextEngine(
                 if (shown.text != null) return
                 shown.text = text
             }
-            if (closed || sent[viewer] !== shown || shown.asker === Thread.currentThread()) return
+            if (!isShown(viewer, shown) || shown.asker === Thread.currentThread()) return
             if (departed(viewer, shown, worldOf?.invoke(viewer))) return
             packets.send(viewer, EntityMetadata(entityId, EntityValues.of { set(EntityField.TEXT, text) }), silently = true)
         }
@@ -208,17 +209,16 @@ internal class TextEngine(
             sent.remove(viewer)
         }
 
+        /** Whether [shown] is still what [viewer]'s client has: it may have lost the display, and got it anew since. */
+        fun isShown(viewer: UUID, shown: Shown): Boolean = !closed && sent[viewer] === shown
+
         override fun send(viewer: UUID, text: Component) {
-            if (closed) return
-            val shown = sent[viewer] ?: return
-            if (shown.next.getAndSet(text) == null) enqueue(viewer, this, shown)
+            sent[viewer]?.let { enqueue(viewer, it, text) }
         }
 
-        /** Sends the newest text to [viewer], who is in the world [now], on their thread. */
-        fun sendNext(viewer: UUID, shown: Shown, now: UUID?) {
-            val text = shown.next.getAndSet(null) ?: return
-            // Their client may have lost the display meanwhile, and what it has under this id since is not it.
-            if (closed || sent[viewer] !== shown || departed(viewer, shown, now)) return
+        /** Sends [text] to [viewer], who is in the world [now], on their thread. */
+        fun deliver(viewer: UUID, shown: Shown, text: Component, now: UUID?) {
+            if (!isShown(viewer, shown) || departed(viewer, shown, now)) return
             val changed = synchronized(shown) {
                 (shown.text != text).also { shown.text = text }
             }

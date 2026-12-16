@@ -18,9 +18,12 @@ import studio.sculk.packet.Packets
 import studio.sculk.testkit.FakeEntity
 import studio.sculk.testkit.FakePackets
 import studio.sculk.testkit.FakeRuntime
+import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 /** One shared display, a different text on each client, over `FakePackets` with no server. */
 class PacketSceneTextsTest {
@@ -119,8 +122,12 @@ class PacketSceneTextsTest {
     /** Many displays every viewer has, whose viewers' threads run only what the test takes from [turns]. */
     private inner class Crowd(displays: Int, viewers: Int, sending: Packets = packets) {
         val turns = ArrayDeque<() -> Unit>()
+        var refusing = false
         private var inline = true
-        val texts = PacketSceneTexts(sending, scope) { _, work -> if (inline) work() else turns += work }
+        val texts = PacketSceneTexts(sending, scope) { _, work ->
+            check(!refusing) { "no more work" }
+            if (inline) work() else turns += work
+        }
         val viewers = List(viewers) { FakeEntity("Player $it") }
         val displays = List(displays) { texts.attach(UUID(0, 1), FIRST_ID + it) { Component.text("first") } }
 
@@ -228,6 +235,74 @@ class PacketSceneTextsTest {
         crowd.change("third")
         crowd.run()
         assertEquals(crowd.all("third"), crowd.received(viewer))
+    }
+
+    @Test
+    fun `a checked exception from one display's packet keeps no other display's text from the same turn`() {
+        val failing = object : Packets by packets {
+            override fun send(viewer: UUID, packet: ClientboundPacket, silently: Boolean): SculkResult<Unit> {
+                if ((packet as EntityMetadata).entityId == FIRST_ID) throw IOException("connection reset")
+                return packets.send(viewer, packet, silently)
+            }
+        }
+        val crowd = Crowd(displays = 3, viewers = 1, sending = failing)
+        crowd.change("second")
+        assertThrows<IOException> { crowd.run() }
+        assertEquals(crowd.all("second").drop(1), crowd.received(crowd.viewers.single()))
+    }
+
+    @Test
+    fun `work a viewer's thread refuses is asked for again by the next text and the next packet`() {
+        val crowd = Crowd(displays = 2, viewers = 1)
+        val viewer = crowd.viewers.single()
+        crowd.refusing = true
+        assertThrows<IllegalStateException> { crowd.displays[0].send(viewer.id, Component.text("second")) }
+        crowd.refusing = false
+        crowd.change("third")
+        assertEquals(1, crowd.turns.size)
+        crowd.run()
+        assertEquals(crowd.all("third"), crowd.received(viewer))
+
+        crowd.texts.left(viewer.id)
+        crowd.refusing = true
+        crowd.pair(viewer)
+        crowd.refusing = false
+        crowd.pair(viewer)
+        assertEquals(2, crowd.turns.size, "both displays render")
+        crowd.run()
+        assertEquals(crowd.all("first"), crowd.received(viewer))
+    }
+
+    @Test
+    fun `a text sent while its viewer leaves never holds up their next session`() {
+        val crowd = Crowd(displays = 1, viewers = 1)
+        val viewer = crowd.viewers.single()
+        val text = crowd.displays.single()
+        // No hook lies between finding the viewer and queueing, so two threads meet there as often as it takes.
+        repeat(20_000) { round ->
+            val ready = AtomicInteger()
+            fun meet() {
+                ready.incrementAndGet()
+                while (ready.get() < 2) Thread.onSpinWait()
+            }
+            val sender = CompletableFuture.runAsync {
+                meet()
+                text.send(viewer.id, Component.text("old $round"))
+            }
+            meet()
+            crowd.texts.left(viewer.id)
+            sender.join()
+            // The runner may drop the work of a viewer who left.
+            crowd.turns.clear()
+
+            crowd.pair(viewer)
+            crowd.run()
+            crowd.received(viewer)
+            text.send(viewer.id, Component.text("new $round"))
+            assertEquals(1, crowd.turns.size, "round $round: nothing runs for the new session")
+            crowd.run()
+            assertEquals(crowd.all("new $round"), crowd.received(viewer))
+        }
     }
 
     @Test

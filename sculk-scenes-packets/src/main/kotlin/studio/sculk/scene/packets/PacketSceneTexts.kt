@@ -105,7 +105,7 @@ public class PacketSceneTexts private constructor(
         }
     }
 
-    private fun reportFailure(log: Logger?, failure: RuntimeException) {
+    private fun reportFailure(log: Logger?, failure: Exception) {
         val count = failures.incrementAndGet()
         // A broken placeholder fails for every viewer: the first failure carries the trace, later ones a count.
         when {

@@ -5,6 +5,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import studio.sculk.execution.WorldKey
 import studio.sculk.packet.EntityField
 import studio.sculk.packet.EntityMetadata
@@ -24,6 +25,7 @@ class TextEngineWorldTest {
     private val display = 42
     private val pairing = EntityMetadata(display, EntityValues.of { set(EntityField.SILENT, true) })
     private val queued = ArrayDeque<() -> Unit>()
+    private val retired = ArrayDeque<() -> Unit>()
     private var world = overworld
     private var inline = true
     private var online = true
@@ -34,8 +36,13 @@ class TextEngineWorldTest {
         { _, never, work ->
             when {
                 !online -> never()
+
                 inline -> work()
-                else -> queued += work
+
+                else -> {
+                    queued += work
+                    retired += never
+                }
             }
         },
     ) { throw it }
@@ -107,6 +114,41 @@ class TextEngineWorldTest {
         packets.clearReceived(steve.id)
         queued.removeFirst()()
         assertTrue(packets.received(steve.id).isEmpty())
+    }
+
+    @Test
+    fun `a turn that fails before it sends anything holds up no later text`() {
+        val texts = listOf(display, display + 1).map { id -> engine.attach(overworld, id) { Component.text("Hello") } }
+        listOf(display, display + 1).forEach { packets.serverSends(steve.id, pairing.copy(entityId = it)) }
+        packets.clearReceived(steve.id)
+        inline = false
+        texts.forEach { it.send(steve.id, Component.text("Lost")) }
+        afterWorldRead = { error("the world cannot be read") }
+        assertThrows<IllegalStateException> { queued.removeFirst()() }
+        afterWorldRead = {}
+
+        texts.forEach { it.send(steve.id, Component.text("Goodbye")) }
+        assertEquals(1, queued.size)
+        queued.removeFirst()()
+        assertEquals(List(2) { Component.text("Goodbye") }, packets.received(steve.id).map(::textIn))
+    }
+
+    @Test
+    fun `a turn reported as never coming only after its viewer is back ends nothing of their new session`() {
+        val text = engine.attach(overworld, display) { Component.text("Hello") }
+        packets.serverSends(steve.id, pairing)
+        inline = false
+        text.send(steve.id, Component.text("Old news"))
+        engine.left(steve.id)
+        inline = true
+        packets.serverSends(steve.id, pairing)
+        packets.clearReceived(steve.id)
+        inline = false
+        text.send(steve.id, Component.text("News"))
+        retired.removeFirst()()
+        assertEquals(setOf(steve.id), text.viewers)
+        queued.last()()
+        assertEquals(listOf(Component.text("News")), packets.received(steve.id).map(::textIn))
     }
 
     @Test
