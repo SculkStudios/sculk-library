@@ -21,4 +21,5 @@ dependencies {
     testImplementation(libs.paper.api.floor)
     testImplementation(project(":sculk-testkit"))
     testImplementation(project(":sculk-config"))
+    testImplementation(project(":sculk-world"))
 }

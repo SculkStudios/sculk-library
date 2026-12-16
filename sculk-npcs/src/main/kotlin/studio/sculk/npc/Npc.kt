@@ -39,9 +39,6 @@ public class Npc internal constructor(
     private val spawnedAt = location.clone()
     private val live = AtomicBoolean(true)
 
-    // One release per NPC, whichever of a despawn, its fallback and the server's own removal gets there first.
-    private val released = AtomicBoolean()
-
     // Set once while spawning; volatile because a closing scope may end the NPC from another thread meanwhile.
     @Volatile private var scope: ResourceScope? = null
 
@@ -83,14 +80,14 @@ public class Npc internal constructor(
             withEntity(entity) { remove(entity) }
         } finally {
             // Cancelled before it ran, or the mannequin had left the world already: nothing else ends this NPC any more.
-            if (!released.get()) removeSoon(entity)
+            if (this in npcs.pending) removeSoon(entity)
         }
     }
 
     /**
      * Removes the NPC from any thread: at once when the caller owns its mannequin or it has none,
-     * otherwise on its next tick. During shutdown, when no task can run any more, a mannequin is left
-     * to the server, which never saves it.
+     * otherwise on its next tick. Shutdown removes pending mannequins it owns. If the region no
+     * longer accepts work and shutdown does not own it, the mannequin remains until chunk unload.
      */
     override fun close() {
         if (!end()) return
@@ -98,31 +95,48 @@ public class Npc internal constructor(
     }
 
     private fun removeSoon(entity: LivingEntity) {
-        val context = ExecutionContext.Entity(entity.ref)
-        if (npcs.executor.owns(context)) {
-            remove(entity)
-            return
-        }
-        npcs.schedule(
-            context,
-            refused = { release(later = false) },
-            work = object : SculkExecutor.Work {
-                override fun run() = remove(entity)
+        try {
+            val context = ExecutionContext.Entity(entity.ref)
+            if (npcs.executor.owns(context)) return remove(entity)
+            npcs.schedule(
+                context,
+                refused = { finish(later = false) },
+                work = object : SculkExecutor.Work {
+                    override fun run() = remove(entity)
 
-                override fun retired() = release(later = true)
-            },
-        )
+                    override fun retired() = finish(later = true)
+                },
+            )
+        } catch (failure: Throwable) {
+            finish(later = false)
+            npcs.log.error("Could not schedule removal of $id.", failure)
+        }
     }
 
-    // Entity thread.
+    internal fun removeIfOwned() {
+        val entity = entity ?: return
+        if (npcs.executor.owns(ExecutionContext.Entity(entity.ref))) remove(entity)
+    }
+
+    // Removal, shutdown and retirement compete for one claim. Retirement must never touch the entity.
     private fun remove(entity: LivingEntity) {
-        entity.remove()
-        release(later = false)
+        if (!npcs.pending.remove(this)) return
+        try {
+            entity.remove()
+        } catch (failure: Throwable) {
+            npcs.log.error("Could not remove $id.", failure)
+            npcs.cleanup("retry removal of $id") { if (entity.isValid) entity.remove() }
+        } finally {
+            release(later = false)
+        }
+    }
+
+    private fun finish(later: Boolean) {
+        if (npcs.pending.remove(this)) release(later)
     }
 
     private fun release(later: Boolean) {
-        val hold = hold ?: return
-        if (released.compareAndSet(false, true)) npcs.releaseChunk(hold, later)
+        if (hold != null) npcs.cleanup("release the chunk of $id") { npcs.releaseChunk(hold, later) }
     }
 
     override fun toString(): String = "Npc(${spec.name?.template ?: id}, spawned=$isSpawned)"
@@ -134,16 +148,12 @@ public class Npc internal constructor(
         scope = owner
         owner.own(this)
         // A scope closing while this ran may have ended the NPC before the handles above existed.
-        if (!isSpawned) {
-            looking.close()
-            skin?.cancel()
-            drawn?.close()
-        }
+        if (!isSpawned) stop()
     }
 
     /** The server removed the entity without Sculk asking; runs on the entity's thread. */
     internal fun removedByServer() {
-        if (end()) release(later = true)
+        if (end()) finish(later = true)
     }
 
     internal fun clicked(player: Player, button: NpcClick.Button) {
@@ -162,12 +172,17 @@ public class Npc internal constructor(
     /** Marks the NPC gone exactly once and stops everything that serves it; false when it already was. */
     private fun end(): Boolean {
         if (!live.compareAndSet(true, false)) return false
-        looking.close()
-        skin?.cancel()
-        drawing?.close()
+        if (entity != null) npcs.pending.add(this)
         npcs.ended(this)
-        scope?.release(this)
+        stop()
         return true
+    }
+
+    private fun stop() {
+        scope?.release(this)
+        npcs.cleanup("stop head tracking for $id") { looking.close() }
+        npcs.cleanup("cancel the skin lookup for $id") { skin?.cancel() }
+        npcs.cleanup("close the drawing of $id") { drawing?.close() }
     }
 
     // Entity thread. Only players this thread owns are read: on Folia and Canvas a player in another

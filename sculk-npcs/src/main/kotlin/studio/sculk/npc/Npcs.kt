@@ -87,6 +87,9 @@ public class Npcs internal constructor(
     adapters: () -> MannequinAdapter,
 ) {
     private val npcs = ConcurrentHashMap<UUID, Npc>()
+
+    // An NPC leaves the lookup before its entity can be removed. Shutdown still needs to find it.
+    internal val pending = ConcurrentHashMap.newKeySet<Npc>()
     private val listener = NpcListener()
     private val listening = AtomicBoolean()
     private val adapter: MannequinAdapter by lazy(adapters)
@@ -111,7 +114,7 @@ public class Npcs internal constructor(
     private val hasMannequins: Boolean get() = runtime.capabilities[PaperCapabilities.MANNEQUINS].isAvailable
 
     /** The NPCs spawned and not yet gone, for diagnostics. */
-    public val spawned: Collection<Npc> get() = npcs.values.toList()
+    public val spawned: Collection<Npc> get() = npcs.values.toCollection(ArrayList())
 
     /** The NPC whose mannequin is [entity], or null when it is not one of this `Npcs`'s. */
     public fun npc(entity: Entity): Npc? = npcs[entity.uniqueId]
@@ -128,7 +131,8 @@ public class Npcs internal constructor(
      * Returns [SculkFailure.UnsupportedCapability] on a server without mannequins and no
      * [NpcDrawings], or for a spec with [NpcSpec.nameFor] and no [NpcDrawings];
      * [SculkFailure.InvalidInput] for equipment the server cannot build or a chunk that unloaded
-     * again before the mannequin could stand in it. Throws
+     * again before the mannequin could stand in it, or [SculkFailure.OperationFailed] when the
+     * server cancels the spawn. Throws
      * [IllegalArgumentException] for a location without a world and [IllegalStateException] when
      * [scope] or the runtime is already closed.
      */
@@ -158,27 +162,46 @@ public class Npcs internal constructor(
         val chunkZ = at.blockZ shr CHUNK_SHIFT
         world.getChunkAtAsync(chunkX, chunkZ).await()
         val known = skins.known(spec.skin)
-        return withRegion(at) {
-            if (!world.isChunkLoaded(chunkX, chunkZ)) {
-                return@withRegion SculkFailure.InvalidInput(
-                    "NPC location",
-                    "a chunk that stays loaded",
-                    "chunk $chunkX, $chunkZ of ${world.name} unloaded again before the NPC could stand in it",
-                )
+        // A successful owner hop can still lose its result to cancellation or a retired caller.
+        var provisional: Npc? = null
+        try {
+            return withRegion(at) {
+                if (!world.isChunkLoaded(chunkX, chunkZ)) {
+                    return@withRegion SculkFailure.InvalidInput(
+                        "NPC location",
+                        "a chunk that stays loaded",
+                        "chunk $chunkX, $chunkZ of ${world.name} unloaded again before the NPC could stand in it",
+                    )
+                }
+                val entity = adapter.spawn(at) { mannequin -> setUp(mannequin, spec, known) }
+                if (!entity.isValid) {
+                    return@withRegion SculkFailure.OperationFailed("spawn an NPC", IllegalStateException("The server cancelled the spawn."))
+                }
+                val hold = try {
+                    ChunkHold(world.uid, chunkX, chunkZ, tickets.acquire(world, chunkX, chunkZ))
+                } catch (failure: Throwable) {
+                    cleanup("remove a mannequin after ticket refusal") { entity.remove() }
+                    throw failure
+                }
+                val npc = Npc(this@Npcs, spec, entity, hold, at, entity.uniqueId)
+                settingUp(npc) {
+                    val names = if (spec.nameFor != null) drawings?.nameMannequin(drawn(npc, known), entity) else null
+                    npc.start(scope, ::lookEvery, { started -> if (known == null) resolveSkin(started) else null }, names)
+                }
+                provisional = npc
+                SculkResult.success(npc)
             }
-            val entity = adapter.spawn(at) { mannequin -> setUp(mannequin, spec, known) }
-            val hold = try {
-                ChunkHold(world.uid, chunkX, chunkZ, tickets.acquire(world, chunkX, chunkZ))
-            } catch (failure: RuntimeException) {
-                entity.remove()
-                throw failure
-            }
-            val npc = Npc(this@Npcs, spec, entity, hold, at, entity.uniqueId)
-            settingUp(npc) {
-                val names = if (spec.nameFor != null) drawings?.nameMannequin(drawn(npc, known), entity) else null
-                npc.start(scope, ::lookEvery, { started -> if (known == null) resolveSkin(started) else null }, names)
-            }
-            SculkResult.success(npc)
+        } catch (failure: Throwable) {
+            provisional?.close()
+            throw failure
+        }
+    }
+
+    internal inline fun cleanup(step: String, action: () -> Unit) {
+        try {
+            action()
+        } catch (failure: Throwable) {
+            log.error("Could not $step.", failure)
         }
     }
 
@@ -187,7 +210,7 @@ public class Npcs internal constructor(
         npcs[npc.id] = npc
         try {
             setUp()
-        } catch (failure: RuntimeException) {
+        } catch (failure: Throwable) {
             npc.close()
             throw failure
         }
@@ -369,7 +392,8 @@ public class Npcs internal constructor(
 
     private fun shutDown() {
         closed = true
-        npcs.values.toList().forEach(Npc::close)
+        npcs.values.forEach { npc -> cleanup("close $npc") { npc.close() } }
+        pending.forEach { npc -> cleanup("remove $npc during shutdown") { npc.removeIfOwned() } }
         if (listening.get()) HandlerList.unregisterAll(listener)
     }
 
