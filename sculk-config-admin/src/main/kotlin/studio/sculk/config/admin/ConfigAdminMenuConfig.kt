@@ -103,8 +103,9 @@ public data class ConfigAdminMenuConfig(
     /** The phrases those lines show, such as what each click does, to reword or translate. */
     val words: ConfigAdminWords = ConfigAdminWords(),
     /**
-     * An item for one section, list or map, by its path, such as `wheel` or `wheel.rewards`, in place of [section] or
-     * [list] and of an icon the plugin's [EntryLooks] gives it. A path the file does not have is ignored.
+     * An item for one section, list or map, or an entry that opens, by its path, such as `wheel`, `wheel.rewards` or
+     * `wheel.rewards[0]`, in place of [section], [list] or [entry] and of an icon the plugin's [EntryLooks] gives it. A
+     * path the file does not have is ignored.
      */
     val sections: Map<String, MenuItemConfig> = emptyMap(),
 ) {

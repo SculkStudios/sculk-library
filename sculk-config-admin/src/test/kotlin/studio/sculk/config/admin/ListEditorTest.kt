@@ -402,6 +402,21 @@ class ListEditorTest {
     }
 
     @Test
+    fun `the operator's look for one entry goes before the plugin's, which still sums it up`() = runTest {
+        val hooks = EntryLooks { look(Prize.serializer()) { EntryLook(item(Material.DIAMOND), listOf("weighs ${it.weight}")) } }
+        val sections = mapOf("wheel[0]" to MenuItemConfig(material = "item_frame"), "sites.planet" to MenuItemConfig(material = "clock"))
+        val rewards = EditorHarness(rewards(), backgroundScope, ConfigAdminMenuConfig(sections = sections), hooks = hooks)
+        fun type(path: String) = rewards.menu.items.getValue(rewards.slotOf(path)).type
+        rewards.open("wheel")
+        assertEquals(listOf(Material.ITEM_FRAME, Material.DIAMOND), listOf(type("wheel[0]"), type("wheel[1]")))
+        assertEquals("weighs 10", rewards.lore("wheel[0]").first())
+        rewards.menu.click(BACK)
+        rewards.open("sites")
+        assertEquals(Material.CLOCK, type("sites.planet"))
+        assertEquals("weighs 3", rewards.lore("sites.planet").first())
+    }
+
+    @Test
     fun `an editor can start inside an entry, with every list above it on the way back`() = runTest {
         val rewards = editor()
         assertEquals(EditorState().into("wheel").into("wheel[1]"), rewards.editor.startAt("wheel[1]"))

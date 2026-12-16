@@ -522,7 +522,7 @@ internal class ChestEditor(
     private fun sectionEntryIcon(view: View, path: String, hints: List<String>): ItemSpec {
         val hooked = view.lookOf(path)
         val summary = hooked?.summary ?: fallbackSummary(view, path)
-        val style = hooked?.icon?.let(::hookedStyle) ?: look.entry
+        val style = look.sections[path] ?: hooked?.icon?.let(::hookedStyle) ?: look.entry
         return styled(style, path, emptyList(), hints, view.problemIn(path), summary) { changes(path) }
     }
 
