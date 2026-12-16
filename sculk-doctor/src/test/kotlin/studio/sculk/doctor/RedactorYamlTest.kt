@@ -66,6 +66,18 @@ class RedactorYamlTest {
         check("a: b: c\nvote:\n  sites: {topg: {key: SEC1}}\n  other: {topg: {key: KEEP}}", "vote.sites.*.key")
         check("sites:\n  '*':\n    key: SEC1\n  a:\n    key: KEEP", "sites.\"*\".key")
         check("sites:\n  a*:\n    key: SEC1\n  ab:\n    key: KEEP", "sites.a*.key")
+        check("sites:\n  '':\n    key: SEC1\n    id: KEEP", "sites.*.key")
+    }
+
+    @Test
+    fun `a star in a secret path also stands for every entry of a list`() {
+        val hooks = "hooks:\n  - name: KEEP1\n    url: SEC1\n  - url: SEC2\nurl: KEEP2"
+        check(hooks, "hooks[*].url")
+        check(hooks, "hooks.*.url")
+        check("a: b: c\n$hooks", "hooks.*.url")
+        check("sites:\n  - SEC1\n  - SEC2\nport: KEEP", "sites.*")
+        check("hooks:\n  - {name: a, url: SEC1}\nport: KEEP", "hooks.*.url")
+        check("a:\n  - b:\n      - key: SEC1\n    id: KEEP", "a.*.b.*.key")
     }
 
     @Test

@@ -51,7 +51,7 @@ internal class SecretKeys(private val given: List<String>, private val paths: Se
 
     /** A path with [ANY] in it. A dot in the rest may separate two keys or stand in one, as it may in any other path. */
     private class WildPath(path: String) {
-        private val parts = path.split('.').map { if (it == ANY) "[^$BETWEEN]+" else Regex.escape(it) }
+        private val parts = path.split('.')
         private val whole = join(parts)
         private val heads = (1 until parts.size).map { join(parts.take(it)) }
         private val tails = parts.indices.map { join(parts.drop(it)) }
@@ -64,13 +64,27 @@ internal class SecretKeys(private val given: List<String>, private val paths: Se
             return (under == null || from > 0) && tails.drop(from).any { it.matches(key) }
         }
 
-        private fun join(parts: List<String>) = Regex(parts.joinToString("[.$BETWEEN]"))
+        // A list adds no key, so an entry of one stands right under the list: an ANY may match no key at all.
+        private fun join(parts: List<String>): Regex {
+            val named = parts.indexOfFirst { it != ANY }
+            if (named < 0) return Regex("[^$BETWEEN]*(?:$SEPARATOR[^$BETWEEN]*){0,${parts.size - 1}}")
+            return Regex(
+                buildString {
+                    repeat(named) { append("(?:[^$BETWEEN]*$SEPARATOR)?") }
+                    append(Regex.escape(parts[named]))
+                    parts.drop(named + 1).forEach {
+                        append(if (it == ANY) "(?:$SEPARATOR[^$BETWEEN]*)?" else SEPARATOR + Regex.escape(it))
+                    }
+                },
+            )
+        }
     }
 
     companion object {
         /** A key of any name, in [path]'s result; a name in quotes keeps its `*`. */
         private const val ANY = "\u0001"
         private const val BETWEEN = "\u0000"
+        private const val SEPARATOR = "[.$BETWEEN]"
 
         // Inside a longer name they mean something else, as in `compass` or `author`.
         private val WHOLE = setOf("pass", "license", "licence", "auth", "jwt")
@@ -89,7 +103,7 @@ internal class SecretKeys(private val given: List<String>, private val paths: Se
                 val char = path[at]
                 val index = if (char == '[') path.indexOf(']', at) else -1
                 when {
-                    index > at && path.substring(at + 1, index).all(Char::isDigit) -> at = index + 1
+                    index > at && path.substring(at + 1, index).let { it == "*" || it.all(Char::isDigit) } -> at = index + 1
 
                     char == '"' && (at == 0 || path[at - 1] == '.') -> {
                         at++

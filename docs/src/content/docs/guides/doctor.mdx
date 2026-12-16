@@ -122,7 +122,8 @@ inside nested lists. Review the bundle before sharing it, especially for unusual
 
 Secret paths are those of the settings as loaded. If owners add entries to a map of secrets, such as one
 database per server, a `*` stands for every entry: `withSecretPaths(listOf("servers.*.dsn"))`. Or pass `"config.yml" to shopConfig.redactedText()` in `extras` instead of the file: it masks
-every secret the configuration holds, by position.
+every secret the configuration holds, by position. A setting an owner switched off with `#` is masked
+when its key names a secret; a path does not reach into comments.
 
 ```kotlin
 @OptIn(SculkExperimental::class)
