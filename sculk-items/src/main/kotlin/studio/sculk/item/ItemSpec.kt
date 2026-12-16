@@ -21,6 +21,7 @@ import org.bukkit.inventory.ItemStack
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
 import studio.sculk.failureOrNull
 import studio.sculk.pdc.PdcKey
@@ -447,8 +448,10 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
     public fun create(text: Text = Text.DEFAULT, resolver: TagResolver = TagResolver.empty()): ItemStack =
         ItemCompiler.create(this, text, withOwnValues(resolver))
 
-    // The last resolver that has a tag answers it, so the spec's own values win: they name what this one item shows.
-    internal fun withOwnValues(outside: TagResolver): TagResolver =
+    /** [outside] with this spec's own [values] over it, for a companion module that renders [name] or [lore] itself. */
+    @SculkInternal
+    public fun withOwnValues(outside: TagResolver): TagResolver =
+        // The last resolver that has a tag answers it, so the spec's own values win: they name what this one item shows.
         if (values.isEmpty()) outside else TagResolver.resolver(outside, valueResolver)
 
     internal val valueResolver: TagResolver by lazy {

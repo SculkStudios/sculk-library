@@ -1,4 +1,4 @@
-@file:OptIn(SculkExperimental::class)
+@file:OptIn(SculkExperimental::class, SculkInternal::class)
 
 package studio.sculk.inventory
 
@@ -91,7 +91,7 @@ private fun MenuSpec<*>.label(item: ItemSpec, resolver: TagResolver): Component 
     val name = item.name ?: item.type.name.lowercase(Locale.ROOT).replace('_', ' ')
     val first = item.lore.firstOrNull { it.isNotBlank() }
     val template = if (first == null) name else "$name<reset>\n$first"
-    return text.renderOwn(template, item.values, resolver)
+    return text.render(template, item.withOwnValues(resolver))
 }
 
 /** What a handler can ask of a form step: the state it leaves, whether it closed or moved, and the work to wait for. */

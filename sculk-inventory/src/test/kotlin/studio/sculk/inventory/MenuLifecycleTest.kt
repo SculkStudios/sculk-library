@@ -4,6 +4,9 @@ package studio.sculk.inventory
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.format.NamedTextColor
+import net.kyori.adventure.text.format.TextColor
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Material
 import org.junit.jupiter.api.AfterEach
@@ -241,7 +244,7 @@ class MenuLifecycleTest {
             render {
                 val offer = item(Material.PAPER) {
                     name = "<item> by <owner>"
-                    value("item", "Map")
+                    value("item", Component.text("Map", NamedTextColor.GOLD))
                 }
                 slot(0, offer.with { value("owner", "Sam") }) { close() }
                 slot(1, offer) { close() }
@@ -261,6 +264,12 @@ class MenuLifecycleTest {
         assertEquals("Local of Alex", plain.serialize(form.title))
         assertEquals("At Local, Alex", form.body?.let(plain::serialize))
         assertEquals(listOf("Map by Sam", "Map by Alex"), form.buttons.map(plain::serialize))
+        fun colours(part: Component): List<TextColor> = listOfNotNull(part.color()) + part.children().flatMap(::colours)
+        assertEquals(
+            listOf(NamedTextColor.GOLD, NamedTextColor.GOLD),
+            form.buttons.flatMap(::colours),
+            "a component value keeps its colour",
+        )
     }
 
     @Test
