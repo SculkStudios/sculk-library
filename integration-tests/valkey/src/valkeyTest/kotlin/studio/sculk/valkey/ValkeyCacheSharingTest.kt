@@ -4,9 +4,12 @@
 package studio.sculk.valkey
 
 import io.lettuce.core.ClientOptions
+import io.lettuce.core.event.command.CommandFailedEvent
 import io.lettuce.core.event.command.CommandListener
 import io.lettuce.core.event.command.CommandStartedEvent
+import io.lettuce.core.event.command.CommandSucceededEvent
 import io.lettuce.core.protocol.CommandType
+import io.lettuce.core.protocol.ProtocolKeyword
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -29,6 +32,7 @@ import studio.sculk.testkit.FakeExecutor
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -41,6 +45,22 @@ class ValkeyCacheSharingTest {
     private val scopes = CopyOnWriteArrayList<SculkScope>()
     private val failures = CopyOnWriteArrayList<Throwable>()
     private val settings = CacheSettings(maximumSize = 100, expireAfterWrite = 10.minutes)
+
+    private val unanswered = AtomicInteger()
+
+    init {
+        valkey.client.addListener(object : CommandListener {
+            override fun commandStarted(event: CommandStartedEvent) = count(event.command.type, 1)
+
+            override fun commandSucceeded(event: CommandSucceededEvent) = count(event.command.type, -1)
+
+            override fun commandFailed(event: CommandFailedEvent) = count(event.command.type, -1)
+
+            private fun count(type: ProtocolKeyword, change: Int) {
+                if (type in CHANGES) unanswered.addAndGet(change)
+            }
+        })
+    }
 
     private fun server(): ValkeyCaches = runBlocking {
         val scope = SculkScope.root("server", FakeExecutor()) { failures += it }.also(scopes::add)
@@ -56,6 +76,8 @@ class ValkeyCacheSharingTest {
 
     @AfterEach
     fun close() {
+        // A change still on its way when the connection closes is reported as failed.
+        eventually("Valkey answered every change") { unanswered.get() == 0 }
         scopes.forEach { it.close() }
         connection.first.close()
         assertEquals(emptyList<Throwable>(), failures.toList())
@@ -217,5 +239,9 @@ class ValkeyCacheSharingTest {
         }
         eventually("the replica dropped the seed") { late.getIfPresent("steve") == CacheLookup.Missing }
         assertEquals(CacheLookup.Present("level 2"), late.getIfPresent("alex"))
+    }
+
+    private companion object {
+        val CHANGES = setOf<ProtocolKeyword>(CommandType.SET, CommandType.UNLINK, CommandType.PUBLISH)
     }
 }
