@@ -1,6 +1,7 @@
 package studio.sculk.scene
 
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent
+import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -15,9 +16,11 @@ import org.bukkit.event.world.ChunkLoadEvent
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.plugin.Plugin
 import studio.sculk.SculkResult
+import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
 import studio.sculk.failureOrNull
 import studio.sculk.paper.OwnerTasks
+import studio.sculk.paper.ref
 import studio.sculk.placeholder.PlaceholderChange
 import studio.sculk.placeholder.PlaceholderRegistry
 import studio.sculk.text.Text
@@ -26,6 +29,7 @@ import studio.sculk.time.SculkClock
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import java.util.logging.Level
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -48,7 +52,7 @@ internal data class ChunkKey(val world: UUID, val x: Int, val z: Int)
  */
 internal class PaperScenes(
     val plugin: Plugin,
-    val tasks: OwnerTasks,
+    private val tasks: OwnerTasks,
     parent: SculkScope,
     val placeholders: PlaceholderRegistry?,
     val text: Text,
@@ -57,6 +61,7 @@ internal class PaperScenes(
 ) : Scenes {
     val scope: SculkScope = parent.child("scenes")
     private val scenes = ConcurrentHashMap.newKeySet<PaperScene>()
+    private val pending = ConcurrentHashMap.newKeySet<Entity>()
     private val owners = ConcurrentHashMap<UUID, PaperScene>()
     private val waiting = ConcurrentHashMap<ChunkKey, MutableSet<PaperScene>>()
 
@@ -80,10 +85,18 @@ internal class PaperScenes(
         plugin.server.pluginManager.registerEvents(listener, plugin)
         plugin.server.onlinePlayers.forEach { online[it.uniqueId] = it }
         scope.resources.onClose { HandlerList.unregisterAll(listener) }
+        scope.resources.onClose {
+            // A tracked task still pending at disable will be retired without running its body.
+            for (entity in pending) {
+                cleanup("remove a pending scene entity") {
+                    if (scope.execution.executor.owns(ExecutionContext.Entity(entity.ref))) removePending(entity)
+                }
+            }
+        }
         placeholders?.onChange(::route)?.let { scope.resources.own(it) }
     }
 
-    override val open: Collection<Scene> get() = scenes.toList()
+    override val open: Collection<Scene> get() = scenes.toCollection(ArrayList())
 
     override fun spawn(spec: SceneSpec, anchor: Anchor, visibility: Visibility): SculkResult<Scene> = create(spec, anchor, visibility, null)
 
@@ -101,6 +114,28 @@ internal class PaperScenes(
         // Released when the scene ends first, so scenes spawned and ended by the thousand never pile up in a long-lived owner.
         if (owner != null) scene.onEnd(owner.resources.ownedHandle(scene::close)::close)
         return SculkResult.success(scene)
+    }
+
+    fun remove(entity: Entity) {
+        if (!pending.add(entity)) return
+        try {
+            tasks.onEntity(entity, settled = { pending.remove(entity) }) { removePending(entity) }
+        } catch (failure: Throwable) {
+            pending.remove(entity)
+            throw failure
+        }
+    }
+
+    private fun removePending(entity: Entity) {
+        if (pending.remove(entity)) entity.remove()
+    }
+
+    inline fun cleanup(step: String, action: () -> Unit) {
+        try {
+            action()
+        } catch (failure: Throwable) {
+            plugin.logger.log(Level.WARNING, "Could not $step.", failure)
+        }
     }
 
     fun player(id: UUID): Player? = online[id]

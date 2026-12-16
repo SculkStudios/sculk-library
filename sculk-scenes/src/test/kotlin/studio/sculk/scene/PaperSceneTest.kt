@@ -2,6 +2,7 @@ package studio.sculk.scene
 
 import org.bukkit.Location
 import org.bukkit.World
+import org.bukkit.entity.Entity
 import org.bukkit.entity.Interaction
 import org.bukkit.entity.TextDisplay
 import org.bukkit.event.entity.EntityRemoveEvent
@@ -11,6 +12,14 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import studio.sculk.effect.Loop
+import studio.sculk.effect.track
+import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.SculkExecutor
+import studio.sculk.getOrThrow
+import studio.sculk.paper.ref
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /** A scene's driver over a regionized server: which thread spawns what, and what survives a chunk, an entity or a scope going away. */
 class PaperSceneTest {
@@ -25,8 +34,243 @@ class PaperSceneTest {
 
     @AfterEach
     fun noFailures() {
-        assertEquals(emptyList<String>(), server.failures)
-        server.runtime.close()
+        try {
+            assertEquals(emptyList<String>(), server.failures)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun `a cancelled display releases its attachment and stays missing until the next pass`() {
+        server.load(15)
+        server.cancelSpawn = true
+        val scene = server.spawn(scene { text("label", "Hello", perViewer = true) }, border)
+        server.settle()
+        assertFalse(scene.isSpawned)
+        assertEquals(0, server.attachments)
+        assertTrue(server.failures.single().contains("spawn"))
+        server.failures.clear()
+        server.cancelSpawn = false
+        scene.update(scene.spec)
+        server.settle()
+        assertTrue(scene.isSpawned)
+        assertEquals(1, server.attachments)
+    }
+
+    @Test
+    fun `a failed attachment close cannot prevent the other closes or entity removals`() {
+        server.load(15)
+        val scene = server.spawn(scene { repeat(2) { text("line$it", "Hello", perViewer = true) } }, border)
+        server.settle()
+        server.failClose = true
+        scene.close()
+        server.settle()
+        assertTrue(server.entities.isEmpty())
+        assertEquals(0, server.attachments)
+        assertEquals(2, server.failures.size)
+        server.failures.clear()
+    }
+
+    @Test
+    fun `a failed removal is retried before the next scene pass leaves the old node behind`() {
+        server.load(15)
+        val scene = server.spawn(scene { text("label", "Hello") }, border)
+        server.settle()
+        server.failRemove = true
+        scene.update(SceneSpec.EMPTY)
+        server.settle()
+        assertTrue(server.failures.single().contains("remove failed"))
+        server.failures.clear()
+        scene.update(SceneSpec.EMPTY)
+        server.settle()
+        assertTrue(server.entities.isEmpty())
+    }
+
+    @Test
+    fun `a pending display removal runs when disable owns the display before its next tick`() {
+        server.load(15)
+        val scene = server.spawn(scene { text("label", "Click") }, border)
+        server.settle()
+        val owner = ExecutionContext.Entity(server.entities.keys.single().ref)
+        server.runtime.executor.schedule(
+            owner,
+            1,
+            object : SculkExecutor.Work {
+                override fun run() = server.runtime.close()
+            },
+        )
+        scene.close()
+        assertEquals(1, server.entities.size)
+        server.runtime.executor.tick()
+        assertTrue(server.entities.isEmpty())
+    }
+
+    @Test
+    fun `closing while the last entity moves from live to leaving still finds it`() {
+        server.load(15)
+        val scene = server.spawn(scene { text("label", "Click") }, border)
+        server.settle()
+        val entity = server.entities.keys.single()
+
+        @Suppress("UNCHECKED_CAST")
+        val leaving = PaperScene::class.java.getDeclaredField("leaving").apply { isAccessible = true }
+            .get(scene) as MutableMap<UUID, Entity>
+        val live = object : ConcurrentHashMap<UUID, Entity>() {
+            override val values: MutableCollection<Entity>
+                get() {
+                    val entries = super.values
+                    fun transfer() {
+                        leaving[entity.uniqueId] = entity
+                        remove(entity.uniqueId)
+                    }
+                    return object : MutableCollection<Entity> by entries {
+                        override val size get() = entries.size.also { transfer() }
+                        override fun iterator(): MutableIterator<Entity> {
+                            transfer()
+                            return entries.iterator()
+                        }
+                    }
+                }
+        }
+        live[entity.uniqueId] = entity
+        PaperScene::class.java.getDeclaredField("live").apply { isAccessible = true }.set(scene, live)
+        scene.close()
+        server.settle()
+        assertTrue(server.entities.isEmpty())
+    }
+
+    @Test
+    fun `a short move before waiter registration recovers an offset already in a loaded chunk`() {
+        server.load(15)
+        val executor = server.runtime.executor
+        var moved = false
+        lateinit var target: Entity
+        val at = object : Location(server.world, 255.5, 64.0, 0.5) {
+            override fun getWorld(): World? = super.getWorld().also {
+                if (!moved && executor.owns(ExecutionContext.Async)) {
+                    moved = true
+                    server.entities[target] = server.at(250.5)
+                    executor.tick()
+                }
+            }
+        }
+        target = server.stand(at)
+        val spec = scene { interaction("button", offset = Vec3(2f, 0f, 0f)) }
+        val scene = server.spawn(spec, Anchor.following(target))
+        executor.tick(12)
+        assertTrue(moved)
+        assertTrue(scene.isSpawned)
+        assertEquals(252.5, server.entities.getValue(server.all<Interaction>().single()).x)
+    }
+
+    @Test
+    fun `a later group failing leaves the first group visible after retrying the same request`() {
+        server.load(15)
+        server.load(16)
+        server.refuseInteraction = true
+        val scene = server.scenes.spawn(acrossRegions, Anchor.at(border), Visibility.only(server.players.first())).getOrThrow()
+        server.settle()
+        assertTrue(server.failures.single().contains("interaction failed"))
+        server.failures.clear()
+        assertFalse(scene.isSpawned)
+        server.refuseInteraction = false
+        scene.update(acrossRegions)
+        server.settle()
+        assertTrue(scene.isSpawned)
+        assertEquals(server.entities.keys, server.shown)
+    }
+
+    @Test
+    fun `a failure during the visibility pass is retried even when no slot is missing`() {
+        server.load(15)
+        server.failShow = true
+        val spec = scene { text("label", "Hello") }
+        val scene = server.scenes.spawn(spec, Anchor.at(border), Visibility.only(server.players.first())).getOrThrow()
+        server.settle()
+        assertTrue(server.failures.single().contains("show failed"))
+        server.failures.clear()
+        server.failShow = false
+        scene.update(spec)
+        server.settle()
+        assertEquals(server.entities.keys, server.shown)
+    }
+
+    @Test
+    fun `gliding past an unchanged missing chunk does no viewer lookups`() {
+        server.load(15)
+        val target = server.stand(border)
+        val spec = scene {
+            text("label", "Hi", perViewer = true)
+            interaction("button", offset = Vec3(2f, 0f, 0f))
+        }
+        server.scenes.spawn(spec, Anchor.following(target), Visibility.only(server.players.map { it.uniqueId })).getOrThrow()
+        server.runtime.executor.tick(20)
+        assertEquals(3, server.shown.size)
+        val reads = server.playerReads
+        repeat(40) {
+            server.entities[target] = server.at(if (it % 2 == 0) 255.0 else 255.5)
+            server.runtime.executor.tick()
+        }
+        assertEquals(reads, server.playerReads)
+    }
+
+    @Test
+    fun `a hundred jumps leave only the latest relocation to finish`() {
+        server.load(15)
+        server.load(18)
+        val target = server.stand(border)
+        val scene = server.spawn(scene { interaction("button") }, Anchor.following(target))
+        server.runtime.executor.tick(10)
+        repeat(100) {
+            server.entities[target] = server.at(if (it % 2 == 0) 290.0 else 255.5)
+            server.runtime.executor.tick()
+        }
+        server.runtime.executor.tick(16)
+        val checks = server.chunkChecks
+        server.runtime.executor.tick(16)
+        assertEquals(checks, server.chunkChecks)
+        assertTrue(scene.isSpawned)
+        assertEquals(255.5, server.entities.getValue(server.all<Interaction>().single()).x)
+    }
+
+    @Test
+    fun `obsolete fixed moves and repeated updates cost one move and one reconciliation`() {
+        server.load(15)
+        server.load(18)
+        val spec = scene { text("label", "Hi", perViewer = true) }
+        val scene = server.scenes.spawn(spec, Anchor.at(border), Visibility.only(server.players.first())).getOrThrow()
+        server.settle()
+        val before = server.playerReads
+        repeat(101) {
+            scene.move(Anchor.at(if (it % 2 == 0) server.at(290.0) else border))
+            scene.update(spec)
+        }
+        server.runtime.executor.tick(16)
+        assertEquals(290.0, server.entities.values.single().x)
+        assertEquals(2, server.chunkChecks)
+        assertTrue(server.playerReads - before <= 3)
+    }
+
+    @Test
+    fun `a fast animation across viewer copies lets an update through within two frames`() {
+        server.load(15)
+        val spec = scene { text("label", "Hi", perViewer = true) }
+        val scene = server.scenes.spawn(spec, Anchor.at(border), Visibility.only(server.players.map { it.uniqueId })).getOrThrow()
+        server.settle()
+        scene.animate(
+            "label",
+            track(Transform.INTERPOLATOR) {
+                loop = Loop.PING_PONG
+                at(0, Transform())
+                at(1, Transform(translation = Vec3(0f, 1f, 0f)))
+            },
+            stepTicks = 1,
+        )
+        server.runtime.executor.tick(100)
+        scene.update(spec.with { interaction("new") })
+        server.runtime.executor.tick(18)
+        assertEquals(1, server.all<Interaction>().size)
     }
 
     @Test

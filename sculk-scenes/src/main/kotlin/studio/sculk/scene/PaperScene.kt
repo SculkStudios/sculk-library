@@ -37,6 +37,7 @@ import studio.sculk.placeholder.PlaceholderChange
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import java.util.logging.Level
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -77,6 +78,12 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
 
     // Whether a Recheck is queued: however often a followed entity moves, one waits at a time.
     private val rechecking = AtomicBoolean()
+    private val relocating = AtomicBoolean()
+    private val moving = AtomicBoolean()
+    private val reconciling = AtomicBoolean()
+
+    // One entry per physical offset still missing, even when many viewers need their own copy.
+    @Volatile private var waitingAt: Map<Vec3, ChunkKey> = emptyMap()
 
     // Every live entity: written by the driver, read by close and by the follow loop.
     private val live = ConcurrentHashMap<UUID, Entity>()
@@ -105,6 +112,7 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
     private var shown: SceneSpec = SceneSpec.EMPTY
     private var applied: Viewers = viewers
     private val slots = LinkedHashMap<SlotKey, SceneSlot>()
+    private val pendingViews = LinkedHashSet<SceneSlot>()
     private val animated = HashMap<String, Pair<Animation, Transform>>()
 
     private val renderer = SceneTextRenderer(scenes) { this.anchor }
@@ -126,9 +134,9 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
 
         class Joined(val viewer: UUID) : Command
 
-        class MoveTo(val location: Location) : Command
+        data object MoveTo : Command
 
-        class Animate(val animation: Animation, val move: AnimationMove) : Command
+        class Animate(val animation: Animation) : Command
 
         class Unanimate(val animation: Animation) : Command
     }
@@ -150,7 +158,7 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
             follow?.cancel()
             follow = null
             when (anchor) {
-                is Anchor.At -> send(Command.MoveTo(anchor.location))
+                is Anchor.At -> send(Command.MoveTo)
                 is Anchor.Following -> follow = following(anchor)
             }
         }
@@ -269,25 +277,33 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
     }
 
     private fun send(command: Command) {
+        if (command == Command.MoveTo && !moving.compareAndSet(false, true)) return
+        if (command == Command.Reconcile && !reconciling.compareAndSet(false, true)) return
         commands.trySend(command)
     }
 
     private suspend fun handle(command: Command) {
         try {
             when (command) {
-                Command.Reconcile -> reconcile()
+                Command.Reconcile -> {
+                    reconciling.set(false)
+                    reconcile()
+                }
 
                 Command.Recheck -> {
                     // Cleared first: what happens from here on is either seen below or queues its own.
                     rechecking.set(false)
-                    reconcile()
+                    spawnMissing()
                 }
 
                 Command.Refresh -> rerender { _, viewers -> viewers }
 
                 is Command.RefreshNode -> rerender { slot, viewers -> if (slot.node.id == command.id) viewers else emptySet() }
 
-                Command.Relocate -> relocate()
+                Command.Relocate -> {
+                    relocating.set(false)
+                    relocate()
+                }
 
                 is Command.Dirty -> dirty(command.change)
 
@@ -295,9 +311,12 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
 
                 is Command.Joined -> rejoined(command.viewer)
 
-                is Command.MoveTo -> moveTo(command.location)
+                Command.MoveTo -> {
+                    moving.set(false)
+                    (anchor as? Anchor.At)?.let { moveTo(it.location) }
+                }
 
-                is Command.Animate -> animateTo(command.animation, command.move)
+                is Command.Animate -> command.animation.next.getAndSet(null)?.let { animateTo(command.animation, it) }
 
                 is Command.Unanimate -> unanimate(command.animation)
             }
@@ -310,6 +329,8 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
     }
 
     private suspend fun reconcile() {
+        // A failed entity hop leaves the removal outstanding for the next pass or shutdown.
+        for (entity in leaving.values) removeLeaving(entity)
         val target = spec
         val wanted = viewers
         for (change in SceneDiff.between(shown, target)) {
@@ -340,8 +361,8 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         slots.values.filter { it.key !in keep }.forEach { despawn(it) }
         keys.forEach { key -> slots.getOrPut(key) { SceneSlot(key, target.requireNode(key.node)) } }
         val changed = applied.changed(wanted)
+        ScenePlacement.apply(scenes, ScenePlacement.views(changed, slots.values.filter { it.key.viewer == null }, wanted))
         applied = wanted
-        ScenePlacement.apply(scenes, ScenePlacement.views(changed, slots.values.filter { it.key.viewer == null }, applied))
         spawnMissing()
     }
 
@@ -373,7 +394,7 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         position = location
         go(last, location)
         // A node still waiting for its chunk may now stand in another one.
-        if (awaited.isNotEmpty()) spawnMissing()
+        if (movedWhileWaiting(location)) spawnMissing()
     }
 
     private suspend fun go(from: Location?, to: Location) {
@@ -392,10 +413,15 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
 
     private fun placeOf(node: SceneNode, at: Location): Location = if (node is InteractionNode) ScenePlacement.at(at, node.offset) else at
 
+    private fun movedWhileWaiting(now: Location): Boolean =
+        waitingAt.any { (offset, chunk) -> ScenePlacement.chunkOf(ScenePlacement.at(now, offset)) != chunk }
+
     /** Spawns what has no entity, on the region owning the chunk it stands in; a node whose chunk is not loaded waits for it. */
     private suspend fun spawnMissing() {
+        applyPendingViews()
         val missing = slots.values.filter { it.entity == null }
         if (missing.isEmpty()) {
+            waitingAt = emptyMap()
             awaitOnly(emptySet())
             isSpawned = true
             return
@@ -407,63 +433,76 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         // Registered before the checks, so a load between the two is never missed.
         awaitOnly(groups.keys)
         var left = missing.size
-        for ((chunk, group) in groups) {
-            if (chunk in unloaded) continue
-            val loaded = withRegion(placeOf(group.first().node, at)) {
-                if (!world.isChunkLoaded(chunk.x, chunk.z)) {
-                    unloaded += chunk
-                    return@withRegion false
+        try {
+            for ((chunk, group) in groups) {
+                if (chunk in unloaded) continue
+                val loaded = withRegion(placeOf(group.first().node, at)) {
+                    if (!world.isChunkLoaded(chunk.x, chunk.z)) {
+                        unloaded += chunk
+                        return@withRegion false
+                    }
+                    for (slot in group) {
+                        spawn(slot, world, at)
+                        if (--left == 0 && isOpen) isSpawned = true
+                    }
+                    true
                 }
-                try {
-                    // Set before the last entity joins the world, which sends it to clients at once:
-                    // isSpawned must never lag what they can see.
-                    group.forEach { slot -> spawn(slot, world, at) { if (--left == 0) isSpawned = true } }
-                } finally {
-                    isSpawned = slots.values.all { it.entity != null }
-                }
-                true
+                if (loaded) stopAwaiting(chunk)
             }
-            if (loaded) stopAwaiting(chunk)
+        } finally {
+            waitingAt = buildMap {
+                for ((chunk, group) in groups) {
+                    for (slot in group) {
+                        if (slot.entity == null) put((slot.node as? InteractionNode)?.offset ?: Vec3.ZERO, chunk)
+                    }
+                }
+            }
+            // The target may have crossed a boundary before the follow loop could see these waiters.
+            position?.let { if (movedWhileWaiting(it)) recheck() }
         }
-        if (missing.all { it.entity == null }) return
-        val owners = missing.mapNotNull { it.key.viewer }
-        ScenePlacement.apply(scenes, ScenePlacement.views(applied.listed + owners, missing, applied))
-        isSpawned = slots.values.all { it.entity != null }
-        // The followed entity may have moved on while the displays were being made.
-        position?.let { now -> if (now != at) go(at, now) }
+        applyPendingViews()
+        // Several glides during a spawn can add up to a jump. Queue it without recursing into another spawn.
+        val now = position ?: return
+        if (left < missing.size && now != at) {
+            if (ScenePlacement.step(at, now) == SceneRules.Step.RESPAWN) requestRelocation() else go(at, now)
+        }
     }
 
-    /** Spawns [slot]'s entity, fully drawn before it joins the world, calling [joining] just before it does. Region thread only. */
-    private fun spawn(slot: SceneSlot, world: World, at: Location, joining: () -> Unit) {
+    // A later spawn or viewer hop can fail. Until every hop succeeds, these slots still need their initial visibility.
+    private suspend fun applyPendingViews() {
+        if (pendingViews.isEmpty()) return
+        val owners = pendingViews.mapNotNull { it.key.viewer }
+        ScenePlacement.apply(scenes, ScenePlacement.views(applied.listed + owners, pendingViews, applied))
+        pendingViews.clear()
+    }
+
+    /** Configures the entity before it joins the world and publishes it only once the server accepts it. Region thread only. */
+    private fun spawn(slot: SceneSlot, world: World, at: Location) {
         slot.sent = null
         val node = drawn(slot.node)
         val content = if (slot.drawnPerViewer) Content.Text(SHARED_TEXT) else content(slot, node, Part.entries.toSet())
         val visible = slot.key.viewer == null && applied.everyone
         val ticks = shown.teleportTicks
-        val entity: Entity = when (node) {
-            is TextNode -> world.spawn(at, TextDisplay::class.java) { display ->
-                DisplayWriter.configure(display, node, content, ticks, visible)
-                // Attached before the entity is tracked, so no client ever gets the shared placeholder.
-                if (slot.drawnPerViewer) attachPerViewer(slot, world, display)
-                joining()
-            }
+        val entity = try {
+            when (node) {
+                is TextNode -> world.spawn(at, TextDisplay::class.java) { display ->
+                    DisplayWriter.configure(display, node, content, ticks, visible)
+                    // Attached before the entity is tracked, so no client ever gets the shared placeholder.
+                    if (slot.drawnPerViewer) attachPerViewer(slot, world, display)
+                }
 
-            is ItemNode -> world.spawn(at, ItemDisplay::class.java) {
-                DisplayWriter.configure(it, node, content, ticks, visible)
-                joining()
-            }
+                is ItemNode -> world.spawn(at, ItemDisplay::class.java) { DisplayWriter.configure(it, node, content, ticks, visible) }
 
-            is BlockNode -> world.spawn(at, BlockDisplay::class.java) {
-                DisplayWriter.configure(it, node, content, ticks, visible)
-                joining()
-            }
+                is BlockNode -> world.spawn(at, BlockDisplay::class.java) { DisplayWriter.configure(it, node, content, ticks, visible) }
 
-            is InteractionNode -> world.spawn(placeOf(node, at), Interaction::class.java) {
-                DisplayWriter.configure(it, node, visible)
-                joining()
-            }
+                is InteractionNode -> world.spawn(placeOf(node, at), Interaction::class.java) { DisplayWriter.configure(it, node, visible) }
+            }.also { check(it.isValid) { "The server cancelled the spawn of scene node '${node.id}'." } }
+        } catch (failure: Throwable) {
+            forget(slot)
+            throw failure
         }
         slot.entity = entity
+        pendingViews += slot
         live[entity.uniqueId] = entity
         nodeOf[entity.uniqueId] = node.id
         if (node is InteractionNode) offsets[entity.uniqueId] = node.offset
@@ -555,7 +594,10 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
         if (entity != null) leaving[entity.uniqueId] = entity
         forget(slot)
         if (!keepSlot) slots.remove(slot.key)
-        if (entity == null) return
+        if (entity != null) removeLeaving(entity)
+    }
+
+    private suspend fun removeLeaving(entity: Entity) {
         withEntity(entity) { entity.remove() }
         // Not reached when the close cancels the removal, which leaves the entity to shutDown.
         leaving.remove(entity.uniqueId)
@@ -568,20 +610,22 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
             nodeOf.remove(entity.uniqueId)
             scenes.disown(entity.uniqueId)
         }
-        slot.perViewer?.let { handle ->
-            drawnPerViewer -= handle
-            handle.close()
-        }
+        pendingViews -= slot
+        slot.perViewer?.let(::detach)
         slot.perViewer = null
         slot.entity = null
         slot.sent = null
+    }
+
+    private fun detach(handle: ViewerText) {
+        if (drawnPerViewer.remove(handle)) scenes.cleanup("detach a scene text") { handle.close() }
     }
 
     private suspend fun play(animation: Animation, plan: AnimationPlan) {
         var tick = 0L
         while (animation.isRunning) {
             val move = plan.next(tick) ?: return
-            send(Command.Animate(animation, move))
+            if (animation.next.getAndSet(move) == null) send(Command.Animate(animation))
             val wait = maxOf(move.ticks, 1)
             delayTicks(wait)
             tick += wait
@@ -659,7 +703,7 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
 
             SceneRules.Step.RESPAWN -> {
                 position = next
-                send(Command.Relocate)
+                requestRelocation()
             }
 
             SceneRules.Step.GLIDE -> {
@@ -673,37 +717,37 @@ internal class PaperScene(private val scenes: PaperScenes, spec: SceneSpec, anch
                     }
                 }
                 // A node still waiting for its chunk may now stand in another one.
-                if (awaited.isNotEmpty()) recheck()
+                if (movedWhileWaiting(next)) recheck()
             }
         }
+    }
+
+    private fun requestRelocation() {
+        if (relocating.compareAndSet(false, true)) send(Command.Relocate)
     }
 
     private fun shutDown() {
         isOpen = false
         scenes.ended(this)
-        commands.close()
+        isSpawned = false
+        commands.cancel()
         awaited.forEach(::stopAwaiting)
-        drawnPerViewer.toList().forEach { it.close() }
-        drawnPerViewer.clear()
-        // In this order, since the driver moves an entity from live to leaving.
-        for (entity in live.values.toSet() + leaving.values) {
+        drawnPerViewer.forEach(::detach)
+        // Copy live before leaving. Either may lose its last element between a size read and iteration.
+        val entities = LinkedHashSet<Entity>()
+        for (entity in live.values) entities.add(entity)
+        for (entity in leaving.values) entities.add(entity)
+        for (entity in entities) {
             live.remove(entity.uniqueId)
+            leaving.remove(entity.uniqueId)
             scenes.disown(entity.uniqueId)
-            try {
-                remove(entity)
-            } catch (failure: RuntimeException) {
-                scenes.plugin.logger.log(Level.WARNING, "$this could not remove ${entity.uniqueId}", failure)
-            }
+            scenes.cleanup("remove a scene entity") { scenes.remove(entity) }
         }
-    }
-
-    // Refused once the plugin is disabled: the entity is never saved, so it goes with its chunk.
-    private fun remove(entity: Entity) {
-        scenes.tasks.onEntity(entity) { entity.remove() }
     }
 
     private inner class Animation(override val node: String, override val track: Track<Transform>) : SceneAnimation {
         private val running = AtomicBoolean(true)
+        val next = AtomicReference<AnimationMove?>()
 
         @Volatile var job: Job? = null
 

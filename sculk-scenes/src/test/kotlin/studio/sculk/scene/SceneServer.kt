@@ -1,5 +1,6 @@
 package studio.sculk.scene
 
+import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
 import org.bukkit.Chunk
 import org.bukkit.Location
@@ -9,6 +10,7 @@ import org.bukkit.World
 import org.bukkit.entity.Entity
 import org.bukkit.entity.EntityType
 import org.bukkit.entity.Interaction
+import org.bukkit.entity.Player
 import org.bukkit.entity.TextDisplay
 import org.bukkit.event.Event
 import org.bukkit.event.Listener
@@ -16,6 +18,7 @@ import org.bukkit.event.entity.EntityRemoveEvent
 import org.bukkit.event.world.ChunkLoadEvent
 import org.bukkit.plugin.Plugin
 import org.bukkit.plugin.PluginManager
+import org.junit.jupiter.api.Assertions.assertSame
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.getOrThrow
@@ -39,7 +42,58 @@ import java.util.logging.Logger
  * which refuses a chunk check or a spawn on a thread that does not own the place.
  */
 @OptIn(SculkInternal::class)
-internal class SceneServer {
+internal class SceneServer : AutoCloseable {
+    private val serverField = Bukkit::class.java.getDeclaredField("server").apply { isAccessible = true }
+    private val before = serverField.get(null)
+    var cancelSpawn = false
+    var refuseInteraction = false
+    var failClose = false
+    var failRemove = false
+    var failShow = false
+    var attachments = 0
+    var playerReads = 0
+    val shown = mutableSetOf<Entity>()
+    val players = List(3) { index ->
+        fake(Player::class.java) { _, method, args ->
+            when (method) {
+                "getUniqueId" -> UUID(1, index.toLong())
+
+                "getName" -> "Viewer$index"
+
+                "showEntity" -> {
+                    if (failShow) error("show failed")
+                    shown.add(args[1] as Entity)
+                }
+
+                "hideEntity" -> shown.remove(args[1] as Entity)
+
+                else -> null
+            }
+        }
+    }
+    private val texts = object : ViewerTexts {
+        override fun attach(world: UUID, entityId: Int, render: (UUID) -> Component): ViewerText {
+            attachments++
+            return object : ViewerText {
+                override val viewers = emptySet<UUID>()
+                override fun send(viewer: UUID, text: Component) = Unit
+                override fun close() {
+                    attachments--
+                    if (failClose) error("close failed")
+                }
+            }
+        }
+    }
+
+    override fun close() {
+        try {
+            runtime.close()
+        } finally {
+            serverField.set(null, before)
+        }
+        assertSame(before, serverField.get(null))
+    }
+
     val runtime = FakeRuntime(platform = FakeRuntime.folia()).apply { start() }
     private val executor = runtime.executor
     private val loaded = ConcurrentHashMap.newKeySet<Pair<Int, Int>>()
@@ -78,7 +132,8 @@ internal class SceneServer {
                 entity(args[1] as Class<*>).also { entity ->
                     @Suppress("UNCHECKED_CAST")
                     (args[2] as Consumer<Any>).accept(entity)
-                    entities[entity] = at
+                    if (refuseInteraction && entity is Interaction) error("interaction failed")
+                    if (!cancelSpawn) entities[entity] = at
                 }
             }
 
@@ -93,7 +148,7 @@ internal class SceneServer {
     private val server: Server = fake(Server::class.java) { _, method, args ->
         when (method) {
             "getPluginManager" -> manager
-            "getOnlinePlayers" -> emptyList<Any>()
+            "getOnlinePlayers" -> players
             "getWorld" -> world
             "isOwnedByCurrentRegion" -> (args[0] as? Entity)?.let { executor.owns(ExecutionContext.Entity(it.ref)) }
             else -> null
@@ -119,12 +174,22 @@ internal class SceneServer {
                 override fun close() = Unit
             },
         )
-        // Location asks Bukkit whether its world is loaded, and Bukkit.setServer needs a real server's build information.
-        Bukkit::class.java.getDeclaredField("server").apply { isAccessible = true }.set(null, server)
     }
 
     private val tasks = OwnerTasks(executor, runtime.logged, "Scenes", stopping = { false })
-    val scenes = PaperScenes(plugin, tasks, runtime.scope, null, Text.DEFAULT, null, runtime.clock)
+    val scenes = PaperScenes(plugin, tasks, runtime.scope, null, Text.DEFAULT, texts, runtime.clock)
+
+    init {
+        val online = object : ConcurrentHashMap<UUID, Player>(players.associateBy { it.uniqueId }) {
+            override fun get(key: UUID): Player? {
+                playerReads++
+                return super.get(key)
+            }
+        }
+        PaperScenes::class.java.getDeclaredField("online").apply { isAccessible = true }.set(scenes, online)
+        // Location asks Bukkit whether its world is loaded, and Bukkit.setServer needs a real server's build information.
+        serverField.set(null, server)
+    }
 
     fun at(x: Double): Location = Location(world, x, 64.0, 0.5)
 
@@ -200,12 +265,18 @@ internal class SceneServer {
 
                 "getType" -> kind
 
+                "isValid" -> entity in entities
+
                 "getEntityId" -> id.hashCode()
 
                 "getLocation" -> entities[entity]?.clone()
 
                 "remove" -> {
                     check(executor.owns(ExecutionContext.Entity(entity.ref))) { "this thread does not own $id" }
+                    if (failRemove) {
+                        failRemove = false
+                        error("remove failed")
+                    }
                     gone(entity, EntityRemoveEvent.Cause.PLUGIN)
                     null
                 }
