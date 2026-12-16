@@ -2,6 +2,7 @@
 
 package studio.sculk.recipe
 
+import io.papermc.paper.event.server.ServerResourcesReloadedEvent
 import io.papermc.paper.potion.PotionMix
 import io.papermc.paper.registry.RegistryAccess
 import io.papermc.paper.registry.RegistryKey
@@ -42,6 +43,7 @@ import java.lang.invoke.MethodHandles
 import java.lang.invoke.MethodType
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.logging.Level
 
 /**
  * Registers [RecipeSpec]s with the server for as long as a scope lives.
@@ -49,7 +51,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Recipes are server-wide state: call [register] in the global context (the main thread on Paper,
  * the global region on Folia and Canvas), as a plugin's start does. Players see new recipes as
  * soon as they are registered. Closing the handle or scope removes them inline on the global owner
- * or during server shutdown. From any other context removal waits for the next global tick.
+ * or during server shutdown. From any other context removal waits for the next global tick. A data pack
+ * reload drops every plugin's recipes, and on some versions its potion mixes; those registered here are
+ * added again as it ends.
  */
 @SculkStable
 public class Recipes internal constructor(
@@ -60,14 +64,32 @@ public class Recipes internal constructor(
     // Global owner only. A spec can be registered again, so only the registration identifies its removal.
     private class Registration(val spec: RecipeSpec)
 
-    private val installed = HashMap<NamespacedKey, Registration>()
+    // In the order registered, which a reload adds them in again: of two potion mixes that match, the newest wins.
+    private val installed = LinkedHashMap<NamespacedKey, Registration>()
     private val server: Server = plugin.server
 
     /** This instance's potion mixes, newest first as Paper tries them; empty where brewing is data-driven. */
     private val mixes = CopyOnWriteArrayList<Mix>()
     private val listening = AtomicBoolean()
 
-    private val mixResults = object : Listener {
+    private val listener = object : Listener {
+        // The reload left the server only its data packs' recipes. Before 26.3 it may have dropped the potion mixes too,
+        // which a server cannot be asked for, so those are put back whether or not they are still there.
+        @EventHandler
+        fun onReload(@Suppress("UNUSED_PARAMETER") event: ServerResourcesReloadedEvent) {
+            val lost = installed.values.map { it.spec }.filter { !it.isRecipe || server.getRecipe(it.key) == null }
+            if (lost.isEmpty()) return
+            lost.forEach { spec ->
+                try {
+                    if (!spec.isRecipe) remove(spec)
+                    add(spec, send = false)
+                } catch (failure: RuntimeException) {
+                    plugin.logger.log(Level.SEVERE, "Recipe ${spec.key} could not be added again after the data packs reloaded", failure)
+                }
+            }
+            server.updateRecipes()
+        }
+
         // Paper 26.1 and 26.2 return an input without a potion type unchanged before trying plugin potion
         // mixes, so the stand brews and spends the ingredient but leaves the bottle as it was. Earlier Paper
         // tries plugin mixes first, so its result already differs from the input and is left alone.
@@ -86,7 +108,7 @@ public class Recipes internal constructor(
 
     init {
         pluginScope.onClose {
-            HandlerList.unregisterAll(mixResults)
+            HandlerList.unregisterAll(listener)
             // Runtime shutdown can retire a removal queued before the plugin began closing.
             tasks.onGlobal { installed.values.toList().forEach(::unregister) }
         }
@@ -105,6 +127,7 @@ public class Recipes internal constructor(
                 add(spec)
                 added += spec
             }
+            if (listening.compareAndSet(false, true)) server.pluginManager.registerEvents(listener, plugin)
         } catch (failure: RuntimeException) {
             added.forEach(::remove)
             throw failure
@@ -124,9 +147,12 @@ public class Recipes internal constructor(
         if (installed.remove(spec.key, registration)) remove(spec)
     }
 
-    private fun add(spec: RecipeSpec) {
+    // A brewing spec is a potion mix, not a recipe, on servers without data-driven brewing.
+    private val RecipeSpec.isRecipe: Boolean get() = this !is RecipeSpec.Brewing || BREWING_RECIPE != null
+
+    private fun add(spec: RecipeSpec, send: Boolean = true) {
         val brewing = BREWING_RECIPE
-        if (spec !is RecipeSpec.Brewing || brewing != null) {
+        if (spec.isRecipe) {
             require(server.getRecipe(spec.key) == null) { "the recipe key ${spec.key} is already registered" }
         }
         val recipe: Recipe = when (spec) {
@@ -136,7 +162,6 @@ public class Recipes internal constructor(
                     val mix = Mix(spec.key, result, choice(spec.input), choice(spec.ingredient))
                     server.potionBrewer.addPotionMix(PotionMix(mix.key, mix.result, mix.input, mix.ingredient))
                     mixes.add(0, mix)
-                    if (listening.compareAndSet(false, true)) server.pluginManager.registerEvents(mixResults, plugin)
                     return
                 }
                 brewing.invoke(spec.key, result, choice(spec.input), choice(spec.ingredient)) as Recipe
@@ -190,15 +215,15 @@ public class Recipes internal constructor(
                 category = spec.category
             }
         }
-        require(server.addRecipe(recipe, true)) { "the server refused recipe ${spec.key}" }
+        require(server.addRecipe(recipe, send)) { "the server refused recipe ${spec.key}" }
     }
 
     private fun remove(spec: RecipeSpec) {
-        if (spec is RecipeSpec.Brewing && BREWING_RECIPE == null) {
+        if (spec.isRecipe) {
+            server.removeRecipe(spec.key, true)
+        } else {
             server.potionBrewer.removePotionMix(spec.key)
             mixes.removeIf { it.key == spec.key }
-        } else {
-            server.removeRecipe(spec.key, true)
         }
     }
 

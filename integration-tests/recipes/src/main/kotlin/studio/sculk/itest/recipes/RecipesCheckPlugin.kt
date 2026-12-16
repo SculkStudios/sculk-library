@@ -21,6 +21,7 @@ import studio.sculk.paper.Sculk
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.item.item
 import studio.sculk.itest.harness.Scenarios
+import studio.sculk.itest.harness.SkipScenario
 import studio.sculk.itest.harness.awaitValue
 import studio.sculk.recipe.Ingredient
 import studio.sculk.recipe.RecipeSpec
@@ -138,6 +139,13 @@ class RecipesCheckPlugin : JavaPlugin() {
             other.close()
             (refused is IllegalArgumentException && server.getRecipe(key("fresh")) == null) to "refused $refused, fresh ${server.getRecipe(key("fresh"))}"
         }
+        results.verdict("recipes-survive-a-data-pack-reload") {
+            requireReloads()
+            server.reloadData()
+            val lost = specs.map { it.key }.filter { it != key("brew") && server.getRecipe(it) == null }
+            val made = craft(ItemStack.of(Material.ECHO_SHARD), ItemStack.of(Material.FLINT)).type
+            (lost.isEmpty() && made == Material.GRAVEL) to "lost $lost, crafting made $made"
+        }
         results.verdict("removed-with-scope") {
             scope.close()
             val left = specs.map { it.key }.filter { server.getRecipe(it) != null }
@@ -174,6 +182,12 @@ class RecipesCheckPlugin : JavaPlugin() {
             val made = brew(at, dust.create())
             (made == Material.EXPERIENCE_BOTTLE) to "made $made with recipe $kind"
         }
+        results.verdict("a-brewing-recipe-brews-after-a-data-pack-reload") {
+            requireReloads()
+            onGlobal(server::reloadData)
+            val made = brew(at, dust.create())
+            (made == Material.EXPERIENCE_BOTTLE) to "made $made, recipe ${server.getRecipe(key("dust"))}"
+        }
         results.verdict("a-renamed-vanilla-item-does-not-brew") {
             val renamed = ItemStack.of(Material.ECHO_SHARD).apply { editMeta { it.customName(Component.text("Sculk Dust")) } }
             val made = brew(at, renamed, seconds = 8)
@@ -184,6 +198,10 @@ class RecipesCheckPlugin : JavaPlugin() {
             val made = brew(at, dust.create(), seconds = 8)
             (made == Material.POTION && server.getRecipe(key("dust")) == null) to "made $made, recipe ${server.getRecipe(key("dust"))}"
         }
+    }
+
+    private fun requireReloads() {
+        if (sculk.platform.kind.isRegionized) throw SkipScenario("Folia and Canvas cannot reload data packs")
     }
 
     /** What the first bottle slot holds after brewing [ingredient] onto a potion with fuel for up to [seconds]. */

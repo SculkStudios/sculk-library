@@ -470,9 +470,10 @@ override suspend fun start() {
 Commands read from a config can be added later with `add`, which is experimental. Paper takes
 commands only while it builds its tree, so `add` rebuilds it by reloading the server's data packs, as
 `/minecraft:reload` does: recipes, tags and advancements reload and every player is sent the new tree,
-a pause a large server notices. Batch changes into one call. Closing the returned handle removes the
-commands with another reload. Folia does not reload data packs, so there `add` fails with
-`UnsupportedCapability`.
+a pause a large server notices. Recipes other plugins added through Bukkit alone are lost until those
+plugins add them again; the ones [`Recipes`](/guides/recipes/) registered come back by themselves.
+Batch changes into one call. Closing the returned handle removes the commands with another reload.
+Folia does not reload data packs, so there `add` fails with `UnsupportedCapability`.
 
 ```kotlin
 when (val added = sculk.commands().add(*fromConfig.toTypedArray())) {
