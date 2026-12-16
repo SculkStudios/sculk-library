@@ -1,0 +1,63 @@
+{
+  "description": "A signature shorter than 64 bytes: LK-33 (a strict base64url error would be LK-30).",
+  "cases": [
+    {
+      "name": "sig of 63 bytes",
+      "kind": "response",
+      "context": {
+        "roots": {
+          "test-root-1": "u0l1nGQnGrcJWFTgiTsDan8GRqCpSmXJmKJScJPo6WE",
+          "test-root-2": "ICcNPPA_v_XbrVE-lkCXGGRGh-FQyPC-J11rNeo7R3w"
+        },
+        "revoked_kids": [],
+        "required_env": "test",
+        "now": 1765800005
+      },
+      "request": {
+        "nonce": "x9Fq2LbT7sVn0Yc4HdW1Ag",
+        "install_id": "mK3vQ0r1p9yJx2Lw8T5aZg",
+        "product": "daisyvotes",
+        "key_fp": "866fcd02d4fa",
+        "major": 3
+      },
+      "response": {
+        "status": 200,
+        "body": "{\"v\":1,\"kc\":\"eyJjIjoiZXlKMGVYQWlPaUpyWlhsalpYSjBJaXdpWlc1Mklqb2lkR1Z6ZENJc0ltdHBaQ0k2SW5SbGMzUXRNakF5TmkweElpd2ljSFZpSWpvaVpGTlJWakkwZEZrMU9HVjRNVWhVUVVjNFgwWnJUalprT1dsek9IaGxNVUYxVkRVeGNUaEJNbUU1TUNJc0ltNWlaaUk2TVRjMk5UYzFOamd3TUN3aVpYaHdJam94TnprM01qa3lPREF3ZlEiLCJyIjoidGVzdC1yb290LTEiLCJzIjoiN1VVZGNadF9DaU14NmkwS2txSGVkeDRIZU9CX3lFa2ZidnFjUGdrb1N3MW9zYm5rd08tWG8ycEJBM2Q1cGI3Zk1uSnZkR0Fmc3AtWFl1aHVPT1ZIQlEifQ\",\"rev\":[],\"payload\":\"eyJ0eXAiOiJsZWFzZSIsImtpZCI6InRlc3QtMjAyNi0xIiwicmVxIjoieDlGcTJMYlQ3c1ZuMFljNEhkVzFBZyIsImlhdCI6MTc2NTgwMDAwMywicHJvZHVjdCI6ImRhaXN5dm90ZXMiLCJsaWNlbmNlIjoibGljXzAxSkY4WkszUTQiLCJrZXlfZnAiOiI4NjZmY2QwMmQ0ZmEiLCJpbnN0YWxsX2lkIjoibUszdlEwcjFwOXlKeDJMdzhUNWFaZyIsImVudCI6eyJtYWpvcl9taW4iOjMsIm1ham9yX21heCI6bnVsbCwiZmVhdHVyZXMiOltdfSwibGVhc2UiOnsicmVuZXdfYWZ0ZXIiOjE3NjU4NDMyMDMsIm5vdF9hZnRlciI6MTc2NjA1OTIwM30sIm5vdGljZXMiOltdfQ\",\"sig\":\"q80aeb91p-sMf5k31cTA9zqqLEv8yD35i8ohbIcvwC-_4NE_lo8Nf9rIYSY5CSPGvaVHQpLnQBOAld_7PwuL\"}"
+      },
+      "expected": {
+        "outcome": "untrusted",
+        "lk": "LK-33",
+        "revoked_kids": []
+      }
+    },
+    {
+      "name": "sig of 0 bytes is not strict base64url (empty)",
+      "kind": "response",
+      "context": {
+        "roots": {
+          "test-root-1": "u0l1nGQnGrcJWFTgiTsDan8GRqCpSmXJmKJScJPo6WE",
+          "test-root-2": "ICcNPPA_v_XbrVE-lkCXGGRGh-FQyPC-J11rNeo7R3w"
+        },
+        "revoked_kids": [],
+        "required_env": "test",
+        "now": 1765800005
+      },
+      "request": {
+        "nonce": "x9Fq2LbT7sVn0Yc4HdW1Ag",
+        "install_id": "mK3vQ0r1p9yJx2Lw8T5aZg",
+        "product": "daisyvotes",
+        "key_fp": "866fcd02d4fa",
+        "major": 3
+      },
+      "response": {
+        "status": 200,
+        "body": "{\"v\":1,\"kc\":\"eyJjIjoiZXlKMGVYQWlPaUpyWlhsalpYSjBJaXdpWlc1Mklqb2lkR1Z6ZENJc0ltdHBaQ0k2SW5SbGMzUXRNakF5TmkweElpd2ljSFZpSWpvaVpGTlJWakkwZEZrMU9HVjRNVWhVUVVjNFgwWnJUalprT1dsek9IaGxNVUYxVkRVeGNUaEJNbUU1TUNJc0ltNWlaaUk2TVRjMk5UYzFOamd3TUN3aVpYaHdJam94TnprM01qa3lPREF3ZlEiLCJyIjoidGVzdC1yb290LTEiLCJzIjoiN1VVZGNadF9DaU14NmkwS2txSGVkeDRIZU9CX3lFa2ZidnFjUGdrb1N3MW9zYm5rd08tWG8ycEJBM2Q1cGI3Zk1uSnZkR0Fmc3AtWFl1aHVPT1ZIQlEifQ\",\"rev\":[],\"payload\":\"eyJ0eXAiOiJsZWFzZSIsImtpZCI6InRlc3QtMjAyNi0xIiwicmVxIjoieDlGcTJMYlQ3c1ZuMFljNEhkVzFBZyIsImlhdCI6MTc2NTgwMDAwMywicHJvZHVjdCI6ImRhaXN5dm90ZXMiLCJsaWNlbmNlIjoibGljXzAxSkY4WkszUTQiLCJrZXlfZnAiOiI4NjZmY2QwMmQ0ZmEiLCJpbnN0YWxsX2lkIjoibUszdlEwcjFwOXlKeDJMdzhUNWFaZyIsImVudCI6eyJtYWpvcl9taW4iOjMsIm1ham9yX21heCI6bnVsbCwiZmVhdHVyZXMiOltdfSwibGVhc2UiOnsicmVuZXdfYWZ0ZXIiOjE3NjU4NDMyMDMsIm5vdF9hZnRlciI6MTc2NjA1OTIwM30sIm5vdGljZXMiOltdfQ\",\"sig\":\"\"}"
+      },
+      "expected": {
+        "outcome": "untrusted",
+        "lk": "LK-30",
+        "revoked_kids": []
+      }
+    }
+  ]
+}

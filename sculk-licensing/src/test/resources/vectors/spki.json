@@ -1,0 +1,26 @@
+{
+  "description": "Raw ↔ SPKI encodings of the test keys.",
+  "cases": [
+    {
+      "name": "test-root-1",
+      "kind": "spki",
+      "raw": "u0l1nGQnGrcJWFTgiTsDan8GRqCpSmXJmKJScJPo6WE",
+      "raw_hex": "bb49759c64271ab7095854e0893b036a7f0646a0a94a65c998a2527093e8e961",
+      "spki_hex": "302a300506032b6570032100bb49759c64271ab7095854e0893b036a7f0646a0a94a65c998a2527093e8e961"
+    },
+    {
+      "name": "test-root-2",
+      "kind": "spki",
+      "raw": "ICcNPPA_v_XbrVE-lkCXGGRGh-FQyPC-J11rNeo7R3w",
+      "raw_hex": "20270d3cf03fbff5dbad513e96409718644687e150c8f0be275d6b35ea3b477c",
+      "spki_hex": "302a300506032b657003210020270d3cf03fbff5dbad513e96409718644687e150c8f0be275d6b35ea3b477c"
+    },
+    {
+      "name": "test-2026-1",
+      "kind": "spki",
+      "raw": "dSQV24tY58ex1HTAG8_FkN6d9is8xe1AuT51q8A2a90",
+      "raw_hex": "752415db8b58e7c7b1d474c01bcfc590de9df62b3cc5ed40b93e75abc0366bdd",
+      "spki_hex": "302a300506032b6570032100752415db8b58e7c7b1d474c01bcfc590de9df62b3cc5ed40b93e75abc0366bdd"
+    }
+  ]
+}

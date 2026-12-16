@@ -1,0 +1,12 @@
+Third-party test inputs in src/test/resources/vectors
+
+rfc8032-ed25519.json
+  Section 7.1 of RFC 8032, "Edwards-Curve Digital Signature Algorithm (EdDSA)", copied verbatim
+  from https://www.rfc-editor.org/rfc/rfc8032.txt (lines 1295-1372, fetched 2026-12-15).
+  Copyright (c) 2017 IETF Trust and the persons identified as the document authors.
+
+ed25519-edge.json
+  cases.json from https://github.com/novifinancial/ed25519-speccheck at commit
+  65519336fda78a3d016e947df6d82848aca0c9da, fetched 2026-12-15.
+  Licensed under the Apache License, Version 2.0. Accompanies "Taming the many EdDSAs"
+  (Chalkias, Garillot, Nikolaenko, https://eprint.iacr.org/2020/1244).

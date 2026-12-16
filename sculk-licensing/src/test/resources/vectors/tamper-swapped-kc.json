@@ -1,0 +1,34 @@
+{
+  "description": "The certificate of another (valid) signing key placed in the envelope: LK-33.",
+  "cases": [
+    {
+      "name": "kc of test-2026-2, signature by test-2026-1",
+      "kind": "response",
+      "context": {
+        "roots": {
+          "test-root-1": "u0l1nGQnGrcJWFTgiTsDan8GRqCpSmXJmKJScJPo6WE",
+          "test-root-2": "ICcNPPA_v_XbrVE-lkCXGGRGh-FQyPC-J11rNeo7R3w"
+        },
+        "revoked_kids": [],
+        "required_env": "test",
+        "now": 1765800005
+      },
+      "request": {
+        "nonce": "x9Fq2LbT7sVn0Yc4HdW1Ag",
+        "install_id": "mK3vQ0r1p9yJx2Lw8T5aZg",
+        "product": "daisyvotes",
+        "key_fp": "866fcd02d4fa",
+        "major": 3
+      },
+      "response": {
+        "status": 200,
+        "body": "{\"v\":1,\"kc\":\"eyJjIjoiZXlKMGVYQWlPaUpyWlhsalpYSjBJaXdpWlc1Mklqb2lkR1Z6ZENJc0ltdHBaQ0k2SW5SbGMzUXRNakF5TmkweUlpd2ljSFZpSWpvaVUwMTZRa1ZETkdsemJHODVTa1kyWWt4Q1QzaHNOV2RRWm5BeGF6TlBlbTkzZDFVd1Zsa3haVlEyU1NJc0ltNWlaaUk2TVRjMk5UYzFOamd3TUN3aVpYaHdJam94TnprM01qa3lPREF3ZlEiLCJyIjoidGVzdC1yb290LTEiLCJzIjoiamQzNWxaS012czNMemZZWjVJYlZfdHZtdEloTVBOLTdHQ0xGNDNwVjIwYUpVaDlQaGpfcnFOaVJETjBvNF9XQk9FSHdtaXpxUmw1RjVCRE0xemFjQWcifQ\",\"rev\":[],\"payload\":\"eyJ0eXAiOiJsZWFzZSIsImtpZCI6InRlc3QtMjAyNi0xIiwicmVxIjoieDlGcTJMYlQ3c1ZuMFljNEhkVzFBZyIsImlhdCI6MTc2NTgwMDAwMywicHJvZHVjdCI6ImRhaXN5dm90ZXMiLCJsaWNlbmNlIjoibGljXzAxSkY4WkszUTQiLCJrZXlfZnAiOiI4NjZmY2QwMmQ0ZmEiLCJpbnN0YWxsX2lkIjoibUszdlEwcjFwOXlKeDJMdzhUNWFaZyIsImVudCI6eyJtYWpvcl9taW4iOjMsIm1ham9yX21heCI6bnVsbCwiZmVhdHVyZXMiOltdfSwibGVhc2UiOnsicmVuZXdfYWZ0ZXIiOjE3NjU4NDMyMDMsIm5vdF9hZnRlciI6MTc2NjA1OTIwM30sIm5vdGljZXMiOltdfQ\",\"sig\":\"q80aeb91p-sMf5k31cTA9zqqLEv8yD35i8ohbIcvwC-_4NE_lo8Nf9rIYSY5CSPGvaVHQpLnQBOAld_7PwuLAg\"}"
+      },
+      "expected": {
+        "outcome": "untrusted",
+        "lk": "LK-33",
+        "revoked_kids": []
+      }
+    }
+  ]
+}

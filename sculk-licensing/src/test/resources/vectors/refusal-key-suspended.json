@@ -1,0 +1,36 @@
+{
+  "description": "Signed refusal key_suspended: status 403, LK-11.",
+  "cases": [
+    {
+      "name": "key_suspended (default)",
+      "kind": "response",
+      "context": {
+        "roots": {
+          "test-root-1": "u0l1nGQnGrcJWFTgiTsDan8GRqCpSmXJmKJScJPo6WE",
+          "test-root-2": "ICcNPPA_v_XbrVE-lkCXGGRGh-FQyPC-J11rNeo7R3w"
+        },
+        "revoked_kids": [],
+        "required_env": "test",
+        "now": 1765800005
+      },
+      "request": {
+        "nonce": "x9Fq2LbT7sVn0Yc4HdW1Ag",
+        "install_id": "mK3vQ0r1p9yJx2Lw8T5aZg",
+        "product": "daisyvotes",
+        "key_fp": "866fcd02d4fa",
+        "major": 3
+      },
+      "response": {
+        "status": 403,
+        "body": "{\"v\":1,\"kc\":\"eyJjIjoiZXlKMGVYQWlPaUpyWlhsalpYSjBJaXdpWlc1Mklqb2lkR1Z6ZENJc0ltdHBaQ0k2SW5SbGMzUXRNakF5TmkweElpd2ljSFZpSWpvaVpGTlJWakkwZEZrMU9HVjRNVWhVUVVjNFgwWnJUalprT1dsek9IaGxNVUYxVkRVeGNUaEJNbUU1TUNJc0ltNWlaaUk2TVRjMk5UYzFOamd3TUN3aVpYaHdJam94TnprM01qa3lPREF3ZlEiLCJyIjoidGVzdC1yb290LTEiLCJzIjoiN1VVZGNadF9DaU14NmkwS2txSGVkeDRIZU9CX3lFa2ZidnFjUGdrb1N3MW9zYm5rd08tWG8ycEJBM2Q1cGI3Zk1uSnZkR0Fmc3AtWFl1aHVPT1ZIQlEifQ\",\"rev\":[],\"payload\":\"eyJ0eXAiOiJyZWZ1c2FsIiwia2lkIjoidGVzdC0yMDI2LTEiLCJyZXEiOiJ4OUZxMkxiVDdzVm4wWWM0SGRXMUFnIiwiaWF0IjoxNzY1ODAwMDAzLCJwcm9kdWN0IjoiZGFpc3l2b3RlcyIsImtleV9mcCI6Ijg2NmZjZDAyZDRmYSIsImluc3RhbGxfaWQiOiJtSzN2UTByMXA5eUp4Mkx3OFQ1YVpnIiwiY29kZSI6ImtleV9zdXNwZW5kZWQiLCJsayI6IkxLLTExIiwibXNnIjoiVGhpcyBsaWNlbmNlIGlzIHN1c3BlbmRlZC4gQ29udGFjdCBzdXBwb3J0IHdpdGggdGhpcyBsaW5lLiIsInJldHJ5IjpmYWxzZX0\",\"sig\":\"RwdNZuFNK6jLBjpeQKRyw4QF8XXTTljT_PhuH6ZuZdbFF4t6OMUNuUA6hsTxqiqM2PSvYHYuTtZY5Rxb-SUIAA\"}"
+      },
+      "expected": {
+        "outcome": "refused",
+        "lk": "LK-11",
+        "code": "key_suspended",
+        "warnings": [],
+        "revoked_kids": []
+      }
+    }
+  ]
+}
