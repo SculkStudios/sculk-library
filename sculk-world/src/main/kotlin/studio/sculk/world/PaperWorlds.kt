@@ -90,7 +90,11 @@ internal class PaperWorlds(private val runtime: PaperRuntime) : Worlds {
         val key = WorldKeys.of(world)
         val load = loads[key]?.takeIf { it.isOf(world) }
         return load ?: synchronized(loads) {
-            loads[key]?.takeIf { it.isOf(world) } ?: BukkitLoad(key, world, runtime.chunkTickets).also { loads[key] = it }
+            loads[key]?.takeIf { it.isOf(world) } ?: BukkitLoad(key, world, runtime.chunkTickets).also {
+                // Worlds made and unloaded by the thousand, such as arena copies, must not pile up here.
+                loads.values.removeIf { old -> !old.isLoaded }
+                loads[key] = it
+            }
         }
     }
 

@@ -47,7 +47,11 @@ public class PluginChunkTickets(private val plugin: Plugin) {
     public fun acquire(world: World, x: Int, z: Int): SculkHandle {
         val place = synchronized(lock) {
             check(Bukkit.getWorld(world.uid) === world) { "World ${world.name} was unloaded." }
-            val load = loads[world.uid]?.takeIf { it.isOf(world) } ?: Load(world).also { loads[world.uid] = it }
+            val load = loads[world.uid]?.takeIf { it.isOf(world) } ?: Load(world).also {
+                // Worlds made and unloaded by the thousand, such as arena copies, must not pile up here.
+                loads.values.removeIf { old -> old.current() == null }
+                loads[world.uid] = it
+            }
             val place = Place(load, x, z)
             // Asked every time: the plugin may have removed all its tickets, whoever still counts on them.
             val added = world.addPluginChunkTicket(x, z, plugin)

@@ -1,5 +1,6 @@
 package studio.sculk.world.testing
 
+import kotlinx.coroutines.runBlocking
 import org.bukkit.block.data.BlockData
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -28,6 +29,8 @@ import studio.sculk.world.ChunkPosition
 import studio.sculk.world.WorldSpec
 import studio.sculk.world.WorldUnloadRefused
 import java.lang.reflect.Proxy
+import java.util.concurrent.CyclicBarrier
+import kotlin.concurrent.thread
 
 class FakeWorldsTest {
     private val overworld = WorldKey("minecraft:overworld")
@@ -192,6 +195,28 @@ class FakeWorldsTest {
         scope.close()
         assertFalse(ticket.isHeld)
         assertTrue(worlds.heldChunks(arena).isEmpty())
+    }
+
+    @Test
+    fun `a world unloaded while chunks are being held fails the ticket and leaves no hold behind`() {
+        repeat(50) {
+            val worlds = worlds()
+            val start = CyclicBarrier(2)
+            val unloading = thread {
+                start.await()
+                runBlocking { worlds.unload(arena, save = false).getOrThrow() }
+            }
+            start.await()
+            val result = runBlocking { worlds.ticket(arena, ChunkArea(0, 0, 31, 31)) }
+            unloading.join()
+            if (result is SculkFailure) {
+                assertTrue(
+                    result is SculkFailure.OperationFailed || result is SculkFailure.InvalidInput,
+                    "gave $result",
+                )
+            }
+            assertEquals(worlds.ticketsAdded, worlds.ticketsRemoved)
+        }
     }
 
     @Test
