@@ -110,8 +110,8 @@ public class FailureSettings(
     public companion object {
         /**
          * Values that look like credentials wherever they appear: private keys in PEM form, `password=`,
-         * `DB_TOKEN=`, `"secret": ` and similar pairs, bearer tokens, user and password in a URL, and Discord
-         * webhook URLs.
+         * `DB_TOKEN=`, `"secret": ` and similar pairs, bearer tokens and `Authorization` headers, user and
+         * password in a URL, and Discord webhook URLs.
          */
         public val DEFAULT_REDACTIONS: List<Regex> = listOf(
             // First, as a pair such as `secret=` would otherwise mask only the start of the key behind it.
@@ -127,12 +127,18 @@ public class FailureSettings(
             ),
             // A word can end a longer name, as in DB_PASSWORD or accessToken, and be a quoted key, as in JSON.
             Regex(
-                """(?i)(?:(?<![a-z0-9])|(?-i:(?<=[a-z0-9])(?=[A-Z])))""" +
-                    """(password|passwd|pwd|secret|token|webhook|(?:api|access|private|licen[sc]e)[_-]?key)""" +
-                    """(\\?["']?\h*+[=:]\h*+)""" +
-                    """(\\"(?:[^"\\\r\n]|\\[^"\r\n])*+\\"|"(?:\\.|[^"\\\r\n])*+"|'(?:''|[^'\r\n])*+'|[^\s&;,"]++)""",
+                """(?i)(?:(?<![a-z0-9])|(?-i:(?<=[a-z0-9])(?=[A-Z]))|(?=passw)|(?<=auth|access|-D)(?=token))""" +
+                    """(passwords?|passwd|pwd|passphrase|(?<=(?:db|sql|redis|mongo|smtp|mail|user|rcon|ftp|pg)[_.-])pass""" +
+                    """|secrets?|(?<!unexpected )tokens?""" +
+                    """|webhooks?(?:[_-]?urls?)?|(?:api|access|private|licen[sc]e)[_-]?keys?)""" +
+                    // MySQL ends a refused login with `(using password: YES)`, which support needs and which holds no secret.
+                    """(\\?["']?\h*+[=:]\h*+)(?!(?:YES|NO)\))""" +
+                    """("{3}(?:[^"]|"(?!""))*+"{3}|(?:\[[^\]\r\n]*+\]|\{[^}\r\n]*+\})[^\s&;,"\\\]}]*+""" +
+                    """|\\"(?:[^"\\\r\n]|\\[^"\r\n])*+\\"|"(?:\\.|[^"\\\r\n])*+"|'(?:''|[^'\r\n])*+'""" +
+                    """|[^\s&;,"]++|"[^\r\n]++)""",
             ),
             Regex("""(?i)\bbearer\h++[\w.~+/=-]++"""),
+            Regex("""(?i)(\bauthorization)(\\?["']?\h*+[=:]\h*+\\?["']?(?:basic|bot|bearer|digest|token)?+\h*+)([^\s"',\\]++)"""),
         )
     }
 }
