@@ -563,13 +563,13 @@ public class ItemSpecBuilder internal constructor(
     /** Whether the item never takes durability damage. */
     public var unbreakable: Boolean = false
 
-    /** Hides the whole tooltip, name and lore included; [hideVanillaLines] keeps those. */
+    /** Hides the whole tooltip, name and lore included, even with [hideVanillaLines] set. */
     public var hideTooltip: Boolean = false
 
     /**
-     * Hides every line Minecraft adds below the name and around the lore, whatever the item and the
-     * server version: attributes, enchantments, potion effects, armour trim, a bundle's contents.
-     * The name and the lore stay, as a menu button wants.
+     * Hides the lines Minecraft adds below the name and around the lore: attributes, enchantments, potion effects,
+     * armour trim, a bundle's contents. The name and the lore show, as a menu button wants, also on a stack read with
+     * [ItemSpec.from] that hid its tooltip or its lore; whatever else such a stack hides stays hidden.
      */
     @SculkExperimental
     public var hideVanillaLines: Boolean = false

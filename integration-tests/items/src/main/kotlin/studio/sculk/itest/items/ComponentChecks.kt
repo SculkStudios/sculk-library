@@ -60,6 +60,14 @@ internal class ComponentChecks(private val server: Server, private val verdict: 
     private val bell = Key.key("minecraft:block.note_block.bell")
     private val speed = Key.key("minecraft:speed")
 
+    // tooltip_display.split_lines arrived in 26.4; the API decides, not the version.
+    private val splits = runCatching {
+        Class.forName("io.papermc.paper.datacomponent.item.TooltipDisplay").getMethod("splitLines")
+    }.isSuccess
+
+    private fun tooltip(stack: ItemStack, creative: Boolean = false): List<String> =
+        stack.computeTooltipLines(TooltipContext.create(false, creative), null).map(plain::serialize).filter { it.isNotBlank() }
+
     // A refusal on the floor: check() names the gap as unsupported and create() throws.
     private fun refused(spec: ItemSpec, mention: String): Pair<Boolean, String> {
         val failure = spec.check().failureOrNull()
@@ -381,10 +389,6 @@ internal class ComponentChecks(private val server: Server, private val verdict: 
             }
         }
         verdict("tooltip-lines-split-or-unsupported") {
-            // tooltip_display.split_lines arrived in 26.4; the API decides, not the version.
-            val splits = runCatching {
-                Class.forName("io.papermc.paper.datacomponent.item.TooltipDisplay").getMethod("splitLines")
-            }.isSuccess
             val whole = item(Material.PAPER) {
                 lore("<muted>A line long enough that the client would wrap it on a narrow screen")
                 hide(TooltipPart.ENCHANTMENTS)
@@ -401,7 +405,13 @@ internal class ComponentChecks(private val server: Server, private val verdict: 
         }
         verdict("vanilla-lines-hide-and-lore-stays") {
             val line = "Click to equip"
-            val types = listOf(Material.DIAMOND_SWORD, Material.POTION, Material.SPAWNER, Material.MUSIC_DISC_CAT, Material.BUNDLE)
+            val types = listOf(
+                Material.DIAMOND_SWORD,
+                Material.POTION,
+                Material.SPAWNER,
+                Material.MUSIC_DISC_CAT,
+                Material.BUNDLE,
+            )
             val shown = types.map { type ->
                 val spec = item(type) {
                     name = "Kit"
@@ -413,11 +423,33 @@ internal class ComponentChecks(private val server: Server, private val verdict: 
                     }
                     if (type == Material.POTION) potion = Potion(base = Key.key("minecraft:healing"))
                 }
-                val stack = spec.create()
-                val lines = stack.computeTooltipLines(TooltipContext.create(), null).map(plain::serialize)
-                type to lines.filter { it.isNotBlank() }
+                type to tooltip(spec.create()) + tooltip(spec.create(), creative = true)
             }
-            shown.all { (_, lines) -> lines == listOf("Kit", line) } to "tooltips $shown"
+            shown.all { (_, lines) -> lines == listOf("Kit", line, "Kit", line) } to "tooltips $shown"
+        }
+        verdict("vanilla-lines-hide-and-a-copied-stack-shows-its-text-again") {
+            val hidden = item(Material.DIAMOND_SWORD) {
+                name = "Old"
+                hideTooltip = true
+            }.create()
+            val loreless = item(Material.DIAMOND_SWORD) {
+                name = "Old"
+                lore("Old line")
+                hide(Key.key("minecraft:lore"))
+                if (splits) splitLines = false
+            }.create()
+            val copies = listOf(hidden, loreless).map { old ->
+                val before = old.clone()
+                val spec = ItemSpec.from(old).getOrThrow().with {
+                    name = "Kit"
+                    lore("Click to equip")
+                    hideVanillaLines = true
+                }
+                Triple(tooltip(spec.create()), tooltip(spec.with { hideTooltip = true }.create()), old == before)
+            }
+            val split = ItemComponents.of(ItemSpec.from(loreless).getOrThrow().with { hideVanillaLines = true }.create()).splitLines
+            val shown = copies.all { (lines, silent, kept) -> lines == listOf("Kit", "Click to equip") && silent.isEmpty() && kept }
+            (shown && split == (if (splits) false else null)) to "tooltips $copies, split lines $split"
         }
         verdict("unbreakable-reads-the-same-everywhere") {
             val stack = item(Material.IRON_SWORD) { unbreakable = true }.create()

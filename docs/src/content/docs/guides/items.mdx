@@ -74,10 +74,10 @@ also reports a combat component the server does not have, as described under
 `hide(...)` takes enchantments, attributes, the unbreakable line and the dye colour, and
 `hideTooltip = true` hides the whole tooltip, your name and lore included, which suits a filler pane.
 
-For a menu button, set `hideVanillaLines = true` instead: your name and lore stay, and every line
-Minecraft adds goes, whatever the item. That covers attack damage, enchantments, potion effects,
-armour trim and bundle contents, and also lines a later Minecraft version brings. In a config it is
-`hide-vanilla-lines: true`.
+For a menu button, set `hideVanillaLines = true` instead: your name and lore stay, and the lines
+Minecraft adds go. That covers attack damage, enchantments, potion effects, armour trim and bundle
+contents. In a config it is `hide-vanilla-lines: true`. On a copy of a stack that hid its tooltip or
+its lore, the flag shows them again; `hideTooltip = true` beside it still hides everything.
 
 On 1.21.4 Sculk sets each component's own
 `showInTooltip` flag; from 1.21.5 it writes one `tooltip_display` component. Hidden attribute
@@ -262,7 +262,7 @@ val hammer = item(Material.IRON_PICKAXE) {
 | `tooltipStyle` | `tooltip_style` | The tooltip's background and frame sprites |
 | `hide(key, ...)` | `tooltip_display` | Hides any component's tooltip lines, by key |
 | `mapColor` | `map_color` | A filled map's ink colour, until 26.3 |
-| `hideVanillaLines` | `tooltip_display` | Hides every line but the name and lore |
+| `hideVanillaLines` | `tooltip_display` | Hides the lines Minecraft adds and keeps the name and lore |
 | `splitLines` | `tooltip_display` | Whether the client wraps tooltip lines too long for the screen, from 26.4 |
 
 Writing any attribute modifier replaces the material's own, as in Minecraft: a sword given luck loses

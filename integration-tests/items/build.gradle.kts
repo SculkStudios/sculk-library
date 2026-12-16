@@ -65,6 +65,7 @@ registerServerSuite(
         "map-colour",
         "tooltip-lines-split-or-unsupported",
         "vanilla-lines-hide-and-lore-stays",
+        "vanilla-lines-hide-and-a-copied-stack-shows-its-text-again",
         "unbreakable-reads-the-same-everywhere",
         "raw-components",
         "registry-entries-are-checked",

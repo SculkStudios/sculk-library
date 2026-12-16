@@ -26,8 +26,13 @@ internal class LegacyItemAdapter : ItemAdapter {
         parts: Set<TooltipPart>,
         components: Set<DataComponentType>,
         splitLines: Boolean?,
+        keepText: Boolean,
     ) {
-        if (tooltip) stack.setData(DataComponentTypes.HIDE_TOOLTIP)
+        if (tooltip) {
+            stack.setData(DataComponentTypes.HIDE_TOOLTIP)
+        } else if (keepText && stack.hasData(DataComponentTypes.HIDE_TOOLTIP)) {
+            stack.unsetData(DataComponentTypes.HIDE_TOOLTIP)
+        }
         components.forEach { type -> hideComponent(stack, type) }
         parts.forEach { part ->
             when (part) {
