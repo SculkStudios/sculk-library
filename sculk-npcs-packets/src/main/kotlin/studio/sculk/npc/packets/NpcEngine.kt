@@ -262,7 +262,9 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
 
         // Viewer to the name they were shown; present while the viewer's client has the entity, entry and team.
         private val shown = HashMap<UUID, Named>()
-        private val following = HashSet<UUID>()
+
+        // The viewers the head follows, and how each was last looked at.
+        private val following = HashMap<UUID, Turned>()
         private var textures = body.textures
         private var ended = false
 
@@ -318,9 +320,12 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
             val (yaw, pitch) = synchronized(lock) {
                 if (viewer !in shown) return
                 if (distanceSquared(at.copy(y = eyeY), x, y, z) <= look.range * look.range) {
-                    following += viewer
-                    facing(at.x, eyeY, at.z, x, y, z)
-                } else if (following.remove(viewer)) {
+                    val facing = facing(at.x, eyeY, at.z, x, y, z)
+                    val turned = Turned(step(facing.first), step(facing.second), tick)
+                    if (following[viewer]?.covers(turned) == true) return
+                    following[viewer] = turned
+                    facing
+                } else if (following.remove(viewer) != null) {
                     at.yaw to at.pitch
                 } else {
                     return
@@ -462,6 +467,12 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
         }
     }
 
+    /** How a viewer was looked at, in the steps a packet can tell apart, and the [tick] they were sent it. */
+    private class Turned(val yaw: Int, val pitch: Int, val tick: Long) {
+        /** Whether [next] looks the same to the client and this was sent recently enough to stand for it. */
+        fun covers(next: Turned): Boolean = yaw == next.yaw && pitch == next.pitch && next.tick - tick in 0 until TURN_AGAIN
+    }
+
     /** A rendered name, null for none; boxed so a map can hold "rendered as nothing". */
     class Named(val name: Component?)
 
@@ -474,6 +485,12 @@ internal class NpcEngine(private val packets: Packets, scope: SculkScope, privat
 
         /** Ticks between a viewer's checks of what is in range; heads still turn every tick. */
         const val VIEW_EVERY = 5L
+
+        /** Ticks after which an unchanged look is sent again: a chunk sent anew brings the NPC back facing as it was placed. */
+        const val TURN_AGAIN = 40L
+
+        // A packet holds an angle as one of 256 steps of a turn.
+        private fun step(degrees: Float): Int = (degrees * 256f / 360f).toInt()
 
         // A text display's text grows upwards from it; this puts the line just under a player's nametag.
         private const val DESCRIPTION_LIFT = 0.2

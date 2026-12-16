@@ -265,6 +265,36 @@ class NpcEngineTest {
     }
 
     @Test
+    fun `a viewer who stands still is not sent the same look again until a lost one has to be made up for`() {
+        engine.draw(body(look = Look(8.0, 1)))
+        tickAt(steve.id, 0.5, 5.5, tick = 0)
+        tickAt(steve.id, 0.5, 5.5, tick = 1)
+        assertEquals(1, received(steve.id).filterIsInstance<RotateHead>().size)
+        for (tick in 2..NpcEngine.TURN_AGAIN) tickAt(steve.id, 0.5, 5.5, tick = tick)
+        assertTrue(received(steve.id).isEmpty(), "nothing changed")
+        tickAt(steve.id, 0.5, 5.5, tick = NpcEngine.TURN_AGAIN + 1)
+        assertEquals(1, received(steve.id).filterIsInstance<RotateHead>().size)
+        tickAt(steve.id, 3.5, 5.5, tick = NpcEngine.TURN_AGAIN + 2)
+        assertEquals(1, received(steve.id).filterIsInstance<RotateHead>().size, "a step aside is followed at once")
+    }
+
+    @Test
+    fun `a viewer who left the range and came back, or was shown the NPC anew, is looked at from the same spot again`() {
+        engine.draw(body(look = Look(8.0, 1)))
+        tickAt(steve.id, 0.5, 5.5, tick = 0)
+        tickAt(steve.id, 0.5, 5.5, tick = 1)
+        tickAt(steve.id, 0.5, 20.5, tick = 2)
+        received(steve.id)
+        tickAt(steve.id, 0.5, 5.5, tick = 3)
+        assertEquals(1, received(steve.id).filterIsInstance<RotateHead>().size)
+        engine.resync(steve.id)
+        tickAt(steve.id, 0.5, 5.5, tick = 4)
+        received(steve.id)
+        tickAt(steve.id, 0.5, 5.5, tick = 6)
+        assertEquals(1, received(steve.id).filterIsInstance<RotateHead>().size)
+    }
+
+    @Test
     fun `facing matches Minecraft's yaw and pitch`() {
         assertEquals(0f, NpcEngine.facing(0.0, 0.0, 0.0, 0.0, 0.0, 5.0).first, 0.01f)
         assertEquals(90f, NpcEngine.facing(0.0, 0.0, 0.0, -5.0, 0.0, 0.0).first, 0.01f)
