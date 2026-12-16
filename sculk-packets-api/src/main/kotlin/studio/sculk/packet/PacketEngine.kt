@@ -45,7 +45,6 @@ internal class PacketEngine(
     // Virtual entity ids come from a per-world counter from 26.2 on, so an id alone is ambiguous.
     private val entitiesById = ConcurrentHashMap<Pair<WorldKey, Int>, VirtualEntityImpl>()
     private val clickGuard = AtomicBoolean()
-    private val lastUse = ConcurrentHashMap<UUID, LastUse>()
     private val clicks = ClickLimiter<Unit>(runtime.clock, ClickLimiter.Flood(FLOOD_DROPS, FLOOD_WINDOW))
     private val deliveries = Deliveries(runtime, source) { executor }
 
@@ -57,6 +56,8 @@ internal class PacketEngine(
     override val types: Set<PacketType<*>> get() = source.types
 
     init {
+        // Owned first and so closed last, when every entity and block has sent what takes it off its viewers' clients.
+        scope.resources.onClose(deliveries::close)
         scope.resources.own(source.start(this))
     }
 
@@ -67,21 +68,25 @@ internal class PacketEngine(
         )
 
         // Behind the virtual entity this packet may be about, when that still waits for the viewer's thread.
-        deliveries.follow(viewer) { source.send(viewer, packet, silently) } -> SculkResult.ok()
+        deliveries.follow(viewer, packet) { source.send(viewer, it, silently) } -> SculkResult.ok()
 
         else -> sendThroughBackend(viewer, packet, silently)
     }
 
-    /** Sends [packets] to [viewer] on their own thread, unless they are in another world than [world] by then. */
-    internal fun deliver(viewer: UUID, world: WorldKey, vararg packets: ClientboundPacket) =
-        deliveries.deliver(viewer, world) { packets.forEach { source.send(viewer, it, silently = true) } }
+    /** Sends [packet] to [viewer] in their turn, if they are in [world] then. */
+    internal fun deliver(viewer: UUID, world: WorldKey, packet: ClientboundPacket) {
+        deliver(viewer, world) { source.send(viewer, packet, silently = true) }
+    }
 
-    /** Runs [send] for [viewer] on their own thread, unless they are in another world than [world] by then. */
-    internal fun deliver(viewer: UUID, world: WorldKey, send: () -> Unit) = deliveries.deliver(viewer, world, send)
+    /** Sends [packets] to [viewer] in their turn, if they are in [world] then; null when they are offline. */
+    internal fun deliver(viewer: UUID, world: WorldKey, packets: List<ClientboundPacket>): Deliveries.Delivery? =
+        deliver(viewer, world) { packets.forEach { source.send(viewer, it, silently = true) } }
 
-    /** Gives [viewer] back the real blocks at [positions]. */
-    internal fun restore(viewer: UUID, world: WorldKey, positions: Collection<BlockPosition>) =
-        deliveries.contained(Deliveries.RESTORE) { source.resendBlocks(viewer, world, positions) }
+    /** Runs [send] for [viewer] in their turn, if they are in [world] then; null when they are offline. */
+    internal fun deliver(viewer: UUID, world: WorldKey, send: () -> Unit): Deliveries.Delivery? = deliveries.deliver(viewer, world, send)
+
+    /** Whether [delivery] has yet to go out, after whatever its viewer is sent now. */
+    internal fun waits(delivery: Deliveries.Delivery?): Boolean = deliveries.waits(delivery)
 
     // A backend builds packets from upstream wrappers and server classes that can reject a value or a
     // version; that is a failed send for the caller, not a crash in whatever loop is sending.
@@ -215,8 +220,7 @@ internal class PacketEngine(
         blockStores.forEach { it.left(viewer) }
         entityStores.forEach { it.left(viewer) }
         deliveries.left(viewer)
-        lastUse.remove(viewer)
-        clicks.forget(viewer)
+        forgetClicks(viewer)
     }
 
     override fun entities(scope: SculkScope): VirtualEntities {
@@ -279,23 +283,10 @@ internal class PacketEngine(
         }
     }
 
-    /**
-     * Whether [use] is the second half of one vanilla right click: the client sends INTERACT_AT and
-     * then INTERACT for the same entity and hand in one tick. Attacks are never merged. [showing] stands
-     * for the entity, whose id another world's may share.
-     */
-    internal fun repeatsLastUse(viewer: UUID, showing: Any, use: InteractEntity): Boolean {
-        if (use.action == InteractEntity.Action.ATTACK) return false
-        val now = runtime.clock.monotonicNanos()
-        val previous = lastUse.put(viewer, LastUse(showing, use.action, use.hand, now))
-        return previous != null &&
-            previous.showing === showing &&
-            previous.hand == use.hand &&
-            previous.action != use.action &&
-            now - previous.nanos <= SAME_CLICK_NANOS
-    }
+    /** The time clicks are measured in. */
+    internal fun nanos(): Long = runtime.clock.monotonicNanos()
 
-    private class LastUse(val showing: Any, val action: InteractEntity.Action, val hand: InteractEntity.Hand?, val nanos: Long)
+    internal fun forgetClicks(viewer: UUID) = clicks.forget(viewer)
 
     /**
      * Whether [viewer] may have one more click handled, on the connection's thread before anything is
@@ -476,9 +467,6 @@ internal class PacketEngine(
 
         val ENTITY_KEYED: Set<PacketType<*>> =
             setOf(PacketType.ENTITY_METADATA, PacketType.SPAWN_ENTITY, PacketType.TELEPORT_ENTITY, PacketType.INTERACT_ENTITY)
-
-        // One tick: both halves of one click are sent together, and a second click comes far later.
-        const val SAME_CLICK_NANOS: Long = 50_000_000
 
         // A burst of 20 clicks, then 20 a second; dropping more than 100 in 5 seconds is far beyond a hand on a mouse.
         const val CLICK_BURST = 20

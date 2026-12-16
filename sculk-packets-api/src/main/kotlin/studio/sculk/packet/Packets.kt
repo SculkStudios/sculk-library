@@ -38,7 +38,8 @@ public interface Packets {
      *
      * Sends from the calling thread. When a [VirtualEntity] or client block still waits for [viewer]'s own
      * thread, [packet] goes out behind it, so one about an entity just shown arrives after the entity; it
-     * succeeds here then, and a failure is logged.
+     * succeeds here then, and a failure is logged. It waits as it is now, and is dropped if the viewer leaves
+     * the server first or, for one about an entity, a block or a waypoint, the world they are in.
      */
     public fun send(viewer: UUID, packet: ClientboundPacket, silently: Boolean = false): SculkResult<Unit>
 

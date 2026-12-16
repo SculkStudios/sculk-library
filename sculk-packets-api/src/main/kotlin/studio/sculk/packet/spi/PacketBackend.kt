@@ -65,14 +65,20 @@ public interface PacketBackend {
     public fun entity(viewer: UUID): EntityRef?
 
     /**
+     * What stands for [viewer]'s connection: the same object from join to quit, whatever world they are in, and
+     * another once they rejoin. Null when they are not online.
+     */
+    public fun connection(viewer: UUID): Any?
+
+    /**
      * Whether the calling thread owns [viewer], so they cannot change worlds while it sends to them; false when
      * they are not online. True for a backend without a server, where nothing moves them meanwhile.
      */
     public fun owns(viewer: UUID): Boolean = true
 
     /**
-     * Sends [viewer] the real blocks at [positions] in [world], read on the region that owns each and sent on
-     * the viewer's own thread, unless they left that world or the server meanwhile.
+     * Sends [viewer] the real blocks at [positions] in [world], each as it is when it is sent. Called on the
+     * viewer's own thread while they are in that world; a chunk their client does not have needs nothing.
      */
     public fun resendBlocks(viewer: UUID, world: WorldKey, positions: Collection<BlockPosition>)
 

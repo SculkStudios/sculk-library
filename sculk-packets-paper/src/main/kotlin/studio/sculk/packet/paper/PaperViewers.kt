@@ -3,6 +3,7 @@ package studio.sculk.packet.paper
 import io.papermc.paper.event.packet.PlayerChunkLoadEvent
 import net.kyori.adventure.text.Component
 import org.bukkit.Bukkit
+import org.bukkit.Chunk
 import org.bukkit.GameMode
 import org.bukkit.NamespacedKey
 import org.bukkit.World
@@ -44,6 +45,9 @@ public class PaperViewers internal constructor(
 
     /** The online player [viewer], or null. */
     public fun player(viewer: UUID): Player? = Bukkit.getPlayer(viewer)
+
+    /** The player of [viewer]'s stay on the server, one object from join to quit; null when offline. */
+    public fun connection(viewer: UUID): Any? = player(viewer)
 
     /** Whether this thread owns [viewer]: the world it reads for them stays theirs until it returns. */
     public fun owns(viewer: UUID): Boolean = player(viewer)?.let { executor.owns(ExecutionContext.Entity(it.ref)) } ?: false
@@ -92,23 +96,28 @@ public class PaperViewers internal constructor(
     }
 
     /**
-     * Sends the real blocks at [positions], read on each chunk's region and sent on the viewer's own thread
-     * while they are still in [world]; an unloaded chunk arrives whole when it loads.
+     * Sends [viewer] the real blocks at [positions] while they are in [world]; on the viewer's own thread. A block
+     * is read and sent in one turn of the thread that owns both, so a later change by the server reaches the client
+     * after it. A chunk the client has not been sent arrives whole when it is.
      */
     public fun resendBlocks(viewer: UUID, world: WorldKey, positions: Collection<BlockPosition>) {
-        // Who is online now: a client that joins later gets its chunks from the server.
-        val player = player(viewer) ?: return
-        positions.groupBy { it.chunkX to it.chunkZ }.forEach { (chunk, here) ->
-            ownerTasks().on(ExecutionContext.Region(world, chunk.first, chunk.second), 1, refused = {}, settled = {}) {
-                val bukkit = Bukkit.getWorld(requireNotNull(NamespacedKey.fromString(world.value))) ?: return@on
-                if (!bukkit.isChunkLoaded(chunk.first, chunk.second)) return@on
-                val real = here.map { at -> bukkit.getBlockAt(at.x, at.y, at.z).let { it.location to it.blockData } }
-                ownerTasks().onEntity(player) {
-                    // In another world these positions are other blocks.
-                    if (player.world == bukkit) real.forEach { (at, block) -> player.sendBlockChange(at, block) }
-                }
+        player(viewer)?.let { resendBlocks(it, world, positions) }
+    }
+
+    private fun resendBlocks(player: Player, world: WorldKey, positions: Collection<BlockPosition>) {
+        val bukkit = player.world
+        if (keyOf(bukkit) != world) return
+        // On Folia a chunk sent to a player joins their region within ticks: one still owned by another waits for that.
+        val elsewhere = positions.groupBy { it.chunkX to it.chunkZ }.filter { (chunk, here) ->
+            val (x, z) = chunk
+            if (!player.isChunkSent(Chunk.getChunkKey(x, z))) return@filter false
+            if (!executor.owns(ExecutionContext.Region(world, x, z))) return@filter true
+            if (bukkit.isChunkLoaded(x, z)) {
+                here.forEach { at -> bukkit.getBlockAt(at.x, at.y, at.z).let { player.sendBlockChange(it.location, it.blockData) } }
             }
+            false
         }
+        if (elsewhere.isNotEmpty()) ownerTasks().onEntity(player, 1) { resendBlocks(player, world, elsewhere.values.flatten()) }
     }
 
     /** Reports chunk sends and departures to [sink] until the handle closes. */

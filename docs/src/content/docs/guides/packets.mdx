@@ -224,7 +224,8 @@ backend:
 `send`, `observe`, `guard` and every client-block and virtual-entity call work from any thread and
 return at once. Virtual entities and client blocks are sent on each viewer's own thread, at once when
 you call from it and otherwise by their next tick, so a player who is changing worlds is never sent
-something from the world they left; what you `send` after them keeps its place. Everything ends with
+something from the world they left; what you `send` after them keeps its place, and is dropped with
+them when it is about that world or the player left the server. Everything ends with
 the scope that owns it: handlers detach, client blocks are restored and virtual entities destroyed
 for their viewers.
 

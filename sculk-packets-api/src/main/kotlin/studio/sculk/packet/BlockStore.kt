@@ -27,30 +27,29 @@ internal class BlockStore(private val engine: PacketEngine, private val owner: S
 
     override fun set(viewer: UUID, world: WorldKey, blocks: Map<BlockPosition, PacketBlock>) {
         if (blocks.isEmpty()) return
-        synchronized(lock) {
+        val wanted = blocks.toMap()
+        sendingAfter(lock) {
             check(!closed) { "The client blocks of '${owner.name}' are closed." }
             if (guards.isEmpty()) guards = listOf(guardSingle(), guardMany())
-            of(viewer, world).putAll(blocks)
+            of(viewer, world).putAll(wanted)
+            show(viewer, world, wanted.keys)
         }
-        // A copy: the caller may reuse the map before the viewer's thread gets to it.
-        sendAll(viewer, world, blocks.toMap())
     }
 
     override fun find(viewer: UUID, world: WorldKey, position: BlockPosition): PacketBlock? = blocks[viewer]?.get(world)?.get(position)
 
-    override fun clear(viewer: UUID, world: WorldKey, position: BlockPosition): Boolean {
-        synchronized(lock) {
-            val here = blocks[viewer]?.get(world) ?: return false
-            if (here.remove(position) == null) return false
+    override fun clear(viewer: UUID, world: WorldKey, position: BlockPosition): Boolean = sendingAfter(lock) {
+        val here = blocks[viewer]?.get(world)
+        val cleared = here?.remove(position) != null
+        if (cleared) {
             if (here.isEmpty) drop(viewer, world)
+            restore(viewer, world, listOf(position))
         }
-        engine.restore(viewer, world, listOf(position))
-        return true
+        cleared
     }
 
-    override fun clear(viewer: UUID, world: WorldKey) {
-        val removed = synchronized(lock) { drop(viewer, world) }?.positions() ?: return
-        engine.restore(viewer, world, removed)
+    override fun clear(viewer: UUID, world: WorldKey): Unit = sendingAfter(lock) {
+        drop(viewer, world)?.let { restore(viewer, world, it.positions()) }
     }
 
     // Under lock, as is every other change, so a block set meanwhile never lands in a map just dropped.
@@ -69,8 +68,8 @@ internal class BlockStore(private val engine: PacketEngine, private val owner: S
     }
 
     fun chunkSent(viewer: UUID, world: WorldKey, chunkX: Int, chunkZ: Int) {
-        val here = blocks[viewer]?.get(world)?.chunk(PacketKeys.chunk(chunkX, chunkZ))?.toMap().orEmpty()
-        if (here.isNotEmpty()) sendAll(viewer, world, here)
+        val here = blocks[viewer]?.get(world)?.chunk(PacketKeys.chunk(chunkX, chunkZ))?.keys?.toSet().orEmpty()
+        if (here.isNotEmpty()) sendingAfter(lock) { show(viewer, world, here) }
     }
 
     fun left(viewer: UUID) {
@@ -81,13 +80,13 @@ internal class BlockStore(private val engine: PacketEngine, private val owner: S
     }
 
     override fun close() {
-        val held = synchronized(lock) {
-            if (closed) return
+        sendingAfter(lock) {
             closed = true
             detach()
-            blocks.toMap().also { blocks.clear() }
+            val held = blocks.toMap()
+            blocks.clear()
+            held.forEach { (viewer, worlds) -> worlds.forEach { (world, at) -> restore(viewer, world, at.positions()) } }
         }
-        held.forEach { (viewer, worlds) -> worlds.forEach { (world, at) -> engine.restore(viewer, world, at.positions()) } }
         engine.forget(this, owner)
     }
 
@@ -95,16 +94,27 @@ internal class BlockStore(private val engine: PacketEngine, private val owner: S
         ConcurrentHashMap()
     }.computeIfAbsent(world) { WorldBlocks() }
 
-    private fun sendAll(viewer: UUID, world: WorldKey, changes: Map<BlockPosition, PacketBlock>) = engine.deliver(viewer, world) {
-        // Cleared or set to something else while this waited for the viewer's thread: not theirs to see any more.
-        val held = changes.filter { (at, block) -> find(viewer, world, at) == block }
-        if (held.isEmpty()) return@deliver
-        val single = held.entries.singleOrNull()
-        val packet = if (single != null) BlockChange(single.key, single.value) else MultiBlockChange(held)
-        engine.source.send(viewer, packet, silently = true)
-        // Cleared while it was being sent: the real blocks may have arrived first.
-        val cleared = held.keys.filter { find(viewer, world, it) == null }
-        if (cleared.isNotEmpty()) engine.restore(viewer, world, cleared)
+    // Both read what is held when their turn comes, so a block changed while they waited is sent as it is then, and a
+    // later change has a turn of its own behind them.
+
+    /** Sends [viewer] the client blocks still held at [positions]. */
+    private fun show(viewer: UUID, world: WorldKey, positions: Set<BlockPosition>) {
+        engine.deliver(viewer, world) {
+            val held = positions.mapNotNull { at -> find(viewer, world, at)?.let { at to it } }.toMap()
+            val single = held.entries.singleOrNull()
+            when {
+                single != null -> engine.source.send(viewer, BlockChange(single.key, single.value), silently = true)
+                held.isNotEmpty() -> engine.source.send(viewer, MultiBlockChange(held), silently = true)
+            }
+        }
+    }
+
+    /** Gives [viewer] back the real blocks at those of [positions] that hold no client block again. */
+    private fun restore(viewer: UUID, world: WorldKey, positions: Collection<BlockPosition>) {
+        engine.deliver(viewer, world) {
+            val real = positions.filter { find(viewer, world, it) == null }
+            if (real.isNotEmpty()) engine.source.resendBlocks(viewer, world, real)
+        }
     }
 
     // Asked on the network thread before a block packet is decoded: only a viewer with client blocks in its chunk.

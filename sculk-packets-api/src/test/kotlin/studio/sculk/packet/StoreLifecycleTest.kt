@@ -101,7 +101,7 @@ class StoreLifecycleTest {
         backend.worlds[steve] = OVERWORLD
         backend.onSend = blocks::close
         blocks.set(steve, OVERWORLD, origin, PacketBlock("minecraft:gold_block"))
-        assertEquals(listOf<Any>("restored", BlockChange(origin, PacketBlock("minecraft:gold_block")), "restored"), backend.client)
+        assertEquals(listOf<Any>(BlockChange(origin, PacketBlock("minecraft:gold_block")), "restored"), backend.client)
         assertNull(blocks.find(steve, OVERWORLD, origin))
     }
 

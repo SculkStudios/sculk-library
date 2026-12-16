@@ -2,6 +2,7 @@ package studio.sculk.packet
 
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.execution.WorldKey
 import java.util.UUID
 
@@ -77,6 +78,10 @@ public interface VirtualEntity : SculkHandle {
 
     /** Sets the fields [values] has, keeps the others, and sends the change to every viewer. */
     public fun update(values: EntityValues)
+
+    /** Puts [items] on it, keeps the other slots, and sends them to every viewer, now and whenever it is sent again. */
+    @SculkInternal
+    public fun equip(items: Map<EntityEquipment.Slot, PacketItem>)
 
     /**
      * Calls [handler] when a viewer attacks or uses this entity, on that viewer's own entity context,

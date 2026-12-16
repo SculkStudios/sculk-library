@@ -17,6 +17,7 @@ import studio.sculk.testkit.FakeEntity
 import studio.sculk.testkit.FakePackets
 import studio.sculk.testkit.FakeRuntime
 import studio.sculk.testkit.RecordingLog
+import studio.sculk.time.SculkClock
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -295,6 +296,36 @@ class PacketsTest {
         click()
         assertEquals(21, clicks)
         assertNull(packets.kickReason(steve.id))
+        runtime.close()
+    }
+
+    @Test
+    fun `a click overtaken by its viewer's quit takes nothing from what they may click once they are back`() {
+        val start = FakeClock()
+        var beforeAdmission: () -> Unit = {}
+        val clock = object : SculkClock by start {
+            override fun monotonicNanos(): Long = start.monotonicNanos().also { beforeAdmission() }
+        }
+        val runtime = FakeRuntime(clock = clock).apply { start() }
+        val packets = FakePackets(runtime).apply { join(steve, world) }
+        val entity = packets.entities(
+            runtime.scope,
+        ).spawn("minecraft:interaction", world, EntityPosition(0.0, 64.0, 0.0), viewers = listOf(steve.id))
+        var clicks = 0
+        entity.onClick { clicks++ }
+        val attack = InteractEntity(entity.entityId, InteractEntity.Action.ATTACK, null, sneaking = false)
+        beforeAdmission = {
+            beforeAdmission = {}
+            packets.leave(steve.id)
+        }
+        packets.clientSends(steve.id, attack)
+        packets.join(steve, world)
+        entity.show(steve.id)
+        repeat(20) {
+            packets.clientSends(steve.id, attack)
+            runtime.executor.tick()
+        }
+        assertEquals(20, clicks)
         runtime.close()
     }
 

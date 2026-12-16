@@ -163,6 +163,8 @@ internal class PacketEventsBackend(private val runtime: PaperRuntime) : PacketBa
 
     override fun entity(viewer: UUID): EntityRef? = paper.entity(viewer)
 
+    override fun connection(viewer: UUID): Any? = paper.connection(viewer)
+
     override fun owns(viewer: UUID): Boolean = paper.owns(viewer)
 
     override fun reach(viewer: UUID): ViewerReach? = paper.reach(viewer)

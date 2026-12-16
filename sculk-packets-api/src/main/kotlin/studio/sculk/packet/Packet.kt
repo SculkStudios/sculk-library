@@ -18,6 +18,31 @@ public sealed interface Packet {
 @SculkExperimental
 public sealed interface ClientboundPacket : Packet
 
+/** Whether it names an entity, a block or a waypoint by what another world may use for something else. */
+internal val ClientboundPacket.isAboutWorld: Boolean
+    get() = when (this) {
+        is BlockChange, is MultiBlockChange, is SpawnEntity, is EntityMetadata, is TeleportEntity, is DestroyEntities,
+        is EntityEquipment, is RotateHead, is RotateEntity,
+        -> true
+
+        // Taking a waypoint away means the same in every world.
+        is TrackedWaypoint -> action != TrackedWaypoint.Action.UNTRACK
+
+        is PlayerInfoAdd, is PlayerInfoRemove, is PlayerListName, is Toast, is ScoreboardObjective, is DisplayObjective,
+        is ScoreboardScore, is ResetScore, is ScoreboardTeam,
+        -> false
+    }
+
+/** This packet with collections of its own, for one that is sent after its caller may have changed theirs. */
+internal fun ClientboundPacket.snapshot(): ClientboundPacket = when (this) {
+    is MultiBlockChange -> MultiBlockChange(changes.toMap())
+    is DestroyEntities -> DestroyEntities(entityIds.toList())
+    is PlayerInfoRemove -> PlayerInfoRemove(uuids.toList())
+    is EntityEquipment -> EntityEquipment(entityId, items.toMap())
+    is ScoreboardTeam -> copy(entries = entries.toList())
+    else -> this
+}
+
 /** A packet a client sends to the server. */
 @SculkExperimental
 public sealed interface ServerboundPacket : Packet
@@ -178,7 +203,8 @@ public data class PlayerInfoRemove(public val uuids: List<UUID>) : ClientboundPa
 
 /**
  * An item as the platform holds it, a Bukkit `ItemStack` on Paper, carried through the neutral
- * model untouched. The backend converts it when the packet is sent and throws for anything else.
+ * model untouched. The backend converts it when the packet is sent and throws for anything else. That may be
+ * the viewer's next tick, so hand over an item nothing changes any more, such as a clone.
  */
 @SculkExperimental
 public class PacketItem(public val handle: Any) {

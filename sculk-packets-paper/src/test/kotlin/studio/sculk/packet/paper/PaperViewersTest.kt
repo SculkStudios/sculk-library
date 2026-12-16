@@ -2,6 +2,7 @@ package studio.sculk.packet.paper
 
 import org.bukkit.Bukkit
 import org.bukkit.Location
+import org.bukkit.NamespacedKey
 import org.bukkit.Server
 import org.bukkit.World
 import org.bukkit.block.Block
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.SculkExecutor
 import studio.sculk.execution.WorldKey
 import studio.sculk.packet.BlockPosition
 import studio.sculk.paper.OwnerTasks
@@ -23,15 +25,29 @@ import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Proxy
 import java.util.UUID
 
-/** Which world's real blocks a viewer is sent, and on whose thread, on a regionized server. */
+/** Which world's real blocks a viewer is sent, when and on whose thread, on a regionized server. */
 @OptIn(SculkInternal::class)
 class PaperViewersTest {
     private val runtime = FakeRuntime(platform = FakeRuntime.folia()).apply { start() }
-    private val executor = runtime.executor
-    private val overworld = world()
-    private val nether = world()
+    private var ownsChunks = true
+
+    // A player and the chunks around them share a region, which the fake executor takes for two.
+    private val executor = object : SculkExecutor by runtime.executor {
+        override fun owns(context: ExecutionContext): Boolean = if (context is ExecutionContext.Region) {
+            ownsChunks && owns(ExecutionContext.Entity(steve.ref))
+        } else {
+            runtime.executor.owns(
+                context,
+            )
+        }
+    }
+    private val overworld = world("overworld")
+    private val nether = world("the_nether")
+    private var hasChunk = true
     private val sent = mutableListOf<Any?>()
     private val stone = fake(BlockData::class.java) { _, _ -> null }
+    private val gold = fake(BlockData::class.java) { _, _ -> null }
+    private var real = stone
     private var standsIn = overworld
     private val steve: Player = UUID.randomUUID().let { id ->
         lateinit var player: Player
@@ -42,6 +58,8 @@ class PaperViewersTest {
                 "getType" -> EntityType.PLAYER
 
                 "getWorld" -> standsIn
+
+                "isChunkSent" -> hasChunk
 
                 "sendBlockChange" -> {
                     check(executor.owns(ExecutionContext.Entity(player.ref))) { "this thread does not own the viewer" }
@@ -77,25 +95,65 @@ class PaperViewersTest {
         runtime.close()
     }
 
+    private fun task(work: () -> Unit) = object : SculkExecutor.Work {
+        override fun run() = work()
+    }
+
+    private fun asViewer(work: () -> Unit) {
+        runtime.executor.schedule(ExecutionContext.Entity(steve.ref), 0, task(work))
+        runtime.executor.tick()
+    }
+
+    private fun resend() = viewers.resendBlocks(steve.uniqueId, WORLD, listOf(BlockPosition(1, 64, 1)))
+
     @Test
-    fun `real blocks are sent on the viewer's own thread`() {
-        viewers.resendBlocks(steve.uniqueId, WORLD, listOf(BlockPosition(1, 64, 1)))
-        executor.tick(3)
-        assertEquals(listOf<Any?>(stone), sent)
+    fun `real blocks are read and sent before the call returns when the viewer's thread owns their chunk`() {
+        asViewer {
+            resend()
+            assertEquals(listOf<Any?>(stone), sent)
+        }
+        runtime.executor.tick(3)
+        assertEquals(1, sent.size)
+    }
+
+    @Test
+    fun `a block in a chunk of another region is read once the viewer's region has it, so a newer one is never undone`() {
+        ownsChunks = false
+        asViewer(::resend)
+        runtime.executor.tick(2)
+        assertEquals(emptyList<Any?>(), sent)
+        real = gold
+        ownsChunks = true
+        runtime.executor.tick(3)
+        assertEquals(listOf<Any?>(gold), sent)
     }
 
     @Test
     fun `a viewer who left the world meanwhile is not sent its blocks`() {
-        viewers.resendBlocks(steve.uniqueId, WORLD, listOf(BlockPosition(1, 64, 1)))
+        ownsChunks = false
+        asViewer(::resend)
         standsIn = nether
-        executor.tick(3)
+        ownsChunks = true
+        runtime.executor.tick(3)
+        assertEquals(emptyList<Any?>(), sent)
+        assertEquals(0, runtime.executor.pendingCount)
+    }
+
+    @Test
+    fun `a chunk the client was not sent needs no blocks and is not waited for`() {
+        hasChunk = false
+        ownsChunks = false
+        asViewer(::resend)
+        assertEquals(0, runtime.executor.pendingCount)
         assertEquals(emptyList<Any?>(), sent)
     }
 
-    private fun world(): World {
+    private fun world(name: String): World {
         lateinit var world: World
         world = fake(World::class.java) { method, args ->
             when (method) {
+                "getKey" -> NamespacedKey.minecraft(name)
+
                 "isChunkLoaded" -> true
 
                 "getBlockAt" -> {
@@ -103,7 +161,7 @@ class PaperViewersTest {
                     fake(Block::class.java) { asked, _ ->
                         when (asked) {
                             "getLocation" -> Location(world, x, y, z)
-                            "getBlockData" -> stone
+                            "getBlockData" -> real
                             else -> null
                         }
                     }
