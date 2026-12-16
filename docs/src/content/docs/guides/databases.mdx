@@ -709,6 +709,12 @@ MariaDB, and a busy or locked file on SQLite. MariaDB also reports error 1020 wh
 conflicts with its snapshot. With `innodb_snapshot_isolation` enabled (the default since MariaDB
 11.6.2), the engine rolls back that transaction and a retry starts with a fresh snapshot.
 
+On such a MariaDB, a row that many transactions change at once, such as a shared vote counter, can use
+up every retry: each run takes a new snapshot and another transaction commits first. Set
+`isolation = Isolation.READ_COMMITTED` for those transactions, and change the row in the engine, with
+`plus` or a guarded `update`, or lock it first with `forUpdate`. A server whose `binlog_format` is
+`STATEMENT` refuses writes at that level with error 1665; `ROW` and `MIXED` accept them.
+
 <Aside type="caution">
   Retrying is off unless you ask for it, because a retry runs the whole block again from the start.
   Everything it did in the database was rolled back, but anything else it did, such as giving an
