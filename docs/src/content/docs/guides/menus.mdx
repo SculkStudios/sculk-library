@@ -80,7 +80,8 @@ menus.show(player, counter, Counter())
   `border` (the edge of a chest menu) and `fill` draw only into slots the render has not placed; `at(row, column)` names a slot.
 - Layouts: `MenuLayout.chest(1..6)`, `MenuLayout.HOPPER` and `MenuLayout.DISPENSER`.
 - `placeholders { player -> resolver }` fills [placeholders](/guides/placeholders/) in titles and
-  icons per player; `session.refresh()` rebuilds icons whose placeholder values changed.
+  icons per player; `session.refresh()` rebuilds icons whose placeholder values changed. A title's or
+  an item's own value wins over a placeholder of the same name.
 - A `Menus` builds each icon that shows no placeholder once and shares the item among all its menus,
   so a slot that flips between a few icons costs a lookup. An icon that shows a placeholder is built
   at every draw, so it never shows an old value.
@@ -472,10 +473,11 @@ val crate = menu<Crate>(MenuLayout.chest(3)) {
 - `animate(slot, frames, everyTicks)` shows the frames in turn as `ticks` advance; a click runs whichever
   frame is shown.
 - `placeholders(registry)` fills a `PlaceholderRegistry`'s placeholders into titles and items, and
-  rebuilds the items when a value the menu showed changes: `balance.invalidate(player)` rebuilds that
-  player's menu, a change for everyone rebuilds every menu that showed it, and nothing is rebuilt for a
-  placeholder the menu does not show. The menu records which tags each render resolved, the same way the
-  HUD and scenes do.
+  rebuilds the items that showed a value when it changes: `balance.invalidate(player)` rebuilds them in that
+  player's menu, a change for everyone in every menu that showed it, and nothing is rebuilt for a
+  placeholder the menu does not show. The menu records which tags each slot resolved, the same way the
+  HUD and scenes do. Items that show other values, or none, are left as they are; `refresh()` rebuilds
+  them all. A title that shows a changed value opens the window again, at most once a second.
 - `FakeMenu.tick(n)` lets ticks pass in a test and redraws as a server would.
 
 The interval may follow the state: `tickEvery { state -> }` returns the ticks until the next draw, and
@@ -534,9 +536,32 @@ val spin = menu<Reel>(MenuLayout.chest(3)) {
 
 A view that never opened still leaves once, so a stake reserved before `show` is always settled in
 `onLeave`: `LEFT` when the player quit before their next tick, `CLOSED` when another plugin refused
-the view or drawing it threw, and `SHUT_DOWN` when the server refused the hop to the player. For
-`LEFT` and `SHUT_DOWN` it runs on the thread that learned so, not the player's, and `onClose` never
-runs for a view that never opened.
+the view or drawing it threw, and `SHUT_DOWN` when the server refused the hop to the player or the
+plugin was stopping. For `LEFT` and `SHUT_DOWN` it runs on the thread that learned so, not the
+player's, and `onClose` never runs for a view that never opened.
+
+### When the plugin stops
+
+Open menus end before anything else the plugin made closes, in whatever order it was made. A handler
+told `SHUT_DOWN` can still change player data, and the last save includes it. Work that suspends goes
+to `sculk.scope.onClose { }`, which the shutdown waits for:
+
+```kotlin
+val duel = menu<Stake>(MenuLayout.chest(3)) {
+    render { }
+    onLeave { stake, player, reason ->
+        if (reason == MenuLeaveReason.SHUT_DOWN) {
+            sculk.scope.onClose { stakes.refund(player.uniqueId, stake.coins) }
+        }
+    }
+}
+```
+
+No menu opens any more, and `launch` throws `IllegalStateException`. These handlers run after the
+plugin's `stop()` and after `STOPPING` actions registered before the first `Menus(sculk)`, so a save
+written there by hand misses what they change. A runtime you close yourself from another thread while
+the server runs does not wait for them: they run on each player's next tick, when the plugin's
+stores may have closed.
 
 ## Menus without state
 
@@ -805,8 +830,9 @@ using them needs a server or a mock of one.
 It renders item specs, not item stacks, so the player is only handed to handlers. A handler's
 failure is thrown from `click`. Give `FakeMenu` a scope to run what handlers `launch` and
 `launchExclusive` there, as `runTest` gives one; without a scope, `launch` throws
-`UnsupportedOperationException`. `tick(n)` runs `onTick` and the state's interval, and `leftWith`
-records the reason `onLeave` saw.
+`UnsupportedOperationException`. As on a server, that work outlives the menu and ends when the player
+leaves or the plugin stops: `leave(MenuLeaveReason.LEFT)` cancels it. `tick(n)` runs `onTick` and the
+state's interval, and `leftWith` records the reason `onLeave` saw.
 
 `FakePlayer` (in `sculk-testkit-paper`, package `studio.sculk.testkit.paper`) is a `Player` that
 answers its name, UUID, permissions, messages and sounds, and refuses anything else with a message

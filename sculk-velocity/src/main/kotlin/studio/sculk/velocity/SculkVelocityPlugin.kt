@@ -12,7 +12,7 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkStable
 import studio.sculk.runtime.startFailed
 import java.nio.file.Path
-import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -29,11 +29,12 @@ import kotlin.coroutines.cancellation.CancellationException
  * [start] runs during `ProxyInitializeEvent`, synchronously until its first suspension. [stop]
  * runs during `ProxyShutdownEvent`, before the runtime closes and while executors still accept work.
  *
- * If [start] fails, timeouts included, the failure is logged once, [stop] runs and the runtime
- * closes, removing everything the plugin registered through Sculk. Velocity cannot disable a
- * plugin, so it stays loaded but inactive until the proxy restarts, rather than running half-initialised.
+ * If [start] throws anything, a timeout or an [Error] such as a missing class included, the failure
+ * is logged once, [stop] runs and the runtime closes, removing everything the plugin registered
+ * through Sculk. Velocity cannot disable a plugin, so it stays loaded but inactive until the proxy
+ * restarts, rather than running half-initialised.
  * A deliberate refusal, [studio.sculk.runtime.refuseStart] or a failed `getOrThrow()`, is logged as one
- * line without a stack trace; any other exception with its full stack trace.
+ * line without a stack trace; anything else with its full stack trace.
  */
 @SculkStable
 public abstract class SculkVelocityPlugin(
@@ -42,10 +43,12 @@ public abstract class SculkVelocityPlugin(
     protected val dataDirectory: Path,
     protected val container: PluginContainer,
 ) {
-    private val runtime = AtomicReference<VelocityRuntime?>()
+    @Volatile
+    private var runtime: VelocityRuntime? = null
+    private val stopping = AtomicBoolean()
 
-    /** The runtime; available from [start] until shutdown, or until a failed start closes it. */
-    public val sculk: VelocityRuntime get() = checkNotNull(runtime.get()) { "${container.description.id} has no Sculk runtime." }
+    /** The runtime; available from [start] until [stop] has returned and the runtime has closed. */
+    public val sculk: VelocityRuntime get() = checkNotNull(runtime) { "${container.description.id} has no Sculk runtime." }
 
     /** Registers the plugin's commands, listeners and tasks. */
     protected abstract suspend fun start()
@@ -57,29 +60,28 @@ public abstract class SculkVelocityPlugin(
     @Subscribe(order = PostOrder.FIRST)
     private fun onProxyInitialize(@Suppress("UNUSED_PARAMETER") event: ProxyInitializeEvent) {
         val created = SculkVelocity.attach(proxy, container, logger)
-        runtime.set(created)
-        var failed: Exception? = null
-        val starting = created.scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        runtime = created
+        created.scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 start()
             } catch (cancelled: CancellationException) {
                 // A closed scope means the proxy is already shutting down; anything else is a failed start.
                 if (created.scope.isClosed) throw cancelled
-                failed = cancelled
-            } catch (failure: Exception) {
-                failed = failure
+                fail(created, cancelled)
+            } catch (failure: Throwable) {
+                // An Error too: a missing class must not leave the plugin running half started. Within the coroutine:
+                // one that start() left running below it would keep it from ever completing.
+                fail(created, failure)
             }
         }
-        // Closing waits for the scope's coroutines, this one included, so it begins once this one has ended.
-        starting.invokeOnCompletion { failed?.let { fail(created, it) } }
     }
 
     @OptIn(SculkExperimental::class)
-    private fun fail(created: VelocityRuntime, failure: Exception) {
+    private fun fail(created: VelocityRuntime, failure: Throwable) {
         created.log.startFailed(container.description.id, "Its Sculk runtime is closed until the proxy restarts.", failure)
         try {
             shutDown(created)
-        } catch (stopping: Exception) {
+        } catch (stopping: Throwable) {
             created.log.error("${container.description.id} failed to stop after its failed start.", stopping)
         }
     }
@@ -87,16 +89,17 @@ public abstract class SculkVelocityPlugin(
     // Velocity finds a handler by its event parameter, which the body does not need.
     @Subscribe(order = PostOrder.LAST)
     private fun onProxyShutdown(@Suppress("UNUSED_PARAMETER") event: ProxyShutdownEvent) {
-        runtime.get()?.let { shutDown(it) }
+        runtime?.let { shutDown(it) }
     }
 
-    // A failed start and proxy shutdown can race; whichever takes the runtime stops and closes it, once.
+    // A failed start and proxy shutdown can race; whichever comes first stops and closes the runtime, once.
     private fun shutDown(current: VelocityRuntime) {
-        if (!runtime.compareAndSet(current, null)) return
+        if (!stopping.compareAndSet(false, true)) return
         try {
             stop()
         } finally {
             current.close()
+            runtime = null
         }
     }
 }

@@ -23,6 +23,7 @@ import studio.sculk.scene.TextNode
 import studio.sculk.scene.Transform
 import studio.sculk.scene.Viewers
 import studio.sculk.scene.Visibility
+import studio.sculk.scene.render
 import studio.sculk.text.Text
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -167,9 +168,11 @@ public class FakeScene internal constructor(
 
     /**
      * Calls the handler of [click]'s node as a server would when its player clicks; false when that
-     * node has no handler. The test plays the player's thread.
+     * node has no handler or the scene is hidden from the player. The test plays the player's thread. The
+     * cooldown between two clicks is not modelled.
      */
     public fun click(click: SceneClick): Boolean {
+        if (!isShownTo(click.player)) return false
         val handler = clicks[click.node] ?: return false
         handler(click)
         return true
@@ -193,7 +196,7 @@ public class FakeScene internal constructor(
 
     /**
      * The text node [id] as [viewer] would see it now, or as everyone sees shared text when [viewer]
-     * is null: rendered with the placeholders a server render would use. Throws when the current
+     * is null: rendered with the node's own values and the placeholders a server render would use. Throws when the current
      * spec has no text node [id], or when per-viewer text is asked for without a viewer.
      */
     public fun textOf(id: String, viewer: Audience? = null): Component {
@@ -210,7 +213,7 @@ public class FakeScene internal constructor(
                 else -> registry.resolver()
             }
         } ?: TagResolver.empty()
-        return text.render(node.text, resolver)
+        return text.render(node, resolver)
     }
 }
 

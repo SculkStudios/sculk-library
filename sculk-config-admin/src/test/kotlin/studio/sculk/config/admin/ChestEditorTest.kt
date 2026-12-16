@@ -15,11 +15,15 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import studio.sculk.SculkFailure
+import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.config.Comment
 import studio.sculk.config.ConfigFile
 import studio.sculk.config.SculkConfig
 import studio.sculk.getOrThrow
 import studio.sculk.inventory.MenuItemConfig
+import studio.sculk.item.item
 import studio.sculk.task.Answer
 import java.nio.file.Path
 import kotlin.io.path.readText
@@ -40,6 +44,13 @@ data class WideSettings(
     val k: Boolean = true,
     val l: Boolean = true,
 )
+
+private const val WORD = "abcdefghijklmnopqrstuvwxy "
+private const val WORDS = WORD + WORD + WORD + WORD + WORD + WORD + WORD + WORD
+private const val PARAGRAPH = WORDS + WORDS + WORDS + WORDS + WORDS + WORDS + WORDS + WORDS
+
+@Serializable
+data class Wordy(@Comment(PARAGRAPH + PARAGRAPH + PARAGRAPH + PARAGRAPH + PARAGRAPH) val open: Boolean = true)
 
 /** The chest front end of the config editor: what each click stages, and how Save, Discard and typing behave. */
 class ChestEditorTest {
@@ -283,9 +294,80 @@ class ChestEditorTest {
     }
 
     @Test
+    fun `every phrase in an item's lore can be reworded, and an empty hint is left out`() = runTest {
+        val words = ConfigAdminWords(
+            switch = "Klicken zum Umschalten",
+            addStep = "Linksklick: +<step>",
+            takeStep = "",
+            largeStep = "",
+            typeNumber = "",
+            range = "<from> bis <to>",
+            open = "<red>Öffnen",
+        )
+        val shop = editor(ConfigAdminMenuConfig(words = words))
+        assertEquals("Klicken zum Umschalten", shop.lore("open").last())
+        assertEquals(listOf("Current: 27", "1 bis 54", "Linksklick: +1"), shop.lore("slots"))
+        assertEquals("<red>Öffnen", shop.lore("storage").last(), "a phrase is text, never markup")
+    }
+
+    @Test
+    fun `a section takes the look written for its path, and the others keep the common one`() = runTest {
+        val look = ConfigAdminMenuConfig(sections = mapOf("storage" to MenuItemConfig(material = "ender_chest", name = "Database")))
+        val shop = editor(look)
+        val storage = shop.menu.items.getValue(shop.slotOf("storage"))
+        assertEquals(Material.ENDER_CHEST, storage.type)
+        assertEquals("Database", storage.name)
+        assertEquals(listOf("2 setting(s)", "Click to open"), shop.lore("storage"))
+    }
+
+    @Test
+    fun `an editor opened on a section starts there and goes back up to the whole file`() = runTest {
+        val shop = editor()
+        assertEquals(EditorState().into("storage"), shop.editor.startAt("storage"))
+        assertEquals(EditorState(), shop.editor.startAt(""))
+        assertNull(shop.editor.startAt("storage.port"), "a setting is no section")
+        assertNull(shop.editor.startAt("nowhere"))
+        val filtered = EditorHarness(shop.config, backgroundScope, editable = { !it.path.startsWith("storage") })
+        assertNull(filtered.editor.startAt("storage"), "a section the filter keeps out does not open")
+    }
+
+    @Test
+    fun `a long comment is wrapped between words instead of running off the screen`() {
+        assertEquals(listOf("How many votes", "open the chest."), wrapped("How many votes open the chest.", 15, 2))
+        assertEquals(listOf("a", "supercalifragilistic", "b"), wrapped("a supercalifragilistic b", 10, 3))
+        assertEquals(listOf("How many votes…"), wrapped("How many votes open the chest.", 15, 1))
+        assertEquals(emptyList<String>(), wrapped("", 10, 2))
+    }
+
+    @Test
+    fun `a comment of any length leaves room for the value and the hints`() = runTest {
+        val config = SculkConfig.load<Wordy>(directory.resolve("wordy.yml")).getOrThrow()
+        val lore = EditorHarness(config, backgroundScope).lore("open")
+        assertEquals(listOf("Current: true", "Click to switch"), lore.takeLast(2))
+        assertEquals(12, lore.size, "ten lines of the comment")
+        assertTrue(lore[9].endsWith("…"), lore[9])
+    }
+
+    @Test
     fun `a look with rows outside 2 to 6 is refused for the operator to fix`() {
         val refused = ConfigAdminMenuConfig(rows = 7).resolve { error("never made") }
         assertTrue(refused.toString().contains("rows"), refused.toString())
+    }
+
+    @Test
+    fun `a broken item for a path the file does not have is passed over, and one for a section it has is named`() {
+        val file = shop()
+        val unknown = "storage.backup" to MenuItemConfig(material = "clock")
+        fun resolved(vararg paths: String) = ConfigAdminMenuConfig(
+            sections = paths.associateWith { MenuItemConfig(material = "clokc") } + unknown,
+        ).resolve(EditorPaths.existing(file)) { config ->
+            Material.matchMaterial(config.material)?.let { SculkResult.success(item(it)) }
+                ?: SculkFailure.InvalidInput("menu item.material", "an item material", config.material)
+        }
+        assertEquals(setOf("storage.backup"), resolved("wheel", "wheel.rewards[3]").getOrThrow().sections.keys)
+        val failure = resolved("wheel", "storage") as SculkFailure.InvalidInput
+        assertEquals("config editor menu sections storage (menu item.material)", failure.location)
+        assertEquals("clokc", failure.received)
     }
 
     @Test

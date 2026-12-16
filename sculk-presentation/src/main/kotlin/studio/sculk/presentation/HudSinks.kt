@@ -203,6 +203,10 @@ internal class BoardSink(private val native: PaperSink, private val board: HudBo
         board.belowName(shown.text, perViewer)
     }
 
+    override fun nametagFor(viewer: BoardViewer, text: NametagText): Boolean = (board as? ViewerBoard)?.nametagFor(viewer, text) ?: true
+
+    override fun belowNameFor(viewer: BoardViewer, text: Component): Boolean = (board as? ViewerBoard)?.belowNameFor(viewer, text) ?: true
+
     override fun release() {
         board.close()
     }

@@ -127,6 +127,22 @@ class PromptsTest {
     }
 
     @Test
+    fun `a second question to a player of the fake replaces the first and leaves other players' questions open`() = runTest {
+        val other = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Player::class.java)) { _, method, _ ->
+            if (method.name == "getUniqueId") UUID(0, 1) else null
+        } as Player
+        val prompts = FakePrompts()
+        fun ask(who: Player, title: String) = async(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) { prompts.confirm(who, title) }
+        val first = ask(player, "First?")
+        val theirs = ask(other, "Theirs?")
+        val second = ask(player, "Second?")
+        assertEquals(listOf("Theirs?", "Second?"), prompts.open.map { it.question.title })
+        assertEquals(Answer.Cancelled(Answer.Reason.REPLACED), first.await())
+        prompts.confirms.forEach { it.answer(true) }
+        assertEquals(listOf(Answer.Given(true), Answer.Given(true)), listOf(theirs.await(), second.await()))
+    }
+
+    @Test
     fun `the fake answers as the player would and refuses what the question refuses`() = runTest {
         val prompts = FakePrompts()
         val name = async(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) {

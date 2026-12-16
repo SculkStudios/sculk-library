@@ -38,6 +38,7 @@ internal class PaperGameHost(private val runtime: PaperRuntime, private val sett
         settings,
         NamespacedKey(runtime.plugin, "game_return"),
         onOwner = { player, change -> tasks.onEntity(player) { change() } },
+        nextTick = { player, change -> tasks.onEntity(player, delayTicks = 1) { change() } },
         onFailure = { message, failure -> runtime.log.error(message, failure) },
     )
     private val announced = ConcurrentHashMap<Game<*>, Int>()
@@ -92,6 +93,15 @@ internal class PaperGameHost(private val runtime: PaperRuntime, private val sett
 
     override fun events(game: Game<*>, scope: SculkScope): SculkEvents =
         runtime.events.node(scope) { event -> subjectOf(event)?.let(game::participant) != null }
+
+    /** Runs [change] on [player]'s thread while they are [participant], in order with what the game itself changes on them. */
+    fun change(player: Player, participant: GameParticipant, change: () -> Unit) = states.change(player, participant, change)
+
+    /** [player]'s join event begins, during which this server cannot teleport them. */
+    fun loggingIn(player: Player) = states.loggingIn(player)
+
+    /** Teleports [player] to [target] while they are [participant], in order with what the game itself changes on them. */
+    fun teleport(player: Player, participant: GameParticipant, target: Location) = states.teleport(player, participant, target)
 
     /** Sends [player], who is in no game, back to where a game they were in found them. */
     fun sendBack(player: Player) = states.sendBack(player)

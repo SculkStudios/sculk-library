@@ -2,7 +2,7 @@ package studio.sculk.scene
 
 /** A group of display properties that change together, so a redraw writes only those. */
 internal enum class Part {
-    /** The text template, re-rendered. */
+    /** The text template and its own values, re-rendered. */
     TEXT,
 
     /** Background, shadow, see-through, alignment and line width. */
@@ -65,7 +65,7 @@ internal object SceneDiff {
         when {
             old is TextNode && new is TextNode -> {
                 if (old.perViewer != new.perViewer) return null
-                if (old.text != new.text) parts += Part.TEXT
+                if (old.text != new.text || old.values != new.values) parts += Part.TEXT
                 if (old.style != new.style) parts += Part.STYLE
             }
 

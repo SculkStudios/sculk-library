@@ -53,9 +53,9 @@ internal class PaperFireworks(private val effects: PaperEffects) {
         flying.clear()
     }
 
-    fun finallyOn(firework: Firework, work: () -> Unit) = effects.finallyOn(firework, work)
+    fun finallyOn(firework: Firework, work: () -> Unit) = effects.entities.finallyOn(firework, work)
 
-    fun onEntity(firework: Firework, work: () -> Unit) = effects.onEntity(firework, work)
+    fun onEntity(firework: Firework, work: () -> Unit) = effects.entities.onEntity(firework, work = work)
 
     fun loaded(at: Location): Boolean = effects.locate(Origin.At(at)) != null
 }

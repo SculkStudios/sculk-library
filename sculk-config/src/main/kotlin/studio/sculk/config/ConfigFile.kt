@@ -9,6 +9,7 @@ import studio.sculk.SculkFailureException
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
@@ -222,6 +223,33 @@ public class ConfigFile<T : Any> internal constructor(
     }
 
     /**
+     * [update] with [edits] for an editor that keeps out the settings [editable] refuses, which runs holding the file, on
+     * this thread. [ConfigPreview.refusal] is asked about the value as it is then, so no reload or save comes between the
+     * answer and the write. A failure tells nothing of what is kept out; see [ProtectedSetting] and [WithheldFailure].
+     */
+    @SculkInternal
+    @OptIn(SculkExperimental::class)
+    public fun update(edits: List<ConfigEdit>, editable: (ConfigField) -> Boolean): SculkResult<T> {
+        val saved = synchronized(lock) {
+            val preview = preview(edits, editable)
+            val refused = preview.stale ?: preview.refusal
+            if (refused != null) {
+                refused
+            } else {
+                val written = edited(edits).flatMap { edited -> write(edited.value, edited.replay) }
+                if (written is SculkFailure) preview.told(written) else written
+            }
+        }
+        return saved.onSuccess(::notifyAll)
+    }
+
+    /** What an editor that keeps out the settings [editable] refuses draws and decides by; see [ConfigPreview]. */
+    @SculkInternal
+    @OptIn(SculkExperimental::class)
+    public fun preview(edits: List<ConfigEdit>, editable: (ConfigField) -> Boolean): ConfigPreview<T> =
+        ConfigPreview(path, serializer, options, snapshot, edits, editable)
+
+    /**
      * The value [update] with [changes] would save, checked by the same rules and failing the same way, without
      * writing the file, changing [value] or running a listener: for an editor that checks a value when it is
      * entered and saves later. Never blocks on file I/O, so it is safe on a tick thread.
@@ -257,10 +285,13 @@ public class ConfigFile<T : Any> internal constructor(
     @OptIn(SculkExperimental::class)
     private fun preview(edits: List<ConfigEdit>): SculkResult<ConfigLayout> {
         val loaded = snapshot
-        return ConfigLoader.preview(path, serializer, options, loaded.value, loaded.text, edits)
+        return ConfigLoader.preview(path, serializer, options, loaded, edits)
     }
 
-    /** Runs [listener] with the new value after every successful reload or save. */
+    /**
+     * Runs [listener] with the new value after every successful reload or save. The file is released first, so when two
+     * threads save at once the older value may arrive last: a listener that keeps state reads [value] instead.
+     */
     public fun onChange(listener: (T) -> Unit): SculkHandle {
         listeners += listener
         return SculkHandle { listeners -= listener }

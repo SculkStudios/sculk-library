@@ -13,7 +13,7 @@ import studio.sculk.data.QueryRules
 import studio.sculk.data.Row
 
 /**
- * Evaluates queries over rows in storage form as the engines do: text compares by code point, a
+ * Evaluates queries over rows in storage form as on tables Sculk creates. Text compares by code point, a
  * comparison with a null column never matches, `ne` matches null columns, nulls sort first ascending
  * and last descending, and rows that tie keep insertion order (an engine's order there is arbitrary).
  */
@@ -58,6 +58,8 @@ internal class FakeQuery(private val schema: EntitySchema<*>) {
         return when (value.function) {
             AggregateFunction.COUNT -> present.size.toLong()
 
+            AggregateFunction.COUNT_DISTINCT -> present.distinct().size.toLong()
+
             AggregateFunction.MIN -> present.minWithOrNull { a, b -> order(a, b) }
 
             AggregateFunction.MAX -> present.maxWithOrNull { a, b -> order(a, b) }
@@ -88,6 +90,7 @@ internal class FakeQuery(private val schema: EntitySchema<*>) {
         is Condition.Compare -> compare(row[index(condition.property)], condition)
         is Condition.In -> row[index(condition.property)].let { value -> value != null && condition.values.any { equal(value, it) } }
         is Condition.Like -> (row[index(condition.property)] as String?)?.let { like(condition.pattern).matches(it) } ?: false
+        is Condition.SameText -> condition.values.any { sameText(row[index(condition.property)] as String?, it) }
         is Condition.IsNull -> (row[index(condition.property)] == null) != condition.negated
         is Condition.Both -> matches(row, condition.left) && matches(row, condition.right)
         is Condition.Either -> matches(row, condition.left) || matches(row, condition.right)
@@ -135,6 +138,11 @@ internal class FakeQuery(private val schema: EntitySchema<*>) {
             }
             return a.size.compareTo(b.size)
         }
+
+        // The letters every engine folds; what one does with others is its own.
+        fun sameText(stored: String?, wanted: String): Boolean = stored != null && lower(stored) == lower(wanted)
+
+        fun lower(text: String): String = buildString(text.length) { text.forEach { append(if (it in 'A'..'Z') it + ('a' - 'A') else it) } }
 
         fun like(pattern: String): Regex = Regex(
             buildString {

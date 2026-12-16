@@ -77,6 +77,24 @@ class FakeRuntimeTest {
     }
 
     @Test
+    fun `a class missing while a runtime closes is logged and every later step still runs`() {
+        val runtime = FakeRuntime(name = "Shop")
+        runtime.start()
+        runtime.lifecycle.on(LifecyclePhase.STOPPING) { throw NoClassDefFoundError("shop/Farewell") }
+        runtime.scope.resources.onClose { throw NoClassDefFoundError("shop/Store") }
+        runtime.close()
+        assertEquals(
+            listOf("Running Shop's shutdown actions failed; shutdown continued.", "Closing Shop's resources failed; shutdown continued."),
+            runtime.logged.errors.map { it.message },
+        )
+        val late = object : SculkExecutor.Work {
+            override fun run() = Unit
+        }
+        assertThrows<IllegalStateException>("the executor has shut down") { runtime.executor.schedule(ExecutionContext.Global, 1, late) }
+        assertEquals(LifecyclePhase.STOPPED, runtime.lifecycle.phase)
+    }
+
+    @Test
     fun `stopping a runtime whose start failed runs its shutdown actions but none of its startup actions`() {
         val runtime = FakeRuntime()
         val seen = mutableListOf<String>()

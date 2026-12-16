@@ -1,5 +1,7 @@
 package studio.sculk.data
 
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.SerialKind
 import studio.sculk.data.ColumnFill.Source.BACKFILL
 import studio.sculk.data.ColumnFill.Source.DEFAULT
 import studio.sculk.data.ColumnFill.Source.LEFT_NULL
@@ -161,6 +163,7 @@ internal object SchemaMigrator {
         val missing = schema.columns.filter { shape.column(it.stored) == null }
         val missingIndexes = schema.indexes.filter { index -> shape.indexes.none { present(index, it) } }
         val differences = mismatches(schema, shape) + unwritten(schema, shape) + keyDifference(schema, shape)
+        val narrowed = narrowed(schema, shape, statements)
         // MySQL and MariaDB cannot index TEXT; a column made before an index was declared over it is bounded first.
         val unbounded = if (statements.boundsIndexedText) {
             missingIndexes.flatMap { it.columns }.distinct().filter { column ->
@@ -178,7 +181,7 @@ internal object SchemaMigrator {
                 unbounded.forEach { add(unindexable(schema, statements, it, shape, "the strict schema mode changes no column")) }
                 addAll(differences)
             }
-            return PlannedSchema(SchemaPlan(schema.table, false, emptyList(), emptyList(), emptyList(), emptyList(), refusals), null)
+            return PlannedSchema(SchemaPlan(schema.table, false, emptyList(), emptyList(), emptyList(), narrowed, refusals), null)
         }
         val fills = Fills(schema, shape, statements, options, rows)
         val unreadable = missing.filter { !it.nullable && !it.optional && it !in fills.backfilled }
@@ -233,7 +236,7 @@ internal object SchemaMigrator {
             addedColumns = missing.map { it.stored },
             createdIndexes = missingIndexes.map { it.name },
             statements = steps.map { it.sql },
-            drift = differences,
+            drift = differences + narrowed,
             refusals = refusals,
             filledColumns = fills.reported,
             possibleRenames = renames(schema, shape, missing),
@@ -388,6 +391,32 @@ internal object SchemaMigrator {
 
             else -> null
         }
+    }
+
+    /**
+     * The text columns an engine that bounds indexed text holds in a bounded type though nothing indexes
+     * them, as every text column was made before 6.0. Reported in every mode and refused in none: the
+     * table works until a value is longer than the column.
+     */
+    private fun narrowed(schema: EntitySchema<*>, shape: TableShape, statements: Statements): List<String> {
+        if (!statements.boundsIndexedText) return emptyList()
+        val indexed = (shape.primaryKey + shape.indexes.flatMap { it.columns }).map { it.lowercase() }.toSet()
+        return schema.columns.filter { column ->
+            val existing = shape.column(column.stored)
+            existing != null && column.type == ColumnType.TEXT && column != schema.key && column !in schema.indexedText &&
+                column.stored.lowercase() !in indexed && !holdsShortText(schema, column) &&
+                (existing.sqlType == Types.VARCHAR || existing.sqlType == Types.CHAR) && !isUnboundedText(existing)
+        }.map { column ->
+            "${schema.table}.${column.stored} is ${shape.column(column.stored)?.typeName}, but a new table keeps it as unbounded text; " +
+                "writing a value longer than the column fails. Change it to ${statements.unboundedText} in SQL, keeping its " +
+                "nullability and default."
+        }
+    }
+
+    private fun holdsShortText(schema: EntitySchema<*>, column: Column): Boolean {
+        var descriptor = schema.serializer.descriptor.getElementDescriptor(column.index)
+        while (descriptor.isInline) descriptor = descriptor.getElementDescriptor(0)
+        return descriptor.kind == SerialKind.ENUM || descriptor.kind == PrimitiveKind.CHAR
     }
 
     private fun keyDifference(schema: EntitySchema<*>, shape: TableShape): List<String> {

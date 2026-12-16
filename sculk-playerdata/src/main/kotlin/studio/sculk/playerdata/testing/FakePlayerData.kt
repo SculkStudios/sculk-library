@@ -19,7 +19,7 @@ import kotlin.coroutines.CoroutineContext
 /**
  * [PlayerData] for tests, with no server and no database: the same engine a server runs, over [store],
  * driven by [join] and [quit] in place of logins. Owned by a child of [scope], closed with it or with
- * [close]. [work] runs its background saves and timers; pass a test dispatcher to drive them with
+ * [close]. [work] runs its loads, saves and timers; pass a test dispatcher to drive them with
  * virtual time, and a [clock] that reads the same time.
  *
  * It models one session per player: joining a player who is already online throws, as a second login

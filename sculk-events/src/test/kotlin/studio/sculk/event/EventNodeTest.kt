@@ -158,4 +158,52 @@ class EventNodeTest {
         }
         assertNull(reply)
     }
+
+    @Test
+    fun `no handler below a round changes anything while the round's last save runs, and the plugin's own still do`() {
+        val round = scope.child("round")
+        val session = round.child("session")
+        var asked = 0
+        val node = bus.node(session) {
+            asked++
+            true
+        }
+        val seen = mutableListOf<String>()
+        node.listen<Move> { seen += "session listener" }
+        node.observe<Move> { seen += "session observer" }
+        bus.listen<Move> { seen += "plugin listener" }
+        val saved = CompletableDeferred<Unit>()
+        round.onClose { saved.await() }
+        round.close()
+        executor.tick(3)
+        fire(Move("Steve"))
+        executor.tick(2)
+        assertEquals(listOf("plugin listener"), seen)
+        assertEquals(0, asked, "a filter may read what the save is writing")
+        val before = bus.handlers().size
+        assertThrows<IllegalStateException> { node.listen<Move> {} }
+        assertThrows<IllegalStateException> { node.observe<Move> {} }
+        assertEquals(before, bus.handlers().size, "a refused handler is not left on the parent")
+        saved.complete(Unit)
+        executor.tick(3)
+        assertEquals(1, bus.handlers().size, "only the plugin's own handler is left")
+    }
+
+    @Test
+    fun `a bus whose scope is closing calls nobody, and whoever fires still gets the event back`() {
+        val round = scope.child("round")
+        val bus = LocalEventBus(round) { _, failure -> throw AssertionError(failure) }
+        val seen = mutableListOf<String>()
+        bus.listen<Move> { seen += "listen" }
+        bus.observe<Move> { seen += "observe" }
+        val saved = CompletableDeferred<Unit>()
+        round.onClose { saved.await() }
+        round.close()
+        val move = Move("Steve")
+        assertEquals(move, executor.run { bus.fire(move) })
+        executor.tick(2)
+        assertEquals(emptyList<String>(), seen)
+        assertThrows<IllegalStateException> { bus.listen<Move> {} }
+        saved.complete(Unit)
+    }
 }

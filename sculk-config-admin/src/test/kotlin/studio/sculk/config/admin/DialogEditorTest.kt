@@ -6,9 +6,11 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.config.ConfigFile
 import studio.sculk.config.Range
 import studio.sculk.config.SculkConfig
 import studio.sculk.dialog.DialogInput
@@ -36,6 +38,20 @@ class DialogEditorTest {
         is DialogInput.Choice -> input.initial ?: input.options.first().first
         is DialogInput.Number -> input.initial ?: (input.range.start + input.range.endInclusive) / 2
         is DialogInput.Amount -> null
+    }
+
+    @Test
+    fun `a form opened on a section holds the settings inside it, and a setting is no section on either surface`() = runTest {
+        val shop = SculkConfig.load<ShopSettings>(directory.resolve("shop.yml")).getOrThrow()
+        val rewards = SculkConfig.load<RewardsFile>(directory.resolve("rewards.yml")).getOrThrow()
+        fun inside(file: ConfigFile<*>, section: String) = file.fields().map { it.path }.filter { EditorPaths.inside(it, section) }
+        assertEquals(listOf("storage.host", "storage.port"), inside(shop, "storage"))
+        assertEquals(shop.fields().map { it.path }, inside(shop, ""), "the whole file")
+        assertEquals(listOf("broadcast[0]"), inside(rewards, "broadcast"))
+        listOf(shop to "storage.port", rewards to "broadcast[0]").forEach { (file, setting) ->
+            assertEquals(emptyList<String>(), inside(file, setting))
+            assertNull(EditorHarness(file, backgroundScope).editor.startAt(setting))
+        }
     }
 
     @Test

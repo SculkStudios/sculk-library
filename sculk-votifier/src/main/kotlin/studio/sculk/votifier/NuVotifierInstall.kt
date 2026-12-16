@@ -67,6 +67,7 @@ public class NuVotifierInstall internal constructor(
             acceptV1 = base.acceptV1 && acceptsV1,
             acceptV2 = base.acceptV2,
             limits = base.limits,
+            proxies = base.proxies,
         )
     }
 

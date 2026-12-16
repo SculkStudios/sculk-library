@@ -15,11 +15,15 @@ import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.packet.Packets
 import studio.sculk.packet.packets
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.presentation.BoardViewer
 import studio.sculk.presentation.HudBoard
 import studio.sculk.presentation.HudBoards
+import studio.sculk.presentation.ViewerBoard
+import studio.sculk.presentation.ViewerBoards
 import java.util.UUID
 import java.util.concurrent.ThreadLocalRandom
 
@@ -42,8 +46,11 @@ import java.util.concurrent.ThreadLocalRandom
  * Thread-safe. Everything it shows is removed when the scope closes; a player who leaves loses their
  * nametag and below-name line for everyone else.
  */
+@OptIn(SculkInternal::class)
 @SculkExperimental
-public class PacketBoards private constructor(packets: Packets, scope: ResourceScope, server: BoardServer) : HudBoards {
+public class PacketBoards private constructor(packets: Packets, scope: ResourceScope, server: BoardServer) :
+    ViewerBoards,
+    HudBoards {
     private val engine = BoardEngine(packets, server, "%06x".format(ThreadLocalRandom.current().nextInt(1 shl 24)))
 
     init {
@@ -65,10 +72,14 @@ public class PacketBoards private constructor(packets: Packets, scope: ResourceS
      */
     public constructor(packets: Packets, scope: ResourceScope) : this(packets, scope, BoardServer.None)
 
-    override fun attach(player: Player, redraw: () -> Unit): HudBoard = engine.open(player.uniqueId, player.name, redraw)
+    override fun attach(player: Player, redraw: () -> Unit): HudBoard = attach(player.uniqueId, player.name, redraw)
+
+    @SculkInternal
+    override fun open(player: Player, appeared: (viewer: BoardViewer) -> Unit): ViewerBoard =
+        engine.open(player.uniqueId, player.name, appeared)
 
     /** The drawing for the player [viewer] named [entry], as [open] makes it for a HUD. */
-    public fun attach(viewer: UUID, entry: String, redraw: () -> Unit = {}): HudBoard = engine.open(viewer, entry, redraw)
+    public fun attach(viewer: UUID, entry: String, redraw: () -> Unit = {}): HudBoard = engine.open(viewer, entry) { redraw() }
 
     /** [viewer] is online and receives every nametag and below-name line from now; a second call does nothing. */
     public fun joined(viewer: UUID) {

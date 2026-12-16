@@ -431,6 +431,7 @@ fun Project.registerServerRun(
             dir.resolve("plugins").listFiles().orEmpty().filter(File::isDirectory).forEach { plugin ->
                 plugin.resolve("results.properties").delete()
                 plugin.resolve("registry-keys.txt").delete()
+                plugin.resolve("exercised.properties").delete()
             }
             dir.listFiles { file -> file.name.startsWith("bot-") && file.name.endsWith(".log") }.orEmpty().forEach { it.delete() }
             prepareTestServerDirectory(dir, port, peaceful, mobSpawning, serverProperties, server.mergesBukkitConfig, gridExponent)

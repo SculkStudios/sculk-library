@@ -148,7 +148,8 @@ public class Text private constructor(
 
     /**
      * [values] as placeholders, read exactly as [render] reads them, to combine with another resolver:
-     * `render(template, TagResolver.resolver(placeholders(values), context))`.
+     * `render(template, TagResolver.resolver(context, placeholders(values)))`. The last resolver that has a tag
+     * answers it, so put the values last to have them win.
      */
     @SculkExperimental
     public fun placeholders(values: Map<String, Any?>): TagResolver = resolverOf(values)

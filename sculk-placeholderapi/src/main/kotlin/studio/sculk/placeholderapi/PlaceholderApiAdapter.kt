@@ -26,15 +26,24 @@ internal class PlaceholderApiAdapter(private val runtime: PaperRuntime) : Placeh
         aliases: List<PlaceholderAlias>,
         unknown: (params: String) -> String?,
         noAudience: (key: PlaceholderKey) -> String?,
+    ): SculkResult<SculkHandle> = export(registry, namespace, false, escaping, aliases, emptySet(), unknown, noAudience)
+
+    override fun export(
+        registry: PlaceholderRegistry,
+        namespace: String,
+        ignoreCase: Boolean,
+        escaping: ExportEscaping,
+        aliases: List<PlaceholderAlias>,
+        unescaped: Set<String>,
+        unknown: (params: String) -> String?,
+        noAudience: (key: PlaceholderKey) -> String?,
     ): SculkResult<SculkHandle> {
-        require(NAMESPACE.matches(namespace)) {
-            "PlaceholderAPI identifier '$namespace' must be a Sculk placeholder namespace: lower-case letters, digits or '-'."
-        }
+        val export =
+            PlaceholderExport(registry, namespace, escaping, aliases, unknown, noAudience, ignoreCase, unescaped) { placeholder, failure ->
+                runtime.plugin.logger.log(Level.WARNING, "Placeholder ${placeholder.key} failed for PlaceholderAPI.", failure)
+            }
         if (PlaceholderAPI.isRegistered(namespace)) {
             return SculkFailure.InvalidInput("PlaceholderAPI identifier", "one no other expansion holds", namespace)
-        }
-        val export = PlaceholderExport(registry, namespace, escaping, aliases, unknown, noAudience) { placeholder, failure ->
-            runtime.plugin.logger.log(Level.WARNING, "Placeholder ${placeholder.key} failed for PlaceholderAPI.", failure)
         }
         val expansion = SculkExpansion(export, runtime)
         if (!expansion.register()) return SculkFailure.InvalidInput("PlaceholderAPI identifier", "one PlaceholderAPI accepts", namespace)
@@ -44,10 +53,6 @@ internal class PlaceholderApiAdapter(private val runtime: PaperRuntime) : Placeh
     override fun resolver(player: OfflinePlayer?): TagResolver = PapiTagResolver(reader, player, null)
 
     override fun resolver(viewer: Player, target: Player): TagResolver = PapiTagResolver(reader, viewer, viewer to target)
-
-    private companion object {
-        val NAMESPACE = Regex("[a-z0-9-]+")
-    }
 }
 
 /** One namespace of Sculk placeholders as a PlaceholderAPI expansion; kept across `/papi reload`. */

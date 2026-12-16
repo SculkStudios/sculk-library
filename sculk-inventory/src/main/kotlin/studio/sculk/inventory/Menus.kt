@@ -36,6 +36,7 @@ import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkScope
 import studio.sculk.execution.WrongContextException
 import studio.sculk.item.ItemSpec
+import studio.sculk.lifecycle.LifecyclePhase
 import studio.sculk.paper.OwnerTasks
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.ref
@@ -60,11 +61,14 @@ private const val TITLE_REST = 20
 
 /**
  * The [Menus] of [runtime]'s plugin: made on the first call, the same instance on every later one,
- * and closed with the runtime, which closes every menu it opened.
+ * and closed with the runtime, which closes every menu it opened. The menus close first, as the runtime enters
+ * [LifecyclePhase.STOPPING], so what their handlers settle still reaches everything the plugin made.
  */
 @SculkStable
-public fun Menus(runtime: PaperRuntime): Menus =
-    runtime.service(Menus::class) { Menus(runtime.plugin, runtime.ownerTasks, runtime.scope, runtime.developmentMode) }
+public fun Menus(runtime: PaperRuntime): Menus = runtime.service(Menus::class) {
+    Menus(runtime.plugin, runtime.ownerTasks, runtime.scope, runtime.developmentMode)
+        .also { menus -> runtime.lifecycle.whenReached(LifecyclePhase.STOPPING, menus::stop) }
+}
 
 /**
  * Opens [MenuSpec]s for players and enforces their interaction policy. One per plugin, from
@@ -125,9 +129,11 @@ public class Menus internal constructor(
 
     /**
      * Starts [block] on [player]'s thread in their coroutine scope of this `Menus`; see [MenuClick.launch].
-     * Throws [IllegalStateException] once the runtime has closed.
+     * Throws [IllegalStateException] once the runtime closes.
      */
     internal fun launch(player: Player, block: suspend CoroutineScope.() -> Unit, start: CoroutineStart = CoroutineStart.DEFAULT): Job {
+        // Accepted while the runtime stops, it would be cancelled before it got anywhere.
+        check(!shutDown) { "The runtime is closing: settle a menu in its handler or in the plugin scope's onClose, not in launched work." }
         val owner = players.computeIfAbsent(player.uniqueId) { scope.child("menus-${player.name}") }
         return owner.launch(owner.execution.dispatcher(ExecutionContext.Entity(player.ref)), start, block)
     }
@@ -140,6 +146,13 @@ public class Menus internal constructor(
 
     private fun left(player: Player) {
         players.remove(player.uniqueId)?.close()
+    }
+
+    /** Ends the open menus while everything their handlers may settle in is still open; from here on none opens. */
+    internal fun stop() {
+        shutDown = true
+        // An ask waits for closeAll, after the scope cancelled its caller: one that asks again would never end here.
+        sessions.filter { it.onEnd == null }.forEach { it.closeAtShutdown {} }
     }
 
     // The listeners cancel every click on a view this instance opened, so they stay registered until each
@@ -294,7 +307,7 @@ public class Menus internal constructor(
             if (only == null) watching.values.forEach { tell(it, tag) } else watching[only]?.let { tell(it, tag) }
         }
 
-        private fun tell(sessions: Set<MenuSession<*>>, tag: String) = sessions.forEach { if (tag in it.showing) it.refresh() }
+        private fun tell(sessions: Set<MenuSession<*>>, tag: String) = sessions.forEach { if (tag in it.showing) it.changed(tag) }
 
         fun add(session: MenuSession<*>) {
             watching.computeIfAbsent(session.player.uniqueId) { ConcurrentHashMap.newKeySet() } += session
@@ -538,6 +551,10 @@ public class MenuSession<S : Any> internal constructor(
     // Player thread only: draws so far, so a tick knows whether its hook already drew.
     private var draws = 0L
 
+    // Player thread only: whether a draw was skipped because the window had another layout. What changed for it is not
+    // remembered, so the next draw in the same window builds every item.
+    private var skipped = false
+
     internal val size: Int get() = layout.size
     internal val allowsPlayerInventory: Boolean get() = menu.allowPlayerInventory
 
@@ -554,6 +571,13 @@ public class MenuSession<S : Any> internal constructor(
     public fun refresh() {
         onPlayer(later = false) {
             if (isOpen) repaint(rebuild = true) else missed = true
+        }
+    }
+
+    /** Draws the current state again after the placeholder [tag] changed, rebuilding only the items and the title that show it. */
+    internal fun changed(tag: String) {
+        onPlayer(later = false) {
+            if (isOpen) repaint(tag = tag) else missed = true
         }
     }
 
@@ -635,6 +659,7 @@ public class MenuSession<S : Any> internal constructor(
     internal fun show() {
         menus.requireOwner(player, "Opening a menu")
         val first = !isOpen
+        if (first && menus.shutDown) return finish(MenuLeaveReason.SHUT_DOWN, closeHandler = false)
         val replaced = this.holder
         // Before any value is read, so one that changes while the window is being made is not missed.
         if (first) menus.watch(this)
@@ -661,6 +686,7 @@ public class MenuSession<S : Any> internal constructor(
         titleShown = component
         titleTags = shownTags
         slotTags.clear()
+        skipped = false
         rendered = emptyMap()
         // A new window: a click the client sent to the old one never reaches this one, so nothing here is fresh.
         keys = emptyMap()
@@ -719,10 +745,8 @@ public class MenuSession<S : Any> internal constructor(
     private fun recording(resolver: TagResolver, used: MutableSet<String>) =
         RecordingResolver(resolver, used) { tag -> if (tag !in showing) showing = showing + tag }
 
-    private fun renderTitle(title: MenuTitle, resolver: TagResolver, used: MutableSet<String>): Component = menu.text.render(
-        title.template,
-        TagResolver.resolver(menu.text.placeholders(title.values), recording(resolver, used)),
-    )
+    private fun renderTitle(title: MenuTitle, resolver: TagResolver, used: MutableSet<String>): Component =
+        menu.text.renderOwn(title.template, title.values, recording(resolver, used))
 
     // Player thread only: a title that placeholders changed swapped the window less than TITLE_REST ago, and whether one
     // may have changed since. A value that loads anew each time it is read would otherwise swap it without end.
@@ -792,28 +816,39 @@ public class MenuSession<S : Any> internal constructor(
 
     // Draws at once, so a second click in this tick finds the new render's handlers; Paper cannot
     // retitle or resize an open inventory, so a new title or layout reopens the view after this tick's click.
-    private fun repaint(rebuild: Boolean = false) {
+    // With [rebuild] every item is built again, with [tag] those that showed this placeholder.
+    private fun repaint(rebuild: Boolean = false, tag: String? = null) {
         draws++
         val render = menu.draw(current, player, history, ticks)
         if (render.layout == layout) {
-            draw(render, resolver(), rebuild)
+            val again = when {
+                rebuild || skipped -> render.icons
+                tag != null -> render.icons.filterKeys { slot -> slotTags[slot]?.contains(tag) == true }
+                else -> emptyMap()
+            }
+            draw(render, resolver(), again)
+            skipped = false
         } else {
             // The window cannot show the new layout's slots: until it reopens, no click acts on a state it does not show.
             handlers = emptyMap()
+            skipped = true
         }
         scheduleTicks()
-        reopenIfChanged(rebuild)
+        reopenIfChanged(values = rebuild || (tag != null && tag in titleTags))
     }
 
     // With [values], the title is also rendered again, as the placeholders in it may read differently now.
     private fun reopenIfChanged(values: Boolean) {
-        if (retitling || !(windowChanged() || (values && titleValuesChanged()))) return
+        // Also when the layout is back already: what was skipped for the other one still has to be drawn.
+        if (retitling || !(skipped || windowChanged() || (values && titleValuesChanged()))) return
         retitling = true
         onPlayer(later = true) {
             retitling = false
             if (!isOpen) return@onPlayer
             // A later update in the same tick may have restored the title and layout.
             if (windowChanged()) return@onPlayer reopen()
+            // This window stays after all, without what was skipped while it was about to go.
+            if (skipped) repaint()
             if (!titleValuesChanged()) return@onPlayer
             reopen()
             if (isOpen) restTitle()
@@ -838,11 +873,11 @@ public class MenuSession<S : Any> internal constructor(
         if (onScreen()?.session === this) player.closeInventory()
     }
 
-    // A rebuild writes every drawn slot again, and still empties the slots the new render no longer draws.
-    private fun draw(render: MenuRender<S>, resolver: TagResolver, rebuild: Boolean = false) {
+    // Writes the slots whose item changed, empties those the new render no longer draws, and builds the items of [again] anew.
+    private fun draw(render: MenuRender<S>, resolver: TagResolver, again: Map<Int, ItemSpec> = emptyMap()) {
         val inventory = holder?.contents ?: return
         menus.requireOwner(player, "Drawing a menu")
-        val writes = if (rebuild) diff(rendered, render.icons) + render.icons else diff(rendered, render.icons)
+        val writes = diff(rendered, render.icons) + again
         val used = HashSet<String>()
         val recording = recording(resolver, used)
         writes.forEach { (slot, item) ->

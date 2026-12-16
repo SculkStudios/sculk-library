@@ -16,7 +16,8 @@ import studio.sculk.economy.purchase
  * `economy.toBalance()`.
  *
  * ```kotlin
- * val bought = economy.toBalance().purchase(player, price) { player.inventory.addItem(sword) }
+ * // give, from sculk-items, drops what a full inventory has no room for; addItem would lose it.
+ * val bought = economy.toBalance().purchase(player, price) { Inventories.give(player, sword) }
  * ```
  */
 @SculkExperimental

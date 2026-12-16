@@ -56,10 +56,11 @@ dispatch, and loading chunks before a batch edits them. Reading the jars with `j
   `OperationFailed`. A batch is not atomic: there is no undo, and the docs say so.
 - **Tickets are reference-counted by Sculk.** A `TicketLedger` counts holds per (world load, chunk):
   a world loaded again under the same key is another load, so a hold from before neither counts there
-  nor releases anything there, and a batch fails once the load it began in is gone. It adds Bukkit's
-  ticket on the first hold and removes it on the last release. It removes only tickets it added, so a
-  ticket another part of the plugin added by hand survives. `Worlds.ticket` loads every chunk
-  asynchronously first. It then adds the tickets on each chunk's owning region, which avoids the
+  nor releases anything there, and a batch fails once the load it began in is gone. Bukkit's ticket
+  itself belongs to `PaperRuntime.chunkTickets`, which every module that keeps a chunk loaded goes
+  through, so an NPC and a batch on one chunk never end each other's. It adds the ticket on the first
+  hold, removes it on the last release, and removes only tickets it added, so a ticket another part
+  of the plugin added by hand survives. `Worlds.ticket` loads every chunk asynchronously first. It then adds the tickets on each chunk's owning region, which avoids the
   synchronous load on 1.21.4. The ticket is owned by a `ResourceScope`, so it is released on close
   and, through Paper, on disable. Areas are capped at 1024 chunks (`InvalidInput`).
 - **Worlds are addressed by key; names are a fallback.** `WorldKeys.resolve(text)` accepts a key, a

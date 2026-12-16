@@ -10,7 +10,6 @@ import org.bukkit.World
 import org.bukkit.WorldCreator
 import org.bukkit.block.data.BlockData
 import org.bukkit.entity.Entity
-import org.bukkit.plugin.Plugin
 import studio.sculk.ResourceScope
 import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
@@ -20,6 +19,7 @@ import studio.sculk.execution.WorldKey
 import studio.sculk.execution.regionBatch
 import studio.sculk.execution.withGlobal
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.PluginChunkTickets
 import java.lang.invoke.MethodHandle
 import java.lang.invoke.MethodHandles
 import java.lang.invoke.MethodType
@@ -31,7 +31,6 @@ import kotlin.coroutines.resume
 
 /** [Worlds] on Paper, Folia and Canvas. */
 internal class PaperWorlds(private val runtime: PaperRuntime) : Worlds {
-    private val plugin: Plugin = runtime.plugin
     private val ledger = TicketLedger()
     private val loads = ConcurrentHashMap<WorldKey, BukkitLoad>()
 
@@ -50,7 +49,7 @@ internal class PaperWorlds(private val runtime: PaperRuntime) : Worlds {
         }
         val bukkit = WorldKeys.world(world) ?: return notLoaded(world)
         val chunks = area.chunks()
-        val ticket = LedgerTicket(loadOf(bukkit), area, ledger)
+        val ticket = LedgerTicket(loadOf(bukkit), area, ledger, scope)
         try {
             chunks.map { bukkit.getChunkAtAsync(it.x, it.z, true) }.forEach { it.await() }
             regionBatch(chunks, { ExecutionContext.Region(world, it.x, it.z) }) { ticket.acquire(it) }
@@ -91,7 +90,11 @@ internal class PaperWorlds(private val runtime: PaperRuntime) : Worlds {
         val key = WorldKeys.of(world)
         val load = loads[key]?.takeIf { it.isOf(world) }
         return load ?: synchronized(loads) {
-            loads[key]?.takeIf { it.isOf(world) } ?: BukkitLoad(key, world, plugin).also { loads[key] = it }
+            loads[key]?.takeIf { it.isOf(world) } ?: BukkitLoad(key, world, runtime.chunkTickets).also {
+                // Worlds made and unloaded by the thousand, such as arena copies, must not pile up here.
+                loads.values.removeIf { old -> !old.isLoaded }
+                loads[key] = it
+            }
         }
     }
 
@@ -110,7 +113,9 @@ internal class PaperWorlds(private val runtime: PaperRuntime) : Worlds {
         WorldKeys.world(spec.key)?.let { return@withGlobal SculkResult.success(WorldKeys.of(it)) }
         val key = NamespacedKey.fromString(spec.key.value)
             ?: return@withGlobal SculkFailure.InvalidInput("world spec", "a valid namespaced key", spec.key.value)
-        val creator = spec.name?.let { WorldCreator.ofNameAndKey(it, key) } ?: WorldCreator.ofKey(key)
+        // From 26.1 the key alone names a world, and Paper refuses every name that is not the key's own.
+        val name = spec.name?.takeIf { WorldStorage.layout == WorldStorage.Layout.WORLD_FOLDERS }
+        val creator = name?.let { WorldCreator.ofNameAndKey(it, key) } ?: WorldCreator.ofKey(key)
         creator.environment(spec.environment).type(spec.type).generateStructures(spec.generateStructures).hardcore(spec.hardcore)
         spec.seed?.let(creator::seed)
         spec.generator?.let(creator::generator)
@@ -197,7 +202,7 @@ internal class PaperWorlds(private val runtime: PaperRuntime) : Worlds {
 }
 
 /** One load of a Bukkit world. Holds it weakly, so a ticket left open does not keep an unloaded world in memory. */
-private class BukkitLoad(override val key: WorldKey, world: World, private val plugin: Plugin) : WorldLoad {
+internal class BukkitLoad(override val key: WorldKey, world: World, private val tickets: PluginChunkTickets) : WorldLoad {
     private val reference = WeakReference(world)
 
     override val isLoaded: Boolean get() = current() != null
@@ -205,12 +210,15 @@ private class BukkitLoad(override val key: WorldKey, world: World, private val p
     // Compared by identity: a world loaded again keeps its UUID, so Bukkit calls the two equal.
     fun isOf(world: World): Boolean = reference.get() === world
 
-    override fun addTicket(chunk: ChunkPosition): Boolean = current()?.addPluginChunkTicket(chunk.x, chunk.z, plugin) ?: false
+    override fun ticket(chunk: ChunkPosition): SculkHandle {
+        val world = checkNotNull(current()) { "World $key was unloaded." }
+        return tickets.acquire(world, chunk.x, chunk.z)
+    }
 
-    // CraftWorld.removePluginChunkTicket checks no thread on any supported server (javap, 1.21.4 and
-    // Folia 26.3); the ticket store behind it is locked. A world already unloaded has no tickets left.
-    override fun removeTicket(chunk: ChunkPosition) {
-        current()?.removePluginChunkTicket(chunk.x, chunk.z, plugin)
+    override fun renew(chunk: ChunkPosition) {
+        // The ledger still owns its original handle under its lock. A temporary hold repairs a cleared
+        // Bukkit ticket through the runtime counter, including its record of who added it.
+        ticket(chunk).close()
     }
 
     private fun current(): World? = reference.get()?.takeIf { WorldKeys.world(key) === it }

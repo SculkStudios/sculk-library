@@ -181,8 +181,7 @@ public interface Dialect {
     }
 
     /**
-     * [column] made to compare and sort text by code point, as every supported engine's binary
-     * collation does; most engines need nothing.
+     * The expression for ordered comparisons and sorting. By default [column] keeps its own collation.
      */
     public fun ordered(column: String, type: ColumnType): String = column
 
@@ -196,8 +195,8 @@ public interface Dialect {
     public fun order(expression: String, descending: Boolean): String = if (descending) "$expression DESC" else "$expression ASC"
 
     /**
-     * A case-sensitive pattern match of [column] against one `?`, which receives [likePattern] of a
-     * pattern where `%` matches any run of characters, `_` one character and `\` escapes the next.
+     * A pattern match of [column] against one `?`, case-sensitive on columns Sculk creates. The parameter
+     * receives [likePattern] of a pattern where `%` matches any run of characters, `_` one character and `\` escapes the next.
      */
     public fun like(column: String): String = "$column LIKE ?"
 

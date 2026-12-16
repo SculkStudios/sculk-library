@@ -23,6 +23,13 @@ class BStatsTest {
     }
 
     @Test
+    fun `bStats' licence is its MIT notice with the copyright line`() {
+        val licence = BStats.licence()
+        assertTrue(licence.contains("Copyright (c) 2021 Bastian Oppermann"), licence)
+        assertTrue(licence.contains("Permission is hereby granted, free of charge"), licence)
+    }
+
+    @Test
     fun `the generated class sits beside the main class`() {
         assertEquals("com.example.hud.SculkMetrics", BStats.defaultMetricsClass("com.example.hud.HudPlugin"))
         assertEquals("SculkMetrics", BStats.defaultMetricsClass("HudPlugin"))

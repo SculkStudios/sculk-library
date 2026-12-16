@@ -43,11 +43,11 @@ registerResultsVerification(
 // With PacketEvents installed, sculk-npcs-packets draws player NPCs on every version and names
 // mannequins per viewer (ADR-0047), seen by two real clients on the oldest and newest Paper, the
 // pre-release anchor, Folia and Canvas.
-val packetEvents = "PacketEvents2150"
+val packetEvents = "PacketEvents2151"
 registerVerifiedDownload(
     packetEvents,
-    "https://github.com/retrooper/packetevents/releases/download/v2.15.0/packetevents-spigot-2.15.0.jar",
-    "dbb8c7220f8ba5ef693e1d3c2296d42845d6a6d707a39ad5ab8599cceee92295",
+    "https://github.com/retrooper/packetevents/releases/download/v2.15.1/packetevents-spigot-2.15.1.jar",
+    "7574f06ce5bbe2fc6c342c220465eeba4bae95b1aa9765d7ae2c636f370ddd53",
 )
 val packetServers = listOfNotNull(matrix.paperFloor, matrix.paperCurrent, matrix.folia, matrix.canvas, matrix.paperPreview)
 val packetRuns = packetServers.mapIndexed { index, server ->

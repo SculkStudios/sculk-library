@@ -103,7 +103,7 @@ fireworks.
 | `sculk-commands-velocity` | Compiles a spec into a `BrigadierCommand`, with the proxy catalogue | commands, velocity | velocity-api (compileOnly; brings velocity-brigadier) | no | done |
 | `sculk-events` | `listen` (immediate), `observe` (suspending), `next` (one-shot, suspending), filters, expiry, event nodes bound to a scope | coroutines, platform-api | — | yes | done |
 | `sculk-permissions` | Permission descriptors grouped per plugin, registered on each platform's native system, context-aware checks, command requirements (ADR-0027) | core | — | yes | done |
-| `sculk-doctor` | Runtime Doctor: checks SD101–SD110 over facts read from the live server, `/sculk doctor`, `doctor.json`, support bundles, a startup summary (ADR-0052) | commands, platform-api | — | yes | done |
+| `sculk-doctor` | Runtime Doctor: checks SD101–SD110 over facts read from the live server, `/sculk doctor`, `doctor.json`, support bundles, a startup summary (ADR-0052) | commands, platform-api | snakeyaml-engine | yes | done |
 | `sculk-doctor-paper` | Fact source and `PaperRuntime.doctor()` for Paper, Folia and Canvas | doctor, paper | paper-api (compileOnly) | no | done |
 | `sculk-doctor-velocity` | Fact source and `VelocityRuntime.doctor()` | doctor, velocity | velocity-api (compileOnly) | no | done |
 | `sculk-licensing` | Licence checks at startup, offline leases, automatic renewal and Doctor diagnostics (ADR-0065) | platform-api, config | kotlinx-serialization-json | yes | done: experimental |
@@ -134,7 +134,8 @@ fireworks.
   unloaded jars, logged API warnings and the plugin's command trees. It uses the finding model in
   `sculk-core` that the build-time Doctor shares; `FakeFactSource` is in its `testing` package. Since 6.3 its
   `Redactor` masks what leaves the server (`doctor.json`, support bundles) without reading `sculk-config`: a
-  plugin passes its secret field paths.
+  plugin passes its secret field paths. It masks YAML at the positions snakeyaml-engine reports, and line by line,
+  hiding more, where a file is not valid YAML.
 - `sculk-doctor-paper`: `/sculk doctor` is run on Paper 1.21.4, 26.3, Folia 26.3 and Canvas 26.3.
 - `sculk-updates`: `UpdateChecker.http` reads Modrinth (by type and loader), Hangar (latest release or
   a channel) or GitHub (latest release) without blocking a thread, with a timeout and a cached answer.

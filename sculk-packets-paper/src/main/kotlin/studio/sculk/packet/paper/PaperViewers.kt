@@ -13,29 +13,46 @@ import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
 import org.bukkit.event.player.PlayerQuitEvent
+import org.bukkit.plugin.Plugin
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.execution.EntityRef
 import studio.sculk.execution.ExecutionContext
+import studio.sculk.execution.SculkExecutor
 import studio.sculk.execution.WorldKey
 import studio.sculk.packet.BlockPosition
 import studio.sculk.packet.EntityPosition
 import studio.sculk.packet.spi.PacketSink
 import studio.sculk.packet.spi.ViewerReach
+import studio.sculk.paper.OwnerTasks
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.ref
 import java.lang.invoke.MethodHandle
 import java.lang.invoke.MethodHandles
 import java.lang.invoke.MethodType
 import java.util.UUID
+import kotlin.math.abs
 
 /** The Paper half of every packet backend: players, worlds, entity ids, real blocks, chunk sends and departures. */
 @SculkInternal
-public class PaperViewers(private val runtime: PaperRuntime) {
+public class PaperViewers internal constructor(
+    private val plugin: Plugin,
+    private val executor: SculkExecutor,
+    private val ownerTasks: () -> OwnerTasks,
+) {
+    /** The players of [runtime]'s server, for its plugin. */
+    public constructor(runtime: PaperRuntime) : this(runtime.plugin, runtime.scope.execution.executor, { runtime.ownerTasks })
+
     /** The online player [viewer], or null. */
     public fun player(viewer: UUID): Player? = Bukkit.getPlayer(viewer)
 
-    // A field read of the player's current level; racy across a world change, which chunk sends then correct.
+    /** The player of [viewer]'s stay on the server, one object from join to quit; null when offline. */
+    public fun connection(viewer: UUID): Any? = player(viewer)
+
+    /** Whether this thread owns [viewer]: the world it reads for them stays theirs until it returns. */
+    public fun owns(viewer: UUID): Boolean = player(viewer)?.let { executor.owns(ExecutionContext.Entity(it.ref)) } ?: false
+
+    // A field read of the player's current level, from any thread; only their own knows they are still in it.
 
     /** The world [viewer] is in, or null when offline. */
     public fun world(viewer: UUID): WorldKey? = player(viewer)?.world?.let(::keyOf)
@@ -78,19 +95,33 @@ public class PaperViewers(private val runtime: PaperRuntime) {
         return requireNotNull(Bukkit.getWorld(namespaced)) { "No world $key is loaded." }
     }
 
-    /** Sends the real blocks at [positions], read on each chunk's region; an unloaded chunk arrives whole when it loads. */
+    /**
+     * Sends [viewer] the real blocks at [positions] while they are in [world]; on the viewer's own thread. A block
+     * is read and sent in one turn of the thread that owns both, so a later change by the server reaches the client
+     * after it. A client ignores a block of a chunk it does not have, which arrives whole when it is sent.
+     */
     public fun resendBlocks(viewer: UUID, world: WorldKey, positions: Collection<BlockPosition>) {
-        positions.groupBy { it.chunkX to it.chunkZ }.forEach { (chunk, here) ->
-            runtime.ownerTasks.on(ExecutionContext.Region(world, chunk.first, chunk.second), 1, refused = {}, settled = {}) {
-                val bukkit = Bukkit.getWorld(requireNotNull(NamespacedKey.fromString(world.value))) ?: return@on
-                val player = player(viewer) ?: return@on
-                if (!bukkit.isChunkLoaded(chunk.first, chunk.second)) return@on
-                here.forEach { at ->
-                    val block = bukkit.getBlockAt(at.x, at.y, at.z)
-                    player.sendBlockChange(block.location, block.blockData)
-                }
+        player(viewer)?.let { resendBlocks(it, world, positions) }
+    }
+
+    private fun resendBlocks(player: Player, world: WorldKey, positions: Collection<BlockPosition>) {
+        val bukkit = player.world
+        if (keyOf(bukkit) != world) return
+        val here = player.location
+        val sight = player.viewDistance
+        // On Folia a chunk the player sees joins their region within ticks, and one still owned by another waits for
+        // that. Player.isChunkSent cannot tell which those are: on Paper 1.21.4 it is false for every chunk.
+        val elsewhere = positions.groupBy { it.chunkX to it.chunkZ }.filter { (chunk, blocks) ->
+            val (x, z) = chunk
+            if (!executor.owns(ExecutionContext.Region(world, x, z))) {
+                return@filter abs((here.blockX shr 4) - x) <= sight && abs((here.blockZ shr 4) - z) <= sight
             }
+            if (bukkit.isChunkLoaded(x, z)) {
+                blocks.forEach { at -> bukkit.getBlockAt(at.x, at.y, at.z).let { player.sendBlockChange(it.location, it.blockData) } }
+            }
+            false
         }
+        if (elsewhere.isNotEmpty()) ownerTasks().onEntity(player, 1) { resendBlocks(player, world, elsewhere.values.flatten()) }
     }
 
     /** Reports chunk sends and departures to [sink] until the handle closes. */
@@ -107,7 +138,7 @@ public class PaperViewers(private val runtime: PaperRuntime) {
                 sink.left(event.player.uniqueId)
             }
         }
-        Bukkit.getPluginManager().registerEvents(listener, runtime.plugin)
+        Bukkit.getPluginManager().registerEvents(listener, plugin)
         return SculkHandle.once { HandlerList.unregisterAll(listener) }
     }
 

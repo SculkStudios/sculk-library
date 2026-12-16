@@ -16,7 +16,8 @@ import studio.sculk.tooling.metrics.BStats
 /**
  * Writes the Java source of the class that starts bStats with the plugin's service id, when
  * `sculk { metrics { bstats(id) } }` names one; writes nothing otherwise. The class compiles against the bStats
- * client the plugin adds to `implementation`, which Shadow relocates into the plugin's package.
+ * client the plugin adds to `implementation`, which Shadow relocates into the plugin's package. Beside it goes bStats'
+ * licence, at [BStats.LICENCE_PATH], which the shaded jar must carry since the client's own jar holds none.
  */
 @SculkStable
 @CacheableTask
@@ -36,7 +37,7 @@ public abstract class GenerateSculkMetrics : DefaultTask() {
 
     @get:OutputDirectory public abstract val outputDirectory: DirectoryProperty
 
-    /** Replaces the output directory with the generated metrics sources. */
+    /** Replaces the output directory with the generated metrics sources and bStats' licence. */
     @TaskAction
     public fun generate() {
         val directory = outputDirectory.get().asFile
@@ -49,6 +50,7 @@ public abstract class GenerateSculkMetrics : DefaultTask() {
         val file = directory.resolve(className.replace('.', '/') + ".java")
         file.parentFile.mkdirs()
         file.writeText(BStats.source(flavour.get(), className, id))
+        directory.resolve(BStats.LICENCE_PATH).apply { parentFile.mkdirs() }.writeText(BStats.licence())
     }
 
     private companion object {

@@ -63,7 +63,7 @@ public class AudienceSnapshot<S : Any> internal constructor(
 
     /** Marks [uniqueId]'s value stale, as after the stored row changed; the next read loads it again and shows the old one meanwhile. */
     public fun invalidate(uniqueId: UUID) {
-        values.invalidate { it.subject == uniqueId }
+        values.invalidate(Slot(uniqueId, null, emptyList()))
         signal(uniqueId)
     }
 

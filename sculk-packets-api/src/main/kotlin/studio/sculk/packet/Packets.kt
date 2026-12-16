@@ -35,6 +35,11 @@ public interface Packets {
      * when the viewer is not online, and with [UnsupportedCapability][studio.sculk.SculkFailure.UnsupportedCapability]
      * for a packet whose type [canSend] refuses, such as a [TeleportEntity] over ProtocolLib, and with
      * [OperationFailed][studio.sculk.SculkFailure.OperationFailed] when the backend cannot build it.
+     *
+     * Sends from the calling thread. When a [VirtualEntity] or client block still waits for [viewer]'s own
+     * thread, [packet] goes out behind it, so one about an entity just shown arrives after the entity; it
+     * succeeds here then, and a failure is logged. It waits as it is now, and is dropped if the viewer leaves
+     * the server first or, for one about an entity, a block or a waypoint, the world they are in.
      */
     public fun send(viewer: UUID, packet: ClientboundPacket, silently: Boolean = false): SculkResult<Unit>
 
@@ -110,7 +115,9 @@ public interface ObservedPacket<P : Packet> {
 public interface GuardedPacket<P : Packet> : ObservedPacket<P> {
     /**
      * The packet as it stands. Replacing it throws [IllegalStateException] unless its type is
-     * [PacketType.rewritable] and, for a command, unsigned.
+     * [PacketType.rewritable] and, for a command, unsigned. A replacement changes what the packet
+     * says, not what it is about: one for another entity, for another position, or for more or fewer
+     * positions of a multi-block change throws too. Send a packet of your own for those.
      */
     override var packet: P
 

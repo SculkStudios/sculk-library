@@ -15,4 +15,6 @@ dependencies {
     api(project(":sculk-packets-api"))
     api(project(":sculk-paper"))
     compileOnly(libs.paper.api.floor)
+    testImplementation(libs.paper.api.floor)
+    testImplementation(project(":sculk-testkit"))
 }

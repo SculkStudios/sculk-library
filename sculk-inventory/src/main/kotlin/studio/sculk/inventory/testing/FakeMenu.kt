@@ -36,8 +36,10 @@ import studio.sculk.item.ItemSpec
  * ```
  *
  * Work a handler starts with `launch` or `launchExclusive` runs on [scope], which a test supplies, such as
- * `runTest`'s own; without one, `launch` throws [UnsupportedOperationException]. `launchExclusive` keeps one
- * guard per player across this menu and every menu [next] hands over, as a server does.
+ * `runTest`'s own; without one, `launch` throws [UnsupportedOperationException]. That work and the guard of
+ * `launchExclusive` belong to the player across this menu and every menu [next] hands over, as on a server: a menu
+ * closing or replaced leaves it running, and [leave] with [MenuLeaveReason.LEFT] or [MenuLeaveReason.SHUT_DOWN]
+ * cancels it once the handlers ran. From [MenuLeaveReason.SHUT_DOWN] on, launching throws [IllegalStateException].
  *
  * Input slots are modelled: [put] places a stack as the player would from their cursor, checked against the
  * input's `accepts` and cap, [inputs] shows what they hold, and closing hands it all to [returned]. Those
@@ -83,8 +85,8 @@ public class FakeMenu<S : Any>(
     /** The layout the menu shows now, which follows the state for a menu that declares `layout { }`. */
     public val layout: MenuLayout get() = spec.layoutFor(state)
 
-    // Shared with the menus next() hands over, as the real guard belongs to the player.
-    internal var exclusive = ExclusiveJobs()
+    // Shared with the menus next() hands over, as the real work and its guard belong to the player.
+    private var work = PlayerWork()
 
     // As the real session counts: the intervals ticked through, the interval the loop keeps, when it fires next,
     // and a generation that changes whenever a draw changes the interval.
@@ -215,16 +217,34 @@ public class FakeMenu<S : Any>(
 
     /**
      * Ends the menu as [reason] would on a server, the player leaving or the runtime closing, running its close
-     * and leave handlers once; nothing happens once it has ended.
+     * and leave handlers once; nothing happens once it has ended. See [leaveWithoutClose] for the ends `onClose` misses.
      */
     public fun leave(reason: MenuLeaveReason) {
+        end(reason, closeHandler = true)
+    }
+
+    /**
+     * Ends the menu as [leave] does but without its close handler, as a server does for a session that never opened and
+     * at a shutdown where the platform refuses the player's thread: what must happen for every session belongs in
+     * `onLeave`, and this shows a test that it does.
+     */
+    public fun leaveWithoutClose(reason: MenuLeaveReason = MenuLeaveReason.SHUT_DOWN) {
+        end(reason, closeHandler = false)
+    }
+
+    private fun end(reason: MenuLeaveReason, closeHandler: Boolean) {
         if (!isOpen) return
         isOpen = false
         leftWith = reason
         handedBack += held.toSortedMap().values
         held.clear()
-        spec.onClose?.invoke(state, player)
-        spec.onLeave?.invoke(state, player, reason)
+        if (reason == MenuLeaveReason.SHUT_DOWN) work.shutDown = true
+        try {
+            if (closeHandler) spec.onClose?.invoke(state, player)
+            spec.onLeave?.invoke(state, player, reason)
+        } finally {
+            if (reason == MenuLeaveReason.LEFT || reason == MenuLeaveReason.SHUT_DOWN) work.cancel()
+        }
     }
 
     /**
@@ -237,7 +257,7 @@ public class FakeMenu<S : Any>(
         // The opened spec is this menu, checked above, so its state has this menu's type.
         @Suppress("UNCHECKED_CAST")
         return FakeMenu(menu, next.state as T, player, scope).also {
-            it.exclusive = exclusive
+            it.work = work
             it.history = next.history
         }
     }
@@ -314,15 +334,22 @@ public class FakeMenu<S : Any>(
             opened = Opened(menu, state)
         }
 
-        override fun launch(block: suspend CoroutineScope.() -> Unit): Job = workScope().launch(block = block)
+        override fun launch(block: suspend CoroutineScope.() -> Unit): Job = workScope().launch(block = block).also { work.jobs += it }
 
         override fun launchExclusive(key: Any, block: suspend CoroutineScope.() -> Unit): Job? {
-            val work = workScope()
-            return exclusive.start(player.uniqueId, key) { start -> work.launch(start = start, block = block) }
+            val scope = workScope()
+            return work.exclusive.start(player.uniqueId, key) { start -> scope.launch(start = start, block = block) }?.also {
+                work.jobs += it
+            }
         }
 
-        private fun workScope(): CoroutineScope = scope
-            ?: throw UnsupportedOperationException("FakeMenu runs launched work only on a scope it is given: FakeMenu(..., scope = this)")
+        private fun workScope(): CoroutineScope {
+            check(!work.shutDown) { "the runtime has closed, so nothing launched from a menu runs any more" }
+            return scope
+                ?: throw UnsupportedOperationException(
+                    "FakeMenu runs launched work only on a scope it is given: FakeMenu(..., scope = this)",
+                )
+        }
 
         override fun items(input: MenuInput): List<ItemStack> = input.slots.mapNotNull { held[it]?.clone() }
 
@@ -357,6 +384,18 @@ public class FakeMenu<S : Any>(
                 },
                 carried,
             )
+        }
+    }
+
+    /** What the player's handlers launched, across their menus. */
+    private class PlayerWork {
+        val exclusive = ExclusiveJobs()
+        val jobs = mutableListOf<Job>()
+        var shutDown = false
+
+        fun cancel() {
+            jobs.forEach { it.cancel() }
+            jobs.clear()
         }
     }
 

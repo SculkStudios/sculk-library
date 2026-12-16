@@ -1,11 +1,13 @@
 package studio.sculk.world
 
+import studio.sculk.ResourceScope
+import studio.sculk.SculkHandle
 import studio.sculk.execution.WorldKey
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * One world from its loading to its unloading, with the plugin's tickets in it: Bukkit's, or the fake's
+ * One world from its loading to its unloading, with the plugin's tickets in it: the runtime's, or the fake's
  * record. A world loaded again under the same key is another load, with none of the earlier one's tickets.
  */
 internal interface WorldLoad {
@@ -14,23 +16,25 @@ internal interface WorldLoad {
     /** Whether this very load is still the world loaded under [key]; any thread. */
     val isLoaded: Boolean
 
-    /** Adds the plugin's ticket on [chunk]; false when the plugin already had one there. On the chunk's owner. */
-    fun addTicket(chunk: ChunkPosition): Boolean
+    /**
+     * Keeps [chunk] loaded until the handle closes, which any thread may do and which does nothing once the
+     * world was unloaded. On the chunk's owner; throws [IllegalStateException] when the world was unloaded.
+     */
+    fun ticket(chunk: ChunkPosition): SculkHandle
 
-    /** Removes the plugin's ticket on [chunk], and nothing once the world was unloaded; any thread. */
-    fun removeTicket(chunk: ChunkPosition)
+    /** Restores an existing hold if tickets can be cleared outside the ledger. On the chunk's owner. */
+    fun renew(chunk: ChunkPosition) {}
 }
 
 /** Throws [IllegalStateException] once the world was unloaded, even when one is loaded under its key again. */
 internal fun WorldLoad.requireLoaded() = check(isLoaded) { "World $key was unloaded." }
 
 /**
- * Counts Sculk's holds on each chunk for one plugin. Bukkit keeps one ticket per plugin and chunk,
- * not a count, so two holds on one chunk share a ticket, which is removed with the last hold. A
- * ticket the plugin already had before Sculk's first hold is never removed by Sculk.
+ * Counts the holds tickets and batches have on each chunk. Those on one chunk share one
+ * [WorldLoad.ticket], which closes with the last of them.
  */
 internal class TicketLedger {
-    private class Entry(var holds: Int, val added: Boolean)
+    private class Entry(var holds: Int, val ticket: SculkHandle)
 
     private data class Key(val world: WorldLoad, val chunk: ChunkPosition)
 
@@ -44,9 +48,10 @@ internal class TicketLedger {
         synchronized(lock) {
             val entry = entries[key]
             if (entry != null) {
+                world.renew(chunk)
                 entry.holds++
             } else {
-                entries[key] = Entry(1, world.addTicket(chunk))
+                entries[key] = Entry(1, world.ticket(chunk))
             }
         }
     }
@@ -57,7 +62,7 @@ internal class TicketLedger {
             val entry = entries[key] ?: return
             if (--entry.holds > 0) return
             entries.remove(key)
-            if (entry.added) world.removeTicket(chunk)
+            entry.ticket.close()
         }
     }
 
@@ -67,8 +72,16 @@ internal class TicketLedger {
     }
 }
 
-/** A [ChunkTicket] over a [TicketLedger]: holds each chunk once and releases exactly what it acquired. */
-internal class LedgerTicket(private val load: WorldLoad, override val area: ChunkArea, private val ledger: TicketLedger) : ChunkTicket {
+/**
+ * A [ChunkTicket] over a [TicketLedger]: holds each chunk once and releases exactly what it acquired. Closed,
+ * it stops being owned by [owner], so tickets taken and closed by the thousand never pile up in a long-lived scope.
+ */
+internal class LedgerTicket(
+    private val load: WorldLoad,
+    override val area: ChunkArea,
+    private val ledger: TicketLedger,
+    private val owner: ResourceScope,
+) : ChunkTicket {
     override val world: WorldKey get() = load.key
 
     private val held = ConcurrentHashMap.newKeySet<ChunkPosition>()
@@ -78,15 +91,18 @@ internal class LedgerTicket(private val load: WorldLoad, override val area: Chun
 
     /** Acquires [chunk] unless this ticket already closed; on the chunk's owner. */
     fun acquire(chunk: ChunkPosition) {
-        if (closed.get() || !held.add(chunk)) return
+        if (closed.get() || chunk in held) return
         ledger.acquire(load, chunk)
+        // Listed only once held: a close that met a chunk not yet held would give up another ticket's hold on it.
+        if (!held.add(chunk)) return ledger.release(load, chunk)
         // A close that raced the acquire missed this chunk; release it here instead.
         if (closed.get() && held.remove(chunk)) ledger.release(load, chunk)
     }
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
-        held.toList().forEach { chunk -> if (held.remove(chunk)) ledger.release(load, chunk) }
+        owner.release(this)
+        held.forEach { chunk -> if (held.remove(chunk)) ledger.release(load, chunk) }
     }
 
     override fun toString(): String = "ChunkTicket($world $area${if (isHeld) "" else ", closed"})"

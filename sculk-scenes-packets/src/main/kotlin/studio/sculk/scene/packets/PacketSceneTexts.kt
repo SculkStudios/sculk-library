@@ -17,6 +17,7 @@ import studio.sculk.paper.PaperRuntime
 import studio.sculk.scene.ViewerText
 import studio.sculk.scene.ViewerTexts
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.logging.Level
 import java.util.logging.Logger
@@ -34,15 +35,15 @@ import java.util.logging.Logger
  * sees the entity's own text, and then gets theirs in a packet of its own.
  *
  * Thread-safe, and safe on Folia and Canvas outside any region: it reads only its own concurrent state
- * and, when two worlds hold a display with the same id, the viewer's current world. Everything ends when
- * the scope closes.
+ * and the viewer's current world, since another world may hold an entity with the same id. Everything
+ * ends when the scope closes.
  */
 @SculkExperimental
 public class PacketSceneTexts private constructor(
     packets: Packets,
     scope: ResourceScope,
-    worldOf: (UUID) -> UUID?,
-    onViewer: (UUID, () -> Unit) -> Unit,
+    worldOf: ((UUID) -> UUID?)?,
+    onViewer: ViewerRunner,
     log: Logger?,
 ) : ViewerTexts {
     private val failures = AtomicLong()
@@ -56,10 +57,15 @@ public class PacketSceneTexts private constructor(
     public constructor(runtime: PaperRuntime, packets: Packets, scope: ResourceScope) :
         this(packets, scope, { viewer ->
             Bukkit.getPlayer(viewer)?.world?.uid
-        }, { viewer, work -> onPlayer(runtime, viewer, work) }, runtime.plugin.logger) {
+        }, { viewer, never, work -> onPlayer(runtime, viewer, never, work) }, runtime.plugin.logger) {
         val listener = Departures(engine)
         runtime.plugin.server.pluginManager.registerEvents(listener, runtime.plugin)
         scope.onClose { HandlerList.unregisterAll(listener) }
+        // A respawn gives the client a new level, also in the world they died in; each display it gets there pairs again.
+        runtime.arrivals.follow(
+            scope,
+            respawned = { player, _ -> engine.left(player.uniqueId) },
+        ) { player, from -> engine.leftWorld(player.uniqueId, from.uid) }
     }
 
     /**
@@ -67,14 +73,14 @@ public class PacketSceneTexts private constructor(
      * server it cannot tell two worlds' displays with one id apart, and draws neither. Texts render at
      * once on the thread that asks for them.
      */
-    public constructor(packets: Packets, scope: ResourceScope) : this(packets, scope, { null }, { _, work -> work() }, null)
+    public constructor(packets: Packets, scope: ResourceScope) : this(packets, scope, null, { _, _, work -> work() }, null)
 
     /**
      * Texts with no server whose renders [onViewer] runs, standing in for each viewer's own thread: it
      * runs the work it is given for a viewer then or later, or never once they left.
      */
     public constructor(packets: Packets, scope: ResourceScope, onViewer: (viewer: UUID, work: () -> Unit) -> Unit) :
-        this(packets, scope, { null }, onViewer, null)
+        this(packets, scope, null, { viewer, _, work -> onViewer(viewer, work) }, null)
 
     override fun attach(world: UUID, entityId: Int, render: (UUID) -> Component): ViewerText = engine.attach(world, entityId, render)
 
@@ -89,13 +95,17 @@ public class PacketSceneTexts private constructor(
 
         // The viewer's entity scheduler runs on their region on Folia and Canvas and on the main thread on Paper.
         // Refused only while the plugin disables and its scope closes: the text is never needed then.
-        private fun onPlayer(runtime: PaperRuntime, viewer: UUID, work: () -> Unit) {
-            val player = Bukkit.getPlayer(viewer) ?: return
-            runtime.ownerTasks.onEntity(player, action = work)
+        private fun onPlayer(runtime: PaperRuntime, viewer: UUID, never: () -> Unit, work: () -> Unit) {
+            val player = Bukkit.getPlayer(viewer) ?: return never()
+            val ran = AtomicBoolean()
+            runtime.ownerTasks.onEntity(player, settled = { if (!ran.get()) never() }) {
+                ran.set(true)
+                work()
+            }
         }
     }
 
-    private fun reportFailure(log: Logger?, failure: RuntimeException) {
+    private fun reportFailure(log: Logger?, failure: Exception) {
         val count = failures.incrementAndGet()
         // A broken placeholder fails for every viewer: the first failure carries the trace, later ones a count.
         when {

@@ -200,6 +200,6 @@ fun `a name longer than the limit is asked again`() = runTest {
 ```
 
 `pick(index)` and `pickValue(value)` answer a choice and throw for an option it does not offer; `cancel(reason)`
-ends any question as the player closing, leaving or timing out would. `FakePrompts(bedrock = listOf(id))`, or
-adding to its `bedrock` set, makes `usesBedrockForms` true for those players, so a test can follow the form path
-of a menu. `FakePlayer` from `sculk-testkit-paper` stands in for the player without a server.
+ends any question as the player closing, leaving or timing out would, and asking the same player again replaces the
+question they had open. `FakePrompts(bedrock = listOf(id))`, or adding to its `bedrock` set, makes
+`usesBedrockForms` true for those players, so a test can follow the form path of a menu. `FakePlayer` from `sculk-testkit-paper` stands in for the player without a server.

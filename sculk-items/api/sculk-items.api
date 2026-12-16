@@ -418,6 +418,7 @@ public final class studio/sculk/item/ItemSpec {
 	public final fun getHidden ()Ljava/util/Set;
 	public final fun getHiddenComponents ()Ljava/util/Set;
 	public final fun getHideTooltip ()Z
+	public final fun getHideVanillaLines ()Z
 	public final fun getId ()Lnet/kyori/adventure/key/Key;
 	public final fun getKineticWeapon ()Lstudio/sculk/item/KineticWeapon;
 	public final fun getLore ()Ljava/util/List;
@@ -486,6 +487,7 @@ public final class studio/sculk/item/ItemSpecBuilder {
 	public final fun getGlider ()Z
 	public final fun getGlint ()Ljava/lang/Boolean;
 	public final fun getHideTooltip ()Z
+	public final fun getHideVanillaLines ()Z
 	public final fun getId ()Lnet/kyori/adventure/key/Key;
 	public final fun getKineticWeapon ()Lstudio/sculk/item/KineticWeapon;
 	public final fun getMapColor ()Lorg/bukkit/Color;
@@ -533,6 +535,7 @@ public final class studio/sculk/item/ItemSpecBuilder {
 	public final fun setGlider (Z)V
 	public final fun setGlint (Ljava/lang/Boolean;)V
 	public final fun setHideTooltip (Z)V
+	public final fun setHideVanillaLines (Z)V
 	public final fun setId (Lnet/kyori/adventure/key/Key;)V
 	public final fun setKineticWeapon (Lstudio/sculk/item/KineticWeapon;)V
 	public final fun setMapColor (Lorg/bukkit/Color;)V

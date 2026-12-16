@@ -225,6 +225,25 @@ class MenusCheckPlugin : JavaPlugin(), Listener {
                     val seen = closed.get(15, TimeUnit.SECONDS)
                     (seen == "count 11 owned true" && !session.isOpen && menus.open.isEmpty()) to "on close saw '$seen', open ${session.isOpen}"
                 }
+                results.verdict("own-values-win-over-the-menus-placeholders") {
+                    val stall = menu<String>(MenuLayout.chest(1)) {
+                        title("<site> of <owner>") { mapOf("site" to it) }
+                        placeholders { text.placeholders(mapOf("site" to "Shared", "owner" to "Alex")) }
+                        render {
+                            val offer = item(Material.PAPER) {
+                                name = "<site> by <owner>"
+                                value("site", "Own")
+                            }
+                            slot(0, offer)
+                        }
+                    }
+                    val shown = menus.show(player, stall, "Local")
+                    val title = bot.await("WINDOW").fields[2]
+                    val name = bot.await("CONTENT").slots()[0]
+                    shown.close()
+                    bot.await("CLOSED")
+                    (title == "Local of Alex" && name == "Own by Alex") to "title '$title', item '$name'"
+                }
                 results.verdict("exploit-clicks-never-take-a-menu-item") {
                     val menu = menus.show(player, counter, Counter())
                     val window = bot.await("WINDOW").fields[0].toInt()

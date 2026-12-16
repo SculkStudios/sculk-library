@@ -9,10 +9,8 @@ import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
-import org.bukkit.event.player.PlayerChangedWorldEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
-import org.bukkit.event.player.PlayerRespawnEvent
 import org.bukkit.event.vehicle.VehicleMoveEvent
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.event.SculkEvents
@@ -99,16 +97,6 @@ internal class PaperRegions(private val runtime: PaperRuntime) : Regions {
         }
 
         @EventHandler(priority = EventPriority.MONITOR)
-        fun onRespawn(event: PlayerRespawnEvent) {
-            update(event.player, event.respawnLocation, CrossingCause.RESPAWN)
-        }
-
-        @EventHandler(priority = EventPriority.MONITOR)
-        fun onWorldChange(event: PlayerChangedWorldEvent) {
-            update(event.player, event.player.location, CrossingCause.WORLD_CHANGE)
-        }
-
-        @EventHandler(priority = EventPriority.MONITOR)
         fun onQuit(event: PlayerQuitEvent) {
             update(event.player, event.player.location, CrossingCause.QUIT)
         }
@@ -121,6 +109,10 @@ internal class PaperRegions(private val runtime: PaperRuntime) : Regions {
     init {
         runtime.plugin.server.pluginManager.registerEvents(listener, runtime.plugin)
         runtime.plugin.server.pluginManager.registerEvents(moves, runtime.plugin)
+        runtime.arrivals.follow(
+            scope.resources,
+            respawned = { player, to -> arrived(player, to, CrossingCause.RESPAWN) },
+        ) { player, _ -> arrived(player, player.location, CrossingCause.WORLD_CHANGE) }
         scope.resources.onClose {
             HandlerList.unregisterAll(listener)
             HandlerList.unregisterAll(moves)
@@ -137,6 +129,15 @@ internal class PaperRegions(private val runtime: PaperRuntime) : Regions {
     override fun at(location: Location): RegionSet {
         val world = location.world ?: return RegionSet.EMPTY
         return index.at(keyOf(world), location.x, location.y, location.z)
+    }
+
+    // Folia and Canvas are still placing the player, whom a handler could not teleport away; on the next tick it can.
+    private fun arrived(player: Player, to: Location, cause: CrossingCause) {
+        if (!runtime.platform.kind.isRegionized) {
+            update(player, to, cause)
+            return
+        }
+        runtime.ownerTasks.onEntity(player, delayTicks = 1) { if (player.isOnline) update(player, player.location, cause) }
     }
 
     private fun update(player: Player, to: Location, cause: CrossingCause): Boolean {

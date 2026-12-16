@@ -21,6 +21,7 @@ import studio.sculk.game.Games
 import studio.sculk.paper.PaperRuntime
 import studio.sculk.paper.requireSameOption
 import studio.sculk.paper.service
+import studio.sculk.runtime.PlatformInfo
 
 /**
  * How a countdown shows on Paper: a boss bar for everyone in the game while it runs, and a title and
@@ -50,7 +51,8 @@ public data class CountdownDisplay(
  * gives them a clean start in those parts; leaving, being kicked or the game ending puts everything
  * saved back. The location is also written to the player's data, so a player whose game ended while
  * they were away, or whose server stopped mid-game, is sent back on their next join, or on a later one
- * while that world is not loaded.
+ * while that world is not loaded. A player who joins another game before they got back is still owed the
+ * first place: leaving that game sends them there, or to where it found them until that world is loaded.
  */
 @SculkExperimental
 public data class PaperGameSettings(
@@ -104,6 +106,10 @@ public class PaperGames internal constructor(runtime: PaperRuntime, public val s
         // Before PlayerScopes closes the player's session, so game handlers still see the participant.
         events.listen<PlayerQuitEvent>(EventPriority.LOW, includeCancelled = true) { event ->
             host.quit(event.player) { games.disconnected(event.player.uniqueId) }
+        }
+        // Before any handler of the event can have a game teleport the player.
+        if (runtime.platform.kind == PlatformInfo.Kind.CANVAS) {
+            events.listen<PlayerJoinEvent>(EventPriority.LOWEST) { event -> host.loggingIn(event.player) }
         }
         events.listen<PlayerJoinEvent>(EventPriority.NORMAL) { event ->
             if (games.reconnected(PlayerMember(event.player)) == null) host.sendBack(event.player)

@@ -77,7 +77,9 @@ public interface Waypoints {
 
     /**
      * Shows [entity] on the locator bar as [waypoint] until the handle closes. A later show of the same
-     * entity replaces it; closing the earlier handle then does nothing.
+     * entity replaces it; closing the earlier handle then does nothing. The waypoint's range replaces the
+     * entity's own, also a player's, which reaches everywhere; another plugin's range modifiers are
+     * counted in as they are at that moment, and one that changes later changes the range with it.
      */
     public fun show(entity: LivingEntity, waypoint: WaypointSpec = WaypointSpec()): SculkResult<SculkHandle>
 

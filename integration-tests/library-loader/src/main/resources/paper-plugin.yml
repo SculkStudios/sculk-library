@@ -1,0 +1,5 @@
+name: SculkLibraryLoader
+version: "${version}"
+main: studio.sculk.itest.loader.LibraryLoaderPlugin
+loader: studio.sculk.itest.loader.SculkLibraryLoader
+api-version: "1.21"

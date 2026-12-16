@@ -76,7 +76,8 @@ class CoinsTest {
         val top = LeaderboardPlaceholders.register(placeholders, board, playerKey = { it })
         val settings = SculkConfig.load<LobbySettings>(dir.resolve("config.yml")) { serializers = ShapeConfig.serializers }.getOrThrow()
         val spawn = SpawnTeleport(FakeCountdowns(), { settings.value }) { }
-        val dispatcher = CommandDispatcher().apply { LobbyCommands(coins, top, placeholders, spawn, settings).all.forEach(::register) }
+        val commands = LobbyCommands({ coins }, { top }, placeholders, spawn, settings)
+        val dispatcher = CommandDispatcher().apply { commands.all.forEach(::register) }
         val steve = FakeCommandSource("Steve")
         val console = FakeCommandSource.console()
 

@@ -22,7 +22,7 @@ and 4.0.0-rc-7.
     <dependency>
       <groupId>studio.sculk</groupId>
       <artifactId>sculk-bom</artifactId>
-      <version>6.3.0</version>
+      <version>6.4.0</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
@@ -52,7 +52,7 @@ and 4.0.0-rc-7.
     <plugin>
       <groupId>studio.sculk</groupId>
       <artifactId>sculk-maven-plugin</artifactId>
-      <version>6.3.0</version>
+      <version>6.4.0</version>
       <executions>
         <execution>
           <goals>
@@ -190,6 +190,10 @@ mvn sculk:relocations
         </relocations>
         <transformers>
           <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+          <transformer implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
+            <resource>META-INF/LICENSE</resource>
+          </transformer>
+          <!-- LICENSE.txt, NOTICE and NOTICE.txt the same way -->
         </transformers>
         <filters>
           <filter>
@@ -198,6 +202,13 @@ mvn sculk:relocations
               <exclude>META-INF/*.SF</exclude>
               <exclude>META-INF/*.DSA</exclude>
               <exclude>META-INF/*.RSA</exclude>
+            </excludes>
+          </filter>
+          <!-- Sculk's fakes for your tests. Remove this filter if the plugin itself uses one. -->
+          <filter>
+            <artifact>studio.sculk:*</artifact>
+            <excludes>
+              <exclude>studio/sculk/**/testing/**</exclude>
             </excludes>
           </filter>
         </filters>
@@ -209,6 +220,12 @@ mvn sculk:relocations
 
 Under `LIBRARY_LOADER` the printed configuration has an `<artifactSet>` with only the integrations and no
 relocations, or says nothing needs shading. Run the goal again after adding or removing an integration.
+
+The licences of what you shade have to travel with your jar, and this configuration takes care of it: Sculk's
+is at `META-INF/LICENSE-sculk-studio.txt`, and the `AppendingTransformer`s keep the texts of all libraries that
+use the same file name. If you pasted the configuration from an older Sculk, run the goal again: it lacks these
+and the filter that leaves out Sculk's test fakes.
+
 Unlike Shadow in the Gradle plugin, `maven-shade-plugin` does not rewrite `.kotlin_module` files; that only
 matters to `kotlin-reflect`, which Sculk does not use.
 

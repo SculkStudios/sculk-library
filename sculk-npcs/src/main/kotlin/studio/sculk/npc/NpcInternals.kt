@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import studio.sculk.SculkHandle
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.CoroutineContext
@@ -11,35 +12,8 @@ import kotlin.coroutines.CoroutineContext
 /** One NPC and button, which a player's click cooldown counts on its own. */
 internal data class NpcClickKey(val npc: UUID, val button: NpcClick.Button)
 
-/** A chunk an NPC keeps loaded. */
-internal data class ChunkKey(val world: UUID, val x: Int, val z: Int)
-
-/**
- * Counts NPCs per chunk, because Paper keeps one plugin ticket per chunk and plugin: the first NPC
- * in a chunk adds it and only the last one out may remove it. Thread-safe across regions.
- */
-internal class ChunkTickets {
-    private val counts = ConcurrentHashMap<ChunkKey, Int>()
-
-    /** Counts one more NPC in [chunk]; true when it is the first and the ticket must be added. */
-    fun acquire(chunk: ChunkKey): Boolean = counts.merge(chunk, 1, Int::plus) == 1
-
-    /** Counts one NPC fewer in [chunk]; true when it was the last and the ticket must be removed. */
-    fun release(chunk: ChunkKey): Boolean {
-        var last = false
-        counts.computeIfPresent(chunk) { _, count ->
-            if (count <= 1) {
-                last = true
-                null
-            } else {
-                count - 1
-            }
-        }
-        return last
-    }
-
-    fun count(chunk: ChunkKey): Int = counts[chunk] ?: 0
-}
+/** A chunk an NPC keeps loaded, and [ticket], which lets go of it once however often it is closed. */
+internal class ChunkHold(val world: UUID, val x: Int, val z: Int, val ticket: SculkHandle)
 
 /**
  * Player skins by UUID, each looked up once however many NPCs wear it. A lookup that finds nothing

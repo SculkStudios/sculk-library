@@ -66,8 +66,13 @@ never sees half a report.
 
 ### Reading findings in code
 
+`report.findings.filter { it.audience == FindingAudience.SERVER_OWNER }` keeps advice an owner
+can act on. `FindingAudience.DEVELOPER` covers command audits, packaging errors and API warnings.
+Plugin checks can set `audience` too and default to `SERVER_OWNER`. The full report and
+`doctor.json` include both audiences.
+
 A finding's `message` and `fix` are English for people, and their wording may change. A plugin that sorts,
-folds or hides findings in its own view reads two experimental fields instead, also written to
+folds or hides findings in its own view can also read two experimental fields written to
 `doctor.json`: `subject`, what the finding is about, and `kind`, what was found. Both are null where a check
 has nothing to say.
 
@@ -101,15 +106,24 @@ the files you name under `files/`, any extra text you pass, and `bundle.txt`, wh
 why a file you named is not. The owner sends that one file instead of five pasted logs.
 
 Everything in it is masked first by a `Redactor`. `Redactor.default` masks what `doctor.json` masks, and in a
-`.yml` or `.yaml` file it also masks every value whose key names a secret, such as `password`, `token`,
-`webhook` or `api-key`, leaving out a whole section or multi-line value under such a key. Comments and key
-order stay as written, so support sees the file the owner edits. Tell it about secrets it cannot guess: the
-secret fields of a Sculk [configuration](/guides/config/) by path, and values the plugin holds.
+`.yml` or `.yaml` file, or a backup of one, it also masks every value whose key names a secret, such as
+`password`, `token`, `webhook` or `api-key`, leaving out a whole section or multi-line value under such a key,
+however it is quoted or indented. Settings and sections under such a key that are switched off with `#` are masked
+too. Files such as `server.properties` and `.env` are masked by key as well. A private key in PEM form is masked
+whole in every file, whatever its key is called. Other comments and the key order stay as written, so support sees
+the file the owner edits. A file that is not valid YAML is masked line by line, and then settings around a secret can be left out too. Tell it
+about secrets it cannot guess: the secret fields of a Sculk [configuration](/guides/config/) by path, and values
+the plugin holds.
 
 `withSecrets` masks whole values of at least six characters, longest first, before patterns can split
 them. This includes URL and form encodings. The defaults also mask passwords in connection URLs
 with an empty user, and HTTP and HTTPS Discord webhooks on subdomains. YAML keys are recognised
 inside nested lists. Review the bundle before sharing it, especially for unusual file formats.
+
+Secret paths are those of the settings as loaded. If owners add entries to a map of secrets, such as one
+database per server, a `*` stands for every entry: `withSecretPaths(listOf("servers.*.dsn"))`. Or pass `"config.yml" to shopConfig.redactedText()` in `extras` instead of the file: it masks
+every secret the configuration holds, by position. A setting an owner switched off with `#` is masked
+when its key names a secret; a path does not reach into comments.
 
 ```kotlin
 @OptIn(SculkExperimental::class)
@@ -379,8 +393,7 @@ wipes, clears, purges, removes, drops or erases something, or reloads, debugs, m
 runs for anyone: set a permission on it. A destructive branch that runs without `confirm(...)` is reported
 as info. An executable `confirm` child also counts when the bare command explains how to confirm.
 Other paths still need their own confirmation. A branch with nothing to run and nothing after it is
-a declaration slip. The check reads the
-commands registered through `sculk-commands-paper` or `sculk-commands-velocity`, matching words by name only.
+a declaration slip. The check reads the commands registered through `sculk-commands-paper` or `sculk-commands-velocity`, matching words by name only.
 
 Primary-thread blocking is not a check: Sculk's executors do not measure it. The development thread
 checker catches work on the wrong thread, not work that blocks the right one.

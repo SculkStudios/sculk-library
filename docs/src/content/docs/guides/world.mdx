@@ -212,11 +212,14 @@ val result = batch.await()
   a tick, and `await` returns `BatchCancelled` with how far it got.
 - A batch whose world is unloaded fails with `OperationFailed`. It never writes to a world you load
   under the same key afterwards.
-- A large batch, whose edits touch more than 1,024 chunks together, is split off the tick threads:
-  `progress.value.parts` is 0 until that is done.
+- Count each chunk once per edit. Two fills over the same 100 chunks count as 200 visits.
+  Above 1,024 visits the batch is split off the tick threads and `progress.value.parts` is 0 until
+  that is done. Above 262,144 visits `edit` returns `SculkFailure.InvalidInput` before planning.
+  Split larger edits into smaller batches.
 
 <Aside type="caution" title="Not atomic">
-  A batch that is cancelled or fails leaves what it wrote. Run it again or undo it yourself. For
+  A batch that is cancelled or fails leaves what it wrote. `batch.progress.value.applied` includes
+  completed writes in the last partial tick. Run it again or undo it yourself. For
   schematics, undo and edits of millions of blocks, use WorldEdit or FastAsyncWorldEdit through
   `sculk-worldedit`.
 </Aside>

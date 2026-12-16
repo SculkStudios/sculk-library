@@ -19,6 +19,7 @@ import studio.sculk.inventory.MenuSpec
 import studio.sculk.inventory.Menus
 import studio.sculk.inventory.menu
 import studio.sculk.inventory.tradeMenu
+import studio.sculk.item.Inventories
 import studio.sculk.item.ItemSpec
 import studio.sculk.item.item
 import studio.sculk.paper.SculkPaperPlugin
@@ -117,8 +118,7 @@ class ShopPlugin : SculkPaperPlugin() {
             return
         }
         inventory.removeItem(ItemStack(Material.EMERALD, price))
-        val left = inventory.addItem(*List(quantity) { ItemStack(material, offer.amount) }.toTypedArray())
-        left.values.forEach { player.world.dropItemNaturally(player.location, it) }
+        Inventories.give(player, item(material), offer.amount * quantity)
         player.sendMessage(
             messages.render(
                 "<success>Bought <amount> <item> for <price> emeralds.",

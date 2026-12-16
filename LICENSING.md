@@ -21,6 +21,12 @@ Velocity provides it. The jar lists each component with its licence in
 `META-INF/sculk-velocity-runtime/THIRD-PARTY.txt` beside the MIT and Apache-2.0 texts. The build fails when
 a component without a recorded licence would be bundled, so a new dependency cannot slip in unlisted.
 
+MIT asks that its text travels with every copy, the copy shaded into a plugin included. So every published jar
+carries this repository's `LICENSE` as `META-INF/LICENSE-sculk-studio.txt`, and `verifyJarLicence`, part of `check`,
+fails when one does not. The path is Sculk's own, so it displaces no other library's `META-INF/LICENSE`. The Gradle
+plugin and the `maven-shade-plugin` configuration `sculk:relocations` prints both keep the licence and notice texts of
+every shaded library that uses the same path.
+
 The build enforces this: `checkLicense`, which CI runs on every build and every publish task depends on,
 checks each published module against `gradle/allowed-licenses.json` and fails when anything else reaches its
 runtime classpath.
@@ -58,8 +64,10 @@ Modrinth and Hangar publishing uses the JDK's HTTP client and no library. Metric
 `sculk { metrics { bstats(id) } }` the Gradle plugin adds bStats 3.2.1 (`org.bstats:bstats-bukkit` or
 `bstats-velocity`, with `bstats-base`; MIT, read from their POMs on Maven Central on 2026-12-08) to the author's
 `implementation` and relocates it into their plugin (ADR-0061). It is never a dependency of a Sculk artifact; the
-author's jar carries it. The bStats jars hold no licence file, so an author who ships one includes bStats' MIT
-notice with the plugin.
+author's jar carries it. The bStats jars hold no licence file, so `sculk-tooling-core` carries the `LICENSE` of the
+bStats repository at tag `v3.2.1` (read there on 2026-12-16) and the Gradle plugin puts it in the author's jar as
+`META-INF/LICENSE-bstats.txt`. The Maven plugin has no metrics setting: a Maven author who adds bStats by hand
+adds that text too.
 
 The provided-API list above has an executable copy in `sculk-tooling-core` (`ProvidedApis`), which the
 Doctor's SD005 check reads; the two change together.
@@ -75,7 +83,7 @@ consumer (ADR-0029).
 | ViaVersion | GPL-3.0 | test servers older than the client; `integration-tests/integrations` | Downloaded by SHA-256 into a test server's plugins folder only. |
 | LuckPerms, VaultUnlocked, PlaceholderAPI, MiniPlaceholders, Floodgate plugin jars | MIT, LGPL-3.0 or later, GPL-3.0, Apache-2.0, MIT | `integration-tests/integrations` | Downloaded by URL and SHA-256 from `gradle/servers.json` into a test server's plugins folder only (ADR-0040). |
 | CraftEngine 26.11 (community build), WorldEdit 7.4.6, FastAsyncWorldEdit 2.16.3 plugin jars | GPL-3.0-only, GPL-3.0, GPL-3.0 | `integration-tests/integrations` | Downloaded from Modrinth by URL and SHA-256 into a test server's plugins folder only. Nexo, Oraxen and ItemsAdder are paid and never downloaded, vendored or put in a fixture. |
-| PacketEvents 2.15.0, ProtocolLib 5.4.0 and its 2026-11-26 development build | GPL-3.0; GPL-2.0-or-later | `integration-tests/packets`, `integration-tests/npcs`, `integration-tests/leaks` | Plugin jars downloaded by SHA-256 into a test server's plugins folder only. |
+| PacketEvents 2.15.1, ProtocolLib 5.4.0 and its 2026-11-26 development build | GPL-3.0; GPL-2.0-or-later | `integration-tests/packets`, `integration-tests/npcs`, `integration-tests/leaks` | Plugin jars downloaded by SHA-256 into a test server's plugins folder only. |
 | Testcontainers, docker-java | MIT; docker-java Apache-2.0 (JNA, which it uses, is Apache-2.0 or LGPL-2.1) | `integration-tests/databases` | Starts MySQL, MariaDB and PostgreSQL in Docker for the dialect suite; test classpath only. |
 | MySQL, MariaDB, PostgreSQL server images | GPL-2.0 (MySQL, MariaDB), PostgreSQL licence | `integration-tests/databases` | Pulled by tag into Docker during the suite; never redistributed. |
 | Lincheck 4.0 (`org.jetbrains.lincheck:lincheck`, with `lincheck-common`, `lincheck-jvm-agent` and `lincheck-trace`) | MPL-2.0 | `src/lincheckTest` of the modules it checks, `tooling/lincheck-support` | Read from its POM and repository 2026-12-08. MPL-2.0 is file-level copyleft and binds only modified Lincheck files; Sculk uses it unmodified on test classpaths and never ships, shades or publishes it. Brings `kotlin-reflect`, kotlinx-coroutines, atomicfu, ASM (BSD-3-Clause) and Byte Buddy (Apache-2.0) onto those classpaths only. |

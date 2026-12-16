@@ -13,6 +13,8 @@ import studio.sculk.data.DatabaseFailure
 import studio.sculk.data.Field
 import studio.sculk.data.Id
 import studio.sculk.data.Repository
+import studio.sculk.data.TransactionOptions
+import studio.sculk.data.TransactionRetry
 import studio.sculk.data.like
 import studio.sculk.data.likeLiteral
 import studio.sculk.flatMap
@@ -55,6 +57,12 @@ internal interface SqlBacked {
     /** Inside an open transaction on the database the table is in, fails it with [failure] and returns that; null elsewhere. */
     suspend fun refuseInTransaction(failure: () -> SculkFailure): SculkFailure?
 }
+
+/**
+ * How a save that takes a transaction runs: again after a deadlock, which MySQL and MariaDB can give two new
+ * players' first rows saved at once. Its block changes only rows, so running it again is safe.
+ */
+internal val SAVE_TRANSACTION = TransactionOptions(retry = TransactionRetry(maxAttempts = 3))
 
 /**
  * The leases of one profile table, in `sculk_player_leases` of its database, one row per player keyed
@@ -113,7 +121,7 @@ public class PlayerLeases internal constructor(
      * at [generation], renewing it; when it does not, fails with [ProfileOwnedElsewhere] and runs nothing.
      */
     internal suspend fun <R> fenced(data: String, playerId: UUID, generation: Long, block: suspend () -> SculkResult<R>): SculkResult<R> =
-        database.transaction {
+        database.transaction(SAVE_TRANSACTION) {
             val key = key(playerId)
             val held = rows.update((KEY eq key) and (OWNER eq server) and (GENERATION eq generation), EXPIRES setTo expiry()).getOrThrow()
             if (held == 0) {

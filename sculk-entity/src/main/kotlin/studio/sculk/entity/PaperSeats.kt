@@ -106,6 +106,9 @@ internal class PaperGoalHandle(
     override fun toString(): String = "GoalHandle(${goal.key} at $priority on $entity, active=$isActive)"
 }
 
+/** One key on one attribute of one entity, which holds a single modifier at a time. */
+internal data class ModifierSlot(val entity: UUID, val attribute: Attribute, val key: NamespacedKey)
+
 internal class PaperModifier(
     private val owner: PaperEntities,
     private val target: LivingEntity,
@@ -118,6 +121,7 @@ internal class PaperModifier(
 
     private val key = NamespacedKey(modifier.key.namespace(), modifier.key.value())
     private val applied = AttributeModifier(key, modifier.amount, modifier.operation)
+    val slot: ModifierSlot = ModifierSlot(entity, resolved, key)
     private val active = AtomicBoolean(true)
 
     override val isActive: Boolean get() = active.get()
@@ -144,8 +148,9 @@ internal class PaperModifier(
         if (removeFromEntity) owner.run(target) { removeNow() }
     }
 
-    /** Removes the modifier if it is still this one; the caller owns the entity. */
+    /** Removes the modifier unless another handle's took its place, however alike; the caller owns the entity. */
     fun removeNow() {
+        if (!owner.vacate(this)) return
         val instance = target.getAttribute(resolved) ?: return
         if (instance.getModifier(key) == applied) instance.removeModifier(key)
     }

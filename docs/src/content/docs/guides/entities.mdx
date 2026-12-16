@@ -141,7 +141,8 @@ boost.close()
 `modify` adds a transient modifier, one the server never saves, and hands back a `ModifierHandle`.
 It is removed when its scope closes, when `boost.close()` is called, when the player quits and when
 the plugin disables, so a crash or a restart never leaves it on a player. A modifier with the same key
-replaces the one before. Call it from a coroutine on any thread; it runs on the entity's.
+replaces the one before and ends its handle, so closing the old handle later leaves the new modifier
+alone. Call it from a coroutine on any thread; it runs on the entity's.
 
 ## How long it lives
 

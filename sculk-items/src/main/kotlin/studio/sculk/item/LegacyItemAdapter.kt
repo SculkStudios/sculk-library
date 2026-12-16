@@ -26,8 +26,14 @@ internal class LegacyItemAdapter : ItemAdapter {
         parts: Set<TooltipPart>,
         components: Set<DataComponentType>,
         splitLines: Boolean?,
+        keepText: Boolean,
     ) {
-        if (tooltip) stack.setData(DataComponentTypes.HIDE_TOOLTIP)
+        if (tooltip) {
+            stack.setData(DataComponentTypes.HIDE_TOOLTIP)
+        } else if (keepText) {
+            if (stack.hasData(DataComponentTypes.HIDE_TOOLTIP)) stack.unsetData(DataComponentTypes.HIDE_TOOLTIP)
+            nameMap(stack)
+        }
         components.forEach { type -> hideComponent(stack, type) }
         parts.forEach { part ->
             when (part) {
@@ -57,6 +63,13 @@ internal class LegacyItemAdapter : ItemAdapter {
                 }
             }
         }
+    }
+
+    // 1.21.4 writes a map's number under its name, whatever the map hides, unless the map has a custom name. The one given
+    // is what it shows already, which another component may decide, such as a book's title, or nothing at all.
+    private fun nameMap(stack: ItemStack) {
+        if (!stack.hasData(DataComponentTypes.MAP_ID) || stack.hasData(DataComponentTypes.CUSTOM_NAME)) return
+        stack.setData(DataComponentTypes.CUSTOM_NAME, ItemCompiler.plainStyle(stack.effectiveName()))
     }
 
     // A component with its own flag hides through it; any other has only the catch-all for the

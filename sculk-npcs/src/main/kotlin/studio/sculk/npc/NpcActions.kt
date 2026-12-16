@@ -177,7 +177,7 @@ public class NpcActions internal constructor(steps: List<NpcStep>) {
                 "sound" -> parseSound(words)
                 "delay" -> parseTicks(rest)?.let { NpcStep.Delay(it) }
                 "transfer" -> parseTransfer(rest)
-                "permission" -> NpcStep.RequirePermission(words.single(), otherwise)
+                "permission" -> words.singleOrNull()?.let { NpcStep.RequirePermission(it, otherwise) }
                 "item" -> parseItem(words, otherwise, isItem)
                 else -> null
             }

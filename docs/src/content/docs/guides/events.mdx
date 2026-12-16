@@ -100,7 +100,9 @@ at once. `observe` takes the same two options.
 
 `events.node(scope)` is a view of the events whose handlers belong to `scope`: closing it, a
 minigame round or a menu session, unregisters every handler made through it and cancels its observers
-that are still running, and nothing stays behind in the plugin scope. An optional `accepts` filter
+that are still running, and nothing stays behind in the plugin scope. From the moment the scope, or one
+above it, begins to close, no handler of the node is called, so an event during the round's last save
+cannot change what is being saved. An optional `accepts` filter
 applies to every handler of the node.
 
 On Paper, `PlayerScopes` gives each online player a session scope that closes when they quit, and a

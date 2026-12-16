@@ -104,28 +104,35 @@ internal object ConfigLoader {
         current: T,
         edits: List<ConfigEdit>,
     ): SculkResult<Edited<T>> = guarded(path, "edit") {
-        val editing = editing(path, serializer, options, current, raw = null)
+        val editing = editing(path, serializer, options, current)
         edits.forEach(editing::apply)
         Edited(decode(editing.tree, serializer, options, DecodeContext(path.name, options.environment, options.module)), editing::replay)
     }
 
     /**
-     * The settings and collections of [current] with [edits] applied, read against [text], the file as last written, for
-     * its placeholders. The result is not checked: an edit that cannot be applied fails, a value a load would refuse
-     * does not.
+     * The settings and collections of [loaded] with [edits] applied, with the placeholders a save would leave in the
+     * file. The result is not checked: an edit that cannot be applied fails, a value a load would refuse does not.
      */
     @OptIn(SculkExperimental::class)
     fun <T : Any> preview(
         path: Path,
         serializer: KSerializer<T>,
         options: ConfigOptions<T>,
-        current: T,
-        text: String,
+        loaded: Loaded<T>,
         edits: List<ConfigEdit>,
     ): SculkResult<ConfigLayout> = guarded(path, "edit") {
-        val editing = editing(path, serializer, options, current, YamlTree.parse(text))
+        val editing = editing(path, serializer, options, loaded.value)
         edits.forEach(editing::apply)
-        layout(serializer, options, editing.tree, editing.raw, collect = true)
+        layout(serializer, options, editing.tree, Written(loaded, options, editing).after(editing.tree), collect = true)
+    }
+
+    /** The file's own tree as a save after [editing] leaves it: a value the edits keep keeps its source text, placeholders included. */
+    class Written(loaded: Loaded<*>, private val options: ConfigOptions<*>, editing: ConfigEditing) {
+        private val file = YamlTree.parse(loaded.text).also(editing::replay)
+        private val baseline = loaded.baseline().also(editing::replay)
+
+        /** The file's tree once [tree] is merged into it as [save] merges. Each call edits and returns the same tree. */
+        fun after(tree: MappingNode): Node = YamlTree.merge(file, YamlTree.copy(tree), baseline, keys(options))
     }
 
     /** The value at [at] of [current] with [edits] applied, read by [reader] without the annotations' checks. */
@@ -139,8 +146,20 @@ internal object ConfigLoader {
         reader: KSerializer<E>,
         edits: List<ConfigEdit>,
     ): SculkResult<E> = guarded(path, "edit") {
-        val editing = editing(path, serializer, options, current, raw = null)
+        val editing = editing(path, serializer, options, current)
         edits.forEach(editing::apply)
+        valueAt(path, serializer, options, editing.tree, at, reader)
+    }
+
+    /** The value at [at] of [tree], read by [reader] without the annotations' checks; throws [ConfigDecodingException]. */
+    fun <E> valueAt(
+        path: Path,
+        serializer: KSerializer<*>,
+        options: ConfigOptions<*>,
+        tree: MappingNode,
+        at: String,
+        reader: KSerializer<E>,
+    ): E {
         val steps = steps(at) ?: throw ConfigDecodingException(InvalidConfig(path.name, at, null, "a setting of this configuration", at))
         val slot = ConfigSchema.at(ConfigSchema.root(serializer.descriptor, options.module), steps, options.module)
         val wanted = ConfigSchema.slot(reader.descriptor, emptyList(), options.module)
@@ -148,10 +167,10 @@ internal object ConfigLoader {
             val found = slot?.descriptor?.serialName?.removeSuffix("?") ?: "nothing"
             throw ConfigDecodingException(InvalidConfig(path.name, at, null, "a value of ${wanted.descriptor.serialName}", found))
         }
-        val node = YamlTree.at(editing.tree, steps, keys(options))
+        val node = YamlTree.at(tree, steps, keys(options))
             ?: throw ConfigDecodingException(InvalidConfig(path.name, at, null, "a value at $at", "none"))
         val context = DecodeContext(path.name, options.environment, options.module, lenient = true)
-        ValueDecoder(context, node, at).decodeSerializableValue(reader)
+        return ValueDecoder(context, node, at).decodeSerializableValue(reader)
     }
 
     /** What the type declares at [at], or null when it has nothing there; the top for an empty path. */
@@ -167,29 +186,27 @@ internal object ConfigLoader {
         ConfigLayouts(options.module, keys(options), collect).of(ConfigSchema.root(serializer.descriptor, options.module), encoded, raw)
 
     // A map key reads the environment as a value does; the encoded tree escapes its keys, so they read as written.
-    private fun keys(options: ConfigOptions<*>): (String) -> String = { text -> Placeholders.resolveLeniently(text, options.environment) }
+    fun keys(options: ConfigOptions<*>): (String) -> String = { text -> Placeholders.resolveLeniently(text, options.environment) }
 
-    private fun <T : Any> editing(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>, current: T, raw: MappingNode?) =
-        ConfigEditing(
-            path.name,
-            ConfigSchema.root(serializer.descriptor, options.module),
-            options.module,
-            keys(options),
-            YamlEncoding.encode(serializer, current, options.module) as MappingNode,
-            raw,
-        ) { tree ->
-            val context = DecodeContext(path.name, options.environment, options.module, lenient = true)
-            val value = ValueDecoder(context, tree, "", ignoredKeys = setOf(SculkConfig.VERSION_KEY)).decodeSerializableValue(serializer)
-            YamlEncoding.encode(serializer, value, options.module) as MappingNode
-        }
+    fun <T : Any> editing(path: Path, serializer: KSerializer<T>, options: ConfigOptions<T>, current: T): ConfigEditing = ConfigEditing(
+        path.name,
+        ConfigSchema.root(serializer.descriptor, options.module),
+        options.module,
+        keys(options),
+        YamlEncoding.encode(serializer, current, options.module) as MappingNode,
+    ) { tree ->
+        val context = DecodeContext(path.name, options.environment, options.module, lenient = true)
+        val value = ValueDecoder(context, tree, "", ignoredKeys = setOf(SculkConfig.VERSION_KEY)).decodeSerializableValue(serializer)
+        YamlEncoding.encode(serializer, value, options.module) as MappingNode
+    }
 
-    private inline fun <T> guarded(path: Path, operation: String, block: () -> T): SculkResult<T> {
+    inline fun <T> guarded(path: Path, operation: String, block: () -> T): SculkResult<T> {
         val file = path.name
         return try {
             SculkResult.success(block())
         } catch (invalid: ConfigDecodingException) {
             val failure = invalid.failure
-            InvalidConfig(file, failure.path, failure.line, failure.expected, failure.received, failure.hint)
+            InvalidConfig(file, failure.path, failure.line, failure.expected, failure.received, failure.hint, failure.source)
         } catch (syntax: MarkedYamlEngineException) {
             // The exception's message quotes the offending line, which may hold a secret; only the problem is kept.
             val line = syntax.problemMark.map { it.line + 1 }.orElse(null)
@@ -411,19 +428,22 @@ internal object ConfigLoader {
     )
 
     /** Decodes [tree] and runs every check a load runs: annotations while decoding, then the validation rules. */
-    private fun <T : Any> decode(tree: MappingNode, serializer: KSerializer<T>, options: ConfigOptions<T>, context: DecodeContext): T {
+    fun <T : Any> decode(tree: MappingNode, serializer: KSerializer<T>, options: ConfigOptions<T>, context: DecodeContext): T {
         val value = ValueDecoder(context, tree, "", ignoredKeys = setOf(SculkConfig.VERSION_KEY)).decodeSerializableValue(serializer)
         val violations = Violations()
         try {
             options.validations.forEach { rule -> violations.rule(value) }
         } catch (rejected: IllegalArgumentException) {
             val problem = rejected.message?.trimEnd('.')?.let { "a problem: $it" } ?: "one a validation rule rejects"
-            throw ConfigDecodingException(InvalidConfig(context.file, "", null, "a configuration the plugin accepts", problem))
+            throw ConfigDecodingException(
+                InvalidConfig(context.file, "", null, "a configuration the plugin accepts", problem, null, InvalidConfig.Source.RULE),
+            )
         }
         val first = violations.problems.firstOrNull() ?: return value
         val more = (violations.problems.size - 1).takeIf { it > 0 }?.let { "$it more problem(s) after this one." }
+        val line = YamlTree.find(tree, first.path)?.line()
         throw ConfigDecodingException(
-            InvalidConfig(context.file, first.path, YamlTree.find(tree, first.path)?.line(), first.expected, first.received, more),
+            InvalidConfig(context.file, first.path, line, first.expected, first.received, more, InvalidConfig.Source.RULE),
         )
     }
 

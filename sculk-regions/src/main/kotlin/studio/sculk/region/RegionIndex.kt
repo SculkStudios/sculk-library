@@ -25,6 +25,10 @@ public class RegionIndex {
 
     @Volatile
     private var snapshot = Snapshot(emptyMap(), emptyMap())
+
+    /** Capture before a lookup. A different token invalidates even an empty result. */
+    internal val revision: Any get() = snapshot
+
     private val lock = Any()
     private val listeners = CopyOnWriteArrayList<(Set<WorldKey>) -> Unit>()
 

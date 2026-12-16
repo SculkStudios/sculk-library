@@ -27,6 +27,8 @@ internal object QueryRules {
 
             is Condition.Like -> schema.column(condition.property, ColumnType.TEXT)
 
+            is Condition.SameText -> schema.column(condition.property, ColumnType.TEXT)
+
             is Condition.IsNull -> schema.column(condition.property, condition.type)
 
             is Condition.Both -> {
@@ -156,6 +158,7 @@ internal class QueryCompiler(private val dialect: Dialect, private val schema: E
         val name = column(field.property)
         return when (value.function) {
             AggregateFunction.COUNT -> "COUNT($name)"
+            AggregateFunction.COUNT_DISTINCT -> "COUNT(DISTINCT $name)"
             AggregateFunction.SUM -> "COALESCE(SUM($name), 0)"
             AggregateFunction.MIN -> "MIN(${dialect.ordered(name, field.type)})"
             AggregateFunction.MAX -> "MAX(${dialect.ordered(name, field.type)})"
@@ -227,6 +230,14 @@ internal class QueryCompiler(private val dialect: Dialect, private val schema: E
         is Condition.Like -> {
             parameters += Parameter(ColumnType.TEXT, dialect.likePattern(condition.pattern))
             dialect.like(column(condition.property))
+        }
+
+        // Both sides go through the engine's own LOWER, so a letter it folds in one is folded in the other.
+        is Condition.SameText -> if (condition.values.isEmpty()) {
+            "1 = 0"
+        } else {
+            condition.values.forEach { parameters += Parameter(ColumnType.TEXT, it) }
+            "LOWER(${column(condition.property)}) IN (${condition.values.joinToString(", ") { "LOWER(?)" }})"
         }
 
         is Condition.IsNull -> "${column(condition.property)} IS ${if (condition.negated) "NOT " else ""}NULL"

@@ -82,8 +82,8 @@ import kotlin.time.Duration.Companion.seconds
  * Sends, observes and guards packets over the backend the run installs, and checks what two test
  * clients receive: block changes, guards in order, rewritten metadata and commands, contained
  * failures, client blocks, virtual entities with their data, clicks and resends, per-viewer scene
- * text on one shared display, a waypoint at a place, and a HUD whose sidebar, nametag and below-name
- * line are drawn with packets. Writes
+ * text on one shared display, a waypoint at a place, a HUD whose sidebar, nametag and below-name
+ * line are drawn with packets, and what follows a player through a world change and a death. Writes
  * `results.properties` and stops the server.
  */
 class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
@@ -168,6 +168,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
             waypoints()
             boards()
             screens()
+            ArrivalChecks(this@PacketsCheckPlugin, results, bot, player, home).run()
         }
 
         // ADR-0056: a toast is a hidden advancement completed and removed in one flush, so nothing is left on the server.
@@ -577,7 +578,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
 
     private fun at(event: BotEvent): BlockPosition = BlockPosition(event.fields[0].toInt(), event.fields[1].toInt(), event.fields[2].toInt())
 
-    private fun teleport(player: Player, to: Location) {
+    internal fun teleport(player: Player, to: Location) {
         onPlayer(player) {
             player.allowFlight = true
             player.isFlying = true
@@ -599,7 +600,7 @@ class PacketsCheckPlugin : SculkPaperPlugin(), Listener {
         },
     ) { "$name never settled in the world" }
 
-    private fun <T> onPlayer(player: Player, action: () -> T): T {
+    internal fun <T> onPlayer(player: Player, action: () -> T): T {
         val result = CompletableFuture<T>()
         val scheduled = player.scheduler.run(this, { runCatching(action).fold(result::complete, result::completeExceptionally) }, {
             result.completeExceptionally(IllegalStateException("${player.name} was removed before the task ran"))

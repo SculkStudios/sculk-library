@@ -14,10 +14,9 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.config.ConfigCollection.Shape
 
 /**
- * Applies [ConfigEdit]s, in order, to [tree], the encoded value being edited, checking each against the type, and in
- * step to [raw], the file's own tree when a preview needs its placeholders. [defaults] decodes a tree without its
- * annotations' checks and encodes it again, which fills a new entry with its class's defaults. Failures throw
- * [ConfigDecodingException].
+ * Applies [ConfigEdit]s, in order, to [tree], the encoded value being edited, checking each against the type. [defaults]
+ * decodes a tree without its annotations' checks and encodes it again, which fills a new entry with its class's
+ * defaults. Failures throw [ConfigDecodingException].
  */
 internal class ConfigEditing(
     private val file: String,
@@ -25,8 +24,7 @@ internal class ConfigEditing(
     private val module: SerializersModule,
     private val resolve: (String) -> String,
     val tree: MappingNode,
-    val raw: MappingNode?,
-    private val defaults: (MappingNode) -> MappingNode,
+    val defaults: (MappingNode) -> MappingNode,
 ) {
     private val structural = mutableListOf<TreeEdit>()
 
@@ -147,7 +145,7 @@ internal class ConfigEditing(
             Shape.VALUE -> value?.let { valueNode(slot, it) } ?: zero(slot)
             Shape.LIST -> SequenceNode(Tag.SEQ, ArrayList(), FlowStyle.BLOCK)
             Shape.MAP -> YamlEncoding.map(ArrayList())
-            Shape.SECTION -> required(slot)
+            Shape.SECTION -> blank(slot)
             null -> unknown(place.path)
         }
     }
@@ -263,21 +261,8 @@ internal class ConfigEditing(
         return if (slot.kind == ConfigField.Kind.TEXT && !slot.nullable) YamlEncoding.text(escaped) else YamlEncoding.scalar(escaped)
     }
 
-    /** The empty value of a single value: null where it may be, else empty text, the bottom of its range, false or its first choice. */
-    private fun zero(slot: Slot): Node {
-        if (slot.nullable) return YamlEncoding.scalar("null", Tag.NULL)
-        val zero = slot.range?.let { 0.0.coerceIn(it.start, it.endInclusive) } ?: 0.0
-        return when (slot.kind) {
-            ConfigField.Kind.WHOLE -> YamlEncoding.scalar(zero.toLong().toString(), Tag.INT)
-            ConfigField.Kind.DECIMAL -> YamlEncoding.scalar(zero.toString(), Tag.FLOAT)
-            ConfigField.Kind.TOGGLE -> YamlEncoding.scalar("false", Tag.BOOL)
-            ConfigField.Kind.CHOICE -> YamlEncoding.text(slot.choices.firstOrNull().orEmpty())
-            else -> YamlEncoding.text("")
-        }
-    }
-
     /** A section holding an empty value for each property that has no default; the decoder supplies the rest. */
-    private fun required(slot: Slot): MappingNode {
+    fun blank(slot: Slot): MappingNode {
         val tuples = ArrayList<NodeTuple>()
         for ((key, child) in ConfigSchema.elements(slot, module)) {
             if (!ConfigSchema.required(slot, key)) continue
@@ -285,7 +270,7 @@ internal class ConfigEditing(
                 Shape.VALUE -> zero(child)
                 Shape.LIST -> SequenceNode(Tag.SEQ, ArrayList(), FlowStyle.BLOCK)
                 Shape.MAP -> YamlEncoding.map(ArrayList())
-                Shape.SECTION -> if (child.nullable) YamlEncoding.scalar("null", Tag.NULL) else required(child)
+                Shape.SECTION -> if (child.nullable) YamlEncoding.scalar("null", Tag.NULL) else blank(child)
                 null -> continue
             }
             tuples += NodeTuple(YamlEncoding.scalar(key), node)
@@ -301,14 +286,13 @@ internal class ConfigEditing(
 
     private fun run(edit: TreeEdit) {
         edit.apply(tree, resolve)
-        raw?.let { edit.apply(it, resolve) }
         if (edit.structural) structural += edit
     }
 
     private fun shapeName(slot: Slot): String = slot.shape?.name?.lowercase() ?: "value"
 
     private fun fail(path: String, expected: String, received: String, hint: String? = null): Nothing =
-        throw ConfigDecodingException(InvalidConfig(file, path, null, expected, received, hint))
+        throw ConfigDecodingException(InvalidConfig(file, path, null, expected, received, hint, InvalidConfig.Source.EDIT))
 
     private fun unknown(path: String): Nothing = fail(path, "a setting of this configuration", path)
 
@@ -326,6 +310,19 @@ internal class ConfigEditing(
 
     private companion object {
         const val STALE = "Another change may have added, removed or renamed entries; read them again."
+    }
+}
+
+/** The empty value of a single value: null where it may be, else empty text, the bottom of its range, false or its first choice. */
+internal fun zero(slot: Slot): ScalarNode {
+    if (slot.nullable) return YamlEncoding.scalar("null", Tag.NULL)
+    val zero = slot.range?.let { 0.0.coerceIn(it.start, it.endInclusive) } ?: 0.0
+    return when (slot.kind) {
+        ConfigField.Kind.WHOLE -> YamlEncoding.scalar(zero.toLong().toString(), Tag.INT)
+        ConfigField.Kind.DECIMAL -> YamlEncoding.scalar(zero.toString(), Tag.FLOAT)
+        ConfigField.Kind.TOGGLE -> YamlEncoding.scalar("false", Tag.BOOL)
+        ConfigField.Kind.CHOICE -> YamlEncoding.text(slot.choices.firstOrNull().orEmpty())
+        else -> YamlEncoding.text("")
     }
 }
 
@@ -347,14 +344,19 @@ internal sealed interface TreeEdit {
                     val index = holder.value.indexOfFirst { YamlTree.keyOf(it)?.let(resolve) == step.name }
                     if (index < 0) return
                     val old = holder.value[index]
-                    holder.value[index] = NodeTuple(old.keyNode, YamlTree.copy(node).also { YamlTree.copyComments(old.valueNode, it) })
+                    holder.value[index] = NodeTuple(old.keyNode, replacement(old.valueNode))
                 }
 
                 holder is SequenceNode && step is Step.Index -> {
                     val old = holder.value.getOrNull(step.index) ?: return
-                    holder.value[step.index] = YamlTree.copy(node).also { YamlTree.copyComments(old, it) }
+                    holder.value[step.index] = replacement(old)
                 }
             }
+        }
+
+        private fun replacement(old: Node): Node = YamlTree.copy(node).also {
+            YamlTree.copyComments(old, it)
+            YamlTree.keepOrigins(old, it)
         }
     }
 

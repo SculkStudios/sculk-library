@@ -72,8 +72,16 @@ internal class PlaceholderExport(
     private val aliases: List<PlaceholderAlias>,
     private val unknown: (String) -> String?,
     private val noAudience: (PlaceholderKey) -> String?,
+    private val ignoreCase: Boolean,
+    private val unescaped: Set<String>,
     private val report: (SculkPlaceholder<*>, Throwable) -> Unit,
 ) {
+    init {
+        require(NAMESPACE.matches(namespace)) {
+            "PlaceholderAPI identifier '$namespace' must be a Sculk placeholder namespace: lower-case letters, digits or '-'."
+        }
+    }
+
     private val known = ConcurrentHashMap<String, SculkPlaceholder<*>>()
 
     fun request(audience: Audience?, params: String): String? {
@@ -118,11 +126,12 @@ internal class PlaceholderExport(
     private fun absent(placeholder: SculkPlaceholder<*>): String? = noAudience(placeholder.key)?.let(::escape)
 
     private fun find(params: String): Pair<SculkPlaceholder<*>, List<String>>? =
-        named(params) ?: aliases.firstNotNullOfOrNull { alias -> alias.rewrite(params)?.let(::named) }
+        named(params) ?: aliases.firstNotNullOfOrNull { alias -> alias.rewrite(params, ignoreCase)?.let(::named) }
 
     private fun named(params: String): Pair<SculkPlaceholder<*>, List<String>>? {
         val parts = params.split(':')
-        val tag = "${namespace}_${parts.first()}"
+        val name = if (ignoreCase) parts.first().lowercase() else parts.first()
+        val tag = "${namespace}_$name"
         val placeholder = known[tag]?.takeUnless { it.isClosed }
             ?: registry.registered.firstOrNull { it.key.tag == tag }?.also { known[tag] = it }
             ?: return null
@@ -141,8 +150,13 @@ internal class PlaceholderExport(
     // The value came from this placeholder, so it is of the type its format takes.
     @Suppress("UNCHECKED_CAST")
     private fun show(params: String, placeholder: SculkPlaceholder<*>, value: SculkResult<Any?>): String? = when (value) {
-        is SculkResult.Success -> escape(LEGACY.serialize((placeholder as SculkPlaceholder<Any>).render(value.value)))
+        is SculkResult.Success -> {
+            val line = LEGACY.serialize((placeholder as SculkPlaceholder<Any>).render(value.value))
+            if (placeholder.key.name in unescaped) line else escape(line)
+        }
+
         is SculkFailure.InvalidInput -> unknown(params)?.let(::escape)
+
         is SculkFailure -> null
     }
 
@@ -153,6 +167,8 @@ internal class PlaceholderExport(
     }
 
     companion object {
+        private val NAMESPACE = Regex("[a-z0-9-]+")
+
         // Section signs with Bukkit's §x hex form: what PlaceholderAPI consumers parse.
         val LEGACY: LegacyComponentSerializer = LegacyComponentSerializer.builder()
             .character(LegacyComponentSerializer.SECTION_CHAR)

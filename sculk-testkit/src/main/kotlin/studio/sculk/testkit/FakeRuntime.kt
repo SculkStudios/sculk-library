@@ -34,18 +34,12 @@ public class FakeRuntime(
     clock: SculkClock = SculkClock.SYSTEM,
     private val capabilitySetup: Capabilities.Builder.() -> Unit = {},
 ) : AbstractSculkRuntime(name, platform, executor, logged, developmentMode, clock) {
-    private var scheduledAtStop: List<FakeExecutor.Pending> = emptyList()
-
-    /** Tasks that were pending before this runtime began to close and that closing its scope did not end. */
+    /** Tasks still pending once the plugin scope had closed, so owned by nothing in it. */
     internal var strays: List<FakeExecutor.Pending> = emptyList()
         private set
 
-    init {
-        lifecycle.on(LifecyclePhase.STOPPING) { scheduledAtStop = executor.scheduledDirectly() }
-    }
-
     override fun afterClose() {
-        strays = executor.stillPending(scheduledAtStop)
+        strays = executor.scheduledDirectly()
         executor.shutdown()
     }
 

@@ -6,8 +6,11 @@ package studio.sculk.item
 import io.papermc.paper.datacomponent.DataComponentType
 import io.papermc.paper.registry.RegistryKey
 import net.kyori.adventure.key.Key
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.ComponentLike
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Color
 import org.bukkit.Material
 import org.bukkit.attribute.AttributeModifier
@@ -18,6 +21,7 @@ import org.bukkit.inventory.ItemStack
 import studio.sculk.SculkFailure
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
 import studio.sculk.failureOrNull
 import studio.sculk.pdc.PdcKey
@@ -91,6 +95,7 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
         val amount: Int,
         val unbreakable: Boolean,
         val hideTooltip: Boolean,
+        val hideVanillaLines: Boolean,
         val glint: Boolean?,
         val maxStackSize: Int?,
         val maxDamage: Int?,
@@ -142,6 +147,7 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
         val hidden: Set<TooltipPart>,
         val data: List<PdcValue<*>>,
         val values: Map<String, String>,
+        val componentValues: Map<String, Component>,
     )
 
     @OptIn(SculkExperimental::class)
@@ -150,6 +156,7 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
         amount = builder.amount,
         unbreakable = builder.unbreakable,
         hideTooltip = builder.hideTooltip,
+        hideVanillaLines = builder.hideVanillaLines,
         glint = builder.glint,
         maxStackSize = builder.maxStackSize,
         maxDamage = builder.maxDamage,
@@ -202,6 +209,7 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
         hidden = builder.hidden.toSet(),
         data = builder.data.toList(),
         values = builder.values.toMap(),
+        componentValues = builder.componentValues.toMap(),
     )
 
     public val type: Material get() = state.type
@@ -217,6 +225,10 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
     public val unbreakable: Boolean get() = state.unbreakable
     public val hideTooltip: Boolean get() = state.hideTooltip
     public val hidden: Set<TooltipPart> get() = state.hidden
+
+    /** Whether only the name and lore show; see [ItemSpecBuilder.hideVanillaLines]. */
+    @SculkExperimental
+    public val hideVanillaLines: Boolean get() = state.hideVanillaLines
     public val model: Key? get() = state.model
     public val customModel: CustomModel? get() = state.customModel
     public val maxStackSize: Int? get() = state.maxStackSize
@@ -335,8 +347,13 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
     public val id: Key? get() = state.id
     public val data: List<PdcValue<*>> get() = state.data
 
-    /** Values the templates read as `<key>`, inserted as plain text and never parsed. */
+    /**
+     * Values the templates read as `<key>`, never parsed: each as its text, also where a component was given,
+     * which the templates show with its own colours and style.
+     */
     public val values: Map<String, String> get() = state.values
+
+    internal val componentValues: Map<String, Component> get() = state.componentValues
 
     // Every item this one carries, at any depth: the bound on what one stack makes a client decode.
     private val nested: Int = (container + bundle + chargedProjectiles + listOfNotNull(useRemainder)).sumOf { 1 + it.nested }
@@ -421,19 +438,28 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
     }.joinToString(" ").ifEmpty { null }
 
     /**
-     * A new stack built from this spec, with [name] and [lore] rendered by [text] and [resolver].
-     * Any thread; the stack is new and unshared. Throws [IllegalArgumentException] for a spec
-     * [check] would reject, including one that sets a component this server does not have: leaving
-     * that component out would hand players a different item than the spec describes (a shield that
-     * does not block, a sword with the default reach), so a caller that cannot rule this out calls
-     * [check] first.
+     * A new stack built from this spec, with [name] and [lore] rendered by [text] and [resolver]; one of the
+     * spec's own [values] wins over a tag of the same name in [resolver]. Any thread; the stack is new and
+     * unshared. Throws [IllegalArgumentException] for a spec [check] would reject, including one that sets a
+     * component this server does not have: leaving that component out would hand players a different item than
+     * the spec describes (a shield that does not block, a sword with the default reach), so a caller that
+     * cannot rule this out calls [check] first.
      */
     public fun create(text: Text = Text.DEFAULT, resolver: TagResolver = TagResolver.empty()): ItemStack =
-        ItemCompiler.create(this, text, if (values.isEmpty()) resolver else TagResolver.resolver(valueResolver, resolver))
+        ItemCompiler.create(this, text, withOwnValues(resolver))
 
-    // The spec's own values come first: they name what this one item shows.
-    private val valueResolver: TagResolver by lazy {
-        TagResolver.resolver(values.map { (key, value) -> Placeholder.unparsed(key, value) })
+    /** [outside] with this spec's own [values] over it, for a companion module that renders [name] or [lore] itself. */
+    @SculkInternal
+    public fun withOwnValues(outside: TagResolver): TagResolver =
+        // The last resolver that has a tag answers it, so the spec's own values win: they name what this one item shows.
+        if (values.isEmpty()) outside else TagResolver.resolver(outside, valueResolver)
+
+    internal val valueResolver: TagResolver by lazy {
+        TagResolver.resolver(
+            values.map { (key, value) ->
+                componentValues[key]?.let { Placeholder.component(key, it) } ?: Placeholder.unparsed(key, value)
+            },
+        )
     }
 
     /** A copy with [change] applied on top of this spec. */
@@ -543,8 +569,26 @@ public class ItemSpecBuilder internal constructor(
     /** Whether the item never takes durability damage. */
     public var unbreakable: Boolean = false
 
-    /** Hides the whole tooltip, name included. */
+    /**
+     * Hides the whole tooltip, name and lore included, even with [hideVanillaLines] set. A player in the creative
+     * inventory still sees the name, and on 1.21.4 the lore.
+     */
     public var hideTooltip: Boolean = false
+
+    /**
+     * Hides the lines Minecraft adds below the name and around the lore: attributes, enchantments, potion effects,
+     * armour trim, a bundle's contents. The name and the lore show, as a menu button wants, also on a stack read with
+     * [ItemSpec.from] that hid its tooltip or its lore; whatever else such a stack hides stays hidden. Lore hidden here
+     * too, with [hide] and `minecraft:lore`, stays hidden from 1.21.5; 1.21.4 has no way to hide it alone and shows it.
+     *
+     * Minecraft gives no way to hide the text of a smithing template or a disc fragment from 1.21.5, or on 1.21.4 the
+     * effect of an ominous bottle and, in creative mode, those of a suspicious stew. To show one of these with no line
+     * but your own, use a material without such text, such as paper, and set [model] to the item's key. On 1.21.4 a
+     * numbered map has its name written as [customName] too, the only way to hide its number. The lines a player turns on
+     * with F3+H, and the warning an operator sees on a block that carries commands, always show.
+     */
+    @SculkExperimental
+    public var hideVanillaLines: Boolean = false
     internal val hidden = linkedSetOf<TooltipPart>()
 
     /** The item model, by its key in a resource pack; null keeps the material's. */
@@ -695,6 +739,9 @@ public class ItemSpecBuilder internal constructor(
     internal val data = mutableListOf<PdcValue<*>>()
     internal val values = linkedMapOf<String, String>()
 
+    // The values given as components; [values] holds the plain text of each under the same key.
+    internal val componentValues = linkedMapOf<String, Component>()
+
     /** Appends lore lines, each a MiniMessage template; a line that sets no colour is gray, and none is italic unless it says so. */
     public fun lore(vararg lines: String) {
         lore += lines
@@ -814,10 +861,17 @@ public class ItemSpecBuilder internal constructor(
     /**
      * Gives the templates `<key>` as [value]'s text, unparsed, so a player's name or a price can
      * appear in [name] or [lore] without becoming markup: `name = "<primary><player>"` with
-     * `value("player", target.name)`.
+     * `value("player", target.name)`. A [ComponentLike], such as another item's name, is inserted as built.
      */
     public fun value(key: String, value: Any) {
-        values[key] = value.toString()
+        if (value is ComponentLike) {
+            val component = value.asComponent()
+            componentValues[key] = component
+            values[key] = PlainTextComponentSerializer.plainText().serialize(component)
+        } else {
+            componentValues.remove(key)
+            values[key] = value.toString()
+        }
     }
 
     /** The spec these values describe. Throws [IllegalArgumentException] for values a spec refuses, as [item] does. */
@@ -834,6 +888,7 @@ public class ItemSpecBuilder internal constructor(
             glint = spec.glint
             unbreakable = spec.unbreakable
             hideTooltip = spec.hideTooltip
+            hideVanillaLines = spec.hideVanillaLines
             hidden += spec.hidden
             model = spec.model
             customModel = spec.customModel
@@ -879,6 +934,7 @@ public class ItemSpecBuilder internal constructor(
             id = spec.id
             data += spec.data
             values += spec.values
+            componentValues += spec.componentValues
         }
     }
 }

@@ -17,9 +17,12 @@ public class ResourceScope private constructor(public val name: String, private 
     private val lock = Any()
     private val resources = LinkedHashSet<AutoCloseable>()
     private val closing = mutableListOf<AutoCloseable>()
+
+    // Written holding [lock]; read without it, since every event handler asks.
+    @Volatile
     private var closed = false
 
-    public val isClosed: Boolean get() = synchronized(lock) { closed }
+    public val isClosed: Boolean get() = closed
 
     /** Registers [resource] to be closed with this scope and returns it. */
     public fun <T : AutoCloseable> own(resource: T): T {

@@ -84,6 +84,12 @@ public data class MenuItemConfig(
     val head: String? = null,
     /** A resource pack's model number, as older packs select models by; written `custom-model-data`. */
     val customModelData: Int? = null,
+    /**
+     * Shows [name] and [lore] without the lines Minecraft adds for the material; written `hide-vanilla-lines`. The text of
+     * a smithing template or a disc fragment cannot be hidden: use `paper` with that item's [model] for those, and see
+     * [studio.sculk.item.ItemSpecBuilder.hideVanillaLines] for the others.
+     */
+    val hideVanillaLines: Boolean = false,
 ) {
     /**
      * The item this describes, for a plugin that lets operators restyle an item outside a [MenuConfig]. Fails with
@@ -305,6 +311,7 @@ internal fun spec(
             amount = config.amount
             config.glint?.let { glint = it }
             if (config.hideTooltip) hideTooltip = true
+            if (config.hideVanillaLines) hideVanillaLines = true
             model?.let { this.model = it }
             config.customModelData?.let { customModel = CustomModel(floats = listOf(it.toFloat())) }
             profile?.let { this.profile = it }

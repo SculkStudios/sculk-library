@@ -187,12 +187,15 @@ public class LoginPipeline(
     /**
      * A connection of [playerId] ended, for a platform whose close event names only the player: releases
      * their oldest joined admission, or their oldest one when none joined. A second login joins only once
-     * the session it replaces has closed, so a close while one of their admissions is in the world is that one's.
+     * the session it replaces has closed, so a close that leaves nobody [online] is the joined one's. While
+     * their session plays on, what closed is a login refused after it was let in here, as a full server does:
+     * their oldest admission that has not joined is released, or nothing when there is none.
      */
-    public fun closed(playerId: UUID, name: String = playerId.toString()) {
+    public fun closed(playerId: UUID, name: String = playerId.toString(), online: Boolean = false) {
         val admission = synchronized(lock) {
             val list = admissions[playerId] ?: return
-            (list.firstOrNull { it.joined } ?: list.first()).also(::remove)
+            val ended = if (online) list.firstOrNull { !it.joined } ?: return else list.firstOrNull { it.joined } ?: list.first()
+            ended.also(::remove)
         }
         release(name, admission)
     }

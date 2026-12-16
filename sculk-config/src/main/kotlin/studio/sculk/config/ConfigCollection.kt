@@ -1,6 +1,7 @@
 package studio.sculk.config
 
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 
 /**
  * A list or a map of a configuration, or a section that may be null, as an editor offers it: where it is, what its
@@ -66,6 +67,10 @@ public class ConfigCollection internal constructor(
 
     /** An edit that refuses its change set unless this collection still holds what it holds now; see [ConfigEdit.Unchanged]. */
     public fun unchanged(): ConfigEdit = ConfigEdit.Unchanged(path, fingerprint)
+
+    /** Whether [other], read at another time, holds the same entries in the same order with the same values; secrets are not compared. */
+    @SculkInternal
+    public fun holdsSame(other: ConfigCollection): Boolean = path == other.path && fingerprint == other.fingerprint
 
     /** What a collection, or one of its entries, is. */
     @SculkExperimental

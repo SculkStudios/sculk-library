@@ -11,6 +11,7 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.file.FileCollection
 import org.gradle.api.file.FileTreeElement
 import org.gradle.api.file.RegularFile
 import org.gradle.api.file.RegularFileProperty
@@ -18,12 +19,14 @@ import org.gradle.api.logging.Logging
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
+import org.gradle.api.specs.Spec
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.TaskAction
 import studio.sculk.tooling.MinimizeRules
+import studio.sculk.tooling.TestFakes
 import java.io.File
 import javax.inject.Inject
 
@@ -65,6 +68,18 @@ internal abstract class MergedLicenceTexts @Inject constructor(final override va
         private val LICENCE_FILE = Regex("META-INF/(?i:licen[cs]e|notice|copying)[^/]*")
         private const val SEPARATOR = "\n\n----------------------------------------------------------------\n\n"
     }
+}
+
+/**
+ * Matches Sculk's test fakes, which no server runs, to leave them out of the plugin jar; nothing once a class in
+ * [contents], the plugin's own and those of its shaded libraries, uses one outside the fakes themselves.
+ */
+internal class UnusedTestFakes(private val contents: FileCollection) : Spec<FileTreeElement> {
+    @Transient private var used: Boolean? = null
+
+    override fun isSatisfiedBy(element: FileTreeElement): Boolean = TestFakes.isFake(element.path) && !inUse()
+
+    private fun inUse(): Boolean = used ?: contents.files.any(TestFakes::usedIn).also { used = it }
 }
 
 /**

@@ -30,15 +30,21 @@ public class PlayerHud internal constructor(
     internal var ruleOwner: Huds.RuleRegistration?,
 ) {
     private val sink: HudSink = PaperSink(huds.tasks, player, huds.names, huds.lanes).let { native ->
-        huds.boards?.let { BoardSink(native, it.attach(player, ::refresh)) } ?: native
+        huds.boards?.let { boards ->
+            BoardSink(native, if (boards is ViewerBoards) boards.open(player, ::appeared) else boards.attach(player, ::refresh))
+        } ?: native
     }
     private val renderer = HudRenderer(layout, text, ::now, ::watch)
-    private val engine = HudEngine(layout, player, ::render, sink, ::renderFor) { huds.liveSections }
+    private val engine = HudEngine(layout, player, ::render, sink, ::renderFor, ::failed) { huds.liveSections }
     private val start = TimeSource.Monotonic.markNow()
     private var pending: Long? = null
 
-    // Tags changed since the last hop to the player's thread, and whether that hop is scheduled.
+    // The first render for one viewer that failed in this task; player thread only.
+    private var failure: Exception? = null
+
+    // Tags changed and viewers who appeared since the last hop to the player's thread, and whether that hop is scheduled.
     private val signalled = ConcurrentHashMap.newKeySet<String>()
+    private val newcomers = ConcurrentHashMap.newKeySet<BoardViewer>()
     private val signalling = AtomicBoolean()
 
     // Every tag a render of this HUD has asked for, so a change to any other costs no task. Written on
@@ -86,7 +92,18 @@ public class PlayerHud internal constructor(
     internal fun signal(tag: String) {
         if (!isOpen || tag !in watched) return
         signalled += tag
-        // One hop per tick however many tags change, from whichever thread changed them; it draws the marks at once.
+        hop()
+    }
+
+    // A board found that viewer needs their own text of this player's name.
+    private fun appeared(viewer: BoardViewer) {
+        if (!isOpen) return
+        newcomers += viewer
+        hop()
+    }
+
+    private fun hop() {
+        // One hop per tick however many tags change or viewers appear, from whichever thread; it draws them at once.
         if (signalling.compareAndSet(false, true)) {
             huds.tasks.onEntity(player, delayTicks = 1, refused = { signalling.set(false) }) { drawSignalled() }
         }
@@ -101,7 +118,21 @@ public class PlayerHud internal constructor(
             if (engine.mark(tags.next())) marked = true
             tags.remove()
         }
+        // Before the marked surfaces draw: the engine leaves a name that is about to draw for everyone to that draw.
+        if (newcomers.isNotEmpty() && engine.appeared(newcomers.filter(newcomers::remove))) marked = true
         if (marked) run(now())
+        raise()
+    }
+
+    private fun failed(render: Exception) {
+        if (failure == null) failure = render
+    }
+
+    /** Ends a task once all its work is done: what failed goes to the owner's task, which logs it. */
+    private fun raise() {
+        val first = failure ?: return
+        failure = null
+        throw first
     }
 
     // The player has gone: nothing can be sent and the server drops their bars, but their board stays
@@ -140,6 +171,7 @@ public class PlayerHud internal constructor(
         if (pending == tick) pending = null
         if (!isOpen) return
         engine.wake(now())?.let(::wakeAt)
+        raise()
     }
 
     // Game ticks since this HUD began, at the nominal rate: frames advance on schedule even when the server lags.

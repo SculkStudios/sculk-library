@@ -47,6 +47,7 @@ import studio.sculk.pdc.PdcKey
 import studio.sculk.pdc.StoredLocation
 import studio.sculk.pdc.read
 import studio.sculk.pdc.write
+import studio.sculk.text.Text
 import java.io.File
 import java.util.UUID
 import kotlin.time.Duration.Companion.milliseconds
@@ -150,6 +151,22 @@ class ItemsCheckPlugin : JavaPlugin() {
             val shown = head.getData(DataComponentTypes.ITEM_NAME)?.let(plain::serialize)
             val owes = head.lore().orEmpty().map(plain::serialize)
             (shown == "<red>Evil" && owes == listOf("Owes 12.5 coins")) to "name '$shown', lore $owes"
+        }
+        results.verdict("a-component-value-keeps-its-colour") {
+            val blade = Component.text("Blade", NamedTextColor.RED)
+            val shown = item(Material.PAPER) {
+                name = "<item>"
+                value("item", blade)
+            }.create().getData(DataComponentTypes.ITEM_NAME)?.compact()
+            (shown == blade) to "name $shown"
+        }
+        results.verdict("an-items-own-value-wins-over-a-resolver") {
+            val shown = item(Material.PAPER) {
+                name = "<site> <owner>"
+                value("site", "Local")
+            }.create(resolver = Text.DEFAULT.placeholders(mapOf("site" to "Shared", "owner" to "Alex")))
+                .getData(DataComponentTypes.ITEM_NAME)?.let(plain::serialize)
+            (shown == "Local Alex") to "name '$shown'"
         }
         results.verdict("enchantments-and-glint") {
             val level = stack.getEnchantmentLevel(Enchantment.SHARPNESS)

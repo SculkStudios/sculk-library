@@ -3,6 +3,7 @@
 package studio.sculk.command
 
 import kotlinx.coroutines.test.runTest
+import net.kyori.adventure.text.Component
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -41,6 +42,23 @@ class CommandGateTest {
             confirm(10.seconds)
             executes { runs.incrementAndGet() }
         }
+    }
+
+    @Test
+    fun `a gate keeps its no-argument constructor and accepts a template lambda by reference`() {
+        val constructor: ((CommandSource) -> String) -> CommandGate = ::CommandGate
+        assertEquals("Steve", constructor { it.name }.reply(steve))
+        assertEquals(CommandGate.STARTING, CommandGate::class.java.getConstructor().newInstance().reply(steve))
+    }
+
+    @Test
+    fun `a component gate sends the exact reply for this sender without parsing it as a template`() = runTest {
+        val prefix = Component.text("<red>Votes")
+        val gate = CommandGate.component { source -> prefix.append(Component.text(source.name)) }
+        val tester = CommandTester(vote.gated(gate))
+        val result = tester.dispatcher.execute(steve, "vote") as CommandResult.Failed
+        assertEquals(prefix.append(Component.text("Steve")), result.reason)
+        assertEquals(0, runs.get())
     }
 
     @Test

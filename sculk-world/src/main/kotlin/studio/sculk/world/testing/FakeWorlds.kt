@@ -67,12 +67,15 @@ public class FakeWorlds(private val sculk: SculkScope, private val regionShift: 
 
         override val isLoaded: Boolean get() = worlds[key] === this
 
-        override fun addTicket(chunk: ChunkPosition): Boolean = synchronized(tickets) {
-            tickets.add(chunk).also { if (it) added.incrementAndGet() }
-        }
-
-        override fun removeTicket(chunk: ChunkPosition) {
-            synchronized(tickets) { if (tickets.remove(chunk)) removed.incrementAndGet() }
+        override fun ticket(chunk: ChunkPosition): SculkHandle {
+            synchronized(tickets) {
+                // Checked where an unload drops the tickets, so none is added to a world already gone.
+                requireLoaded()
+                if (tickets.add(chunk)) added.incrementAndGet()
+            }
+            return SculkHandle.once {
+                synchronized(tickets) { if (tickets.remove(chunk)) removed.incrementAndGet() }
+            }
         }
 
         /** Drops every ticket, as a server does with the world. */
@@ -105,7 +108,9 @@ public class FakeWorlds(private val sculk: SculkScope, private val regionShift: 
     /** Loads a world under [key] with blocks from [minY] up to, not including, [maxY]. The first world added is the primary one. */
     public fun add(key: WorldKey, minY: Int = -64, maxY: Int = 320): FakeWorlds {
         require(minY < maxY) { "A world's lowest block is below its height, but was $minY to $maxY." }
-        if (worlds.putIfAbsent(key, FakeWorld(key, minY, maxY)) == null) order += key
+        synchronized(order) {
+            if (worlds.putIfAbsent(key, FakeWorld(key, minY, maxY)) == null) order += key
+        }
         return this
     }
 
@@ -151,12 +156,18 @@ public class FakeWorlds(private val sculk: SculkScope, private val regionShift: 
             )
         }
         val fake = worlds[world] ?: return notLoaded(world)
-        val ticket = LedgerTicket(fake, area, ledger)
-        area.chunks().forEach { chunk ->
-            fake.loadedChunks += chunk
-            ticket.acquire(chunk)
+        val ticket = LedgerTicket(fake, area, ledger, scope)
+        try {
+            area.chunks().forEach { chunk ->
+                fake.loadedChunks += chunk
+                ticket.acquire(chunk)
+            }
+            scope.own(ticket)
+        } catch (failure: IllegalStateException) {
+            ticket.close()
+            if (scope.isClosed) throw failure
+            return SculkFailure.OperationFailed("hold $area in $world", failure)
         }
-        scope.own(ticket)
         return SculkResult.success(ticket)
     }
 
@@ -241,9 +252,11 @@ public class FakeWorlds(private val sculk: SculkScope, private val regionShift: 
 
     override suspend fun create(spec: WorldSpec): SculkResult<WorldKey> {
         refuseCreation?.let { reason -> return SculkFailure.UnsupportedCapability("Creating worlds while the server runs", reason) }
-        if (!worlds.containsKey(spec.key)) {
-            add(spec.key)
-            createdSpecs += spec
+        synchronized(order) {
+            if (!worlds.containsKey(spec.key)) {
+                add(spec.key)
+                createdSpecs += spec
+            }
         }
         return SculkResult.success(spec.key)
     }
@@ -257,9 +270,13 @@ public class FakeWorlds(private val sculk: SculkScope, private val regionShift: 
             else -> null
         }
         if (reason != null) return WorldUnloadRefused(world, reason)
-        worlds.remove(world)
-        fake.dropTickets()
-        order.remove(world)
+        // Another unload may already have ended this load and its successor may have the same key.
+        synchronized(order) {
+            if (worlds.remove(world, fake)) {
+                fake.dropTickets()
+                order.remove(world)
+            }
+        }
         return SculkResult.ok()
     }
 

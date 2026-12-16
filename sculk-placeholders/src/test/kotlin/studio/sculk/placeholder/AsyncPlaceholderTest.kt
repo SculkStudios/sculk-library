@@ -1,9 +1,13 @@
 package studio.sculk.placeholder
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.SculkHandle
+import studio.sculk.annotation.SculkExperimental
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkExecutor
 import studio.sculk.execution.SculkScope
@@ -11,9 +15,12 @@ import studio.sculk.execution.delayTicks
 import studio.sculk.getOrNull
 import studio.sculk.testkit.FakeClock
 import studio.sculk.testkit.FakeExecutor
+import studio.sculk.testkit.FakeRuntime
+import studio.sculk.testkit.assertClean
 import studio.sculk.text.Text
 import kotlin.time.Duration.Companion.seconds
 
+@OptIn(SculkExperimental::class)
 class AsyncPlaceholderTest {
     private val clock = FakeClock()
     private val executor = FakeExecutor()
@@ -39,6 +46,22 @@ class AsyncPlaceholderTest {
         executor.tick()
         assertEquals(1, loads)
         assertEquals("100", text.render("<shop_balance>", placeholders.resolver(steve)).plain())
+    }
+
+    @Test
+    fun `a list of arguments changed after the read does not move the value to the changed ones`() {
+        val stat = PlaceholderArgument.text("stat")
+        val top = placeholders.globalAsync("stats:top", Refresh.UntilInvalidated, initial = "loading", arguments = listOf(stat)) {
+            "best at ${this[stat]}"
+        }
+        val reused = mutableListOf("kills")
+        top.value(reused)
+        reused[0] = "deaths"
+        executor.tick()
+        assertEquals("best at kills", top.value(listOf("kills")).getOrNull())
+        assertEquals("loading", top.value(listOf("deaths")).getOrNull(), "nothing has loaded for deaths yet")
+        executor.tick()
+        assertEquals("best at deaths", top.value(listOf("deaths")).getOrNull())
     }
 
     @Test
@@ -199,5 +222,45 @@ class AsyncPlaceholderTest {
         assertEquals(-1, balance.value(steve).getOrNull())
         assertEquals(0, executor.pendingCount)
         assertTrue(failures.isEmpty())
+    }
+
+    @Test
+    fun `a load still queued when its placeholder closes never starts, and leaves the next one under that key alone`() {
+        val closed = balance()
+        closed.value(steve)
+        closed.close()
+        val next = placeholders.audienceAsync("shop:balance", Refresh.UntilInvalidated, initial = 0) { 7 }
+        next.value(steve)
+        executor.tick()
+        assertEquals(0, loads)
+        assertEquals(7, next.value(steve).getOrNull())
+        assertEquals(0, executor.pendingCount)
+    }
+
+    @Test
+    fun `a load still running when its placeholder closes is cancelled and reports no outage`() {
+        val answer = CompletableDeferred<Int>()
+        var ended: Throwable? = null
+        val closed = placeholders.audienceAsync("shop:balance", Refresh.UntilInvalidated, initial = 0) {
+            try {
+                answer.await()
+            } catch (failure: Throwable) {
+                ended = failure
+                error("the pool is closed")
+            }
+        }
+        closed.value(steve)
+        executor.tick()
+        closed.close()
+        executor.tick()
+        assertInstanceOf(CancellationException::class.java, ended)
+        assertTrue(failures.isEmpty(), "$failures")
+    }
+
+    @Test
+    fun `a load still queued when the plugin closes is no leak`() {
+        val runtime = FakeRuntime().also { it.start() }
+        PlaceholderRegistry(runtime.scope, clock).globalAsync("server:motd", Refresh.UntilInvalidated) { "hello" }.value()
+        runtime.assertClean()
     }
 }

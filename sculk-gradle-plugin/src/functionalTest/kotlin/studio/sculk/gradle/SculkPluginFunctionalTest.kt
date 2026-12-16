@@ -167,6 +167,8 @@ class SculkPluginFunctionalTest {
         assertFalse(entries.any { it.startsWith("kotlin/") }, "Kotlin is loaded, not shaded")
         assertFalse(entries.any { it.startsWith("net/luckperms/") })
         assertTrue(projectDir.resolve("build/reports/sculk/doctor.json").readText().contains("\"errors\": 0"))
+        assertFalse(entries.any { "/testing/" in it }, entries.filter { "/testing/" in it }.toString())
+        assertOneSculkLicence()
     }
 
     @ParameterizedTest
@@ -286,6 +288,79 @@ class SculkPluginFunctionalTest {
         assertFalse(entries.any { it.startsWith("com/velocitypowered/") })
         val dead = listOf("DebugProbesKt.bin", "META-INF/proguard/", "META-INF/com.android.tools/")
         assertFalse(entries.any { entry -> dead.any(entry::startsWith) }, entries.toString())
+        assertFalse(entries.any { "/testing/" in it }, entries.filter { "/testing/" in it }.toString())
+        assertOneSculkLicence()
+    }
+
+    /** The finished jar carries Sculk's licence once, word for word, however many modules brought it. */
+    private fun assertOneSculkLicence() {
+        ZipFile(projectDir.resolve("build/libs/fixture-1.0.jar")).use { zip ->
+            val texts = zip.entries().asSequence().filter { "sculk-studio" in it.name }
+                .map { zip.getInputStream(it).readBytes().decodeToString().trim() }.toList()
+            assertEquals(listOf(File(System.getProperty("sculk.licence")).readText().trim()), texts)
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("gradleVersions")
+    fun `a plugin that runs one of Sculk's fakes keeps them`(gradleVersion: String) {
+        fixture(
+            header("VELOCITY") + """
+            tasks.withType<JavaCompile>().configureEach { options.release = 25 }
+
+            dependencies {
+                compileOnly("com.velocitypowered:velocity-api:$velocityApi")
+            }
+
+            sculk {
+                mainClass = "com.example.hub.Hub"
+                modules("velocity")
+            }
+            """,
+            "com/example/hub/Hub.java" to """
+                package com.example.hub;
+
+                public final class Hub {
+                    public String name() {
+                        return studio.sculk.testing.Faults.class.getName();
+                    }
+                }
+            """,
+        )
+        buildTwice(gradleVersion)
+        assertTrue("com/example/hub/libs/sculk/testing/Faults.class" in jarEntries())
+    }
+
+    @ParameterizedTest
+    @MethodSource("gradleVersions")
+    fun `every shaded library's licence is in the jar once, also where two share a path`(gradleVersion: String) {
+        val libraries = mapOf("one" to "Licence of one", "two" to "Licence of two", "three" to "Licence of one")
+        libraries.forEach { (name, licence) ->
+            ZipOutputStream(projectDir.resolve("$name.jar").outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("META-INF/LICENSE"))
+                zip.write("$licence\n".toByteArray())
+            }
+        }
+        fixture(
+            header("VELOCITY") + """
+            tasks.withType<JavaCompile>().configureEach { options.release = 25 }
+
+            dependencies {
+                compileOnly("com.velocitypowered:velocity-api:$velocityApi")
+                implementation(files("one.jar", "two.jar", "three.jar"))
+            }
+
+            sculk {
+                mainClass = "com.example.hub.Hub"
+                modules("velocity")
+            }
+            """,
+            "com/example/hub/Hub.java" to "package com.example.hub;\n\npublic final class Hub { }",
+        )
+        runner(gradleVersion, "build").build()
+        val merged = jarText("META-INF/LICENSE")
+        listOf("Licence of one", "Licence of two").forEach { assertEquals(2, merged.split(it).size, merged) }
+        assertOneSculkLicence()
     }
 
     @ParameterizedTest
@@ -341,10 +416,8 @@ class SculkPluginFunctionalTest {
         // sculk-core loads integration adapters by name, so all of it ships.
         val integration = "com/example/hub/libs/sculk/integration/"
         assertEquals(wholeEntries.filter { it.startsWith(integration) }, entries.filter { it.startsWith(integration) })
-        // The LuckPerms adapter is named only in a string sculk-core loads; the module's unreached fake still goes.
+        // The LuckPerms adapter is named only in a string sculk-core loads.
         assertTrue("com/example/hub/libs/sculk/luckperms/LuckPermsAdapter.class" in entries, entries.toString())
-        assertTrue(wholeEntries.any { it.startsWith("com/example/hub/libs/sculk/luckperms/testing/") })
-        assertFalse(entries.any { it.startsWith("com/example/hub/libs/sculk/luckperms/testing/") })
         assertTrue(runner(gradleVersion, "build", "-Pminimize").build().output.contains("Reusing configuration cache"))
     }
 
@@ -614,6 +687,8 @@ class SculkPluginFunctionalTest {
         }
         assertTrue(metrics.contains("com/example/hud/libs/bstats/bukkit/Metrics"), "the generated class calls the relocated client")
         assertFalse(jarText("plugin.yml").contains("bstats"), "bStats is shaded, never loaded")
+        val notice = jarText("META-INF/LICENSE-bstats.txt")
+        assertTrue(notice.contains("Bastian Oppermann") && notice.contains("Permission is hereby granted"), notice)
     }
 
     @ParameterizedTest

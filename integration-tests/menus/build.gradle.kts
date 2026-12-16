@@ -26,6 +26,7 @@ registerServerSuite(
         "player-items-never-enter",
         "title-change-reopens",
         "closing-runs-on-close",
+        "own-values-win-over-the-menus-placeholders",
         "exploit-clicks-never-take-a-menu-item",
         "burst-clicks-run-a-button-once-per-click",
         "a-purchase-is-checked-as-the-offer-actually-bought",

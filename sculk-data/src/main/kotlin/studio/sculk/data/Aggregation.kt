@@ -7,13 +7,14 @@ import java.sql.ResultSet
 
 internal enum class AggregateFunction {
     COUNT,
+    COUNT_DISTINCT,
     MIN,
     MAX,
     SUM,
 }
 
 /**
- * A value [Repository.aggregate] computes over each group of rows: [Aggregate.count], [Field.max],
+ * A value [Repository.aggregate] computes over each group of rows: [Aggregate.count], [Field.countDistinct], [Field.max],
  * [Field.min] or [sum]. An [AggregateRow] is read with the very aggregate its [Aggregation] was built
  * with; two calls of [Field.max] are two aggregates.
  */
@@ -24,7 +25,8 @@ public class Aggregate<V> internal constructor(
     internal val result: ColumnType = field?.type ?: ColumnType.BIGINT,
 ) {
     init {
-        require(function == AggregateFunction.COUNT || field?.type != ColumnType.BOOLEAN) {
+        require(function == AggregateFunction.COUNT || field != null) { "Only a row count takes no field." }
+        require(field?.type != ColumnType.BOOLEAN || function == AggregateFunction.COUNT || function == AggregateFunction.COUNT_DISTINCT) {
             "${field?.property} is a boolean, which PostgreSQL neither orders nor sums; count the rows where it is true instead."
         }
     }
@@ -39,7 +41,7 @@ public class Aggregate<V> internal constructor(
     @Suppress("UNCHECKED_CAST")
     internal fun decode(stored: Any?): V = when (function) {
         AggregateFunction.MIN, AggregateFunction.MAX -> checkNotNull(field).decode(stored) as V
-        AggregateFunction.COUNT, AggregateFunction.SUM -> stored as V
+        AggregateFunction.COUNT, AggregateFunction.COUNT_DISTINCT, AggregateFunction.SUM -> stored as V
     }
 
     override fun toString(): String = "${function.name.lowercase()}(${field?.property ?: "*"})"

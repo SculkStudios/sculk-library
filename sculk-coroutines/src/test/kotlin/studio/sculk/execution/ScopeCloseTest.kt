@@ -2,10 +2,13 @@
 
 package studio.sculk.execution
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
@@ -17,6 +20,8 @@ import studio.sculk.SculkFailureException
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.testkit.FakeExecutor
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -195,4 +200,52 @@ class ScopeCloseTest {
         assertThrows<IllegalStateException> { scope.onClose { } }
         assertThrows<IllegalStateException> { session.onClose { } }
     }
+
+    @Test
+    fun `a save cut off by its own time limit is reported, and the others still run`() {
+        scope.onClose { events += "saved" }
+        scope.onClose { withTimeout(50.milliseconds) { awaitCancellation() } }
+        scope.close()
+        assertEquals(listOf("saved"), events)
+        val failed = assertInstanceOf(SculkFailure.OperationFailed::class.java, failuresOf().single())
+        assertEquals("run a close action of scope 'plugin'", failed.operation)
+    }
+
+    @Test
+    fun `everything below a scope that is closing is closed to new work while its saves still run`() {
+        val round = scope.child("round")
+        val session = round.child("session")
+        val saved = CompletableDeferred<Unit>()
+        round.onClose { saved.await() }
+        round.close()
+        executor.tick(3)
+        assertTrue(session.isClosed)
+        assertFalse(scope.isClosed)
+        assertThrows<IllegalStateException> { session.child("menu") }
+        assertThrows<IllegalStateException> { session.launch { } }
+        assertThrows<IllegalStateException> { session.async { } }
+        assertThrows<IllegalStateException> { session.onClose { } }
+        saved.complete(Unit)
+        executor.tick(3)
+        assertTrue(session.resources.isClosed)
+    }
+
+    @Test
+    fun `an undispatched start in a scope that closes just before it runs none of the coroutine`() {
+        val session = scope.child("session")
+        var ran = false
+        // Closes the scope as the new coroutine's context is put together, after launch found the scope open.
+        val closing = object : AbstractCoroutineContextElement(ClosingScope) {
+            override fun <R> fold(initial: R, operation: (R, CoroutineContext.Element) -> R): R {
+                session.close()
+                return super.fold(initial, operation)
+            }
+        }
+        val job = session.launch(closing, CoroutineStart.UNDISPATCHED) { ran = true }
+        assertTrue(job.isCancelled)
+        assertFalse(ran)
+        assertTrue(failures.isEmpty(), "$failures")
+    }
+
+    private object ClosingScope : CoroutineContext.Key<CoroutineContext.Element>
 }

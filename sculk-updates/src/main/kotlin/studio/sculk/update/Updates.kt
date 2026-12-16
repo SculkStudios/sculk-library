@@ -61,13 +61,13 @@ public class UpdateNotices internal constructor(
     private val settings: () -> UpdateSettings,
     private val permission: String,
     private val text: Text,
-    private val template: String,
+    private val template: () -> String,
     internal val job: Job?,
 ) : SculkHandle {
     /** Whether checks run: the plugin opted in, the owner left them on and the server allows them. */
     public val enabled: Boolean get() = checker != null && settings().enabled
 
-    // Who heard about which version, so a rejoin does not repeat it; only permitted players are kept.
+    // Reserve before calling plugin code so concurrent joins cannot send the same greeting twice.
     private val greeted = ConcurrentHashMap<UUID, String>()
 
     /** The last answer, or null before the first check or when checks are off. */
@@ -81,22 +81,27 @@ public class UpdateNotices internal constructor(
      * on, once per player and version: an audience with a UUID ([Identity.UUID]) that already heard of this version
      * hears nothing, one without a UUID, such as the console, hears it every time. Call it from the platform's join
      * event, or use `greetOnJoin` from `sculk-updates-paper`; it reads only the cached answer and never waits for the
-     * network.
+     * network. If building or sending the greeting throws, the exception propagates and the next join can retry.
      */
     public fun greet(audience: Audience, subject: PermissionSubject) {
         val available = status as? UpdateStatus.Available ?: return
         if (!settings().notifyOnJoin || !subject.hasPermission(permission)) return
         val player = audience.get(Identity.UUID).orElse(null)
         if (player != null && greeted.put(player, available.latest) == available.latest) return
-        audience.sendMessage(
-            text.render(
-                template,
-                "plugin" to plugin,
-                "current" to available.current,
-                "latest" to available.latest,
-                "url" to available.page,
-            ),
-        )
+        try {
+            audience.sendMessage(
+                text.render(
+                    template(),
+                    "plugin" to plugin,
+                    "current" to available.current,
+                    "latest" to available.latest,
+                    "url" to available.page,
+                ),
+            )
+        } catch (failure: Throwable) {
+            if (player != null) greeted.remove(player, available.latest)
+            throw failure
+        }
     }
 
     /** Stops checking; checks also stop when the scope they were opened in closes. */
@@ -133,6 +138,19 @@ public object Updates {
         text: Text = Text.DEFAULT,
         template: String = DEFAULT_TEMPLATE,
         firstCheckAfter: Duration = 5.seconds,
+    ): UpdateNotices = open(scope, settings, checker, log, plugin, permission, text, { template }, firstCheckAfter)
+
+    /** As [open] with fixed settings, reading [template] on the joining player's thread for each new greeting. */
+    public fun open(
+        scope: SculkScope,
+        settings: UpdateSettings,
+        checker: UpdateChecker,
+        log: SculkLog,
+        plugin: String = scope.name,
+        permission: String = "${plugin.lowercase()}.updates",
+        text: Text = Text.DEFAULT,
+        template: () -> String,
+        firstCheckAfter: Duration = 5.seconds,
     ): UpdateNotices {
         check(!scope.isClosed) { "Scope '${scope.name}' is closed; checks opened in it would never stop." }
         if (!settings.enabled) return UpdateNotices(plugin, null, { settings }, permission, text, template, null)
@@ -155,6 +173,22 @@ public object Updates {
         permission: String = "${plugin.lowercase()}.updates",
         text: Text = Text.DEFAULT,
         template: String = DEFAULT_TEMPLATE,
+        firstCheckAfter: Duration = 5.seconds,
+    ): UpdateNotices = open(scope, settings, checker, log, plugin, permission, text, { template }, firstCheckAfter)
+
+    /**
+     * Reads both [settings] and the trusted [template] after a reload. The template runs on the joining player's
+     * thread only for a greeting the player will receive. It must be quick and thread-safe. Values stay unparsed.
+     */
+    public fun open(
+        scope: SculkScope,
+        settings: () -> UpdateSettings,
+        checker: UpdateChecker,
+        log: SculkLog,
+        plugin: String = scope.name,
+        permission: String = "${plugin.lowercase()}.updates",
+        text: Text = Text.DEFAULT,
+        template: () -> String,
         firstCheckAfter: Duration = 5.seconds,
     ): UpdateNotices {
         check(!scope.isClosed) { "Scope '${scope.name}' is closed; checks opened in it would never stop." }

@@ -63,7 +63,8 @@ public interface PlaceholderApiBridge {
      * papi.export(registry, "daisyvotes", unknown = { "" }, noAudience = { "0" })
      * ```
      *
-     * The expansion lasts until the handle or the runtime's scope closes. Exporting a namespace
+     * Throws [IllegalArgumentException] unless [namespace] consists of one or more lower-case ASCII
+     * letters, digits or hyphens. The expansion lasts until the handle or the runtime's scope closes. Exporting a namespace
      * another expansion already holds fails with [SculkFailure.InvalidInput].
      */
     public fun export(
@@ -74,6 +75,31 @@ public interface PlaceholderApiBridge {
         unknown: (params: String) -> String? = { null },
         noAudience: (key: PlaceholderKey) -> String? = { null },
     ): SculkResult<SculkHandle>
+
+    /**
+     * As [export], optionally matching registered names and the literal parts of aliases without case.
+     * [ignoreCase] does not relax the lower-case requirement for [namespace].
+     * Arguments, alias captures and the original parameters passed to [unknown] keep their case.
+     *
+     * [unescaped] names the placeholders, as registered without the namespace, whose values are handed over with
+     * nothing escaped whatever [escaping] says: one whose value is MiniMessage on purpose, such as a title for
+     * chat plugins that parse it. No player may write any part of such a value. What [unknown] and [noAudience]
+     * return is escaped all the same.
+     */
+    public fun export(
+        registry: PlaceholderRegistry,
+        namespace: String,
+        ignoreCase: Boolean,
+        escaping: ExportEscaping = ExportEscaping.MINIMESSAGE,
+        aliases: List<PlaceholderAlias> = emptyList(),
+        unescaped: Set<String> = emptySet(),
+        unknown: (params: String) -> String? = { null },
+        noAudience: (key: PlaceholderKey) -> String? = { null },
+    ): SculkResult<SculkHandle> = when {
+        ignoreCase -> SculkFailure.UnsupportedCapability("Case-insensitive export", "this bridge supports exact names only")
+        unescaped.isNotEmpty() -> SculkFailure.UnsupportedCapability("Unescaped placeholders", "this bridge escapes all values or none")
+        else -> export(registry, namespace, escaping, aliases, unknown, noAudience)
+    }
 
     // Keeps the 6.2 signature, and its defaults, for plugins compiled against it.
     @Deprecated("Kept for binary compatibility.", level = DeprecationLevel.HIDDEN)

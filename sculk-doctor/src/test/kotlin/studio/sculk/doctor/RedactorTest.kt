@@ -88,6 +88,51 @@ class RedactorTest {
     }
 
     @Test
+    fun `a quoted secret is masked to its closing quote however its lines are indented`() {
+        val double = "password: \"first \\\" line\nsecond: line\n\nthird\" # note\nhost: db"
+        assertEquals("password: <redacted>\nhost: db", Redactor.default.yaml(double))
+        val single = "a:\n  token: 'it''s\nsecond'\n  host: db\nhooks: [{token: 'x\ny'}]\nnext: ok"
+        assertEquals("a:\n  token: <redacted>\n  host: db\nhooks: <redacted>\nnext: ok", Redactor.default.yaml(single))
+        val below = "password:\n  \"first\nsecond\"\nhost: db"
+        assertEquals("password: <redacted>\nhost: db", Redactor.default.yaml(below))
+    }
+
+    @Test
+    fun `quotes inside a block scalar, a comment or a word do not hide the settings after a secret`() {
+        for (secret in listOf("password: |\n  \"open", "password: don't", "password: x # \"open", "password:\n\"host\": a")) {
+            val masked = Redactor.default.yaml("$secret\nport: 5432")
+            assertTrue(masked.endsWith("\nport: 5432"), masked)
+        }
+        assertEquals("password: <redacted>\n\"host\": a", Redactor.default.yaml("password:\n\"host\": a"))
+    }
+
+    @Test
+    fun `a private key is masked whole in any text, whatever its key is named and even when it is cut off`() {
+        val body = List(26) { "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7${'a' + it}+/=" }
+        for (kind in listOf("", "RSA ", "ENCRYPTED ")) {
+            val begin = "-----BEGIN ${kind}PRIVATE KEY-----"
+            val pem = "$begin\n${body.joinToString("\n")}\n-----END ${kind}PRIVATE KEY-----"
+            assertEquals("read <redacted> from disk", Redactor.default.text("read $pem from disk"))
+            assertEquals("secret=<redacted> x", Redactor.default.text("secret=${pem.replace("\n", "\\n")} x"))
+            assertEquals("signing: <redacted>\nhost: db", Redactor.default.yaml("signing: $pem\nhost: db"))
+            assertEquals("private-key: <redacted>\nhost: db", Redactor.default.yaml("private-key: $pem\nhost: db"))
+            for (quote in listOf("'", "\"")) {
+                for (lineBreak in listOf("\n", "\r\n", "\n\n")) {
+                    val yaml = "private-key: $quote$pem$quote\nhost: db".replace("\n", lineBreak)
+                    val masked = Redactor.default.yaml(yaml).lines().filter { it.isNotBlank() }
+                    assertEquals(listOf("private-key: <redacted>", "host: db"), masked)
+                }
+            }
+            val cut = Redactor.default.text("$begin\n${body.joinToString("\n")}\nthe next log line")
+            assertEquals("<redacted>\nthe next log line", cut)
+        }
+        val certificate = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----"
+        assertEquals(certificate, Redactor.default.text(certificate))
+        val blank = "\n".repeat(50_000)
+        assertEquals("<redacted>${blank}end", Redactor.default.text("-----BEGIN PRIVATE KEY-----${blank}end"))
+    }
+
+    @Test
     fun `long unrelated lines and deeply nested lists do not exhaust the stack`() {
         val text = "https://" + "sub.".repeat(20000) + "example.com"
         assertEquals(text, Redactor.default.text(text))
@@ -135,6 +180,52 @@ class RedactorTest {
         assertEquals("token=<redacted> and webhook <redacted>\nsecret-word: banana", Redactor.default.text(text))
         assertEquals("secret-word: <redacted>", Redactor.default.file("notes.yml", "secret-word: banana"))
         assertEquals("secret-word: banana", Redactor.default.file("notes.txt", "secret-word: banana"))
+    }
+
+    @Test
+    fun `credentials in logs, JSON and TOML are masked however the name and the value are written`() {
+        val masked = listOf(
+            "{\"token\": \"SEC1\", \"port\": 1}",
+            "{\"token\": [\"SEC1\", \"SEC2\"], \"port\": 1}",
+            "{\"tokens\": {\"a\": \"SEC1\"}, \"port\": 1}",
+            "{\"webhookUrl\":\"https://hooks.example.com/SEC1\",\"port\": 1}",
+            "DB_PASSWORD=SEC1 port", "DB_PASS=SEC1 port", "PGPASSWORD=SEC1 port", "-Dpassword=SEC1 port", "accessToken=SEC1 port",
+            "authtoken=SEC1 port", "passphrase=SEC1 port", "license_key=SEC1 port", "password=[a]SEC1 port", "password={a}SEC1 port",
+            "Authorization: Basic SEC1 port", "Authorization: Bot SEC1 port", "Authorization: Bearer SEC1 port",
+            "password = \"\"\"SEC1\nSEC2\"\"\" port",
+        )
+        masked.forEach { text ->
+            val out = Redactor.default.text(text)
+            assertTrue("SEC" !in out && "port" in out && "<redacted>" in out, "$text -> $out")
+        }
+        assertEquals("password=<redacted>", Redactor.default.text("password=\"SEC1 SEC2"))
+        val login = "Access denied for user 'votes'@'10.0.0.5' (using password: YES)"
+        listOf(login, "Unexpected token: END_OBJECT at line 3", "compass: north", "battle-pass: 5", "{token} is missing").forEach { text ->
+            assertEquals(text, Redactor.default.text(text))
+        }
+    }
+
+    @Test
+    fun `a secret in a properties or env file is masked over all its lines`() {
+        val pem = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqSEC1\n-----END PRIVATE KEY-----"
+        val files = mapOf(
+            "SIGNING=\"$pem\"\nPORT=1" to "SIGNING=\"<redacted>\"\nPORT=1",
+            "PRIVATE_KEY=$pem\nPORT=1" to "PRIVATE_KEY=<redacted>\nPORT=1",
+            "CREDENTIALS=\"SEC1\nSEC2\" # SEC3\nPORT=1" to "CREDENTIALS=<redacted>\nPORT=1",
+            "credentials=SEC1\\\n  SEC2\nport=1" to "credentials=<redacted>\nport=1",
+            "#credentials=SEC1 SEC2\nport=1" to "#credentials=<redacted>\nport=1",
+            // The quote that is never closed must not cover the secret below it.
+            "MOTD=\"it's\nCREDENTIALS=SEC1\nPORT=1" to "MOTD=\"it's\nCREDENTIALS=<redacted>\nPORT=1",
+            "credentials=\nport=1" to "credentials=\nport=1",
+        )
+        for ((text, masked) in files) {
+            for (name in listOf(".env", ".env.production", "server.properties", "SERVER.PROPERTIES.bak")) {
+                assertEquals(masked, Redactor.default.file(name, text), name)
+            }
+        }
+        for (name in listOf("config.yaml", "Config.YML", "config.yml~", "config.yml_old", "config.yml-backup")) {
+            assertEquals("credentials: <redacted>\nport: 1", Redactor.default.file(name, "credentials:\n  a: SEC1\nport: 1"), name)
+        }
     }
 
     @Test

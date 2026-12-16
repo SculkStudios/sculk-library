@@ -3,6 +3,7 @@
 package studio.sculk.placeholder
 
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import net.kyori.adventure.audience.Audience
 import net.kyori.adventure.identity.Identity
 import studio.sculk.annotation.SculkExperimental
@@ -25,13 +26,16 @@ internal sealed interface ValueSource<C : PlaceholderContext, T : Any> {
 internal data class Slot(val subject: Any?, val target: Any?, val arguments: List<String>)
 
 /**
- * One slot being computed, by [readers] renders at once; an async placeholder has one at a time. [invalidatedAt] is the
- * last targeted invalidation since it began, kept here because a first read has no entry yet and a small cache may have
- * evicted the one there was.
+ * One slot being computed since [started], by [readers] renders at once; an async placeholder has one at a time.
+ * [invalidatedAt] is the last targeted invalidation since it began, kept here because a first read has no entry yet and a
+ * small cache may have evicted the one there was. [readStale] is set when an async one was read after an invalidation,
+ * which left that reader with the old value and no newer load to wait for. [load] is an async one's coroutine.
  */
-private class InFlight {
+private class InFlight(val started: Long) {
     var readers = 0
     var invalidatedAt = 0L
+    var readStale = false
+    var load: Job? = null
 }
 
 /** An audience's cache identity: its UUID pointer, or the audience itself when it has none, as the console does. */
@@ -59,10 +63,8 @@ internal class ValueStore<C : PlaceholderContext, T : Any>(
         val sequence: Long,
         val startedAt: Long,
         val lifetime: Long,
-        val invalidatedAt: Long,
-    ) {
-        fun invalidated(at: Long): Entry<T> = Entry(value, hasValue, sequence, startedAt, lifetime, at)
-    }
+        var invalidatedAt: Long,
+    )
 
     private val lock = Any()
     private val entries = object : LinkedHashMap<Slot, Entry<T>>(INITIAL_CAPACITY, LOAD_FACTOR, true) {
@@ -89,8 +91,9 @@ internal class ValueStore<C : PlaceholderContext, T : Any>(
     private fun readSync(slot: Slot, context: C, source: ValueSource.Sync<C, T>): T? {
         val started = synchronized(lock) {
             entries[slot]?.takeIf(::isFresh)?.let { return it.value }
-            inFlight.getOrPut(slot, ::InFlight).readers++
-            ++sequence
+            val started = ++sequence
+            inFlight.getOrPut(slot) { InFlight(started) }.readers++
+            started
         }
         val startedAt = clock.monotonicNanos()
         val value = try {
@@ -104,22 +107,23 @@ internal class ValueStore<C : PlaceholderContext, T : Any>(
     }
 
     private fun readAsync(slot: Slot, context: C, source: ValueSource.Async<C, T>): T? {
-        val started: Long
         val shown: T?
         val flight: InFlight
         synchronized(lock) {
             val entry = entries[slot]
             shown = if (entry?.hasValue == true) entry.value else source.initial
-            if (closed || slot in inFlight || (entry != null && isFresh(entry))) return shown
-            flight = InFlight().apply { readers = 1 }
+            val running = inFlight[slot]
+            if (running != null && maxOf(running.invalidatedAt, everyoneInvalidatedAt) > running.started) running.readStale = true
+            if (closed || running != null || (entry != null && isFresh(entry))) return shown
+            flight = InFlight(++sequence).apply { readers = 1 }
             inFlight[slot] = flight
-            started = ++sequence
         }
-        load(slot, context, source, flight, started)
+        load(slot, context, source, flight)
         return shown
     }
 
-    private fun load(slot: Slot, context: C, source: ValueSource.Async<C, T>, flight: InFlight, started: Long) {
+    private fun load(slot: Slot, context: C, source: ValueSource.Async<C, T>, flight: InFlight) {
+        val started = flight.started
         val startedAt = clock.monotonicNanos()
         val execution = scope.execution
         val load = try {
@@ -130,8 +134,7 @@ internal class ValueStore<C : PlaceholderContext, T : Any>(
                     fail(slot, started, startedAt)
                     throw cancelled
                 } catch (failure: Exception) {
-                    fail(slot, started, startedAt)
-                    outage.failed("loading it threw $failure", failure)
+                    if (fail(slot, started, startedAt)) outage.failed("loading it threw $failure", failure)
                     return@launch
                 } catch (fatal: Throwable) {
                     fail(slot, started, startedAt)
@@ -148,6 +151,11 @@ internal class ValueStore<C : PlaceholderContext, T : Any>(
         }
         // A load cancelled before it began never reaches store or fail.
         load.invokeOnCompletion { synchronized(lock) { inFlight.remove(slot, flight) } }
+        val closedMeanwhile = synchronized(lock) {
+            flight.load = load
+            closed
+        }
+        if (closedMeanwhile) return load.cancel()
         // Started by the executor rather than here: any thread that is not a tick thread counts as owning Async, so a
         // render on another plugin's pool would run the resolver itself, waiting for it and outside the executor's limit.
         val begin = object : SculkExecutor.Work {
@@ -158,28 +166,33 @@ internal class ValueStore<C : PlaceholderContext, T : Any>(
             override fun retired() = load.cancel()
         }
         try {
-            execution.executor.schedule(ExecutionContext.Async, 0, begin)
+            val starter = execution.executor.schedule(ExecutionContext.Async, 0, begin)
+            load.invokeOnCompletion { starter.close() }
         } catch (refused: IllegalStateException) {
             load.cancel(CancellationException("The executor refused to load ${context.key}.", refused))
         }
     }
 
-    // Call holding [lock]. Ends one computation of [slot] and returns when it was last invalidated while one ran.
-    private fun finish(slot: Slot): Long {
-        val flight = inFlight[slot] ?: return 0
+    // Call holding [lock]. Ends one computation of [slot] and returns it, for what happened while it ran.
+    private fun finish(slot: Slot): InFlight? {
+        val flight = inFlight[slot] ?: return null
         if (--flight.readers == 0) inFlight -= slot
-        return flight.invalidatedAt
+        return flight
     }
 
     private fun store(slot: Slot, value: T?, started: Long, startedAt: Long) {
         val signal = synchronized(lock) {
-            val invalidatedAt = finish(slot)
+            val flight = finish(slot)
             if (closed) return
             val previous = entries[slot]
             // Two renders on different regions may compute one value at once; the later computation wins.
             if (previous != null && previous.sequence > started) return
-            entries[slot] = Entry(value, true, started, startedAt, lifetime, maxOf(invalidatedAt, previous?.invalidatedAt ?: 0))
+            entries[slot] =
+                Entry(value, true, started, startedAt, lifetime, maxOf(flight?.invalidatedAt ?: 0, previous?.invalidatedAt ?: 0))
             when {
+                // Whoever read the old value after the invalidation has to come back, or nothing would load the new one.
+                flight?.readStale == true -> true
+
                 previous == null || !previous.hasValue -> source is ValueSource.Async
 
                 previous.value == value -> false
@@ -193,12 +206,12 @@ internal class ValueStore<C : PlaceholderContext, T : Any>(
 
     /**
      * Keeps the last value, and holds the next attempt back for [FAILURE_RETRY] unless invalidated sooner. The
-     * [outage] logs the first failure and the recovery, not each retry through a long database outage.
+     * [outage] logs the first failure and the recovery, not each retry through a long database outage. False once closed.
      */
-    private fun fail(slot: Slot, started: Long, startedAt: Long) {
-        synchronized(lock) {
-            val invalidatedAt = finish(slot)
-            if (closed) return
+    private fun fail(slot: Slot, started: Long, startedAt: Long): Boolean {
+        val signal = synchronized(lock) {
+            val flight = finish(slot)
+            if (closed) return false
             val previous = entries[slot]
             entries[slot] = Entry(
                 previous?.value,
@@ -206,9 +219,12 @@ internal class ValueStore<C : PlaceholderContext, T : Any>(
                 started,
                 startedAt,
                 FAILURE_RETRY.inWholeNanoseconds,
-                maxOf(invalidatedAt, previous?.invalidatedAt ?: 0),
+                maxOf(flight?.invalidatedAt ?: 0, previous?.invalidatedAt ?: 0),
             )
+            flight?.readStale == true
         }
+        if (signal) changed(slot)
+        return true
     }
 
     /** Marks every slot matching [matches] stale, or every slot when it is null. Stale values stay shown until replaced. */
@@ -219,17 +235,31 @@ internal class ValueStore<C : PlaceholderContext, T : Any>(
                 everyoneInvalidatedAt = at
                 return
             }
-            entries.replaceAll { slot, entry -> if (matches(slot)) entry.invalidated(at) else entry }
+            entries.forEach { (slot, entry) -> if (matches(slot)) entry.invalidatedAt = at }
             inFlight.forEach { (slot, flight) -> if (matches(slot)) flight.invalidatedAt = at }
         }
     }
 
-    fun close() {
+    /**
+     * Marks [slot] alone stale, by lookup: for a value with no arguments, of which a full cache holds thousands of
+     * others. The lookup counts as a use, so it leaves the cache later, as whoever shows it is about to read it again.
+     */
+    fun invalidate(slot: Slot) {
         synchronized(lock) {
+            val at = ++sequence
+            entries[slot]?.invalidatedAt = at
+            inFlight[slot]?.invalidatedAt = at
+        }
+    }
+
+    /** Forgets every value and cancels the loads still queued or running, so none asks a service its owner closes next. */
+    fun close() {
+        val loads = synchronized(lock) {
             closed = true
             entries.clear()
-            inFlight.clear()
+            inFlight.values.mapNotNull(InFlight::load).also { inFlight.clear() }
         }
+        loads.forEach(Job::cancel)
     }
 
     private fun isFresh(entry: Entry<T>): Boolean =

@@ -78,7 +78,7 @@ plugin that failed during startup does not register commands while it shuts down
 | --- | --- | --- |
 | On attach | `CONFIGURE`, `LOAD`, `START`, then capabilities are resolved | the same; no capabilities are resolved |
 | `READY` | on the first global tick, after every plugin has enabled | when the proxy binds its Minecraft listener |
-| On close | `STOPPING` actions, plugin scope closed, pending platform tasks retired, `STOPPED` | the same |
+| On close | `STOPPING` actions, with the open [menus](/guides/menus/#when-the-plugin-stops) ending among them, plugin scope closed, pending platform tasks retired, `STOPPED` | the same |
 
 When `attach` returns, the runtime is at `START`, so the phases you can still register for are
 `READY`, `STOPPING` and `STOPPED`.
@@ -95,10 +95,11 @@ nothing.
 
 ### When start() fails
 
-An exception from `start()` disables the plugin on Paper, Folia and Canvas, and on Velocity closes
-its runtime until the proxy restarts. How it is logged depends on what was thrown:
+Anything `start()` throws, an `Error` such as a missing class included, disables the plugin on
+Paper, Folia and Canvas, and on Velocity closes its runtime until the proxy restarts. How it is
+logged depends on what was thrown:
 
-- A bug, any exception other than `SculkFailureException`, is logged as `failed to start` with its
+- A bug, anything thrown other than `SculkFailureException`, is logged as `failed to start` with its
   full stack trace.
 - A deliberate refusal is logged as one line: `did not start:` and the failure's sentence and hint.
   `refuseStart(reason, hint)` (package `studio.sculk.runtime`) throws a `StartRefused`, and
@@ -291,17 +292,24 @@ the store is flushed, and only then does the database the store writes through c
 - Actions run in `Async`, never on a game thread: while a plugin disables, game threads take no
   more work, so an action must not need `withGlobal`, `withRegion` or `withEntity`.
 - Each action has its own `timeout`: 5 seconds by default (`SculkScope.DEFAULT_CLOSE_TIMEOUT`),
-  30 at most (`MAX_CLOSE_TIMEOUT`). The wait for the scope's coroutines to unwind is bounded by
-  the largest timeout among its actions, and one close waits 30 seconds at most in all, so a
-  plugin's disable stays bounded. Keep timeouts short: a hosting panel kills a server that takes
-  too long to stop.
-- An action that throws or overruns, and coroutines still unwinding when the wait ends, are
-  reported to the scope's failure handler; the close goes on and the resources close.
+  30 at most (`MAX_CLOSE_TIMEOUT`), and one close waits 30 seconds at most for all of them. The wait
+  for the scope's coroutines to unwind is bounded by the largest timeout among its actions and never
+  shortens them: it gets what they leave of the 30 seconds, or 5 seconds when they leave less. Keep
+  timeouts short: a hosting panel kills a server that takes too long to stop.
+- An action that throws, runs into a `withTimeout` of its own or overruns, and coroutines still
+  unwinding when the wait ends, are reported to the scope's failure handler; the close goes on and
+  the resources close.
+- From the moment a scope begins to close, it and every scope below it are closed to new work:
+  `isClosed` is true, `launch` and `child` throw, and no event handler of theirs is called, so
+  nothing changes what the actions are saving.
 - Child scopes' actions run first, side by side, then the scope's own, newest first.
 - Closing the root scope blocks the disabling thread for that bounded wait. Closing a child scope,
   such as a player's session, returns at once: its coroutines are cancelled, `isClosed` is true,
   and its resources close in `Async` after its actions, so a quit never stalls a tick. The
   parent's close waits for it.
+- A coroutine of the plugin, or a close action of a scope below it, may close the runtime. The close
+  runs every action and waits for every other coroutine, then returns to its caller, whose scope is
+  closed by then.
 
 ## SculkHandle
 

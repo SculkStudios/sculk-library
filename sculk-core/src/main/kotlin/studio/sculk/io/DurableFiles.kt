@@ -1,7 +1,9 @@
 package studio.sculk.io
 
 import studio.sculk.annotation.SculkInternal
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
+import java.nio.channels.ClosedByInterruptException
 import java.nio.channels.FileChannel
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.FileSystemException
@@ -28,8 +30,11 @@ public object DurableFiles {
      * own beside it, `.<name>.<unique>.tmp`, before [move] puts them in its place, so a crash leaves one or
      * the other, and calls replacing one file at once each put their own contents there whole, the last one
      * staying. Only a file no rename can replace, such as a single-file bind mount, is rewritten in place,
-     * without the first guarantee; any other failure leaves it untouched. Where the file system has POSIX permissions the new file takes
-     * [permissions], by default the old file's; with none it takes the defaults of new files.
+     * without the first guarantee; any other failure leaves it untouched. An interrupt, which a cancelled
+     * `runInterruptible` sends, ends the call with [path] untouched, and no longer once it is being rewritten.
+     *
+     * Where the file system has POSIX permissions the new file takes [permissions], by default the old file's;
+     * with none it takes the defaults of new files.
      */
     public fun replace(
         path: Path,
@@ -52,7 +57,7 @@ public object DurableFiles {
             } catch (refused: FileSystemException) {
                 if (!cannotRename(refused)) throw refused
                 // Two calls writing one file in place would mix their bytes.
-                synchronized(inPlace) { writeDurably(path, bytes) }
+                synchronized(inPlace) { rewrite(path, bytes) }
             }
         } finally {
             Files.deleteIfExists(temporary)
@@ -78,6 +83,16 @@ public object DurableFiles {
     private fun cannotRename(error: FileSystemException): Boolean {
         if (error is AtomicMoveNotSupportedException) return true
         return error.javaClass == FileSystemException::class.java && error.reason?.contains("busy", ignoreCase = true) == true
+    }
+
+    // An interrupt closes a FileChannel half way through a write, so a file with no copy beside it is never written with one.
+    private fun rewrite(path: Path, bytes: ByteArray) {
+        if (Thread.currentThread().isInterrupted) throw ClosedByInterruptException()
+        RandomAccessFile(path.toFile(), "rw").use { file ->
+            file.write(bytes)
+            file.setLength(bytes.size.toLong())
+            file.fd.sync()
+        }
     }
 
     private fun writeDurably(path: Path, bytes: ByteArray) {

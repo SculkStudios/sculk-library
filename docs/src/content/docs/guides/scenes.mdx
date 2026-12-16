@@ -80,6 +80,32 @@ val hologram = scenes.spawn(board, Anchor.at(spawnLocation)).getOrThrow()
 Templates are MiniMessage rendered with the `Text` theme you pass to `Scenes` and your
 [placeholders](/guides/placeholders/); a value never becomes markup.
 
+## Values of one scene
+
+A placeholder says the same in every scene. For text that belongs to one hologram, such as the owner and level
+of one generator, give the node its own values:
+
+```kotlin
+import studio.sculk.scene.SceneSpec
+
+fun generatorBoard(owner: String, level: Int): SceneSpec = scene {
+    text("owner", "<primary><owner>'s generator") { value("owner", owner) }
+    lines("info", listOf("<muted>Level <value><level>", "<muted>Click to upgrade")) {
+        value("level", level)
+    }
+}
+
+val shown = scenes.spawn(generatorBoard("Alex", 1), anchor).getOrThrow()
+// after an upgrade: only the line that shows the level is sent
+shown.update(generatorBoard("Alex", 2))
+```
+
+- A value is inserted as plain text, so an owner named `<red>` is shown as those five characters. Given a
+  component, such as an item's name, it is inserted as built and keeps its own colours, as an item's `value` does.
+- A node's own value wins over a placeholder of the same name. Other tags, and a tag with arguments such as
+  `<owner:east>`, still read your placeholders, and `perViewer` text takes both.
+- In `lines` and `page` every line gets the value.
+
 ## Changing a scene
 
 A spec never changes. Build the next one and hand it over:
@@ -369,11 +395,16 @@ command or another Sculk coroutine. `create` answers `PlaceChange.EXISTS` when t
 `delete` answer `MISSING` when it is not; a name the plugin does not show, a player who left or a file that will
 not save is a failure, and nothing changes.
 
-`showAll()` shows what the file holds; call it again after reloading the file. A place whose world is not loaded,
-whose name the plugin does not show or whose spec is refused is skipped, and the optional `onProblem` hears why,
-with the remedy in the failure's `hint`. `refreshEvery(ticks)` asks each spec again and redraws the text, for a
-leaderboard that changes without a placeholder signalling it; a scene whose chunk is not loaded is skipped and
-costs nothing, and each change runs on its scene's own region on Folia.
+`showAll()` shows what the file holds; call it again after reloading the file. A place whose name the plugin does
+not show or whose spec is refused is skipped, and your plugin's log gets one warning for it with the remedy; pass
+`onProblem` to hear it yourself instead. A place whose world is not loaded is reported too and appears once that
+world loads. From then on the scenes follow their worlds: unloading a world takes its scenes down, and loading it
+again shows them again. A scene you spawn yourself does not: it belongs to the world it was spawned in, so spawn it
+again after a reload.
+
+`refreshEvery(ticks)` asks each spec again and redraws the text, for a leaderboard that changes without a
+placeholder signalling it; a scene whose chunk is not loaded is skipped and costs nothing, and each change runs
+on its scene's own region on Folia.
 
 A plugin with its own file keeps the list there instead, beside its other settings:
 
@@ -392,8 +423,9 @@ Every call on `Scenes` and `Scene` works from any thread and returns at once. Ea
 created and changed only on the thread that owns it: the main thread on Paper, the display's region
 on Folia and Canvas. Visibility changes run on the viewer's own thread.
 
-- A scene whose chunk is not loaded waits for it; showing a hologram never loads a chunk.
-  `isSpawned` says whether its displays are in the world right now.
+- A scene whose chunk is not loaded waits for it; showing a hologram never loads a chunk. An
+  interaction whose `offset` reaches into another chunk waits for that chunk, not the anchor's.
+  `isSpawned` says whether every node is in the world right now.
 - When the chunk unloads, the displays go with it, and they come back when it loads again. A
   display someone else removes, with `/kill` for example, is put back.
 - Displays are never saved with the world. Every scene ends when the scope given to `Scenes`
@@ -420,7 +452,8 @@ chunk would do with `scene.markSpawned(true)` or `markSpawned(false)`.
 
 - `FakeScenes(placeholders, perViewerForEveryone = true)` stands for a `Scenes` given a `ViewerTexts`,
   and `textOf(node, viewer)` renders per-viewer text for anyone.
-- `scene.click(SceneClick(...))` calls a node's click handler as a server would.
+- `scene.click(SceneClick(...))` calls a node's click handler as a server would, and returns false for a player
+  the scene is hidden from. It does not model the cooldown between clicks.
 - `scene.animations` lists every animation started, with its track.
 - `PacketSceneTexts(packets, scope)` runs over `FakePackets` without a server, so you can check what
   each viewer's client receives; report a player leaving with `left(viewer)`. Without a server it

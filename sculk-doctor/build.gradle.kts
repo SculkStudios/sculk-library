@@ -5,6 +5,8 @@ import studio.sculk.gradle.whenAllProjectsEvaluated
 plugins {
     id("sculk.library")
     id("sculk.publish")
+    // Only the tests declare serializable types.
+    kotlin("plugin.serialization")
 }
 
 description = "Sculk Studio Doctor at run time: checks of the live server and plugin, a /sculk doctor command, a JSON dump " +
@@ -20,9 +22,12 @@ kotlin {
 dependencies {
     api(project(":sculk-platform-api"))
     api(project(":sculk-commands"))
+    // The Redactor finds secrets where a YAML reader finds them.
+    implementation(libs.snakeyaml.engine)
     // The server or proxy provides Adventure; the report is rendered with it.
     compileOnly(libs.adventure.api)
     compileOnly(libs.adventure.minimessage)
+    testImplementation(project(":sculk-config"))
     testImplementation(project(":sculk-testkit"))
     testImplementation(libs.coroutines.test)
     testImplementation(libs.adventure.api)

@@ -274,6 +274,7 @@ public final class studio/sculk/command/CommandGate {
 }
 
 public final class studio/sculk/command/CommandGate$Companion {
+	public final fun component (Lkotlin/jvm/functions/Function1;)Lstudio/sculk/command/CommandGate;
 }
 
 public final class studio/sculk/command/CommandHelp {

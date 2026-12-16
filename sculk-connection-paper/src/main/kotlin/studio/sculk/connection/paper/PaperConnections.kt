@@ -164,7 +164,11 @@ public class PaperConnections internal constructor(
         }
         on<PlayerJoinEvent>(EventPriority.LOWEST) { event -> loginPipeline.joined(event.player.uniqueId) }
         on<PlayerJoinEvent>(EventPriority.MONITOR) { event -> if (stepPipeline.phase == StepPhase.JOIN) joinSteps(event.player) }
-        on<PlayerConnectionCloseEvent>(EventPriority.MONITOR) { event -> loginPipeline.closed(event.playerUniqueId, event.playerName) }
+        on<PlayerConnectionCloseEvent>(EventPriority.MONITOR) { event ->
+            // Also fired for a login the server refused; a player still listed then plays on over another connection.
+            val online = plugin.server.getPlayer(event.playerUniqueId) != null
+            loginPipeline.closed(event.playerUniqueId, event.playerName, online)
+        }
         on<PaperServerListPingEvent>(EventPriority.NORMAL, ::ping)
         on<PlayerLinksSendEvent>(EventPriority.NORMAL, ::linksSent)
         on<PlayerClientOptionsChangeEvent>(EventPriority.MONITOR) { event ->

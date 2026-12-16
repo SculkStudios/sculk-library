@@ -33,9 +33,17 @@ public interface ItemAdapter {
     /**
      * Hides [parts] and [components], or the whole tooltip when [tooltip] is set, after every other
      * component is written, and sets [splitLines] when it is not null; the caller has confirmed the
-     * server has that field.
+     * server has that field. What [stack] already hides stays hidden, except that [keepText] shows the
+     * name and the lore again unless [tooltip] or [components] hide them.
      */
-    public fun hide(stack: ItemStack, tooltip: Boolean, parts: Set<TooltipPart>, components: Set<DataComponentType>, splitLines: Boolean?)
+    public fun hide(
+        stack: ItemStack,
+        tooltip: Boolean,
+        parts: Set<TooltipPart>,
+        components: Set<DataComponentType>,
+        splitLines: Boolean?,
+        keepText: Boolean,
+    )
 }
 
 /** Writes the components of [NewerComponent], all newer than the 1.21.4 floor. */
@@ -221,8 +229,12 @@ internal object ItemCompiler {
         if (spec.unbreakable) adapter.unbreakable(stack)
         ComponentWriter.writeRaw(stack, spec)
         if (spec.name != null && spec.customName == null) keepName(stack, spec)
-        if (spec.hideTooltip || spec.hidden.isNotEmpty() || spec.hiddenComponents.isNotEmpty() || spec.splitLines != null) {
-            adapter.hide(stack, spec.hideTooltip, spec.hidden, ComponentWriter.componentTypes(spec.hiddenComponents), spec.splitLines)
+        val silenced = ComponentWriter.componentTypes(spec.hiddenComponents) +
+            if (spec.hideVanillaLines) ComponentWriter.vanillaLines(stack) else emptySet()
+        if (spec.hideTooltip || spec.hidden.isNotEmpty() || silenced.isNotEmpty() || spec.splitLines != null) {
+            // The adapter writes the display component anew, which would reset what a copied stack says about splitting.
+            val splitLines = spec.splitLines ?: spec.base?.let { NewerApi.splitLines(stack) }
+            adapter.hide(stack, spec.hideTooltip, spec.hidden, silenced, splitLines, keepText = spec.hideVanillaLines)
         }
         if (spec.id != null || spec.data.isNotEmpty()) {
             stack.editPersistentDataContainer { container ->
@@ -247,7 +259,7 @@ internal object ItemCompiler {
     }
 
     // Lore and custom names are italic unless told otherwise; a template that sets italic itself keeps it.
-    private fun plainStyle(line: Component): Component = line.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE)
+    internal fun plainStyle(line: Component): Component = line.decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE)
 
     // The client draws lore without a colour in dark purple, unreadable on its tooltip.
     internal fun loreStyle(line: Component): Component = plainStyle(line).colorIfAbsent(NamedTextColor.GRAY)

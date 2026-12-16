@@ -7,10 +7,15 @@ import com.velocitypowered.api.plugin.PluginContainer
 import com.velocitypowered.api.plugin.PluginDescription
 import com.velocitypowered.api.proxy.ProxyServer
 import com.velocitypowered.api.util.ProxyVersion
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.slf4j.Logger
@@ -57,7 +62,8 @@ class FailedStartTest {
     } as Logger
 
     /** Owns a store with a last write, then runs [begin]. */
-    private inner class Plugin(private val begin: suspend () -> Unit) : SculkVelocityPlugin(proxy, logger, Path.of("unused"), container) {
+    private open inner class Plugin(private val begin: suspend () -> Unit) :
+        SculkVelocityPlugin(proxy, logger, Path.of("unused"), container) {
         override suspend fun start() {
             sculk.scope.resources.onClose {
                 events += "store closed"
@@ -68,6 +74,7 @@ class FailedStartTest {
         }
 
         override fun stop() {
+            sculk.log.info("Goodbye.")
             events += "stopped"
         }
     }
@@ -92,6 +99,24 @@ class FailedStartTest {
             },
         )
         assertClosedOnce()
+    }
+
+    @Test
+    fun `a start that meets a missing class is a failed start`() {
+        initialize(Plugin { throw NoClassDefFoundError("optional/Api") })
+        assertClosedOnce()
+    }
+
+    @Test
+    fun `a stop that meets a missing class after a failed start is reported and the plugin still closes`() {
+        initialize(
+            object : Plugin({ error("no database") }) {
+                override fun stop() = throw NoClassDefFoundError("optional/Api")
+            },
+        )
+        assertTrue(closed.await(10, TimeUnit.SECONDS), "the runtime never closed: $events, $logged")
+        assertEquals(2, logged.size, "$logged")
+        assertEquals("failing failed to stop after its failed start.", logged.last())
     }
 
     @Test
@@ -120,8 +145,20 @@ class FailedStartTest {
     private fun assertClosedOnce() {
         assertTrue(closed.await(10, TimeUnit.SECONDS), "the runtime never closed: $events, $logged")
         assertEquals(listOf("stopped", "saved", "store closed"), events)
-        assertEquals(1, logged.size, "only the failed start is reported: $logged")
-        assertTrue(logged.single().startsWith("failing failed to start."), logged.single())
+        assertEquals(2, logged.size, "only the failed start is reported: $logged")
+        assertTrue(logged.first().startsWith("failing failed to start."), logged.first())
+        assertEquals("Goodbye.", logged.last())
+    }
+
+    @Test
+    fun `stop reaches the runtime when the proxy shuts down, and afterwards nothing does`() {
+        val created = Plugin { }
+        initialize(created)
+        created.handle("onProxyShutdown", ProxyShutdownEvent())
+        created.handle("onProxyShutdown", ProxyShutdownEvent())
+        assertEquals(listOf("stopped", "saved", "store closed"), events)
+        assertEquals(listOf("Goodbye."), logged)
+        assertThrows(IllegalStateException::class.java) { created.sculk }
     }
 
     private fun initialize(created: SculkVelocityPlugin) {
@@ -138,4 +175,34 @@ class FailedStartTest {
 
     private inline fun <reified T : Any> fake(crossinline answer: (String) -> Any?): T =
         Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, method, _ -> answer(method.name) } as T
+
+    @Test
+    fun `a start that fails at once with a coroutine of its own still running cancels that one and closes the plugin`() =
+        assertCollectorCancelled(suspendFirst = false)
+
+    @Test
+    fun `a start that fails later with a coroutine of its own still running cancels that one and closes the plugin`() =
+        assertCollectorCancelled(suspendFirst = true)
+
+    private fun assertCollectorCancelled(suspendFirst: Boolean) {
+        val collecting = CountDownLatch(1)
+        val cancelled = CountDownLatch(1)
+        val created = Plugin {
+            CoroutineScope(currentCoroutineContext()).launch {
+                collecting.countDown()
+                try {
+                    awaitCancellation()
+                } finally {
+                    cancelled.countDown()
+                }
+            }
+            if (suspendFirst) withAsync { delay(1.milliseconds) }
+            collecting.await(10, TimeUnit.SECONDS)
+            error("no database")
+        }
+        initialize(created)
+        assertClosedOnce()
+        assertTrue(cancelled.await(10, TimeUnit.SECONDS))
+        assertThrows(IllegalStateException::class.java) { created.sculk }
+    }
 }

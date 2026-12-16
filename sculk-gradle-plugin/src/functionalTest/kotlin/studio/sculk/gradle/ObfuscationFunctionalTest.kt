@@ -250,13 +250,15 @@ class ObfuscationFunctionalTest {
     fun `relocated serialization finds companions and objects in the obfuscated jar`() {
         for (prefix in listOf("com.example.shop.libs", "custom.hidden")) {
             val relocation = if (prefix == "custom.hidden") "relocationPrefix = \"$prefix\"" else ""
-            fixture("obfuscate { keep(\"com.example.shop.Reflected\") }\n$relocation", "", shade = true)
+            fixture("obfuscate { keep(\"com.example.shop.Reflected\") }\nmetrics { bstats(12345) }\n$relocation", "", shade = true)
             val result = runner("sculkProbe").build()
             assertEquals(TaskOutcome.SUCCESS, result.task(":sculkProbe")?.outcome, result.output)
             val shipped = entries("fixture-1.0.jar")
             assertTrue("${prefix.replace('.', '/')}/kotlinx/serialization/KSerializer.class" in shipped)
             assertFalse("com/example/shop/Settings.class" in shipped)
             assertFalse("kotlinx/serialization/KSerializer.class" in shipped)
+            assertFalse(shipped.any { "/testing/" in it }, shipped.filter { "/testing/" in it }.toString())
+            listOf("META-INF/LICENSE-sculk-studio.txt", "META-INF/LICENSE-bstats.txt").forEach { assertTrue(it in shipped, it) }
         }
     }
 

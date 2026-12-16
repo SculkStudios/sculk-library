@@ -9,7 +9,6 @@ import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.HandlerList
 import org.bukkit.event.Listener
-import org.bukkit.event.player.PlayerChangedWorldEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.persistence.PersistentDataType
@@ -21,9 +20,11 @@ import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.annotation.SculkInternal
 import studio.sculk.annotation.SculkStable
+import studio.sculk.event.EventPriority
 import studio.sculk.paper.OwnerTasks
 import studio.sculk.paper.PaperProbes
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.PlayerArrivals
 import studio.sculk.paper.requireSameOption
 import studio.sculk.paper.service
 import studio.sculk.placeholder.PlaceholderChange
@@ -57,7 +58,16 @@ public fun Huds(runtime: PaperRuntime, placeholders: PlaceholderRegistry?, text:
 private fun huds(runtime: PaperRuntime, placeholders: PlaceholderRegistry?, text: Text?, boards: HudBoards?): Huds {
     val huds = runtime.service(Huds::class) {
         val lanes = actionBarLanes(runtime)
-        Huds(runtime.plugin, runtime.ownerTasks, runtime.scope.resources, placeholders, text ?: Text.DEFAULT, boards, lanes)
+        Huds(
+            runtime.plugin,
+            runtime.ownerTasks,
+            runtime.arrivals,
+            runtime.scope.resources,
+            placeholders,
+            text ?: Text.DEFAULT,
+            boards,
+            lanes,
+        )
     }
     requireSameOption("Huds", "placeholders", placeholders, huds.placeholders)
     requireSameOption("Huds", "text", text, huds.text)
@@ -77,6 +87,7 @@ private fun huds(runtime: PaperRuntime, placeholders: PlaceholderRegistry?, text
 public class Huds internal constructor(
     private val plugin: Plugin,
     internal val tasks: OwnerTasks,
+    arrivals: PlayerArrivals,
     scope: ResourceScope,
     internal val placeholders: PlaceholderRegistry?,
     internal val text: Text,
@@ -106,6 +117,7 @@ public class Huds internal constructor(
 
     init {
         plugin.server.pluginManager.registerEvents(listener, plugin)
+        arrivals.follow(scope, EventPriority.NORMAL) { player, _ -> apply(player) }
         placeholders?.onChange(::route)
         if (SCOREBOARDS) names.sweep()
         scope.onClose {
@@ -291,7 +303,8 @@ public class Huds internal constructor(
 
     /**
      * Shows [title] and [subtitle] as [title] above does, with [values] as placeholders in both, never
-     * parsed as markup: `huds.title(player, "<primary>Welcome", "<muted><address>", mapOf("address" to address))`.
+     * parsed as markup and winning over a registered one of the same name:
+     * `huds.title(player, "<primary>Welcome", "<muted><address>", mapOf("address" to address))`.
      */
     @SculkExperimental
     public fun title(player: Player, title: String, subtitle: String, values: Map<String, Any?>, times: Title.Times = Title.DEFAULT_TIMES) {
@@ -300,7 +313,7 @@ public class Huds internal constructor(
 
     private fun showTitle(player: Player, title: String, subtitle: String, values: TagResolver, times: Title.Times) {
         val show = {
-            val resolver = TagResolver.resolver(values, placeholders?.resolver(player) ?: TagResolver.empty())
+            val resolver = placeholders.beneath(values, player)
             player.showTitle(Title.title(text.render(title, resolver), text.render(subtitle, resolver), times))
         }
         tasks.onEntity(player, action = show)
@@ -347,11 +360,6 @@ public class Huds internal constructor(
         }
 
         @EventHandler
-        fun onWorld(event: PlayerChangedWorldEvent) {
-            apply(event.player)
-        }
-
-        @EventHandler
         fun onQuit(event: PlayerQuitEvent) {
             hidden -= event.player.uniqueId
             huds[event.player.uniqueId]?.left()
@@ -366,3 +374,7 @@ private const val DEFAULT_RECHECK_TICKS = 100
 // checks that each runs on the global tick.
 internal val REGIONIZED: Boolean by lazy { PaperProbes.classExists("io.papermc.paper.threadedregions.RegionizedServer") }
 internal val SCOREBOARDS: Boolean by lazy { !REGIONIZED || PaperProbes.classExists("io.canvasmc.canvas.region.RegionTickData") }
+
+/** This registry's placeholders for [player] with a message's own [values] over them: the last resolver that has a tag answers it. */
+internal fun PlaceholderRegistry?.beneath(values: TagResolver, player: Player): TagResolver =
+    if (this == null) values else TagResolver.resolver(resolver(player), values)

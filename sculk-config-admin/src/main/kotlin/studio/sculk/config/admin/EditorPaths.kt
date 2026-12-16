@@ -1,5 +1,8 @@
 package studio.sculk.config.admin
 
+import studio.sculk.annotation.SculkExperimental
+import studio.sculk.config.ConfigFile
+
 /**
  * The editor's reading of the paths [studio.sculk.config.ConfigEdit] documents: keys joined by `.`, list indices in
  * brackets, and keys other than letters, digits, `-` and `_` in quotes with `\"` and `\\` escaped.
@@ -11,6 +14,9 @@ internal object EditorPaths {
     /** Whether [path] is [outer] or lies inside it. */
     fun within(path: String, outer: String): Boolean =
         outer.isEmpty() || path == outer || path.startsWith("$outer.") || path.startsWith("$outer[")
+
+    /** Whether [path] lies inside the section, list or map at [outer], which is not [path] itself; any path is inside the file. */
+    fun inside(path: String, outer: String): Boolean = path != outer && within(path, outer)
 
     /** [path] and every path it lies inside, the innermost first, without the empty one that is the whole file. */
     fun enclosing(path: String): List<String> {
@@ -26,6 +32,19 @@ internal object EditorPaths {
             at++
         }
         return ends.sortedDescending().map { path.substring(0, it) }
+    }
+
+    /**
+     * Whether a path has something in [file], read when first asked and once: a setting, a section, a list, a map or an
+     * entry of one.
+     */
+    @OptIn(SculkExperimental::class)
+    fun existing(file: ConfigFile<*>): (String) -> Boolean {
+        val paths by lazy {
+            val ends = file.fields().map { it.path } + file.collections().flatMap { it.entries + it.path }
+            ends.flatMapTo(HashSet()) { enclosing(it) } + ""
+        }
+        return { it in paths }
     }
 
     /** Each step of [path] as an operator reads it: a key as written, unquoted, and a list index counted from one, `#3`. */

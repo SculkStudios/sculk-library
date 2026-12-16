@@ -16,8 +16,10 @@ import studio.sculk.data.Id
 import studio.sculk.data.MigrationScript
 import studio.sculk.data.Query
 import studio.sculk.data.Rank
+import studio.sculk.data.eqIgnoreCase
 import studio.sculk.data.field
 import studio.sculk.data.findBy
+import studio.sculk.data.isInIgnoreCase
 import studio.sculk.data.like
 import studio.sculk.data.likeLiteral
 import studio.sculk.data.repository
@@ -58,6 +60,15 @@ class FakeQueryTest {
         assertEquals(listOf("a", "b"), repository.select((level lt 2) or (rank eq Rank.MODERATOR)).getOrThrow().ids())
         assertEquals(listOf("a", "c"), repository.select(level isIn listOf(1, 3, 9)).getOrThrow().ids())
         assertEquals(listOf("c"), repository.select(nickname.isNull()).getOrThrow().ids())
+    }
+
+    @Test
+    fun `text compared without case finds every spelling and never a null`() = runTest {
+        val repository = seeded()
+
+        assertEquals(listOf("a", "b"), repository.select(nickname eqIgnoreCase "AL").getOrThrow().ids())
+        assertEquals(listOf("a", "b", "d"), repository.select(nickname isInIgnoreCase listOf("aL", "100%")).getOrThrow().ids())
+        assertEquals(emptyList<String>(), repository.select(nickname isInIgnoreCase emptyList()).getOrThrow().ids())
     }
 
     @Test

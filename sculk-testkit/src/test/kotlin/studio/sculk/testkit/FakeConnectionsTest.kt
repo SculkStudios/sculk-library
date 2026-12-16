@@ -5,6 +5,7 @@ package studio.sculk.testkit
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import net.kyori.adventure.text.Component
+import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
@@ -47,6 +48,24 @@ class FakeConnectionsTest {
         clients.connect(steve)
         clients.silent += steve
         assertInstanceOf(SculkFailure.Timeout::class.java, clients.read(steve, clients.key("x", CookieCodec.utf8), 2.seconds))
+    }
+
+    @Test
+    fun `a client keeps its cookies through a transfer and loses them when it quits`() {
+        val clients = FakeConnections()
+        val bytes = "kept".toByteArray()
+        clients.connect(steve)
+        clients.forgeCookie(steve, "test:token", bytes)
+        clients.transfer(steve, TransferTarget.of("hub.example.net").getOrThrow())
+        clients.disconnect(steve)
+        assertArrayEquals(bytes, clients.clientCookie(steve, "test:token"), "read at login, before the player joins")
+        assertEquals(null, clients.info(steve))
+        clients.connect(steve)
+        assertArrayEquals(bytes, clients.clientCookie(steve, "test:token"))
+        clients.disconnect(steve)
+        assertEquals(null, clients.clientCookie(steve, "test:token"))
+        clients.connect(steve)
+        assertEquals(null, clients.clientCookie(steve, "test:token"))
     }
 
     @Test

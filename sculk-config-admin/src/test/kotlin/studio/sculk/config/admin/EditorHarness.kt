@@ -119,6 +119,8 @@ internal class EditorHarness<T : Any>(
         { work, _ -> if (holdSaves) held += work else work() },
         "Shop",
         chat,
+        editable,
+        look.words,
     )
 
     // While set, no question starts, as when the plugin is disabling; the last one that did is [asked].
@@ -138,7 +140,9 @@ internal class EditorHarness<T : Any>(
         override fun reopen(player: Player, spec: MenuSpec<EditorState>, state: EditorState) {
             reopened += state
             // A window the question left open closes as the next one opens; [menu] stands for either.
-            if (menu.isOpen) FakeMenu(spec, state, player).leave(MenuLeaveReason.REPLACED)
+            if (!menu.isOpen) return
+            FakeMenu(spec, state, player).leave(MenuLeaveReason.REPLACED)
+            menu.tick(REDRAW)
         }
 
         override fun cursor(player: Player): ItemStack? = cursor
@@ -183,6 +187,7 @@ internal class EditorHarness<T : Any>(
     fun shown(): List<String> = menu.items.toSortedMap().values.mapNotNull { it.values["path"] }
 
     companion object {
+        private const val REDRAW = 20
         const val NODE = "shop.admin.config"
         val ID: UUID = UUID.randomUUID()
 

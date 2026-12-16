@@ -7,7 +7,9 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import studio.sculk.SculkHandle
 import studio.sculk.testkit.FakeExecutor
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.EmptyCoroutineContext
@@ -163,5 +165,25 @@ class TaskTrackerTest {
         pulse.handle.close()
         pulse.task.run()
         assertEquals(listOf("pulse ran", "pulse ran"), events)
+    }
+
+    @Test
+    fun `a shutdown as the last task ends by itself still finishes`() {
+        repeat(5_000) {
+            val tracker = TaskTracker("Closing executor")
+            val work = object : SculkExecutor.Work {
+                override fun run() = Unit
+            }
+            val last = tracker.submit(work, repeating = false) { {} }
+            val start = CyclicBarrier(2)
+            val ending = CompletableFuture.runAsync {
+                start.await()
+                last.close()
+            }
+            start.await()
+            tracker.shutdown()
+            ending.get(10, TimeUnit.SECONDS)
+            assertEquals(0, tracker.size)
+        }
     }
 }

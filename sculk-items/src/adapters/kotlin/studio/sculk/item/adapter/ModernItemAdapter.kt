@@ -22,6 +22,7 @@ internal class ModernItemAdapter : ItemAdapter {
         parts: Set<TooltipPart>,
         components: Set<DataComponentType>,
         splitLines: Boolean?,
+        keepText: Boolean,
     ) {
         val hidden: MutableSet<DataComponentType> = parts.mapTo(LinkedHashSet()) { part ->
             when (part) {
@@ -31,11 +32,13 @@ internal class ModernItemAdapter : ItemAdapter {
                 TooltipPart.DYED_COLOR -> DataComponentTypes.DYED_COLOR
             }
         }
-        hidden += components
         // A stack a spec was read from may already hide some; the spec adds to them.
         val current = stack.getData(DataComponentTypes.TOOLTIP_DISPLAY)
         current?.let { hidden += it.hiddenComponents() }
-        val builder = TooltipDisplay.tooltipDisplay().hideTooltip(tooltip || current?.hideTooltip() == true).hiddenComponents(hidden)
+        if (keepText) hidden -= DataComponentTypes.LORE
+        hidden += components
+        val whole = tooltip || (!keepText && current?.hideTooltip() == true)
+        val builder = TooltipDisplay.tooltipDisplay().hideTooltip(whole).hiddenComponents(hidden)
         // split_lines is 26.4 API, above this source set's 26.3; the caller has probed it.
         if (splitLines !=
             null

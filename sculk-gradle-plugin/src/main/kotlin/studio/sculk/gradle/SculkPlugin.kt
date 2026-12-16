@@ -348,6 +348,7 @@ public abstract class SculkPlugin : Plugin<Project> {
         val shadowJar = tasks.named(SHADOW_JAR, ShadowJar::class.java) { shadow ->
             shadow.archiveClassifier.set(sculk.obfuscation.enabled.map { if (it) UNOBFUSCATED else "" })
             shadow.configurations.set(listOf(classpaths.shade))
+            shadow.from(metrics.flatMap { task -> task.outputDirectory }) { it.include(BStats.LICENCE_PATH) }
             // Gradle drops duplicates before Shadow's transformers see them, so merged files must be let through.
             shadow.filesMatching(listOf("META-INF/services/**", "META-INF/*.kotlin_module") + MergedLicenceTexts.PATTERNS) {
                 it.duplicatesStrategy = DuplicatesStrategy.INCLUDE
@@ -355,6 +356,7 @@ public abstract class SculkPlugin : Plugin<Project> {
             shadow.mergeServiceFiles()
             shadow.transform(MergedLicenceTexts::class.java)
             shadow.exclude(MinimizeRules.DEAD_FILES)
+            shadow.exclude(UnusedTestFakes(project.files(sourceSets.named("main").map { it.output.classesDirs }, classpaths.shade)))
             shadow.dependencies { filter -> filter.exclude(CarriedByVelocityRuntime(classpaths.carried)) }
             // Rewrites .kotlin_module files so relocated top-level declarations stay discoverable.
             shadow.transform(KotlinModuleMetadataTransformer::class.java)

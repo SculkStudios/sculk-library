@@ -66,18 +66,34 @@ public class PluginJar private constructor(
 
     private fun classBytes(className: String): ByteArray? = contents[className.replace('.', '/') + CLASS]
 
-    /** The access flags, superclass and methods of [className], or null when the jar has no such class or it cannot be read. */
-    internal fun header(className: String): ClassHeader? {
-        val bytes = classBytes(className) ?: return null
-        return try {
-            val header = ClassHeader()
-            ClassReader(bytes).accept(header, ClassReader.SKIP_CODE or ClassReader.SKIP_DEBUG or ClassReader.SKIP_FRAMES)
-            header
-        } catch (malformed: IllegalArgumentException) {
-            null
-        } catch (truncated: IndexOutOfBoundsException) {
-            null
+    // The same binary name may have different bytecode at several releases. Keep every physical entry.
+    private val releases by lazy {
+        entries.mapNotNull(::releaseOf).distinct().sortedDescending()
+    }
+
+    private fun releaseOf(entry: String): Int? =
+        if (entry.startsWith(VERSIONED)) entry.removePrefix(VERSIONED).substringBefore('/').toIntOrNull() else null
+
+    internal fun logicalPath(entry: String): String =
+        if (releaseOf(entry) != null) entry.removePrefix(VERSIONED).substringAfter('/') else entry
+
+    internal fun classes(includeVersioned: Boolean, descriptors: Boolean = false): Sequence<JarClass> = entries.asSequence()
+        .filter { it.endsWith(CLASS) && (includeVersioned || !it.startsWith(VERSIONED)) }
+        .filterNot { !descriptors && it.substringAfterLast('/') == "module-info$CLASS" }
+        .map { entry ->
+            val name = logicalPath(entry).removeSuffix(CLASS).replace('/', '.')
+            JarClass(entry, name, releaseOf(entry) ?: 0, contents.getValue(entry))
         }
+
+    /** A superclass is selected from the newest override visible to this release, falling back to the base. */
+    internal fun header(name: String, release: Int): ClassHeader? {
+        if (release > 0) {
+            val path = name.replace('.', '/') + CLASS
+            for (version in releases) {
+                if (version <= release) contents["$VERSIONED$version/$path"]?.let { return header(it) }
+            }
+        }
+        return classBytes(name)?.let(::header)
     }
 
     @SculkExperimental
@@ -107,6 +123,16 @@ public class PluginJar private constructor(
             if (input.readInt() != MAGIC) return null
             input.skipNBytes(2)
             return input.readUnsignedShort()
+        }
+
+        internal fun header(bytes: ByteArray): ClassHeader? = try {
+            val header = ClassHeader()
+            ClassReader(bytes).accept(header, ClassReader.SKIP_CODE or ClassReader.SKIP_DEBUG or ClassReader.SKIP_FRAMES)
+            header
+        } catch (malformed: IllegalArgumentException) {
+            null
+        } catch (truncated: IndexOutOfBoundsException) {
+            null
         }
 
         /** Every `CONSTANT_Utf8` in the class file [bytes]; parsing stops at the first tag it does not know. */
@@ -233,6 +259,17 @@ public class MetadataFile(public val file: String, public val values: Map<String
             }
         }
     }
+}
+
+/** A physical class file and the binary name it supplies at [release], zero for the base jar. */
+internal class JarClass(val path: String, val name: String, val release: Int, private val bytes: ByteArray) {
+    fun header(): ClassHeader? = PluginJar.header(bytes)
+
+    fun strings(): Set<String> = PluginJar.constantPoolStrings(bytes)
+
+    fun majorVersion(): Int? = PluginJar.majorVersion(bytes)
+
+    override fun toString(): String = if (release == 0) name else path
 }
 
 /** What a jar check needs of a class's header: its access flags, its superclass's binary name and its methods. */

@@ -37,18 +37,33 @@ Each `Vote` carries the list's service name, the username typed on the list, the
 the server knows that name, the address and timestamp the list sent, and when the vote arrived. A
 vote is reported once and not kept:
 
-```kotlin
-votes.observe { vote ->
-    val voter = vote.uniqueId?.let { Bukkit.getPlayer(it) } ?: return@observe
-    withEntity(voter) {
-        voter.inventory.addItem(ItemStack(Material.DIAMOND))
-        voter.send(
-            "<primary>Thanks for voting on <list>!",
-            "list" to vote.service,
-        )
+```kotlin title="src/main/kotlin/com/example/shop/VoteRewards.kt" group=shop
+package com.example.shop
+
+import org.bukkit.Bukkit
+import org.bukkit.Material
+import studio.sculk.item.Inventories
+import studio.sculk.item.item
+import studio.sculk.paper.withEntity
+import studio.sculk.text.send
+import studio.sculk.votifier.Votes
+
+fun rewardVoters(votes: Votes) {
+    val reward = item(Material.DIAMOND)
+    votes.observe { vote ->
+        val voter = vote.uniqueId?.let(Bukkit::getPlayer) ?: return@observe
+        withEntity(voter) {
+            Inventories.give(voter, reward)
+            voter.send(
+                "<primary>Thanks for voting on <list>!",
+                "list" to vote.service,
+            )
+        }
     }
 }
 ```
+
+`Inventories.give` drops at the voter's feet what does not fit; `inventory.addItem` would lose it.
 
 `listen` runs on the thread delivering the vote and must return quickly; `observe` starts after every
 listener, in `Global` on a server (`Async` under a NuVotifier fork that fires its event asynchronously)
@@ -123,6 +138,7 @@ which. Keep the receiver for its [rejections and health](#rejections-and-health)
 | `tokens` | none | Service name to token for protocol v2, [matched without regard to case](#service-names); `"default"` covers every list without its own |
 | `acceptV1`, `acceptV2` | `true` | Switch either protocol off |
 | `limits` | see [limits](#limits) | Timeouts, sizes and rate limits |
+| `proxies` | none | Addresses of a [proxy in front](#behind-a-proxy) that sends the PROXY protocol |
 
 ### Keys and tokens for the lists
 
@@ -205,6 +221,26 @@ player connects, or on one backend, and hand the vote on with [networking](/guid
 several servers do receive the same vote, such as a receiver on every backend,
 [claim it once](/guides/networking/#claim-once-across-servers) before paying it.
 
+### Behind a proxy
+
+A proxy such as HAProxy or nginx hides the address a vote came from, unless it sends the PROXY
+protocol. Switch that on at the proxy and name its addresses or ranges in `proxies`:
+
+```kotlin
+VoteReceiverSettings(
+    keys = keys,
+    tokens = mapOf("default" to Secret(token)),
+    proxies = setOf("203.0.113.7", "198.51.100.0/24"),
+)
+```
+
+A connection from one of them must begin with a version 1 or 2 header. The limits then count the address
+it names, and rejections show it. A header from any other address is never believed, and votes that
+arrive without the proxy work as before. Name a proxy here only once it sends the header, and only its
+own addresses: until then whoever votes through it could write a header of their own, and whoever can
+connect from a trusted address decides which address the limits count. A `BAD_PROXY_HEADER` rejection means that the proxy sends no header, or that it sends one and
+its address is missing here.
+
 ### Folia and Velocity
 
 The receiver never touches the world: it accepts and reads on virtual threads of its own, so it is
@@ -279,7 +315,7 @@ Every connection the receiver turns away is reported with its reason, the addres
 protocol when it got that far, and the service name it claimed. The reasons are `BAD_RSA_BLOCK` (the
 list holds another public key), `BAD_SIGNATURE` (another token), `UNKNOWN_SERVICE` (no token for
 that list and no default), `BAD_CHALLENGE`, `PAYLOAD_TOO_LARGE`, `RATE_LIMITED`, `TIMEOUT`,
-`MALFORMED`, `CONNECTION_CAP` and `PROTOCOL_DISABLED`, and for a vote the
+`MALFORMED`, `CONNECTION_CAP`, `BAD_PROXY_HEADER` and `PROTOCOL_DISABLED`, and for a vote the
 [acknowledging handler](#storing-a-vote-before-the-list-is-answered) did not accept, `REFUSED`,
 `HANDLER_TIMEOUT` and `HANDLER_FAILED`. Each reason has a `remedy`, one sentence telling the owner what
 to do, which names no file, so add where the fix lives in your configuration. Rejections have the same
@@ -313,7 +349,7 @@ error with its time. `health().describe()` is one line ready for a log or a diag
 | --- | --- | --- |
 | `readTimeout` | 5 seconds | The whole time a connection may take to send its vote and, with an acknowledging handler, to have it answered |
 | `maxMessageBytes` | 2048 | A v2 message; a v1 vote is always one 256-byte block |
-| `connectionsPerAddress` per `rateWindow` | 120 per minute | Connections from one address |
+| `connectionsPerAddress` per `rateWindow` | 120 per minute | Connections from one address; an IPv6 address counts by its /64 network |
 | `maxConnections` | 64 | Connections open at once, including those waiting for the acknowledging handler |
 | `backlog` | 50 | Connections the system queues before the receiver accepts them, the server socket's listen backlog |
 

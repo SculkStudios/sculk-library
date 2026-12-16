@@ -2,6 +2,7 @@
 
 package studio.sculk.presentation
 
+import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent
 import net.kyori.adventure.bossbar.BossBar
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
@@ -19,6 +20,7 @@ import studio.sculk.annotation.SculkExperimental
 import studio.sculk.event.LocalEventBus
 import studio.sculk.execution.SculkScope
 import studio.sculk.paper.OwnerTasks
+import studio.sculk.paper.PlayerArrivals
 import studio.sculk.testkit.FakeExecutor
 import studio.sculk.testkit.RecordingLog
 import studio.sculk.text.Text
@@ -38,12 +40,15 @@ class PaperBossBarsTest {
     private val events = LocalEventBus(scope) { _, failure -> throw AssertionError("a handler failed", failure) }
     private val online = mutableListOf<Player>()
     private val tasks = OwnerTasks(executor, RecordingLog(), "test", stopping = { false })
-    private val bars = PaperBossBars(events, tasks, Text.DEFAULT, scope) { online.toList() }
+    private val bars = bars(regionized = false)
 
     private val calls = mutableListOf<Triple<String, String, Any?>>()
     private val inNether = mutableSetOf<String>()
     private val steve = player("Steve").also { online += it }
     private val alex = player("Alex").also { online += it }
+
+    private fun bars(regionized: Boolean) =
+        PaperBossBars(events, PlayerArrivals(events, regionized) { emptyList() }, tasks, Text.DEFAULT, scope) { online.toList() }
 
     private fun shown(name: String) = calls.filter { it.first == "showBossBar" && it.second == name }.map { it.third }
 
@@ -84,7 +89,19 @@ class PaperBossBarsTest {
         executor.tick(1)
         assertEquals(emptySet<UUID>(), nether.viewers)
         inNether += "Steve"
-        fire(PlayerChangedWorldEvent(steve, world()))
+        fire(PlayerChangedWorldEvent(steve, world("overworld")))
+        assertEquals(setOf(steve.uniqueId), nether.viewers)
+    }
+
+    @Test
+    fun `a matching bar is asked again on a server that only says a player entered another world`() {
+        val nether = bars(regionized = true).show("Nether event", BarViewers.Matching { it.name in inNether })
+        executor.tick(1)
+        fire(EntityAddToWorldEvent(steve, world("overworld")))
+        inNether += "Steve"
+        fire(EntityAddToWorldEvent(steve, world("overworld")))
+        assertEquals(emptySet<UUID>(), nether.viewers)
+        fire(EntityAddToWorldEvent(steve, world("nether")))
         assertEquals(setOf(steve.uniqueId), nether.viewers)
     }
 
@@ -198,8 +215,12 @@ class PaperBossBarsTest {
         assertEquals(0, overlaps.get())
     }
 
-    private fun world(): World =
-        Proxy.newProxyInstance(World::class.java.classLoader, arrayOf(World::class.java)) { _, _, _ -> null } as World
+    private fun world(name: String): World {
+        val id = UUID.nameUUIDFromBytes(name.toByteArray())
+        return Proxy.newProxyInstance(World::class.java.classLoader, arrayOf(World::class.java)) { _, method, _ ->
+            if (method.name == "getUID") id else null
+        } as World
+    }
 
     private fun player(name: String): Player {
         val id = UUID.nameUUIDFromBytes(name.toByteArray())

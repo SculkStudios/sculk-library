@@ -3,6 +3,7 @@ package studio.sculk.effect
 import net.kyori.adventure.key.Key
 import org.bukkit.Color
 import org.bukkit.NamespacedKey
+import org.bukkit.entity.Entity
 import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Player
 import studio.sculk.SculkFailure
@@ -17,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap
  * any order converge on the last state asked for. A state is retired, under its own lock, once it
  * leaves the table, so a call never records into a state nobody will reconcile again.
  */
-internal abstract class EntityStates<S : EntityStates.State>(private val effects: PaperEffects) {
+internal abstract class EntityStates<S : EntityStates.State>(private val effects: EntityWork) {
     abstract class State {
         // Guarded by this state.
         var retired = false
@@ -44,11 +45,14 @@ internal abstract class EntityStates<S : EntityStates.State>(private val effects
     /** Every state, each taken out of the table for good. */
     protected fun retireAll(): List<S> = states.values.toList().onEach { state -> synchronized(state) { retire(idOf(state), state) } }
 
+    /** How many entities have state here. */
+    internal val size: Int get() = states.size
+
     protected abstract fun idOf(state: S): UUID
 }
 
 /** Post effects on Paper; see [EntityStates]. */
-internal class PaperPostEffects(private val effects: PaperEffects, adapter: () -> PostEffectAdapter?) :
+internal class PaperPostEffects(private val effects: EntityWork, adapter: () -> PostEffectAdapter?) :
     EntityStates<PaperPostEffects.Viewer>(effects),
     PostEffects {
     private val adapter: PostEffectAdapter? by lazy(adapter)
@@ -133,7 +137,7 @@ internal class PaperPostEffects(private val effects: PaperEffects, adapter: () -
  * Waypoints on Paper; see [EntityStates]. Ranges change through transient modifiers keyed by this
  * plugin, which Minecraft never saves.
  */
-internal class PaperWaypoints(private val effects: PaperEffects, adapter: () -> WaypointAdapter?, private val locatorBarDisabled: Boolean) :
+internal class PaperWaypoints(private val effects: EntityWork, adapter: () -> WaypointAdapter?, private val locatorBarDisabled: Boolean) :
     EntityStates<PaperWaypoints.Marked>(effects),
     Waypoints {
     private val adapter: WaypointAdapter? by lazy(adapter)
@@ -164,11 +168,11 @@ internal class PaperWaypoints(private val effects: PaperEffects, adapter: () -> 
             state.wanted = lease
             state
         }
-        effects.onEntity(entity) { reconcile(state) }
+        apply(state)
         return SculkResult.success(
             SculkHandle.once {
                 synchronized(state) { if (state.wanted === lease) state.wanted = null }
-                effects.onEntity(entity) { reconcile(state) }
+                apply(state)
             },
         )
     }
@@ -179,23 +183,39 @@ internal class PaperWaypoints(private val effects: PaperEffects, adapter: () -> 
             state.hides++
             state
         }
-        effects.onEntity(entity) { reconcile(state) }
+        apply(state)
         return SculkResult.success(
             SculkHandle.once {
                 synchronized(state) { state.hides-- }
-                effects.onEntity(entity) { reconcile(state) }
+                apply(state)
             },
         )
     }
 
     /** [player] is leaving, on their own thread, before Minecraft saves their style and colour. */
     fun left(player: Player) {
-        val state = existing(player.uniqueId) ?: return
+        existing(player.uniqueId)?.let(::giveBack)
+    }
+
+    /** [entity] is leaving the world for good, on its own thread and while it still stands there. Players [left] instead. */
+    fun removed(entity: Entity) {
+        if (entity is Player) return
+        existing(entity.uniqueId)?.takeIf { it.entity === entity }?.let(::giveBack)
+    }
+
+    private fun giveBack(state: Marked) {
+        end(state)
+        reconcile(state)
+    }
+
+    // An entity that left before this ran keeps no state: nothing would ever take it out of the table again.
+    private fun apply(state: Marked) = effects.onEntity(state.entity, gone = { end(state) }) { reconcile(state) }
+
+    private fun end(state: Marked) {
         synchronized(state) {
             release(state)
-            retire(player.uniqueId, state)
+            retire(idOf(state), state)
         }
-        reconcile(state)
     }
 
     fun closeAll() {

@@ -206,7 +206,11 @@ public interface Database : SculkHandle {
      *
      * Isolation is the engine's default unless [options] say otherwise, and none of the defaults stops a lost update on its own: MySQL and
      * MariaDB give REPEATABLE READ and PostgreSQL READ COMMITTED, so two transactions that both read a
-     * balance of 100 and both write back 40 both commit. Only SQLite runs transactions one at a time
+     * balance of 100 and both write back 40 both commit. MariaDB 11.6.2 and later instead fails the
+     * second with [DatabaseFailure.Conflict]: with its `innodb_snapshot_isolation`, a transaction that
+     * has read anything cannot change a row committed since. On a row many transactions change at once,
+     * such as a shared counter, that can use up every retry, so use [Isolation.READ_COMMITTED] there.
+     * Only SQLite runs transactions one at a time
      * (each takes the write lock when it begins). For balances, stock and anything else spent, change
      * the value in the engine with a guard, a compare-and-set:
      * `accounts.update((id eq player) and (balance ge price), balance minus price)` returns 1 for the

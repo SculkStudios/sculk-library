@@ -5,7 +5,6 @@ package studio.sculk.presentation
 import net.kyori.adventure.bossbar.BossBar
 import net.kyori.adventure.text.Component
 import org.bukkit.entity.Player
-import org.bukkit.event.player.PlayerChangedWorldEvent
 import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import studio.sculk.ResourceScope
@@ -19,6 +18,7 @@ import studio.sculk.execution.SculkScope
 import studio.sculk.execution.toTicks
 import studio.sculk.paper.OwnerTasks
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.PlayerArrivals
 import studio.sculk.paper.requireSameOption
 import studio.sculk.paper.service
 import studio.sculk.text.Text
@@ -36,7 +36,9 @@ import kotlin.time.Duration
 @SculkExperimental
 public fun BossBars(runtime: PaperRuntime, text: Text? = null): BossBars {
     val bars = runtime.service(PaperBossBars::class) {
-        PaperBossBars(runtime.events, runtime.ownerTasks, text ?: Text.DEFAULT, runtime.scope) { runtime.plugin.server.onlinePlayers }
+        PaperBossBars(runtime.events, runtime.arrivals, runtime.ownerTasks, text ?: Text.DEFAULT, runtime.scope) {
+            runtime.plugin.server.onlinePlayers
+        }
     }
     requireSameOption("BossBars", "text", text, bars.text)
     return bars
@@ -161,6 +163,7 @@ public interface SharedBossBar : SculkHandle {
 
 internal class PaperBossBars(
     events: SculkEvents,
+    arrivals: PlayerArrivals,
     private val tasks: OwnerTasks,
     internal val text: Text,
     private val owner: SculkScope,
@@ -170,7 +173,7 @@ internal class PaperBossBars(
 
     init {
         events.listen<PlayerJoinEvent>(EventPriority.MONITOR) { event -> open.forEach { it.joined(event.player) } }
-        events.listen<PlayerChangedWorldEvent>(EventPriority.MONITOR) { event -> open.forEach { it.joined(event.player) } }
+        arrivals.follow(owner.resources) { player, _ -> open.forEach { it.joined(player) } }
         events.listen<PlayerQuitEvent>(EventPriority.MONITOR) { event -> open.forEach { it.left(event.player) } }
     }
 

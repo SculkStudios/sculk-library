@@ -134,6 +134,8 @@ class PacketInterestTest {
 
         override fun entity(viewer: UUID): EntityRef? = null
 
+        override fun connection(viewer: UUID): Any? = null
+
         override fun resendBlocks(viewer: UUID, world: WorldKey, positions: Collection<BlockPosition>) = Unit
 
         override fun protocolVersion(viewer: UUID): Int? = null

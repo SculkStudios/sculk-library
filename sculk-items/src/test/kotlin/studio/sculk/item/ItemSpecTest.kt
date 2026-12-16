@@ -2,6 +2,7 @@ package studio.sculk.item
 
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.format.NamedTextColor
 import org.bukkit.Color
 import org.bukkit.Material
 import org.bukkit.NamespacedKey
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.assertThrows
 import studio.sculk.annotation.SculkExperimental
 import studio.sculk.pdc.PdcCodec
 import studio.sculk.pdc.PdcKey
+import studio.sculk.text.Text
 import kotlin.time.Duration.Companion.seconds
 
 /** Specs are data: built, compared and rejected without a server. */
@@ -63,6 +65,7 @@ class ItemSpecTest {
             { glint = false },
             { unbreakable = true },
             { hideTooltip = true },
+            { hideVanillaLines = true },
             { hide(TooltipPart.ATTRIBUTES) },
             { model = Key.key("shop:blade") },
             { customModel = CustomModel(floats = listOf(1f)) },
@@ -164,5 +167,40 @@ class ItemSpecTest {
         assertNotEquals(head, head.with { value("player", "Alex") })
         assertEquals(head, head.with { lore("<muted>Online") }.with { lore(emptyList()) })
         assertThrows<IllegalArgumentException> { item(Material.STONE) { value("Not A Tag", 1) } }
+    }
+
+    @Test
+    fun `a component value keeps its own colour in the templates and is its text in values`() {
+        val named = item(Material.PLAYER_HEAD) {
+            name = "<item>"
+            value("item", Component.text("<b>Blade", NamedTextColor.RED))
+        }
+        val shown = Text.DEFAULT.render("<item>", named.with { amount = 2 }.valueResolver)
+        assertEquals(Component.text("<b>Blade", NamedTextColor.RED), shown.compact())
+        assertEquals(mapOf("item" to "<b>Blade"), named.values)
+        assertNotEquals(named, named.with { value("item", Component.text("<b>Blade", NamedTextColor.BLUE)) })
+        assertNotEquals(named, named.with { value("item", "<b>Blade") })
+    }
+
+    @Test
+    fun `a spec's own value wins over an outside placeholder of the same name, which still fills the other tags`() {
+        val offer = item(Material.PAPER) {
+            name = "<site> <owner>"
+            value("site", "<red>Local")
+        }
+        val outside = Text.DEFAULT.placeholders(mapOf("site" to "Shared", "owner" to "Alex"))
+        assertEquals(Component.text("<red>Local Alex"), Text.DEFAULT.render("<site> <owner>", offer.withOwnValues(outside)).compact())
+        val bare = item(Material.PAPER) { name = "<site> <owner>" }
+        assertEquals(Component.text("Shared Alex"), Text.DEFAULT.render("<site> <owner>", bare.withOwnValues(outside)).compact())
+    }
+
+    @Test
+    fun `a value given as text after a component replaces it`() {
+        val spec = item(Material.STONE) {
+            value("item", Component.text("Blade", NamedTextColor.RED))
+            value("item", "Shield")
+        }
+        assertEquals(item(Material.STONE) { value("item", "Shield") }, spec)
+        assertEquals(Component.text("Shield"), Text.DEFAULT.render("<item>", spec.valueResolver).compact())
     }
 }

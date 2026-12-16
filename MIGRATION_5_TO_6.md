@@ -49,7 +49,7 @@ Format: 5 symbol → 6 symbol, with the behaviour that changed under each table.
 | Sculk 5 | Sculk 6 |
 | --- | --- |
 | `class MyPlugin : SculkPlugin() { override fun setup() }` | `class MyPlugin : SculkPaperPlugin() { override suspend fun start() }` or `Sculk.attach(this)` from any `JavaPlugin`. |
-| `+commandSpec` (`unaryPlus`) | `commands { register(spec) }` or `command("name") { }` inside `start()`. |
+| `+commandSpec` (`unaryPlus`) | `commands { register(spec) }` or `command("name") { }` inside `start()`, before its first suspending call; `spec.gated(gate)` holds back a command that needs what `start()` builds later. |
 | `keep(handle)` | Resources are scoped automatically; `scope.own(handle)` for externally created ones. |
 | `sculk.events.listen<T> { }` | `events.listen<T> { }` (immediate) and `events.observe<T> { }` (suspending). |
 
@@ -61,7 +61,7 @@ Format: 5 symbol → 6 symbol, with the behaviour that changed under each table.
 | --- | --- |
 | `SculkMessages(theme, …)` | `Text(theme, miniMessage, cacheSize)`, or the shared `Text.DEFAULT`; `Text.withTheme(theme)` for a copy with another theme. |
 | `SculkMessages.render(template, "k" to v)` | `Text.render(template, "k" to v)`, or `template.mm("k" to v)` with the default theme. Values may be any type; a `ComponentLike` is inserted as built. |
-| `SculkMessages.render(template, extra: TagResolver, …)` | `Text.render(template, resolver)`; combine values with `TagResolver.resolver(text.placeholders(values), resolver)`. Per-viewer values come from a `PlaceholderRegistry` (`sculk-placeholders`). |
+| `SculkMessages.render(template, extra: TagResolver, …)` | `Text.render(template, resolver)`; combine values with `TagResolver.resolver(resolver, text.placeholders(values))`. Per-viewer values come from a `PlaceholderRegistry` (`sculk-placeholders`). |
 | `SculkMessages.render(lines, …)`, `send(audience, lines, …)` | Removed; map each line through `Text.render` or `send`. |
 | `SculkMessages.send(audience, template, …)` | `audience.send(template, "k" to v)` (`MessagesKt.send`). |
 | `SculkMessages.actionBar(audience, …)` | Removed; `audience.sendActionBar(text.render(…))`, or a HUD action-bar line (`HudBuilder.actionBar`, `sculk-presentation`). |
@@ -583,7 +583,7 @@ Behaviour:
 
   ```kotlin
   plugins {
-      id("studio.sculk") version "6.3.0"
+      id("studio.sculk") version "6.4.0"
   }
   ```
 
@@ -601,8 +601,8 @@ applied to, so run it in each subproject of a multi-project build. The table it 
 
 | Rewritten | Example |
 | --- | --- |
-| JitPack coordinates in `build.gradle(.kts)`, `settings.gradle(.kts)` and `gradle/libs.versions.toml` | `com.github.SculkStudios.sculk-library:sculk-platform:5.2.0` → `studio.sculk:sculk-paper:6.3.0` |
-| Catalog versions named `sculk*` with a 5.x value | `sculk = "5.2.0"` → `sculk = "6.3.0"` |
+| JitPack coordinates in `build.gradle(.kts)`, `settings.gradle(.kts)` and `gradle/libs.versions.toml` | `com.github.SculkStudios.sculk-library:sculk-platform:5.2.0` → `studio.sculk:sculk-paper:6.4.0` |
+| Catalog versions named `sculk*` with a 5.x value | `sculk = "5.2.0"` → `sculk = "6.4.0"` |
 | Imports of classes that moved package or were renamed | `studio.sculk.discord.webhook.DiscordWebhook` → `studio.sculk.discord.DiscordWebhook`; `studio.sculk.platform.SculkPlugin` → `studio.sculk.paper.SculkPaperPlugin`, and its uses in that file |
 | Wildcard imports of folded packages | `studio.sculk.discord.message.*` → `studio.sculk.discord.*`, merged with any duplicate |
 

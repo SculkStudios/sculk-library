@@ -2,6 +2,7 @@ package studio.sculk.game
 
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Job
+import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
@@ -12,7 +13,6 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.locks.ReentrantLock
-import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * One running game of a [GameSpec]: its state, its participants and teams, and the scope everything
@@ -23,7 +23,14 @@ import kotlin.coroutines.cancellation.CancellationException
  * time: a transition, join or end asked for inside a handler happens after it returns, in the order
  * asked. Handlers must therefore be short and never block; on Folia they run on the thread that
  * changed the game, so world work for a player goes to that player's thread. Reads such as [state]
- * and [participants] are lock-free snapshots.
+ * and [participants] are lock-free snapshots. A handler that throws, a cancellation included, is reported
+ * to the scope's failure handler and the game goes on.
+ *
+ * A handler never waits for another game. What it asks of one happens at once when that game is free;
+ * while another thread is changing it, the change is made as soon as the handler's own game is free
+ * again, in the order asked, and [leave] and [eliminate] answer for the moment they were asked. Only a
+ * [join], [spectate] or [chooseTeam], whose answer cannot wait, fails then with
+ * [SculkFailure.OperationFailed]: ask again on a later tick, or queue the member in a [GamePool].
  */
 @SculkExperimental
 public class Game<S : Any> internal constructor(
@@ -42,11 +49,14 @@ public class Game<S : Any> internal constructor(
     /** Closes when the game ends; every state and participant scope is a child of it. */
     public val scope: SculkScope = parent.child("game/$name")
 
-    // Held while handlers and GameHost calls run, so both may call back into this game. A pool never takes it
-    // while holding its own lock or another game's: listeners run once it is free, and pool work waits a tick.
+    // Lock order: one game, then locks that call nothing back (a pool's, a player lane's). Held while handlers, event
+    // listeners and GameHost calls run, so they may call back. A thread inside a game never waits for another one, and
+    // end listeners, pool work and what a busy game was asked run after it left every game (GameTurn).
     private val lock = ReentrantLock()
     private val steps = ArrayDeque<() -> Unit>()
-    private var draining = false
+
+    // Whether anything but an event listener used the game since the change listeners were last told.
+    private var touched = false
 
     private val byId = ConcurrentHashMap<UUID, GameParticipant>()
 
@@ -56,7 +66,9 @@ public class Game<S : Any> internal constructor(
     @Volatile private var current: S = spec.initial
     private var currentSpec: StateSpec<S>? = null
     private var stateContext: GameContext<S, S>? = null
-    private var generation = 0L
+
+    // One per stay in a state, and one between two states, so nothing of a state that was left still counts as current.
+    @Volatile private var generation = 0L
     private var timer: RunningTimer<S>? = null
 
     @Volatile private var frame: CountdownFrame? = null
@@ -65,16 +77,16 @@ public class Game<S : Any> internal constructor(
 
     @Volatile private var ended = false
     private val data = ConcurrentHashMap<GameKey<*>, Any>()
-    private val endListeners = CopyOnWriteArrayList<() -> Unit>()
+    private val endListeners = mutableListOf<() -> Unit>()
     private val changeListeners = CopyOnWriteArrayList<() -> Unit>()
-    private val gameEvents by lazy { host.events(this, scope) }
+    private val gameEvents by lazy { GameEvents(host.events(this, scope), this, null) }
 
     /** The game's teams, in the order the spec declared them; empty without teams. */
     public val teams: List<GameTeam> = spec.teams?.teams?.map { GameTeam(it, this) }.orEmpty()
 
     init {
         // A game closed with its parent scope, such as the plugin's on disable, still releases every participant.
-        scope.resources.onClosing { locked { finish() } }
+        scope.resources.onClosing { change { finish() } }
     }
 
     /** The current state. */
@@ -116,7 +128,7 @@ public class Game<S : Any> internal constructor(
      * whose place is kept gets it back instead. The platform saves the member's state before
      * anything of the game happens to them; `onJoin` handlers run once the current one returns.
      */
-    public fun join(member: GameMember): SculkResult<GameParticipant> = locked {
+    public fun join(member: GameMember): SculkResult<GameParticipant> = locked({ busy("join") }) {
         val existing = byId[member.id]
         when {
             existing != null && !existing.isConnected -> {
@@ -134,7 +146,7 @@ public class Game<S : Any> internal constructor(
      * Adds [member] as a spectator, in any state. Refused as [join] is, except that a running game
      * and a full one take spectators, and with [GameRefused.Reason.NO_SPECTATORS] when the spec takes none.
      */
-    public fun spectate(member: GameMember): SculkResult<GameParticipant> = locked {
+    public fun spectate(member: GameMember): SculkResult<GameParticipant> = locked({ busy("spectate") }) {
         if (byId.containsKey(member.id)) {
             refused(member, GameRefused.Reason.ALREADY_JOINED)
         } else {
@@ -150,18 +162,23 @@ public class Game<S : Any> internal constructor(
         require(reason == LeaveReason.LEFT || reason == LeaveReason.KICKED) {
             "A caller removes a participant as LEFT or KICKED, not $reason."
         }
-        return locked {
+        return changeLater({ leave(id, reason) }, { byId.containsKey(id) }) {
             val participant = byId[id]
             if (participant != null) remove(participant, reason)
             participant != null
         }
     }
 
+    /** Removes [participant] itself as [LeaveReason.LEFT], and never someone who joined since with the same id. */
+    internal fun withdraw(participant: GameParticipant) {
+        change { if (byId[participant.id] === participant) remove(participant, LeaveReason.LEFT) }
+    }
+
     /**
      * Makes the player with [id] a spectator for the rest of the game and runs `onEliminate`. False
      * when they are not a player of this game.
      */
-    public fun eliminate(id: UUID): Boolean = locked {
+    public fun eliminate(id: UUID): Boolean = changeLater({ eliminate(id) }, { byId[id]?.isPlaying == true }) {
         val participant = byId[id]?.takeIf { it.isPlaying }
         if (participant != null) {
             participant.role = ParticipantRole.SPECTATOR
@@ -180,12 +197,12 @@ public class Game<S : Any> internal constructor(
      * again. Ignored once the game is ending.
      */
     public fun transition(to: S) {
-        locked { if (!ending) later { enter(to) } }
+        change { if (!ending) later { enter(to) } }
     }
 
     /** Ends the game once the handler running now returns, or at once outside a handler; see [Game]. Idempotent. */
     public fun end() {
-        locked { requestEnd() }
+        change { requestEnd() }
     }
 
     override fun close() {
@@ -195,7 +212,7 @@ public class Game<S : Any> internal constructor(
     /** Cuts the running countdown or timer to at most [ticks], as when a lobby fills up. Nothing happens without one. */
     public fun shortenCountdown(ticks: Int) {
         require(ticks >= 1) { "A countdown is cut to at least one tick, not $ticks." }
-        locked {
+        change {
             val running = timer
             if (running != null && !running.done && ticks < running.remaining) {
                 running.remaining = ticks
@@ -210,7 +227,7 @@ public class Game<S : Any> internal constructor(
      * ([GameRefused.Reason.UNKNOWN_TEAM]), it is full ([GameRefused.Reason.TEAM_FULL]) or it would have
      * more than `maxImbalance` players more than the smallest team ([GameRefused.Reason.TEAM_UNBALANCED]).
      */
-    public fun chooseTeam(id: UUID, team: String): SculkResult<GameTeam> = locked {
+    public fun chooseTeam(id: UUID, team: String): SculkResult<GameTeam> = locked({ busy("choose a team in") }) {
         val participant = byId[id]?.takeIf { it.isPlaying }
         val chosen = team(team)
         val rules = spec.teams
@@ -239,8 +256,8 @@ public class Game<S : Any> internal constructor(
      * Players who chose a team keep it unless levelling needs them. Nothing happens without teams.
      */
     public fun balanceTeams() {
-        locked {
-            val rules = spec.teams ?: return@locked
+        change {
+            val rules = spec.teams ?: return@change
             val playing = players
             val placed = TeamBalancer.balance(playing.map { player -> player.team?.let(teams::indexOf) }, teams.size, rules.maxPerTeam)
             playing.forEachIndexed { index, player -> placed[index]?.let { player.team = teams[it] } }
@@ -248,7 +265,7 @@ public class Game<S : Any> internal constructor(
     }
 
     internal fun start() {
-        locked {
+        change {
             later {
                 val context = gameContext()
                 spec.onStart.forEach { hook -> guarded { hook(context) } }
@@ -257,20 +274,32 @@ public class Game<S : Any> internal constructor(
         }
     }
 
+    /** Ends a game whose start threw [failure], releasing whoever joined before it did. */
+    internal fun abandon(failure: Throwable) {
+        try {
+            change {
+                steps.clear()
+                finish()
+            }
+        } catch (further: Throwable) {
+            if (further !== failure) failure.addSuppressed(further)
+        }
+    }
+
     internal fun disconnect(id: UUID) {
-        locked {
-            val participant = byId[id] ?: return@locked
-            if (!participant.isConnected) return@locked
+        change {
+            val participant = byId[id] ?: return@change
+            if (!participant.isConnected) return@change
             val policy = spec.rejoin
             if (!participant.isPlaying || ending || spec.acceptsJoins(current) || policy is RejoinPolicy.Never) {
                 remove(participant, LeaveReason.DISCONNECTED)
-                return@locked
+                return@change
             }
             participant.isConnected = false
             guarded { host.disconnected(this, participant) }
             if (policy is RejoinPolicy.Within) {
                 participant.grace = participant.scope.delayed(policy.ticks) {
-                    locked { if (byId[id] === participant && !participant.isConnected) remove(participant, LeaveReason.DISCONNECTED) }
+                    change { if (byId[id] === participant && !participant.isConnected) remove(participant, LeaveReason.DISCONNECTED) }
                 }
             }
             later { notify(participant) { hooks -> hooks.disconnect } }
@@ -278,18 +307,18 @@ public class Game<S : Any> internal constructor(
         }
     }
 
-    internal fun reconnect(member: GameMember): Boolean = locked {
+    internal fun reconnect(member: GameMember): Boolean = changeLater({ reconnect(member) }, { byId[member.id]?.isConnected == false }) {
         val participant = byId[member.id]?.takeIf { !it.isConnected }
         if (participant != null) reconnect(participant, member)
         participant != null
     }
 
-    /** Whether this thread is inside a change of this game, such as one of its handlers. */
-    internal val isChangedHere: Boolean get() = lock.isHeldByCurrentThread
-
-    /** Runs [action] exactly once, after the game has ended and its lock is free; at once when it already has. */
+    /**
+     * Runs [action] exactly once, after the game has ended, released everyone and left its lock free; at once
+     * when it already has. Never inside a handler of any game.
+     */
     internal fun whenEnded(action: () -> Unit) {
-        locked { endListeners += action }
+        change { endListeners += action }
     }
 
     internal fun whenChanged(action: () -> Unit) {
@@ -298,33 +327,87 @@ public class Game<S : Any> internal constructor(
 
     // Queued like every other handler, so a transition the action asks for waits until it returns.
     internal fun runIfCurrent(generation: Long?, action: () -> Unit) {
-        locked {
+        change {
             later { if (!ending && (generation == null || generation == this.generation)) guarded(action) }
         }
     }
 
-    // Holds the lock while the block runs and then drains the steps it queued, unless a drain further
-    // up this thread's stack is already doing so: that is what makes every handler run to completion.
-    private inline fun <R> locked(block: () -> R): R {
-        lock.lock()
+    /**
+     * Runs [action], an event listener of the state entered as [generation] or of the whole game when null, unless
+     * that is over. On this thread before returning, as it may still cancel its event, and as a handler otherwise:
+     * what it asks of the game waits for it. Inside another game while this one is busy there is no lock to
+     * wait for, so only the check is left.
+     */
+    internal fun runListener(generation: Long?, action: () -> Unit) {
+        if (!GameTurn.enter(lock)) {
+            if (isCurrent(generation)) action()
+            return
+        }
         try {
-            val result = block()
-            drain()
-            return result
+            if (isCurrent(generation)) action()
         } finally {
-            lock.unlock()
-            if (!lock.isHeldByCurrentThread) notifyListeners()
+            leaveLock()
         }
     }
 
-    private fun notifyListeners() {
-        if (ended) notifyEnded()
-        changeListeners.forEach { listener -> guarded(listener) }
+    private fun isCurrent(generation: Long?): Boolean = if (generation == null) !ended else generation == this.generation
+
+    // Holds the lock while the block runs. [whenBusy] answers instead when this thread is inside another game and this one
+    // is changing on another thread, or has a change waiting already that the block would overtake.
+    private inline fun <R> locked(whenBusy: () -> R, block: () -> R): R {
+        val behind = !lock.isHeldByCurrentThread && GameTurn.isWaitingFor(lock)
+        if (behind || !GameTurn.enter(lock)) return whenBusy()
+        try {
+            touched = true
+            return block()
+        } finally {
+            leaveLock()
+        }
     }
 
-    // Removing a listener claims it, so the ending thread and one registering a listener never both run it.
-    private fun notifyEnded() {
-        endListeners.forEach { listener -> if (endListeners.remove(listener)) guarded(listener) }
+    private fun change(block: () -> Unit) {
+        locked({ GameTurn.afterwards(lock) { change(block) } }, block)
+    }
+
+    // A change with an answer: made by [again] once this thread is free when the game is busy, and answered by [now] until then.
+    private inline fun changeLater(noinline again: () -> Unit, now: () -> Boolean, block: () -> Boolean): Boolean = locked(
+        {
+            GameTurn.afterwards(lock, again)
+            now()
+        },
+        block,
+    )
+
+    private fun busy(action: String): SculkFailure = SculkFailure.OperationFailed(
+        "$action $name from a handler of another game",
+        IllegalStateException("it is changing on another thread, which a handler cannot wait for"),
+        "Ask again on a later tick, or queue the member in a pool.",
+    )
+
+    // Only the outermost use drains: until then a handler, a listener or a GameHost call up this thread's stack still
+    // runs, and runs to completion before anything it asked for. The end listeners are claimed under the lock, after
+    // the steps, so the thread that ended the game tells them once it released everyone, and no other thread does.
+    private fun leaveLock() {
+        try {
+            if (lock.holdCount == 1) {
+                try {
+                    drain()
+                } finally {
+                    announce()
+                }
+            }
+        } finally {
+            GameTurn.exit(lock)
+        }
+    }
+
+    private fun announce() {
+        if (ended) {
+            endListeners.forEach { listener -> GameTurn.afterwards { guarded(listener) } }
+            endListeners.clear()
+        }
+        if (touched) changeListeners.forEach { listener -> GameTurn.afterwards { guarded(listener) } }
+        touched = false
     }
 
     private fun later(step: () -> Unit) {
@@ -332,24 +415,17 @@ public class Game<S : Any> internal constructor(
     }
 
     private fun drain() {
-        if (draining) return
-        draining = true
-        try {
-            while (true) {
-                val step = steps.removeFirstOrNull() ?: break
-                guarded(step)
-            }
-        } finally {
-            draining = false
+        while (true) {
+            val step = steps.removeFirstOrNull() ?: break
+            guarded(step)
         }
     }
 
-    // A handler that throws is reported to the scope's failure handler and never wedges the game.
+    // A handler that throws is reported to the scope's failure handler and never wedges the game. Handlers do not
+    // suspend, so a cancellation one throws, as from reading a cancelled future, is not the caller's: it is reported too.
     private inline fun guarded(action: () -> Unit) {
         try {
             action()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
         } catch (failure: Exception) {
             val context = scope.coroutineContext
             context[CoroutineExceptionHandler]?.handleException(context, failure) ?: throw failure
@@ -373,8 +449,19 @@ public class Game<S : Any> internal constructor(
     }
 
     private fun admit(member: GameMember, role: ParticipantRole): SculkResult<GameParticipant> {
-        if (!games.claim(member.id, this)) return refused(member, GameRefused.Reason.ALREADY_JOINED)
-        val participant = GameParticipant(member, this, scope.child("participant/${member.name}"), joins++)
+        if (games.gameOf(member.id) != null) return refused(member, GameRefused.Reason.ALREADY_JOINED)
+        // Made before the claim: a closing scope refuses it, while the end still waits for this lock, and a claim made
+        // first would then be nobody's to give back.
+        val participantScope = try {
+            scope.child("participant/${member.name}")
+        } catch (closing: IllegalStateException) {
+            return refused(member, GameRefused.Reason.ENDED)
+        }
+        if (!games.claim(member.id, this)) {
+            participantScope.close()
+            return refused(member, GameRefused.Reason.ALREADY_JOINED)
+        }
+        val participant = GameParticipant(member, this, participantScope, joins++)
         participant.role = role
         byId[member.id] = participant
         roster = roster + participant
@@ -437,11 +524,11 @@ public class Game<S : Any> internal constructor(
         if (ending) return
         leaveState()
         current = to
-        val generation = ++generation
+        val generation = nextGeneration()
         val stateSpec = spec.stateFor(to)
         currentSpec = stateSpec
         val stateScope = scope.child("state/${stateSpec?.description ?: to}")
-        val context = GameContext(this, to, stateScope, generation) { host.events(this, stateScope) }
+        val context = GameContext(this, to, stateScope, generation) { GameEvents(host.events(this, stateScope), this, generation) }
         stateContext = context
         if (stateSpec != null) {
             stateSpec.timer?.let { startTimer(it, context, generation) }
@@ -455,9 +542,13 @@ public class Game<S : Any> internal constructor(
         if (this.generation == generation) rosterChanged()
     }
 
+    // Only written under the lock; volatile for a listener that cannot take it.
+    private fun nextGeneration(): Long = (generation + 1).also { generation = it }
+
     private fun leaveState() {
         val context = stateContext ?: return
         currentSpec?.exit?.forEach { hook -> guarded { hook(context) } }
+        nextGeneration()
         timer?.let { running ->
             running.job?.cancel()
             if (running.spec.visible && frame != null) guarded { host.countdown(this, null) }
@@ -472,9 +563,16 @@ public class Game<S : Any> internal constructor(
     private fun finish() {
         if (ended) return
         ending = true
-        leaveState()
-        val context = gameContext()
-        spec.onEnd.forEach { hook -> guarded { hook(context) } }
+        try {
+            leaveState()
+            val context = gameContext()
+            spec.onEnd.forEach { hook -> guarded { hook(context) } }
+        } finally {
+            releaseEveryone()
+        }
+    }
+
+    private fun releaseEveryone() {
         ended = true
         roster.forEach { participant ->
             byId.remove(participant.id)

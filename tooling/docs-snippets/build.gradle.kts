@@ -64,7 +64,9 @@ dependencies {
  * `val`s, is the body of a suspending function in a `SculkPaperPlugin` subclass, as if written in the plugin; a block of
  * `override` members is that subclass's body. A prelude's `typealias SnippetHost`, or `host=<Class>` on a fence, names
  * another plugin class with a no-argument constructor, as Velocity examples need. Blocks sharing `group=<name>` are the files of one project built up step by step: each
- * step compiles with the newest version, up to that step, of every file the group names with `title="..."`.
+ * step compiles with the newest version, up to that step, of every file the group names with `title="..."`. A group whose
+ * titles are paths under `src/main/kotlin` is also written to [projects] exactly as a reader ends up with it, so a server
+ * test can run it.
  */
 @CacheableTask
 abstract class ExtractDocSnippets : DefaultTask() {
@@ -88,6 +90,9 @@ abstract class ExtractDocSnippets : DefaultTask() {
     @get:OutputDirectory
     abstract val output: DirectoryProperty
 
+    @get:OutputDirectory
+    abstract val projects: DirectoryProperty
+
     private class Block(
         val page: String,
         val line: Int,
@@ -104,6 +109,9 @@ abstract class ExtractDocSnippets : DefaultTask() {
         val out = output.get().asFile
         out.deleteRecursively()
         out.mkdirs()
+        val finished = projects.get().asFile
+        finished.deleteRecursively()
+        finished.mkdirs()
         val root = pages.get().asFile
         val blocks = root.walkTopDown().filter { it.isFile && it.extension == "mdx" }.sortedBy { it.path }
             .filter { frontmatter(it.readText()).lines().any { line -> line.trim() == "compiled: true" } }
@@ -141,6 +149,9 @@ abstract class ExtractDocSnippets : DefaultTask() {
                     files.forEach { (title, file) -> write(out, pkg, title.substringAfterLast('/'), file) }
                     written++
                 }
+            }
+            files.filterKeys { it.startsWith("src/main/kotlin/") }.forEach { (title, file) ->
+                finished.resolve("$group/$title").apply { parentFile.mkdirs() }.writeText(file.code.joinToString("\n", postfix = "\n"))
             }
         }
         logger.lifecycle("Docs snippets: extracted $written examples from ${blocks.map { it.page }.distinct().size} compiled pages.")
@@ -279,6 +290,14 @@ val extractDocSnippets = tasks.register<ExtractDocSnippets>("extractDocSnippets"
     preludes = layout.projectDirectory.dir("src/main/kotlin/docs/pages")
     preludeSources.from(fileTree(preludes))
     output = layout.buildDirectory.dir("generated/docs-snippets")
+    projects = layout.buildDirectory.dir("generated/docs-projects")
+}
+
+// The finished code of a page's file group, for the server tests that run it: the same text a reader copies.
+listOf("first-plugin", "shop").forEach { group ->
+    configurations.consumable(group) {
+        outgoing.artifact(layout.buildDirectory.dir("generated/docs-projects/$group/src/main/kotlin")) { builtBy(extractDocSnippets) }
+    }
 }
 
 // Java examples land beside the Kotlin ones; javac takes only the .java files of the directory.

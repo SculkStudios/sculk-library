@@ -21,13 +21,25 @@ class PaperLoaderSourceTest {
     }
 
     @Test
+    fun `a server without the mirror constant is sent to the same mirror, the operator's own first`() {
+        val fallback = source.substringAfter("catch (NoSuchFieldError")
+        val places = listOf(
+            "System.getenv(\"PAPER_DEFAULT_CENTRAL_REPOSITORY\")",
+            "System.getProperty(\"org.bukkit.plugin.java.LibraryLoader.centralURL\")",
+            "\"https://maven-central.storage-download.googleapis.com/maven2\"",
+        ).map(fallback::indexOf)
+        assertTrue(places.all { it >= 0 })
+        assertEquals(places.sorted(), places)
+    }
+
+    @Test
     fun `the loader lists every library and extra repository and lives in the requested package`() {
         assertTrue(source.startsWith("package com.example.hud;"))
         assertTrue("public final class SculkLibraryLoader implements PluginLoader" in source)
         assertTrue("\"studio.sculk:sculk-core:6.0.0\"," in source)
         assertTrue("\"org.jetbrains.kotlin:kotlin-stdlib:2.4.21\"," in source)
         assertTrue("new RemoteRepository.Builder(\"codemc\", \"default\", \"https://repo.codemc.io/repository/maven-releases/\")" in source)
-        assertTrue(source.indexOf("MAVEN_CENTRAL_DEFAULT_MIRROR") < source.indexOf("codemc"))
+        assertTrue(source.indexOf("\"central\", \"default\", centralMirror()") in 0 until source.indexOf("codemc"))
     }
 
     @Test

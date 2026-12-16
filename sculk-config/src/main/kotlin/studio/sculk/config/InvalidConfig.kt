@@ -10,14 +10,21 @@ import studio.sculk.annotation.SculkStable
  * `config.yml: storage.mysql.port (line 12): expected an integer between 1 and 65535, found 90000.`
  */
 @SculkStable
-public class InvalidConfig(
+public class InvalidConfig internal constructor(
     public val file: String,
     public val path: String,
     public val line: Int?,
     public val expected: String,
     public val received: String,
-    override val hint: String? = null,
+    override val hint: String?,
+    internal val source: Source,
 ) : SculkFailure() {
+    public constructor(file: String, path: String, line: Int?, expected: String, received: String, hint: String? = null) :
+        this(file, path, line, expected, received, hint, Source.VALUE)
+
+    /** Whose words a failure holds: the decoder's about the value at its path, an edit's, or a plugin rule's, which may quote anything. */
+    internal enum class Source { VALUE, EDIT, RULE }
+
     override val message: String
         get() {
             val where = if (path.isEmpty()) file else "$file: $path"

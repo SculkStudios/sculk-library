@@ -187,7 +187,7 @@ private suspend fun runCron(cron: () -> CronExpression, zone: () -> ZoneId, cloc
 }
 
 private fun nextRun(cron: CronExpression, zone: ZoneId, after: java.time.Instant): java.time.Instant =
-    checkNotNull(cron.nextAfter(after.atZone(zone))) { "'$cron' has no future run." }.toInstant()
+    checkNotNull(cron.nextEver(after.atZone(zone))) { "'$cron' has no future run." }.toInstant()
 
 /**
  * Walks a changing collection [perTick] items per tick, resuming where it left off, and starts

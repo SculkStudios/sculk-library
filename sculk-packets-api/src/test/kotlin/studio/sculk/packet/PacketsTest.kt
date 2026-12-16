@@ -17,6 +17,7 @@ import studio.sculk.testkit.FakeEntity
 import studio.sculk.testkit.FakePackets
 import studio.sculk.testkit.FakeRuntime
 import studio.sculk.testkit.RecordingLog
+import studio.sculk.time.SculkClock
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -77,6 +78,37 @@ class PacketsTest {
         assertEquals(ChatCommand("spawn", signed = true), packets.clientSends(steve.id, ChatCommand("spawn", signed = true)))
         assertEquals(1, failures.size)
         assertEquals(ChatCommand("other"), packets.clientSends(steve.id, ChatCommand("spawn")))
+    }
+
+    @Test
+    fun `a replacement about another entity or other positions is refused and observers see the original`() {
+        val refused = CopyOnWriteArrayList<Throwable>()
+        val seen = CopyOnWriteArrayList<Packet>()
+        val above = BlockPosition(0, 65, 0)
+        fun <P : Packet> refuses(type: PacketType<P>, vararg edits: (P) -> P) {
+            packets.guard(type) { event ->
+                edits.forEach { edit -> runCatching { event.packet = edit(event.packet) }.exceptionOrNull()?.let(refused::add) }
+            }
+            packets.observe(type) { seen += it.packet }
+        }
+        refuses(PacketType.BLOCK_CHANGE, { it.copy(position = above) })
+        refuses(
+            PacketType.MULTI_BLOCK_CHANGE,
+            { MultiBlockChange(it.changes - above) },
+            { MultiBlockChange(it.changes + (BlockPosition(1, 64, 0) to gold)) },
+        )
+        refuses(PacketType.ENTITY_METADATA, { it.copy(entityId = 8) })
+        refuses(PacketType.CHAT_COMMAND, { it.copy(signed = true) })
+        val sent = listOf(
+            BlockChange(origin, stone),
+            MultiBlockChange(mapOf(origin to stone, above to stone)),
+            EntityMetadata(7, EntityValues.of { set(EntityField.SILENT, true) }),
+        )
+        sent.forEach { assertEquals(it, packets.serverSends(steve.id, it)) }
+        assertEquals(ChatCommand("spawn"), packets.clientSends(steve.id, ChatCommand("spawn")))
+        assertEquals(sent + ChatCommand("spawn"), seen)
+        assertEquals(5, refused.size)
+        assertTrue(refused.all { it is IllegalStateException })
     }
 
     @Test
@@ -268,6 +300,36 @@ class PacketsTest {
     }
 
     @Test
+    fun `a click overtaken by its viewer's quit takes nothing from what they may click once they are back`() {
+        val start = FakeClock()
+        var beforeAdmission: () -> Unit = {}
+        val clock = object : SculkClock by start {
+            override fun monotonicNanos(): Long = start.monotonicNanos().also { beforeAdmission() }
+        }
+        val runtime = FakeRuntime(clock = clock).apply { start() }
+        val packets = FakePackets(runtime).apply { join(steve, world) }
+        val entity = packets.entities(
+            runtime.scope,
+        ).spawn("minecraft:interaction", world, EntityPosition(0.0, 64.0, 0.0), viewers = listOf(steve.id))
+        var clicks = 0
+        entity.onClick { clicks++ }
+        val attack = InteractEntity(entity.entityId, InteractEntity.Action.ATTACK, null, sneaking = false)
+        beforeAdmission = {
+            beforeAdmission = {}
+            packets.leave(steve.id)
+        }
+        packets.clientSends(steve.id, attack)
+        packets.join(steve, world)
+        entity.show(steve.id)
+        repeat(20) {
+            packets.clientSends(steve.id, attack)
+            runtime.executor.tick()
+        }
+        assertEquals(20, clicks)
+        runtime.close()
+    }
+
+    @Test
     fun `a click from beyond the viewer's reach is dropped unless the entity opts out`() {
         val entities = packets.entities(runtime.scope)
         val near = entities.spawn("minecraft:interaction", world, EntityPosition(0.0, 64.0, 0.0), viewers = listOf(steve.id))
@@ -288,6 +350,57 @@ class PacketsTest {
         packets.moveTo(steve.id, nether)
         click(near)
         assertEquals(listOf("far", "near"), clicks)
+    }
+
+    @Test
+    fun `a click still waiting when its entity is hidden or closed is never handled`() {
+        val entities = packets.entities(runtime.scope)
+        val hidden = entities.spawn("minecraft:interaction", world, EntityPosition(0.0, 64.0, 0.0), viewers = listOf(steve.id))
+        val closed = entities.spawn("minecraft:interaction", world, EntityPosition(0.0, 64.0, 0.0), viewers = listOf(steve.id))
+        val clicks = CopyOnWriteArrayList<VirtualClick>()
+        listOf(hidden, closed).forEach { entity ->
+            entity.onClick { clicks += it }
+            packets.clientSends(steve.id, InteractEntity(entity.entityId, InteractEntity.Action.ATTACK, null, sneaking = false))
+        }
+        hidden.hide(steve.id)
+        closed.close()
+        runtime.executor.tick()
+        assertEquals(emptyList<VirtualClick>(), clicks)
+    }
+
+    @Test
+    fun `a click belongs to the showing it was made in, and to the viewer's world`() {
+        val entity = packets.entities(runtime.scope)
+            .spawn("minecraft:interaction", world, EntityPosition(0.0, 64.0, 0.0), viewers = listOf(steve.id))
+        val clicks = CopyOnWriteArrayList<InteractEntity.Action>()
+        entity.onClick(checkReach = false) { clicks += it.action }
+        fun click(action: InteractEntity.Action) = packets.clientSends(
+            steve.id,
+            InteractEntity(
+                entity.entityId,
+                action,
+                InteractEntity.Hand.MAIN_HAND.takeIf { action != InteractEntity.Action.ATTACK },
+                sneaking = false,
+            ),
+        )
+
+        click(InteractEntity.Action.ATTACK)
+        entity.hide(steve.id)
+        entity.show(steve.id)
+        runtime.executor.tick()
+        assertEquals(emptyList<InteractEntity.Action>(), clicks)
+
+        click(InteractEntity.Action.ATTACK)
+        entity.hide(steve.id)
+        entity.show(steve.id)
+        click(InteractEntity.Action.INTERACT)
+        runtime.executor.tick()
+        assertEquals(listOf(InteractEntity.Action.INTERACT), clicks, "an earlier showing's click holds up no new one")
+
+        click(InteractEntity.Action.ATTACK)
+        packets.moveTo(steve.id, nether)
+        runtime.executor.tick()
+        assertEquals(1, clicks.size)
     }
 
     @Test

@@ -128,6 +128,23 @@ class PlayerDataTest {
     }
 
     @Test
+    fun `a change made while the quit save runs is saved right after it rather than at the next autosave`() = harness {
+        val profiles = profiles()
+        profiles.join(steve).getOrThrow()
+        profiles.update(steve) { it.copy(coins = 5) }
+        val held = store.holdSaves()
+        profiles.quit(steve)
+        test.testScheduler.runCurrent()
+        assertEquals(1, store.saves, "the quit save is in flight")
+
+        profiles.update(steve) { it.copy(coins = 7) }
+        held.close()
+        test.testScheduler.runCurrent()
+        assertEquals(7, store.saved(steve)?.coins)
+        assertEquals(2, store.saves)
+    }
+
+    @Test
     fun `saves of one player never overlap and the value stored last is the newest`() = harness {
         val recording = RecordingStore()
         val profiles = FakePlayerData(scope, recording, Harness.SETTINGS, failures::add, work, clock) {

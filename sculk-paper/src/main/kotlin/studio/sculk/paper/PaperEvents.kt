@@ -32,7 +32,7 @@ import org.bukkit.event.EventPriority as BukkitPriority
 
 /**
  * Paper events through Sculk's handler kinds. Registration uses the public
- * `PluginManager.registerEvent`; handlers end when the plugin scope closes.
+ * `PluginManager.registerEvent`; handlers end when the plugin scope begins to close.
  *
  * Register concrete event types, such as `PlayerJoinEvent`: Bukkit dispatches by the exact class
  * that owns a handler list and refuses abstract ones. On Folia and Canvas, events fire in parallel
@@ -44,7 +44,7 @@ internal class PaperEvents(private val runtime: PaperRuntime) : SculkEvents {
 
     private val live = ConcurrentHashMap.newKeySet<HandlerSnapshot>()
 
-    override fun handlers(): List<HandlerSnapshot> = live.toList()
+    override fun handlers(): List<HandlerSnapshot> = ArrayList(live)
 
     override fun <E : Any> listen(type: KClass<E>, priority: EventPriority, includeCancelled: Boolean, handler: (E) -> Unit): SculkHandle =
         register(type, priority.bukkit, includeCancelled, "listen") { event -> handler(event) }
@@ -85,7 +85,8 @@ internal class PaperEvents(private val runtime: PaperRuntime) : SculkEvents {
         val eventType = bukkitType(type)
         val listener = object : Listener {}
         val executor = EventExecutor { _, event ->
-            if (!type.isInstance(event)) return@EventExecutor
+            // Paper delivers until the handler is unregistered, which waits for the plugin's last saves.
+            if (!type.isInstance(event) || runtime.scope.isClosed) return@EventExecutor
             if (!includeCancelled && (event as? Cancellable)?.isCancelled == true) return@EventExecutor
             // type.isInstance(event) was checked above.
             @Suppress("UNCHECKED_CAST")

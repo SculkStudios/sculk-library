@@ -6,24 +6,27 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import studio.sculk.ResourceScope
+import studio.sculk.SculkHandle
 import studio.sculk.execution.SectionPosition
 import studio.sculk.execution.WorldKey
 import java.lang.reflect.Proxy
 
 class WorldValuesTest {
-    private class RecordedLoad(private val alreadyTicketed: Boolean = false) : WorldLoad {
+    private val scope = ResourceScope.root("tickets")
+
+    private class RecordedLoad : WorldLoad {
         override val key = WorldKey("minecraft:overworld")
         override var isLoaded = true
         val added = mutableListOf<ChunkPosition>()
         val removed = mutableListOf<ChunkPosition>()
 
-        override fun addTicket(chunk: ChunkPosition): Boolean {
-            if (!alreadyTicketed) added += chunk
-            return !alreadyTicketed
-        }
+        var onTicket: () -> Unit = {}
 
-        override fun removeTicket(chunk: ChunkPosition) {
-            removed += chunk
+        override fun ticket(chunk: ChunkPosition): SculkHandle {
+            onTicket()
+            added += chunk
+            return SculkHandle { removed += chunk }
         }
     }
 
@@ -64,21 +67,23 @@ class WorldValuesTest {
     }
 
     @Test
-    fun `a ticket the plugin already had is shared but never removed by Sculk`() {
-        val world = RecordedLoad(alreadyTicketed = true)
+    fun `holds on one chunk share one ticket, which closes once with the last of them`() {
+        val world = RecordedLoad()
         val chunk = ChunkPosition(3, 4)
         val ledger = TicketLedger()
-        ledger.acquire(world, chunk)
-        ledger.release(world, chunk)
+        repeat(2) { ledger.acquire(world, chunk) }
+        assertEquals(listOf(chunk), world.added)
         ledger.release(world, chunk)
         assertTrue(world.removed.isEmpty())
+        repeat(2) { ledger.release(world, chunk) }
+        assertEquals(listOf(chunk), world.removed)
         assertTrue(ledger.holds(world).isEmpty())
     }
 
     @Test
     fun `a closed ticket releases what it acquired once, and acquires nothing more`() {
         val world = RecordedLoad()
-        val ticket = LedgerTicket(world, ChunkArea(0, 0, 1, 0), TicketLedger())
+        val ticket = LedgerTicket(world, ChunkArea(0, 0, 1, 0), TicketLedger(), scope)
         ticket.acquire(ChunkPosition(0, 0))
         ticket.acquire(ChunkPosition(0, 0))
         ticket.close()
@@ -89,15 +94,27 @@ class WorldValuesTest {
     }
 
     @Test
+    fun `a ticket closed while it takes a chunk gives that chunk up`() {
+        val world = RecordedLoad()
+        val chunk = ChunkPosition(0, 0)
+        val ledger = TicketLedger()
+        val ticket = LedgerTicket(world, ChunkArea.of(chunk), ledger, scope)
+        world.onTicket = ticket::close
+        ticket.acquire(chunk)
+        assertEquals(listOf(chunk), world.removed)
+        assertTrue(ledger.holds(world).isEmpty())
+    }
+
+    @Test
     fun `a chunk held in a world is ticketed anew in the next world loaded under its key`() {
         val ledger = TicketLedger()
         val chunk = ChunkPosition(3, 4)
         val earlier = RecordedLoad()
         val area = ChunkArea.of(chunk)
-        val old = LedgerTicket(earlier, area, ledger).also { it.acquire(chunk) }
+        val old = LedgerTicket(earlier, area, ledger, scope).also { it.acquire(chunk) }
         earlier.isLoaded = false
         val later = RecordedLoad()
-        val new = LedgerTicket(later, area, ledger).also { it.acquire(chunk) }
+        val new = LedgerTicket(later, area, ledger, scope).also { it.acquire(chunk) }
         assertEquals(listOf(chunk), later.added)
         old.close()
         assertTrue(later.removed.isEmpty())

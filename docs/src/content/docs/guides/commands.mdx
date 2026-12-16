@@ -280,7 +280,9 @@ All of a command's flags travel in one trailing argument that the client sees as
 it with the same rules on every platform and suggests the flags not yet written. Brigadier has no
 flag nodes, and building them from literals and redirects does not work: a redirect drops the
 arguments parsed before it, every order of _n_ flags needs its own path, and the combined `-sa` and
-`--amount=5` forms have no tree at all. Declare flags after the arguments and before the body.
+`--amount=5` forms have no tree at all. Declare flags after the arguments and before the body. The
+trailing argument is called `flags`, so a command with flags cannot have an argument of that name; the
+builder throws.
 
 ## Argument types
 
@@ -468,9 +470,10 @@ override suspend fun start() {
 Commands read from a config can be added later with `add`, which is experimental. Paper takes
 commands only while it builds its tree, so `add` rebuilds it by reloading the server's data packs, as
 `/minecraft:reload` does: recipes, tags and advancements reload and every player is sent the new tree,
-a pause a large server notices. Batch changes into one call. Closing the returned handle removes the
-commands with another reload. Folia does not reload data packs, so there `add` fails with
-`UnsupportedCapability`.
+a pause a large server notices. Recipes other plugins added through Bukkit alone are lost until those
+plugins add them again; the ones [`Recipes`](/guides/recipes/) registered come back by themselves.
+Batch changes into one call. Closing the returned handle removes the commands with another reload.
+Folia does not reload data packs, so there `add` fails with `UnsupportedCapability`.
 
 ```kotlin
 when (val added = sculk.commands().add(*fromConfig.toTypedArray())) {
@@ -510,6 +513,11 @@ so a player who joins early sees it and needs no new tree later. Running any for
 gate's template, rendered with the registry's theme, and runs nothing; `CommandGate()` without a
 template answers `CommandGate.STARTING`. The template is a function of the sender, so it can come
 from a config read on each call or from [translations](/guides/text/) in the sender's locale.
+
+For a reply with values, use `CommandGate.component { source -> … }`. The function runs on the
+sender's thread and returns an Adventure component, such as the result of
+`text.render("<prefix> Still starting.", "prefix" to prefix)`. The gate sends that component
+directly, including its styles and events. Player text inside it stays literal.
 
 While the gate is closed, completion leaks nothing and cannot fail on state that does not exist yet:
 completions given with `suggests` and a `choice(name) { source -> … }` offer nothing, and that choice

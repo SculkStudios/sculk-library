@@ -56,8 +56,9 @@ public sealed class QueueTicket<S : Any> {
  *
  * Thread-safe, and callable from a game's handlers. Closing the pool, or its scope, ends its games and
  * empties the queue; their venues are given back on the next tick, and one still being prepared as soon
- * as it is ready. Only when the scope the pool was opened in closes, as when the plugin disables, are
- * venues not given back, as nothing can run any more.
+ * as it is ready. [close] inside a handler of any game empties the queue and refuses members at once, and
+ * ends the games when that handler's game is free again. Only when the scope the pool was opened in
+ * closes, as when the plugin disables, are venues not given back, as nothing can run any more.
  */
 @SculkExperimental
 public class GamePool<S : Any> internal constructor(
@@ -70,13 +71,13 @@ public class GamePool<S : Any> internal constructor(
     /** Owns the pool's games; closing it closes the pool. */
     public val scope: SculkScope = parent.child("pool/${spec.id}")
 
-    // Held only to read and change the pool's own fields, never while calling a game, an admit rule or a venue
-    // provider: a game's lock may be held when this one is taken, as by a handler, so never the reverse.
+    // Taken after a game's lock (see there): held only to read and change the pool's own fields, never while calling a
+    // game, an admit rule or a venue provider.
     private val lock = Any()
 
     // The games whose venue is not given back yet, ended ones included.
     private val instances = mutableListOf<Game<S>>()
-    private val queue = LinkedHashMap<UUID, GameMember>()
+    private val queue = LinkedHashMap<UUID, Queued>()
     private var opening = 0
     private val reconcileQueued = AtomicBoolean()
 
@@ -85,6 +86,9 @@ public class GamePool<S : Any> internal constructor(
 
     @Volatile private var closed = false
 
+    // One stay in the queue, compared by identity: a member who left it and queued again is another one.
+    private class Queued(val member: GameMember)
+
     /** The most games that run at once: [PoolSettings.maxGames], or fewer when the venues have fewer. */
     public val capacity: Int get() = minOf(settings.maxGames, venues.capacity)
 
@@ -92,7 +96,7 @@ public class GamePool<S : Any> internal constructor(
     public val games: List<Game<S>> get() = synchronized(lock) { instances.filter { !it.isEnded } }
 
     /** The members waiting, next to be placed first. */
-    public val waiting: List<GameMember> get() = synchronized(lock) { queue.values.toList() }
+    public val waiting: List<GameMember> get() = synchronized(lock) { queue.values.map { it.member } }
 
     /** Why the last attempt to open a game failed, or null when none has. */
     @Volatile
@@ -116,13 +120,13 @@ public class GamePool<S : Any> internal constructor(
         if (service.gameOf(member.id) != null) return refused(member, GameRefused.Reason.ALREADY_JOINED)
         admissionRules(spec, spec.id, member)?.let { return it }
         // A handler holds its game's lock; joining another game under it could deadlock with that game doing the same.
-        if (synchronized(lock) { queue.isEmpty() } && !service.isChangingGame()) {
+        if (synchronized(lock) { queue.isEmpty() } && !GameTurn.isInGame) {
             place(member)?.let { (game, participant) -> return SculkResult.success(QueueTicket.Placed(game, participant)) }
             if (service.gameOf(member.id) != null) return refused(member, GameRefused.Reason.ALREADY_JOINED)
         }
         val position = synchronized(lock) {
             if (closed) return refused(member, GameRefused.Reason.CLOSED)
-            queue.putIfAbsent(member.id, member)
+            queue.putIfAbsent(member.id, Queued(member))
             queue.keys.indexOf(member.id) + 1
         }
         requestReconcile()
@@ -132,9 +136,10 @@ public class GamePool<S : Any> internal constructor(
     /** Takes [member] out of the queue; false when they were not waiting. A member placed in a game leaves it with `Game.leave`. */
     public fun dequeue(member: UUID): Boolean = synchronized(lock) { queue.remove(member) != null }
 
-    /** Closes the pool: its games end and its queue empties. Idempotent. */
+    /** Closes the pool: its games end and its queue empties; inside a game's handler see [GamePool]. Idempotent. */
     override fun close() {
-        scope.close()
+        closeIntake()
+        GameTurn.afterwards(action = scope::close)
     }
 
     internal fun start() {
@@ -205,7 +210,8 @@ public class GamePool<S : Any> internal constructor(
         if (closed) return null
         return try {
             service.start(spec, venue, scope)
-        } catch (failure: Exception) {
+        } catch (failure: Throwable) {
+            // An error too, as a handler that fails to link: the game has ended again, and only its venue is left to give back.
             if (!scope.isClosed) scope.failures.report(SculkFailure.OperationFailed("start a game of ${spec.id}", failure))
             null
         }
@@ -240,23 +246,27 @@ public class GamePool<S : Any> internal constructor(
 
     private fun placeWaiting() {
         while (true) {
-            val member = synchronized(lock) { if (closed) null else queue.values.firstOrNull() } ?: return
+            val queued = synchronized(lock) { if (closed) null else queue.values.firstOrNull() } ?: return
+            val member = queued.member
             val gone = service.gameOf(member.id) != null || admissionRules(spec, spec.id, member) != null
             val placed = if (gone) null else place(member)
             if (!gone && placed == null && service.gameOf(member.id) == null) return
-            val waited = synchronized(lock) { queue.remove(member.id) != null }
-            // They were taken out of the queue while they joined, as by quitting, so they leave the game too.
-            if (placed != null && !waited) placed.first.leave(member.id)
+            val waited = synchronized(lock) { queue.remove(member.id, queued) }
+            // They were taken out of the queue while they joined, as by quitting, so what they joined as leaves the game too.
+            if (placed != null && !waited) placed.first.withdraw(placed.second)
+        }
+    }
+
+    private fun closeIntake() {
+        synchronized(lock) {
+            closed = true
+            queue.clear()
         }
     }
 
     private fun shutdown() {
-        val running = synchronized(lock) {
-            closed = true
-            queue.clear()
-            instances.toList()
-        }
-        running.forEach(Game<S>::end)
+        closeIntake()
+        synchronized(lock) { instances.toList() }.forEach(Game<S>::end)
     }
 
     // Never inline, even on the global tick: the caller may be a game's handler, holding that game's lock.

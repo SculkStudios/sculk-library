@@ -2,7 +2,9 @@ package studio.sculk.itest.items
 
 import io.papermc.paper.datacomponent.DataComponentType
 import io.papermc.paper.datacomponent.DataComponentTypes
+import io.papermc.paper.datacomponent.item.MapId
 import io.papermc.paper.datacomponent.item.consumable.ConsumeEffect.ApplyStatusEffects
+import io.papermc.paper.inventory.tooltip.TooltipContext
 import io.papermc.paper.registry.tag.Tag
 import io.papermc.paper.registry.tag.TagKey
 import net.kyori.adventure.key.Key
@@ -58,6 +60,14 @@ internal class ComponentChecks(private val server: Server, private val verdict: 
     private val floor = version == "1.21.4"
     private val bell = Key.key("minecraft:block.note_block.bell")
     private val speed = Key.key("minecraft:speed")
+
+    // tooltip_display.split_lines arrived in 26.4; the API decides, not the version.
+    private val splits = runCatching {
+        Class.forName("io.papermc.paper.datacomponent.item.TooltipDisplay").getMethod("splitLines")
+    }.isSuccess
+
+    private fun tooltip(stack: ItemStack, creative: Boolean = false): List<String> =
+        stack.computeTooltipLines(TooltipContext.create(false, creative), null).map(plain::serialize).filter { it.isNotBlank() }
 
     // A refusal on the floor: check() names the gap as unsupported and create() throws.
     private fun refused(spec: ItemSpec, mention: String): Pair<Boolean, String> {
@@ -380,10 +390,6 @@ internal class ComponentChecks(private val server: Server, private val verdict: 
             }
         }
         verdict("tooltip-lines-split-or-unsupported") {
-            // tooltip_display.split_lines arrived in 26.4; the API decides, not the version.
-            val splits = runCatching {
-                Class.forName("io.papermc.paper.datacomponent.item.TooltipDisplay").getMethod("splitLines")
-            }.isSuccess
             val whole = item(Material.PAPER) {
                 lore("<muted>A line long enough that the client would wrap it on a narrow screen")
                 hide(TooltipPart.ENCHANTMENTS)
@@ -397,6 +403,96 @@ internal class ComponentChecks(private val server: Server, private val verdict: 
                 val wraps = ItemComponents.of(item(Material.PAPER) { splitLines = true }.create()).splitLines
                 (read.splitLines == false && wraps == true) to "split lines ${read.splitLines}, and $wraps when asked"
             }
+        }
+        verdict("vanilla-lines-hide-and-lore-stays") {
+            val line = "Click to equip"
+            val types = listOf(
+                Material.DIAMOND_SWORD,
+                Material.POTION,
+                Material.SPAWNER,
+                Material.MUSIC_DISC_CAT,
+                Material.BUNDLE,
+                Material.PAINTING,
+            )
+            val shown = types.map { type ->
+                val spec = item(type) {
+                    name = "Kit"
+                    lore(line)
+                    hideVanillaLines = true
+                    if (type == Material.DIAMOND_SWORD) {
+                        enchant(Key.key("minecraft:sharpness"), 3)
+                        unbreakable = true
+                    }
+                    if (type == Material.POTION) potion = Potion(base = Key.key("minecraft:healing"))
+                }
+                type to tooltip(spec.create()) + tooltip(spec.create(), creative = true)
+            }
+            shown.all { (_, lines) -> lines == listOf("Kit", line, "Kit", line) } to "tooltips $shown"
+        }
+        verdict("vanilla-lines-hide-and-a-copied-stack-shows-its-text-again") {
+            val hidden = item(Material.DIAMOND_SWORD) {
+                name = "Old"
+                hideTooltip = true
+            }.create()
+            val loreless = item(Material.DIAMOND_SWORD) {
+                name = "Old"
+                lore("Old line")
+                hide(Key.key("minecraft:lore"))
+                if (splits) splitLines = false
+            }.create()
+            val copies = listOf(hidden, loreless).map { old ->
+                val before = old.clone()
+                val spec = ItemSpec.from(old).getOrThrow().with {
+                    name = "Kit"
+                    lore("Click to equip")
+                    hideVanillaLines = true
+                }
+                Triple(tooltip(spec.create()), tooltip(spec.with { hideTooltip = true }.create()), old == before)
+            }
+            val split = ItemComponents.of(ItemSpec.from(loreless).getOrThrow().with { hideVanillaLines = true }.create()).splitLines
+            val shown = copies.all { (lines, silent, kept) -> lines == listOf("Kit", "Click to equip") && silent.isEmpty() && kept }
+            (shown && split == (if (splits) false else null)) to "tooltips $copies, split lines $split"
+        }
+        verdict("vanilla-lines-hide-on-a-copied-map") {
+            val numbered = item(Material.FILLED_MAP) {
+                component(DataComponentTypes.MAP_ID, MapId.mapId(7))
+                lore("Spawn")
+            }
+            val nameless = numbered.create().apply { unsetData(DataComponentTypes.ITEM_NAME) }
+            val titled = numbered.with { writtenBook = WrittenBook("Atlas", "Sculk", listOf(Component.text("page"))) }.create()
+            val copies = listOf(numbered.create(), nameless, titled).map { map ->
+                val copy = ItemSpec.from(map).getOrThrow().with { hideVanillaLines = true }.create()
+                val name = plain.serialize(map.effectiveName())
+                Triple(name, tooltip(copy), copy.getData(DataComponentTypes.MAP_ID)?.id())
+            }
+            val kept = copies.all { (name, lines, id) -> lines == listOf(name, "Spawn").filter { it.isNotBlank() } && id == 7 }
+            (kept && copies.last().first == "Atlas") to "name, tooltip and map $copies"
+        }
+        verdict("what-still-shows-of-a-hidden-tooltip") {
+            val kit = item(Material.PAPER) {
+                name = "Kit"
+                lore("Click to equip")
+                hideVanillaLines = true
+            }
+            val silent = kit.with { hideTooltip = true }.create()
+            val loreless = kit.with { hide(Key.key("minecraft:lore")) }.create()
+            val both = listOf("Kit", "Click to equip")
+            val expected = listOf(emptyList(), if (floor) both else listOf("Kit"), if (floor) both else listOf("Kit"))
+            val shown = listOf(tooltip(silent), tooltip(silent, creative = true), tooltip(loreless))
+            (shown == expected) to "hidden, in creative and without lore $shown"
+        }
+        verdict("a-neutral-material-with-a-model-shows-only-its-text") {
+            val shown = listOf("netherite_upgrade_smithing_template", "disc_fragment_5", "ominous_bottle").map { look ->
+                val icon = item(Material.PAPER) {
+                    name = "Kit"
+                    lore("Click to equip")
+                    model = Key.key("minecraft", look)
+                    hideVanillaLines = true
+                }.create()
+                Triple(look, icon.getData(DataComponentTypes.ITEM_MODEL), tooltip(icon))
+            }
+            shown.all { (look, model, lines) -> model == Key.key("minecraft", look) && lines == listOf("Kit", "Click to equip") } to
+                "icons $shown"
         }
         verdict("unbreakable-reads-the-same-everywhere") {
             val stack = item(Material.IRON_SWORD) { unbreakable = true }.create()

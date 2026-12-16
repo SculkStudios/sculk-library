@@ -54,7 +54,8 @@ class SlotMenuConfigTest {
 
     @Test
     fun `a head and a model number dress a player head`() {
-        val made = make(MenuItemConfig(material = "player_head", head = "Notch", customModelData = 1001), "here")
+        val made = make(MenuItemConfig(material = "player_head", head = "Notch", customModelData = 1001, hideVanillaLines = true), "here")
+        assertTrue(made.hideVanillaLines)
         assertEquals("Notch", made.profile?.name)
         assertEquals(CustomModel(floats = listOf(1001f)), made.customModel)
     }

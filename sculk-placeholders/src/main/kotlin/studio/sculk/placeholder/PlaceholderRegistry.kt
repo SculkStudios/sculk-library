@@ -77,6 +77,7 @@ public class PlaceholderRegistry(
     private val lock = Any()
     private val byTag = ConcurrentHashMap<String, SculkPlaceholder<*>>()
     private val listeners = CopyOnWriteArrayList<Listener>()
+    private val registrations = CopyOnWriteArrayList<Registration>()
     private val snapshots = CopyOnWriteArrayList<AudienceSnapshot<*>>()
     private var closed = false
 
@@ -87,7 +88,7 @@ public class PlaceholderRegistry(
     }
 
     /** Every open placeholder, ordered by tag: for listing, or for a bridge to another placeholder plugin. */
-    public val registered: List<SculkPlaceholder<*>> get() = byTag.values.sortedBy { it.key.tag }
+    public val registered: List<SculkPlaceholder<*>> get() = ArrayList(byTag.values).sortedBy { it.key.tag }
 
     /** Global placeholders only, for templates with no audience such as a console line or a server list message. */
     public fun resolver(): TagResolver = BoundResolver(this, Bound(null, null, null))
@@ -114,6 +115,22 @@ public class PlaceholderRegistry(
         val handle = scope.resources.ownedHandle { listeners -= registered }
         registered.handle = handle
         listeners += registered
+        handle
+    }
+
+    /**
+     * Calls [listener] with each placeholder registered from now on, on the thread that registered it and once
+     * [registered] holds it: for a bridge to a plugin that must be told every name. It must be thread-safe; one that
+     * throws is reported to the scope's failure handler and the placeholder stays registered. It ends when the returned
+     * handle, the registry or its scope closes; a closed registry refuses it.
+     */
+    @SculkExperimental
+    public fun onRegister(listener: (SculkPlaceholder<*>) -> Unit): SculkHandle = synchronized(lock) {
+        check(!closed) { "The placeholder registry of '${scope.name}' is closed; the registration listener was not registered." }
+        val registration = Registration(listener)
+        val handle = scope.resources.ownedHandle { registrations -= registration }
+        registration.handle = handle
+        registrations += registration
         handle
     }
 
@@ -252,11 +269,13 @@ public class PlaceholderRegistry(
         val open = synchronized(lock) {
             if (closed) return
             closed = true
-            byTag.values.toList()
+            // Not toList(), which reads the size first and fails when the only element leaves before it reads that.
+            ArrayList(byTag.values)
         }
-        val listening = listeners.toList()
+        val listening = ArrayList(listeners).map { it.handle } + ArrayList(registrations).map { it.handle }
         listeners.clear()
-        listening.forEach { it.handle?.close() }
+        registrations.clear()
+        listening.forEach { it?.close() }
         snapshots.forEach(AudienceSnapshot<*>::close)
         open.forEach(SculkPlaceholder<*>::close)
         scope.resources.release(this)
@@ -267,6 +286,14 @@ public class PlaceholderRegistry(
             check(!closed) { "The placeholder registry of '${scope.name}' is closed; ${placeholder.key} was not registered." }
             val existing = byTag.putIfAbsent(placeholder.key.tag, placeholder)
             check(existing == null) { "Placeholder ${placeholder.key} is already registered; register each key once." }
+        }
+        // Outside the lock: a listener calls into another plugin.
+        for (registration in registrations) {
+            try {
+                registration.call(placeholder)
+            } catch (failure: Exception) {
+                report(failure)
+            }
         }
         return placeholder
     }
@@ -315,6 +342,11 @@ public class PlaceholderRegistry(
 
     /** A change listener: of every placeholder when [source] is null. [handle] is how the scope owns a public one. */
     private class Listener(val source: SculkPlaceholder<*>?, val call: (PlaceholderChange) -> Unit) {
+        var handle: SculkHandle? = null
+    }
+
+    /** A listener of [onRegister]; [handle] is how the scope owns it. */
+    private class Registration(val call: (SculkPlaceholder<*>) -> Unit) {
         var handle: SculkHandle? = null
     }
 

@@ -4,12 +4,19 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.future.asCompletableFuture
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import studio.sculk.FailureReporter
 import studio.sculk.SculkFailure
@@ -26,6 +33,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
@@ -33,7 +41,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 
-/** One player's profile as last changed; [version] counts changes, and an [unloaded] snapshot is never changed again. */
+/** One player's profile as last changed; [version] counts changes, and an [unloaded] snapshot takes no more of them. */
 internal class Snapshot<T : Any>(val value: T, val version: Long, val unloaded: Boolean = false)
 
 /** One player's profile in memory. [holders], [idleSince] and [joins] change only inside the map's `compute` for [id]. */
@@ -73,6 +81,12 @@ internal class Entry<T : Any>(val id: UUID) {
     /** Set once another server took the profile over: nothing of this copy is saved again. */
     @Volatile var lost: SculkFailure? = null
 
+    /**
+     * Set once closing has tried to save it for the last time. From then on the profile may have another owner, so
+     * nothing of this copy is written again, by whoever still holds it.
+     */
+    @Volatile var retired = false
+
     /** The profile as the store last held it, which a counting store's save measures counter changes from. */
     @Volatile var base: T? = null
 
@@ -91,7 +105,8 @@ internal class Entry<T : Any>(val id: UUID) {
  * saved. With [leases] (network mode) an entry is loaded only once its lease is taken, every save is
  * fenced by that lease, and an entry nobody holds is saved, unloaded and its lease let go at once. An
  * entry whose lease another server holds may be held before it loaded, by [claimLogin] and [attach].
- * Background work runs in [scope] on [work]; [scope] belongs to this engine, which closes it.
+ * Background work runs in [scope] on [work], and so does every save, whoever asks for it, though not in [scope];
+ * [scope] belongs to this engine, which closes it.
  */
 @SculkInternal
 public class PlayerSessions<T : Any>(
@@ -134,8 +149,14 @@ public class PlayerSessions<T : Any>(
     private var adopting = 0
 
     // A store counts the profiles it stores, so one given as a PlayerStore<T> is a CountingStore<T>.
+    // Its counters are read once, here: a save that is already stored must not depend on the store's code again.
     @Suppress("UNCHECKED_CAST")
-    private val counting: CountingStore<T>? = (store as? CountingStore<T>)?.takeIf { it.counters.isNotEmpty() }
+    private val counters: List<PlayerCounter<T>> = (store as? CountingStore<T>)?.counters.orEmpty().toList()
+
+    @Suppress("UNCHECKED_CAST")
+    private val counting: CountingStore<T>? = (store as? CountingStore<T>)?.takeIf { counters.isNotEmpty() }
+
+    private val savesAtOnce: Int = savesAtOnce(settings, store)
 
     // Loads waiting for another server to let go of a profile, woken by its network message or a join here.
     private val released = ConcurrentHashMap<UUID, CompletableDeferred<Unit>>()
@@ -436,9 +457,10 @@ public class PlayerSessions<T : Any>(
             val entry = claim.entry
             while (true) {
                 val before = claim.current()
+                if (before.unloaded) return closedFailure()
                 val next = transform(before.value)
                 if (entry.state.compareAndSet(before, Snapshot(next, before.version + 1))) {
-                    return when (val saved = save(entry)) {
+                    return when (val saved = apart { save(entry) }) {
                         is SculkResult.Success -> SculkResult.success(next)
                         is SculkFailure -> saved
                     }
@@ -452,13 +474,13 @@ public class PlayerSessions<T : Any>(
     override suspend fun save(playerId: UUID): SculkResult<Unit> {
         if (closed) return closedFailure()
         refusedInTransaction("save the '$name' profile of $playerId")?.let { return it }
-        return entries[playerId]?.let { save(it) } ?: SculkResult.ok()
+        return entries[playerId]?.let { entry -> apart { save(entry) } } ?: SculkResult.ok()
     }
 
     override suspend fun saveAll(): SculkResult<Unit> {
         if (closed) return closedFailure()
         refusedInTransaction("save the '$name' profiles")?.let { return it }
-        val unsaved = saveChanged()
+        val unsaved = apart { saveChanged() }
         val reason = unsaved.reason ?: unsaved.lostReason ?: return SculkResult.ok()
         return ProfilesNotSaved(name, unsaved.failed + unsaved.lost, reason, kept = unsaved.lost.isEmpty(), lost = unsaved.lost)
     }
@@ -474,7 +496,7 @@ public class PlayerSessions<T : Any>(
 
     override suspend fun increment(playerId: UUID, counter: PlayerCounter<T>, by: Long): SculkResult<Unit> {
         val counting = counting
-        require(counting != null && counting.counters.any { it === counter }) {
+        require(counting != null && counters.any { it === counter }) {
             "$counter is not a counter of the '$name' store; give it to PlayerStore.rows with the database."
         }
         if (closed) return closedFailure()
@@ -482,16 +504,21 @@ public class PlayerSessions<T : Any>(
         val entry = entries[playerId]?.takeIf { it.state.get()?.unloaded == false }
             ?: return addStored(counting, playerId, counter, by, default(playerId))
         // Under the save lock, so the store's row, the base a save measures from and the live copy move together.
-        return entry.saving.withLock {
-            val base = entry.base ?: default(playerId)
-            addStored(counting, playerId, counter, by, base).also { added ->
-                if (added is SculkResult.Success) {
-                    entry.base = counter.add(base, by)
-                    adjust(entry) { counter.add(it, by) }
+        return apart {
+            entry.saving.withLock {
+                val base = entry.base ?: default(playerId)
+                addStored(counting, playerId, counter, by, base).also { added ->
+                    if (added is SculkResult.Success) matchStore(entry, { counter.add(base, by) }) { adjust(entry) { counter.add(it, by) } }
                 }
             }
         }
     }
+
+    /**
+     * Runs [block], which takes save locks, on [work] rather than on the caller's dispatcher: closing may block the thread
+     * a caller resumes on, and would wait in vain for a lock that is let go only there.
+     */
+    private suspend fun <R> apart(block: suspend () -> R): R = withContext(work) { block() }
 
     override fun close(): Unit = scope.close()
 
@@ -501,7 +528,7 @@ public class PlayerSessions<T : Any>(
     private inner class Claim(val entry: Entry<T>, private val join: Long? = null) : SculkHandle {
         private val released = AtomicBoolean()
 
-        // A held entry is loaded and never unloaded, so its state is present.
+        // A held entry is loaded, so its state is present, and only closing unloads it.
         fun current(): Snapshot<T> = checkNotNull(entry.state.get())
 
         override fun close() {
@@ -548,26 +575,39 @@ public class PlayerSessions<T : Any>(
             wake(entry.id)
             return
         }
-        if (leases != null) {
-            background {
-                if (entry.needsSave) quitSave(entry)
-                handOff(entry)
-            }
-        } else if (entry.isDirty) {
-            background { quitSave(entry) }
+        if (leases != null || entry.isDirty) background { letGo(entry) }
+    }
+
+    /**
+     * Saves [entry], which nobody holds any more, and hands it over. A quit handler that suspended first may change it
+     * while the save runs, so it is saved again until no change is left, it is held again or a save fails; after
+     * [LAST_SAVES] the periodic saves take over, so code that never stops changing it cannot keep this running.
+     */
+    private suspend fun letGo(entry: Entry<T>) {
+        repeat(LAST_SAVES) {
+            val saved = !entry.needsSave || quitSave(entry)
+            handOff(entry)
+            if (!saved || entry.holders != 0 || !entry.needsSave) return
         }
     }
 
-    private suspend fun quitSave(entry: Entry<T>) {
+    private suspend fun quitSave(entry: Entry<T>): Boolean {
         val result = save(entry)
         if (result is SculkFailure) {
             onFailure.report(ProfilesNotSaved(name, listOf(entry.id), result, kept = result !is ProfileOwnedElsewhere))
         }
+        return result is SculkResult.Success
     }
 
     private fun startLoad(entry: Entry<T>) {
         entry.deadline = clock.monotonicNanos() + settings.loadTimeout.inWholeNanoseconds
-        if (!background { load(entry) }) fail(entry, closedFailure())
+        val loading = background { load(entry) } ?: return fail(entry, closedFailure())
+        // A job cancelled before it began never runs, and an Error ends it: whoever waits for the profile hears of either.
+        loading.invokeOnCompletion { cause ->
+            if (entry.ready.isCompleted) return@invokeOnCompletion
+            val closing = cause == null || cause is CancellationException
+            fail(entry, if (closing) closedFailure() else SculkFailure.OperationFailed("load the '$name' profile of ${entry.id}", cause))
+        }
     }
 
     private suspend fun load(entry: Entry<T>) {
@@ -583,7 +623,7 @@ public class PlayerSessions<T : Any>(
                 }
             }
         } catch (cancelled: CancellationException) {
-            fail(entry, closedFailure())
+            fail(entry, closedFailure(), closing = true)
             throw cancelled
         } catch (failure: Exception) {
             SculkFailure.OperationFailed("load the '$name' profile of ${entry.id}", failure)
@@ -592,6 +632,9 @@ public class PlayerSessions<T : Any>(
             is SculkResult.Success -> {
                 entry.base = outcome.value.value
                 entry.state.set(outcome.value)
+                // Closing seals what is loaded by then. Whichever comes second, this or that, finds the other done, so no
+                // copy is handed out that can still be changed once closing has begun its last saves.
+                if (closed) seal(entry)
                 entry.ready.complete(null)
                 // The login that waited for it left meanwhile: let go now rather than at the next renewal.
                 if (leases != null && entry.abandoned) background { handOff(entry) }
@@ -616,7 +659,8 @@ public class PlayerSessions<T : Any>(
             while (true) {
                 // Registered before the attempt, so a release or a join that lands during it is not missed.
                 val signal = released.computeIfAbsent(entry.id) { CompletableDeferred() }
-                val take = when (val result = leases.take(entry.id)) {
+                // To its end also when closing cancels this: a lease taken without its generation would stay until it expires.
+                val take = when (val result = withContext(NonCancellable) { leases.take(entry.id) }) {
                     is SculkResult.Success -> result.value
                     is SculkFailure -> return result
                 }
@@ -661,25 +705,30 @@ public class PlayerSessions<T : Any>(
         released.remove(playerId)?.complete(Unit)
     }
 
-    private fun fail(entry: Entry<T>, failure: SculkFailure) {
-        entries.remove(entry.id, entry)
+    /** Ends the load of [entry] with [failure]. While [closing], one with a lease stays in memory, where [flush] finds the lease. */
+    private fun fail(entry: Entry<T>, failure: SculkFailure, closing: Boolean = closed) {
+        if (!closing || entry.generation == 0L) entries.remove(entry.id, entry)
         entry.ready.complete(failure)
     }
 
-    /** Writes the newest value of [entry] when it changed since its last save; one save at a time per entry. */
-    private suspend fun save(entry: Entry<T>): SculkResult<Unit> = entry.saving.withLock {
+    /**
+     * Writes the newest value of [entry] when it changed since its last save; one save at a time per entry. After the
+     * [last] one, whatever came of it, the entry is retired before the next can have the lock.
+     */
+    private suspend fun save(entry: Entry<T>, last: Boolean = false): SculkResult<Unit> = entry.saving.withLock {
+        try {
+            saveLocked(entry)
+        } finally {
+            if (last) entry.retired = true
+        }
+    }
+
+    private suspend fun saveLocked(entry: Entry<T>): SculkResult<Unit> {
         entry.lost?.let { return it }
         val snapshot = entry.state.get()
         if (snapshot == null || snapshot.version <= entry.savedVersion) return SculkResult.ok()
-        // No timeout here: a save given up on could still land after a newer one and undo it.
-        val result = try {
-            write(entry, snapshot.value)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            SculkFailure.OperationFailed("save the '$name' profile of ${entry.id}", failure)
-        }
-        when (result) {
+        if (entry.retired) return closedFailure()
+        return when (val result = answer(entry, snapshot.value)) {
             is SculkResult.Success -> {
                 entry.savedVersion = snapshot.version
                 result.value?.let { stored -> takeIn(entry, snapshot.value, stored) }
@@ -693,6 +742,30 @@ public class PlayerSessions<T : Any>(
 
             is SculkFailure -> result
         }
+    }
+
+    /**
+     * Has the store write [value] and returns its answer, or why it gave none. An answer counts whatever was cancelled
+     * by then: a counter written and not recorded as written would be added again by the next save.
+     */
+    private suspend fun answer(entry: Entry<T>, value: T): SculkResult<T?> {
+        var answer: SculkResult<T?>? = null
+        // No timeout here: a save given up on could still land after a newer one and undo it.
+        val failure = try {
+            // In a job of its own, so a store that cancels the job it runs in ends this save and not the round it is part of.
+            coroutineScope { answer = write(entry, value) }
+            null
+        } catch (fatal: VirtualMachineError) {
+            throw fatal
+        } catch (failure: Throwable) {
+            // An Error too, such as a class missing from a jar replaced while the server ran: thrown on, it would
+            // stop the other players' saves and keep the leases.
+            failure
+        }
+        answer?.let { return it }
+        // Cancelled by this save's caller, or by the store, such as with a timeout of its own: then that save failed.
+        if (failure is CancellationException) currentCoroutineContext().ensureActive()
+        return SculkFailure.OperationFailed("save the '$name' profile of ${entry.id}", checkNotNull(failure))
     }
 
     /** Stores [value]: with counters as changes from the entry's base, and in network mode only while its lease holds. */
@@ -709,18 +782,41 @@ public class PlayerSessions<T : Any>(
 
     /** After [saved] was stored as [stored], moves the base and adds to the live copy what other writers added to its counters. */
     private fun takeIn(entry: Entry<T>, saved: T, stored: T) {
-        entry.base = stored
-        val counters = counting?.counters ?: return
-        val added = counters.map { it to it.get(stored) - it.get(saved) }.filter { it.second != 0L }
-        if (added.isNotEmpty()) adjust(entry) { value -> added.fold(value) { changed, (counter, delta) -> counter.add(changed, delta) } }
+        // What was saved is the base until the copy has the rest too: the next save then writes only newer changes.
+        entry.base = saved
+        matchStore(entry, { stored }) {
+            val added = counters.map { it to it.get(stored) - it.get(saved) }.filter { it.second != 0L }
+            adjust(entry) { value -> added.fold(value) { changed, (counter, delta) -> counter.add(changed, delta) } }
+        }
     }
 
-    /** Changes the live copy of [entry] to match a change the store already has, so it stays as saved as it was. */
+    /**
+     * Moves the base of [entry] to what [base] gives once [change] brought the live copy there, for a change the store already has.
+     * The plugin's counters run in it, so a failure is reported and is no failed write: base and copy then stay as they
+     * were together, and the next save takes in what they miss.
+     */
+    private fun matchStore(entry: Entry<T>, base: () -> T, change: () -> Unit) {
+        try {
+            val moved = base()
+            change()
+            entry.base = moved
+        } catch (fatal: VirtualMachineError) {
+            throw fatal
+        } catch (failure: Throwable) {
+            onFailure.report(
+                SculkFailure.OperationFailed("bring the counters of the '$name' profile of ${entry.id} up to date with the store", failure),
+            )
+        }
+    }
+
+    /**
+     * Changes the live copy of [entry] to match a change the store already has, so it stays as saved as it was. Also
+     * after [seal], since the last save measures the counters of that copy from the same base.
+     */
     private fun adjust(entry: Entry<T>, change: (T) -> T) {
         while (true) {
             val current = entry.state.get() ?: return
-            if (current.unloaded) return
-            if (entry.state.compareAndSet(current, Snapshot(change(current.value), current.version))) return
+            if (entry.state.compareAndSet(current, Snapshot(change(current.value), current.version, current.unloaded))) return
         }
     }
 
@@ -752,27 +848,49 @@ public class PlayerSessions<T : Any>(
 
     private fun Unsaved.notSaved(kept: Boolean): ProfilesNotSaved? = reason?.let { ProfilesNotSaved(name, failed, it, kept) }
 
-    /** Saves every changed profile in turn. Reports a profile as lost once, the first time a save finds it taken over. */
-    private suspend fun saveChanged(): Unsaved {
+    // Not by toList, which reads the size first and then fails when the only entry leaves before it is read.
+    private fun inMemory(): List<Entry<T>> = ArrayList(entries.values)
+
+    /** What saving [id] gave, and whether its profile was [known] to be lost before. */
+    private class Outcome(val id: UUID, val known: Boolean, val result: SculkResult<Unit>)
+
+    /**
+     * Saves every changed profile, [savesAtOnce] players at a time, and returns once none of those saves runs any
+     * more. Reports a profile as lost once, the first time a save finds it taken over. With [last], none is saved after it.
+     */
+    private suspend fun saveChanged(last: Boolean = false): Unsaved {
+        val round = inMemory()
+        // By position rather than by who finished first, so the same failures are always named in the same order.
+        val outcomes = arrayOfNulls<Outcome>(round.size)
+        val next = AtomicInteger()
+        coroutineScope {
+            repeat(minOf(savesAtOnce, round.size)) {
+                launch {
+                    while (true) {
+                        val index = next.getAndIncrement()
+                        val entry = round.getOrNull(index) ?: break
+                        if (entry.isDirty) outcomes[index] = Outcome(entry.id, entry.lost != null, save(entry, last))
+                    }
+                }
+            }
+        }
         val failed = mutableListOf<UUID>()
         var first: SculkFailure? = null
         val lost = mutableListOf<UUID>()
         var lostReason: SculkFailure? = null
         val found = mutableListOf<UUID>()
-        for (entry in entries.values.toList()) {
-            if (!entry.isDirty) continue
-            val known = entry.lost != null
-            when (val result = save(entry)) {
+        for (outcome in outcomes.filterNotNull()) {
+            when (val result = outcome.result) {
                 is SculkResult.Success -> Unit
 
                 is ProfileOwnedElsewhere -> {
-                    lost += entry.id
-                    if (!known) found += entry.id
+                    lost += outcome.id
+                    if (!outcome.known) found += outcome.id
                     if (lostReason == null) lostReason = result
                 }
 
                 is SculkFailure -> {
-                    failed += entry.id
+                    failed += outcome.id
                     if (first == null) first = result
                 }
             }
@@ -784,7 +902,7 @@ public class PlayerSessions<T : Any>(
     private fun unloadIdle() {
         val now = clock.monotonicNanos()
         val after = settings.unloadAfter.inWholeNanoseconds
-        for (entry in entries.values.toList()) {
+        for (entry in inMemory()) {
             unload(entry) { it.holders == 0 && now - it.idleSince >= after && !it.isDirty }
         }
     }
@@ -842,7 +960,7 @@ public class PlayerSessions<T : Any>(
     private suspend fun handOffIdle(leases: PlayerLeases) {
         while (true) {
             delay(leases.lease / RENEWALS_PER_LEASE)
-            for (entry in entries.values.toList()) {
+            for (entry in inMemory()) {
                 if (entry.holders != 0 || entry.state.get() == null) continue
                 // A quit save that failed is tried again here, quietly; the autosave reports failures.
                 if (entry.needsSave) save(entry)
@@ -851,19 +969,37 @@ public class PlayerSessions<T : Any>(
         }
     }
 
+    /**
+     * Ends the changes to [entry]: one that was made before this is in the copy the last save writes, and one still
+     * being computed finds the copy unloaded and is refused, so no change is accepted and then not saved.
+     */
+    private fun seal(entry: Entry<T>) {
+        while (true) {
+            val current = entry.state.get() ?: return
+            if (current.unloaded || entry.state.compareAndSet(current, Snapshot(current.value, current.version, unloaded = true))) return
+        }
+    }
+
     // Runs on the closing thread after this scope's coroutines were cancelled, so the last saves run on a
     // pool of their own; it waits only while something changed or a lease is held, and at most closeTimeout.
     private fun flush() {
         closed = true
+        // Only after closed is set, by which a load that ends too late for this seals its copy itself.
+        entries.values.forEach(::seal)
         synchronized(lock) {
             playing.clear()
             readyHandlers.clear()
         }
-        val leased = leases?.let { entries.values.filter { entry -> entry.generation != 0L }.map { it.id } }.orEmpty()
-        if (entries.values.any { it.needsSave } || leased.isNotEmpty()) {
+        val arriving = if (leases == null) emptyList() else entries.values.filter { !it.ready.isCompleted }
+        if (arriving.isNotEmpty() || entries.values.any { it.needsSave || it.generation != 0L }) {
             val saving = CoroutineScope(Dispatchers.IO).async {
-                val failure = saveChanged().notSaved(kept = false)
-                leases?.releaseAll(leased)?.let { if (it is SculkFailure) onFailure.report(it) }
+                val failure = saveChanged(last = true).notSaved(kept = false)
+                if (leases != null) {
+                    // A load that closing cancelled may have been taking its lease.
+                    arriving.forEach { it.ready.await() }
+                    val released = leases.releaseAll(entries.values.filter { it.generation != 0L }.map { it.id })
+                    if (released is SculkFailure) onFailure.report(released)
+                }
                 failure
             }
             val failure = try {
@@ -888,17 +1024,18 @@ public class PlayerSessions<T : Any>(
             }
             failure?.let(onFailure::report)
         }
+        // Also those that closeTimeout left no attempt for.
+        entries.values.forEach { it.retired = true }
         entries.clear()
     }
 
-    /** Starts [block] in this engine's scope; false when the scope is closed and nothing started. */
-    private fun background(block: suspend () -> Unit): Boolean {
-        if (closed) return false
+    /** Starts [block] in this engine's scope; null when the scope is closed and nothing started. */
+    private fun background(block: suspend () -> Unit): Job? {
+        if (closed) return null
         return try {
             scope.launch(work) { block() }
-            true
         } catch (_: IllegalStateException) {
-            false
+            null
         }
     }
 
@@ -908,6 +1045,18 @@ public class PlayerSessions<T : Any>(
         val FIRST_WAIT = 50.milliseconds
         val HINT_TIMEOUT = 1.seconds
         const val RENEWALS_PER_LEASE = 3
+        const val LAST_SAVES = 5
         const val ATTEMPTS = 3
     }
+}
+
+// The most profiles a round of saves writes at once unless the settings ask for more.
+private const val MAX_SAVES_AT_ONCE = 4
+
+/** How many players' profiles a round of saves into [store] writes at once, as [PlayerDataSettings.savesAtOnce] describes. */
+internal fun savesAtOnce(settings: PlayerDataSettings, store: PlayerStore<*>): Int {
+    val asked = settings.savesAtOnce
+    val connections = (store as? SqlBacked)?.database?.stats()?.connections ?: return asked ?: 1
+    // More saves than connections would only queue behind each other, and in front of a login's load.
+    return (asked ?: (connections / 2).coerceAtMost(MAX_SAVES_AT_ONCE)).coerceIn(1, maxOf(1, connections))
 }

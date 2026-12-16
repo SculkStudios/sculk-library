@@ -24,12 +24,14 @@ import studio.sculk.SculkFailure
 import studio.sculk.SculkHandle
 import studio.sculk.SculkResult
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.capability.Capability
 import studio.sculk.execution.ExecutionContext
 import studio.sculk.execution.SculkExecutor
 import studio.sculk.execution.WorldKey
 import studio.sculk.paper.PaperCapabilities
 import studio.sculk.paper.PaperRuntime
+import studio.sculk.paper.PluginChunkTickets
 import studio.sculk.paper.ref
 import studio.sculk.paper.requireSameOption
 import studio.sculk.paper.service
@@ -49,9 +51,12 @@ import java.util.concurrent.atomic.AtomicBoolean
  * gave one, and [drawings] draws what mannequins cannot; a later call naming a different [text] or
  * [drawings] throws [IllegalStateException].
  */
+@OptIn(SculkInternal::class)
 @SculkExperimental
 public fun Npcs(runtime: PaperRuntime, text: Text? = null, drawings: NpcDrawings? = null): Npcs {
-    val npcs = runtime.service(Npcs::class) { Npcs(runtime, runtime.plugin, text ?: Text.DEFAULT, drawings, MannequinAdapters::load) }
+    val npcs = runtime.service(Npcs::class) {
+        Npcs(runtime, runtime.plugin, text ?: Text.DEFAULT, drawings, runtime.chunkTickets, MannequinAdapters::load)
+    }
     requireSameOption("Npcs", "text", text, npcs.text)
     requireSameOption("Npcs", "drawings", drawings, npcs.drawings)
     return npcs
@@ -71,16 +76,20 @@ public fun Npcs(runtime: PaperRuntime, text: Text? = null, drawings: NpcDrawings
  * location, head turning on the NPC's own thread, and click handlers on the clicking player's. A
  * drawn NPC has no thread of its own; its drawing says where it works.
  */
+@OptIn(SculkInternal::class)
 @SculkExperimental
 public class Npcs internal constructor(
     private val runtime: SculkRuntime,
     internal val plugin: Plugin,
     internal val text: Text,
     internal val drawings: NpcDrawings? = null,
+    private val tickets: PluginChunkTickets = PluginChunkTickets(plugin),
     adapters: () -> MannequinAdapter,
 ) {
     private val npcs = ConcurrentHashMap<UUID, Npc>()
-    private val tickets = ChunkTickets()
+
+    // An NPC leaves the lookup before its entity can be removed. Shutdown still needs to find it.
+    internal val pending = ConcurrentHashMap.newKeySet<Npc>()
     private val listener = NpcListener()
     private val listening = AtomicBoolean()
     private val adapter: MannequinAdapter by lazy(adapters)
@@ -105,7 +114,7 @@ public class Npcs internal constructor(
     private val hasMannequins: Boolean get() = runtime.capabilities[PaperCapabilities.MANNEQUINS].isAvailable
 
     /** The NPCs spawned and not yet gone, for diagnostics. */
-    public val spawned: Collection<Npc> get() = npcs.values.toList()
+    public val spawned: Collection<Npc> get() = npcs.values.toCollection(ArrayList())
 
     /** The NPC whose mannequin is [entity], or null when it is not one of this `Npcs`'s. */
     public fun npc(entity: Entity): Npc? = npcs[entity.uniqueId]
@@ -122,7 +131,8 @@ public class Npcs internal constructor(
      * Returns [SculkFailure.UnsupportedCapability] on a server without mannequins and no
      * [NpcDrawings], or for a spec with [NpcSpec.nameFor] and no [NpcDrawings];
      * [SculkFailure.InvalidInput] for equipment the server cannot build or a chunk that unloaded
-     * again before the mannequin could stand in it. Throws
+     * again before the mannequin could stand in it, or [SculkFailure.OperationFailed] when the
+     * server cancels the spawn. Throws
      * [IllegalArgumentException] for a location without a world and [IllegalStateException] when
      * [scope] or the runtime is already closed.
      */
@@ -152,31 +162,67 @@ public class Npcs internal constructor(
         val chunkZ = at.blockZ shr CHUNK_SHIFT
         world.getChunkAtAsync(chunkX, chunkZ).await()
         val known = skins.known(spec.skin)
-        return withRegion(at) {
-            if (!world.isChunkLoaded(chunkX, chunkZ)) {
-                return@withRegion SculkFailure.InvalidInput(
-                    "NPC location",
-                    "a chunk that stays loaded",
-                    "chunk $chunkX, $chunkZ of ${world.name} unloaded again before the NPC could stand in it",
-                )
+        // A successful owner hop can still lose its result to cancellation or a retired caller.
+        var provisional: Npc? = null
+        try {
+            return withRegion(at) {
+                if (!world.isChunkLoaded(chunkX, chunkZ)) {
+                    return@withRegion SculkFailure.InvalidInput(
+                        "NPC location",
+                        "a chunk that stays loaded",
+                        "chunk $chunkX, $chunkZ of ${world.name} unloaded again before the NPC could stand in it",
+                    )
+                }
+                val entity = adapter.spawn(at) { mannequin -> setUp(mannequin, spec, known) }
+                if (!entity.isValid) {
+                    return@withRegion SculkFailure.OperationFailed("spawn an NPC", IllegalStateException("The server cancelled the spawn."))
+                }
+                val hold = try {
+                    ChunkHold(world.uid, chunkX, chunkZ, tickets.acquire(world, chunkX, chunkZ))
+                } catch (failure: Throwable) {
+                    cleanup("remove a mannequin after ticket refusal") { entity.remove() }
+                    throw failure
+                }
+                val npc = Npc(this@Npcs, spec, entity, hold, at, entity.uniqueId)
+                settingUp(npc) {
+                    val names = if (spec.nameFor != null) drawings?.nameMannequin(drawn(npc, known), entity) else null
+                    npc.start(scope, ::lookEvery, { started -> if (known == null) resolveSkin(started) else null }, names)
+                }
+                provisional = npc
+                SculkResult.success(npc)
             }
-            val entity = adapter.spawn(at) { mannequin -> setUp(mannequin, spec, known) }
-            val chunk = ChunkKey(world.uid, chunkX, chunkZ)
-            if (tickets.acquire(chunk)) world.addPluginChunkTicket(chunkX, chunkZ, plugin)
-            val npc = Npc(this@Npcs, spec, entity, chunk, at, entity.uniqueId)
-            npcs[npc.id] = npc
-            val names = if (spec.nameFor != null) drawings?.nameMannequin(drawn(npc, known), entity) else null
-            npc.start(scope, ::lookEvery, { started -> if (known == null) resolveSkin(started) else null }, names)
-            SculkResult.success(npc)
+        } catch (failure: Throwable) {
+            provisional?.close()
+            throw failure
+        }
+    }
+
+    internal inline fun cleanup(step: String, action: () -> Unit) {
+        try {
+            action()
+        } catch (failure: Throwable) {
+            log.error("Could not $step.", failure)
+        }
+    }
+
+    /** Lists [npc] and runs the rest of its [setUp]; when that fails nobody gets the NPC to end it, so it ends here. */
+    private inline fun settingUp(npc: Npc, setUp: () -> Unit) {
+        npcs[npc.id] = npc
+        try {
+            setUp()
+        } catch (failure: Throwable) {
+            npc.close()
+            throw failure
         }
     }
 
     private fun spawnDrawn(drawer: NpcDrawings, location: Location, spec: NpcSpec, scope: ResourceScope): Npc {
         val known = skins.known(spec.skin)
         val npc = Npc(this, spec, null, null, location, UUID.randomUUID())
-        npcs[npc.id] = npc
-        val drawing = drawer.draw(drawn(npc, known))
-        npc.start(scope, { _, _ -> SculkHandle.NONE }, { started -> if (known == null) resolveSkin(started) else null }, drawing)
+        settingUp(npc) {
+            val drawing = drawer.draw(drawn(npc, known))
+            npc.start(scope, { _, _ -> SculkHandle.NONE }, { started -> if (known == null) resolveSkin(started) else null }, drawing)
+        }
         return npc
     }
 
@@ -225,18 +271,18 @@ public class Npcs internal constructor(
         }
         schedule(
             context,
-            object : SculkExecutor.Work {
+            work = object : SculkExecutor.Work {
                 override fun run() = action()
             },
         )
     }
 
-    /** Schedules [work] for the next tick; a refusal means the server or plugin is shutting down, and the work is dropped. */
-    internal fun schedule(context: ExecutionContext, work: SculkExecutor.Work) {
+    /** Schedules [work] for the next tick; a refusal means the server or plugin is shutting down, and [refused] runs here instead. */
+    internal fun schedule(context: ExecutionContext, refused: () -> Unit = {}, work: SculkExecutor.Work) {
         try {
             executor.schedule(context, 0, work)
         } catch (_: IllegalStateException) {
-            // Shutting down: nothing scheduled now would run.
+            refused()
         }
     }
 
@@ -245,24 +291,23 @@ public class Npcs internal constructor(
     }
 
     /**
-     * Gives up [chunk]'s ticket once no NPC stands in it. With [later] the removal always waits for the
-     * region's next tick: retired entity tasks and entity-removal events run where Paper forbids touching the world.
+     * Gives up [hold], one NPC's. With [later] it waits for the region's next tick: retired entity
+     * tasks and entity-removal events run where Paper forbids touching the world.
      */
-    internal fun releaseChunk(chunk: ChunkKey, later: Boolean) {
-        if (!tickets.release(chunk)) return
-        val world = Bukkit.getWorld(chunk.world) ?: return
-        val context = ExecutionContext.Region(WorldKey(world.key.asString()), chunk.x, chunk.z)
-        if (!later && executor.owns(context)) {
-            world.removePluginChunkTicket(chunk.x, chunk.z, plugin)
+    internal fun releaseChunk(hold: ChunkHold, later: Boolean) {
+        val world = if (later) Bukkit.getWorld(hold.world) else null
+        if (world == null) {
+            hold.ticket.close()
             return
         }
+        // A closing runtime may both retire this and refuse it; the ticket is given up once all the same.
         schedule(
-            context,
-            object : SculkExecutor.Work {
-                override fun run() {
-                    // Another NPC may have taken the chunk again while this waited.
-                    if (tickets.count(chunk) == 0) world.removePluginChunkTicket(chunk.x, chunk.z, plugin)
-                }
+            ExecutionContext.Region(WorldKey(world.key.asString()), hold.x, hold.z),
+            refused = hold.ticket::close,
+            work = object : SculkExecutor.Work {
+                override fun run() = hold.ticket.close()
+
+                override fun retired() = hold.ticket.close()
             },
         )
     }
@@ -347,7 +392,8 @@ public class Npcs internal constructor(
 
     private fun shutDown() {
         closed = true
-        npcs.values.toList().forEach(Npc::close)
+        npcs.values.forEach { npc -> cleanup("close $npc") { npc.close() } }
+        pending.forEach { npc -> cleanup("remove $npc during shutdown") { npc.removeIfOwned() } }
         if (listening.get()) HandlerList.unregisterAll(listener)
     }
 

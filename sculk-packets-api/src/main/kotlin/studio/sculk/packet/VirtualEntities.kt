@@ -2,6 +2,7 @@ package studio.sculk.packet
 
 import studio.sculk.SculkHandle
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.annotation.SculkInternal
 import studio.sculk.execution.WorldKey
 import java.util.UUID
 
@@ -15,7 +16,10 @@ import java.util.UUID
  * there: so they reappear after a far teleport, a respawn or a trip to another world. A viewer who
  * leaves the server stops being one.
  *
- * Thread-safe: every call returns at once and sends from the calling thread.
+ * Thread-safe: every call returns at once. A viewer is sent everything on their own thread, where they
+ * cannot change worlds meanwhile: at once when the caller owns them, otherwise by their next tick, and
+ * always in the order of the calls. [Packets.send] to that viewer keeps its place in that order. A
+ * packet the backend cannot build or send is logged.
  */
 @SculkExperimental
 public interface VirtualEntities : SculkHandle {
@@ -38,8 +42,14 @@ public interface VirtualEntities : SculkHandle {
         viewers: Collection<UUID> = emptyList(),
     ): VirtualEntity
 
-    /** The entity here with [entityId], or null. */
+    /**
+     * The entity here with [entityId], or null. From Minecraft 26.2 ids are per world, so with entities in more
+     * than one world this may be any of those with the id: give the world then.
+     */
     public fun byId(entityId: Int): VirtualEntity?
+
+    /** The entity here with [entityId] in [world], or null. */
+    public fun byId(world: WorldKey, entityId: Int): VirtualEntity? = all.firstOrNull { it.entityId == entityId && it.world == world }
 
     /** Destroys every entity here on every viewer's client and releases their ids. */
     override fun close()
@@ -63,10 +73,10 @@ public interface VirtualEntity : SculkHandle {
 
     public val isClosed: Boolean
 
-    /** Shows it to [viewer], at once when they are in its world; false when they already saw it. */
+    /** Shows it to [viewer] while they are in its world; false when they already saw it. */
     public fun show(viewer: UUID): Boolean
 
-    /** Destroys it on [viewer]'s client; false when they did not see it. */
+    /** Stops showing it to [viewer], destroying it on their client when they are in its world; false when it was not shown to them. */
     public fun hide(viewer: UUID): Boolean
 
     /** Moves it within its world, for every viewer. */
@@ -74,6 +84,10 @@ public interface VirtualEntity : SculkHandle {
 
     /** Sets the fields [values] has, keeps the others, and sends the change to every viewer. */
     public fun update(values: EntityValues)
+
+    /** Puts [items] on it, keeps the other slots, and sends them to every viewer, now and whenever it is sent again. */
+    @SculkInternal
+    public fun equip(items: Map<EntityEquipment.Slot, PacketItem>)
 
     /**
      * Calls [handler] when a viewer attacks or uses this entity, on that viewer's own entity context,
@@ -107,8 +121,8 @@ public class VirtualClick(
  * one of these positions or sends its chunk again, the viewer gets the client block back. Paper's
  * `sendBlockChange` alone is overwritten by the next update.
  *
- * Thread-safe: every call returns at once and sends from the calling thread. Closing restores the
- * real blocks for every viewer.
+ * Thread-safe: every call returns at once, and a viewer is sent their blocks on their own thread, as
+ * [VirtualEntities] sends entities. Closing restores the real blocks for every viewer.
  */
 @SculkExperimental
 public interface ClientBlocks : SculkHandle {
