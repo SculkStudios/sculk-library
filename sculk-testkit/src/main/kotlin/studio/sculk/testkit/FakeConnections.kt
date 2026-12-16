@@ -76,10 +76,13 @@ public class FakeConnections(pluginName: String = "test") :
     private val providers = CopyOnWriteArrayList<(UUID) -> ServerLinks?>()
     private val handlers = CopyOnWriteArrayList<(UUID, ClientInfo) -> Unit>()
 
-    private class Client(@Volatile var info: ClientInfo) {
-        val jar = ConcurrentHashMap<String, ByteArray>()
+    // The cookies of clients a transfer sent away, until they connect again.
+    private val travelling = ConcurrentHashMap<UUID, ConcurrentHashMap<String, ByteArray>>()
 
+    private class Client(@Volatile var info: ClientInfo, val jar: ConcurrentHashMap<String, ByteArray>) {
         @Volatile var links: ServerLinks? = null
+
+        @Volatile var transferred = false
     }
 
     /** Players whose clients never answer a cookie read. */
@@ -94,18 +97,22 @@ public class FakeConnections(pluginName: String = "test") :
 
     /** Connects [playerId] with [info] and sends them their links, as joining does. */
     public fun connect(playerId: UUID, info: ClientInfo = DEFAULT_INFO) {
-        val client = Client(info)
+        val client = Client(info, travelling.remove(playerId) ?: ConcurrentHashMap())
         clients[playerId] = client
         client.links = providers.firstNotNullOfOrNull { it(playerId) } ?: globalLinks
     }
 
-    /** Disconnects [playerId]; their cookie jar goes with them, as a client's does when it quits. */
+    /**
+     * Disconnects [playerId]. A client sent a [transfer] keeps its cookie jar for the next [connect]; any other
+     * loses it, as a client that quits does.
+     */
     public fun disconnect(playerId: UUID) {
-        clients.remove(playerId)
+        val client = clients.remove(playerId) ?: return
+        if (client.transferred) travelling[playerId] = client.jar
     }
 
-    /** The bytes [playerId]'s client holds under [key], `namespace:name`, or null. */
-    public fun clientCookie(playerId: UUID, key: String): ByteArray? = clients[playerId]?.jar?.get(key)?.copyOf()
+    /** The bytes [playerId]'s client holds under [key], `namespace:name`, or null; also while a transfer has it on its way. */
+    public fun clientCookie(playerId: UUID, key: String): ByteArray? = (clients[playerId]?.jar ?: travelling[playerId])?.get(key)?.copyOf()
 
     /** Replaces what [playerId]'s client holds under [key] with [bytes], as a modified client can. */
     public fun forgeCookie(playerId: UUID, key: String, bytes: ByteArray) {
@@ -145,7 +152,8 @@ public class FakeConnections(pluginName: String = "test") :
     }
 
     override fun transfer(playerId: UUID, target: TransferTarget): SculkResult<Unit> {
-        if (!clients.containsKey(playerId)) return offline(playerId)
+        val client = clients[playerId] ?: return offline(playerId)
+        client.transferred = true
         sentTransfers += playerId to target
         return SculkResult.ok()
     }
