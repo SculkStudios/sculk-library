@@ -108,7 +108,9 @@ public class FakeWorlds(private val sculk: SculkScope, private val regionShift: 
     /** Loads a world under [key] with blocks from [minY] up to, not including, [maxY]. The first world added is the primary one. */
     public fun add(key: WorldKey, minY: Int = -64, maxY: Int = 320): FakeWorlds {
         require(minY < maxY) { "A world's lowest block is below its height, but was $minY to $maxY." }
-        if (worlds.putIfAbsent(key, FakeWorld(key, minY, maxY)) == null) order += key
+        synchronized(order) {
+            if (worlds.putIfAbsent(key, FakeWorld(key, minY, maxY)) == null) order += key
+        }
         return this
     }
 
@@ -250,9 +252,11 @@ public class FakeWorlds(private val sculk: SculkScope, private val regionShift: 
 
     override suspend fun create(spec: WorldSpec): SculkResult<WorldKey> {
         refuseCreation?.let { reason -> return SculkFailure.UnsupportedCapability("Creating worlds while the server runs", reason) }
-        if (!worlds.containsKey(spec.key)) {
-            add(spec.key)
-            createdSpecs += spec
+        synchronized(order) {
+            if (!worlds.containsKey(spec.key)) {
+                add(spec.key)
+                createdSpecs += spec
+            }
         }
         return SculkResult.success(spec.key)
     }
@@ -266,9 +270,13 @@ public class FakeWorlds(private val sculk: SculkScope, private val regionShift: 
             else -> null
         }
         if (reason != null) return WorldUnloadRefused(world, reason)
-        worlds.remove(world)
-        fake.dropTickets()
-        order.remove(world)
+        // Another unload may already have ended this load and its successor may have the same key.
+        synchronized(order) {
+            if (worlds.remove(world, fake)) {
+                fake.dropTickets()
+                order.remove(world)
+            }
+        }
         return SculkResult.ok()
     }
 

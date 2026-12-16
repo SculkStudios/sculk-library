@@ -43,6 +43,18 @@ class SharedChunkTicketsTest {
     fun restore() = serverField.set(null, before)
 
     @Test
+    fun `each borrower renews a ticket cleared by the plugin even when a world hold remains`() {
+        ledger.acquire(load, chunk)
+        held.clear()
+        ledger.acquire(load, chunk)
+        assertEquals(setOf(chunk), held)
+        ledger.release(load, chunk)
+        assertEquals(setOf(chunk), held)
+        ledger.release(load, chunk)
+        assertEquals(emptySet<ChunkPosition>(), held)
+    }
+
+    @Test
     fun `a chunk another module held first stays loaded for the world hold that outlives it`() {
         val other = tickets.acquire(world, chunk.x, chunk.z)
         ledger.acquire(load, chunk)

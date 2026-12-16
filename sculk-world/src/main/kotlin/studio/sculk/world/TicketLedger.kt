@@ -21,6 +21,9 @@ internal interface WorldLoad {
      * world was unloaded. On the chunk's owner; throws [IllegalStateException] when the world was unloaded.
      */
     fun ticket(chunk: ChunkPosition): SculkHandle
+
+    /** Restores an existing hold if tickets can be cleared outside the ledger. On the chunk's owner. */
+    fun renew(chunk: ChunkPosition) {}
 }
 
 /** Throws [IllegalStateException] once the world was unloaded, even when one is loaded under its key again. */
@@ -45,6 +48,7 @@ internal class TicketLedger {
         synchronized(lock) {
             val entry = entries[key]
             if (entry != null) {
+                world.renew(chunk)
                 entry.holds++
             } else {
                 entries[key] = Entry(1, world.ticket(chunk))
@@ -98,7 +102,7 @@ internal class LedgerTicket(
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         owner.release(this)
-        held.toList().forEach { chunk -> if (held.remove(chunk)) ledger.release(load, chunk) }
+        held.forEach { chunk -> if (held.remove(chunk)) ledger.release(load, chunk) }
     }
 
     override fun toString(): String = "ChunkTicket($world $area${if (isHeld) "" else ", closed"})"

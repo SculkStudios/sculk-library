@@ -26,11 +26,14 @@ import studio.sculk.world.BlockBox
 import studio.sculk.world.BlockEdits
 import studio.sculk.world.ChunkArea
 import studio.sculk.world.ChunkPosition
+import studio.sculk.world.TicketLedger
+import studio.sculk.world.WorldLoad
 import studio.sculk.world.WorldSpec
 import studio.sculk.world.WorldUnloadRefused
 import java.lang.reflect.Proxy
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CyclicBarrier
-import kotlin.concurrent.thread
 
 class FakeWorldsTest {
     private val overworld = WorldKey("minecraft:overworld")
@@ -197,12 +200,70 @@ class FakeWorldsTest {
         assertTrue(worlds.heldChunks(arena).isEmpty())
     }
 
+    // A lookup can be overtaken after reading the registry, before its caller acts on the result.
+    private fun intercept(worlds: FakeWorlds, onRead: (WorldLoad) -> Unit): WorldLoad {
+        val field = FakeWorlds::class.java.getDeclaredField("worlds").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val original = field.get(worlds) as Map<WorldKey, WorldLoad>
+        val gated = object : ConcurrentHashMap<WorldKey, WorldLoad>(original) {
+            override fun get(key: WorldKey): WorldLoad? = super.get(key)?.also { if (key == arena) onRead(it) }
+        }
+        field.set(worlds, gated)
+        return original.getValue(arena)
+    }
+
+    @Test
+    fun `a second unload and a replacement can overtake an unload without losing the replacement`() {
+        val worlds = worlds()
+        var paused = false
+        val area = ChunkArea(0, 0, 0, 0)
+        intercept(worlds) {
+            if (!paused) {
+                paused = true
+                runBlocking {
+                    worlds.unload(arena).getOrThrow()
+                    worlds.create(WorldSpec(arena)).getOrThrow()
+                    worlds.ticket(arena, area).getOrThrow()
+                }
+            }
+        }
+        runBlocking { worlds.unload(arena).getOrThrow() }
+        assertTrue(paused)
+        assertEquals(listOf(overworld, arena), worlds.loaded())
+        assertEquals(mapOf(ChunkPosition(0, 0) to 1), worlds.heldChunks(arena))
+        runBlocking { worlds.unload(arena).getOrThrow() }
+        assertEquals(worlds.ticketsAdded, worlds.ticketsRemoved)
+    }
+
+    @Test
+    fun `unloading after the first chunk rolls back every partial hold before the ticket returns`() {
+        val worlds = worlds()
+        val owner = sculk.resources
+        val baseline = owner.snapshot().resources
+        val ledger = FakeWorlds::class.java.getDeclaredField("ledger").apply { isAccessible = true }.get(worlds) as TicketLedger
+        var unloaded = false
+        val old = intercept(worlds) { load ->
+            if (!unloaded && ledger.holds(load).size == 1) {
+                unloaded = true
+                runBlocking { worlds.unload(arena).getOrThrow() }
+            }
+        }
+        val result = runBlocking { worlds.ticket(arena, ChunkArea(0, 0, 1, 0), owner) }
+        assertTrue(unloaded)
+        assertTrue(result is SculkFailure.OperationFailed, "gave $result")
+        assertEquals(1, worlds.ticketsAdded)
+        assertEquals(1, worlds.ticketsRemoved)
+        assertTrue(ledger.holds(old).isEmpty())
+        assertEquals(baseline, owner.snapshot().resources)
+    }
+
     @Test
     fun `a world unloaded while chunks are being held fails the ticket and leaves no hold behind`() {
         repeat(50) {
             val worlds = worlds()
             val start = CyclicBarrier(2)
-            val unloading = thread {
+            val unloading = CompletableFuture.runAsync {
                 start.await()
                 runBlocking { worlds.unload(arena, save = false).getOrThrow() }
             }

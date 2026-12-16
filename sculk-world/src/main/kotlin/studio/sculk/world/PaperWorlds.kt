@@ -213,6 +213,12 @@ internal class BukkitLoad(override val key: WorldKey, world: World, private val 
         return tickets.acquire(world, chunk.x, chunk.z)
     }
 
+    override fun renew(chunk: ChunkPosition) {
+        // The ledger still owns its original handle under its lock. A temporary hold repairs a cleared
+        // Bukkit ticket through the runtime counter, including its record of who added it.
+        ticket(chunk).close()
+    }
+
     private fun current(): World? = reference.get()?.takeIf { WorldKeys.world(key) === it }
 }
 
