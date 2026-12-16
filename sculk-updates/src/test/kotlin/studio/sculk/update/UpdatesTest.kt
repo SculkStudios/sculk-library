@@ -7,6 +7,7 @@ import net.kyori.adventure.text.Component
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import studio.sculk.testkit.FakeCommandSource
@@ -14,6 +15,9 @@ import studio.sculk.testkit.FakeRuntime
 import studio.sculk.testkit.RecordingLog
 import studio.sculk.update.testing.FakeUpdateChecker
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.time.Duration
 
 class UpdatesTest {
@@ -53,6 +57,79 @@ class UpdatesTest {
         notices.greet(player(admin, UUID.randomUUID()), admin)
         assertEquals(listOf("Example now 1.1.0", "new: https://example.invalid"), admin.plainMessages)
         assertEquals(2, reads)
+    }
+
+    @Test
+    fun `a failed template is read again on the next join and only until the greeting succeeds`() {
+        checker.publish("1.1.0")
+        var reads = 0
+        val notices = Updates.open(
+            runtime.scope,
+            UpdateSettings(),
+            checker,
+            runtime.log,
+            template = {
+                check(++reads > 1) { "Reloading" }
+                "Available: <latest>"
+            },
+            firstCheckAfter = Duration.ZERO,
+        )
+        runtime.executor.tickUntil { notices.status != null }
+        val admin = FakeCommandSource("Admin", permissions = setOf("example.updates"))
+        val joined = player(admin, UUID.randomUUID())
+        assertThrows(IllegalStateException::class.java) { notices.greet(joined, admin) }
+        repeat(2) { notices.greet(joined, admin) }
+        assertEquals(2, reads)
+        assertEquals(listOf("Available: 1.1.0"), admin.plainMessages)
+    }
+
+    @Test
+    fun `a failed send lets the next join retry the same version`() {
+        checker.publish("1.1.0")
+        val notices = Updates.open(runtime.scope, UpdateSettings(), checker, runtime.log, firstCheckAfter = Duration.ZERO)
+        runtime.executor.tickUntil { notices.status != null }
+        val admin = FakeCommandSource("Admin", permissions = setOf("example.updates"))
+        val id = UUID.randomUUID()
+        val joined = player(admin, id)
+        val disconnected = player(admin, id) { error("Disconnected") }
+        assertThrows(IllegalStateException::class.java) { notices.greet(disconnected, admin) }
+        repeat(2) { notices.greet(joined, admin) }
+        assertEquals(1, admin.messages.size)
+    }
+
+    @Test
+    fun `overlapping joins share a greeting and an older failure leaves a newer greeting intact`() {
+        checker.publish("1.1.0")
+        val notices = Updates.open(runtime.scope, UpdateSettings(), checker, runtime.log, firstCheckAfter = Duration.ZERO)
+        runtime.executor.tickUntil { notices.status != null }
+        val admin = FakeCommandSource("Admin", permissions = setOf("example.updates"))
+        val id = UUID.randomUUID()
+        val joined = player(admin, id)
+        val sending = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        val first = player(admin, id) {
+            sending.countDown()
+            assertTrue(finish.await(5, TimeUnit.SECONDS))
+            error("Disconnected")
+        }
+        val failure = CompletableFuture.runAsync {
+            assertThrows(IllegalStateException::class.java) { notices.greet(first, admin) }
+        }
+        try {
+            assertTrue(sending.await(5, TimeUnit.SECONDS))
+            notices.greet(joined, admin)
+            assertTrue(admin.messages.isEmpty())
+            checker.publish("1.2.0")
+            runtime.executor.run { checker.check() }
+            notices.greet(joined, admin)
+            assertEquals(1, admin.messages.size)
+        } finally {
+            finish.countDown()
+            failure.get(5, TimeUnit.SECONDS)
+        }
+        notices.greet(joined, admin)
+        assertEquals(1, admin.messages.size)
+        assertTrue(admin.plainMessages.single().startsWith("Example 1.2.0 is available"))
     }
 
     @Test
@@ -113,13 +190,14 @@ class UpdatesTest {
     }
 
     // A player as Paper presents one: an audience that knows its UUID.
-    private fun player(source: FakeCommandSource, id: UUID): Audience = object : Audience {
-        override fun pointers(): Pointers = Pointers.builder().withStatic(Identity.UUID, id).build()
+    private fun player(source: FakeCommandSource, id: UUID, send: (Component) -> Unit = source.audience::sendMessage): Audience =
+        object : Audience {
+            override fun pointers(): Pointers = Pointers.builder().withStatic(Identity.UUID, id).build()
 
-        override fun sendMessage(message: Component) {
-            source.audience.sendMessage(message)
+            override fun sendMessage(message: Component) {
+                send(message)
+            }
         }
-    }
 
     @Test
     fun `a player hears about each version once however often they rejoin, and one without a UUID every time`() {

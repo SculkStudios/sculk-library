@@ -52,7 +52,8 @@ override suspend fun start() {
   `<latest>` and `<url>` are inserted as plain text, never parsed. Pass
   `template = { messages.value.updateAvailable }` to `Updates.open` to pick up reloads. Both
   `greet` and `greetOnJoin` read the template on the joining player's thread only when a notice
-  is due. Reloading the message does not repeat a notice the player has already seen.
+  is due. If building or sending the notice throws, the next eligible join retries it.
+  Reloading the message does not repeat a notice the player has already seen.
 - `greetOnJoin` (from `sculk-updates-paper`) tells each permitted player about a version once, however often
   they rejoin; a newer version is news again. On another platform, call `updates.greet(audience, subject)` from
   its join event: an audience with a UUID is told once per version, one without, such as the console, every time.
