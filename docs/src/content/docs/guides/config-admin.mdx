@@ -187,7 +187,8 @@ editor.open(player, rewards)
 - `fromItem` reads a value from a stack, or returns null when the item cannot stand for one. A new entry
   of that type starts from the item the operator holds when they press Add. A setting of that type, such
   as a reward's `icon`, says `Drop an item here to fill it in`: a click with an item on the cursor fills
-  it, and so does a shift-click with one in the main hand.
+  it, and so does a shift-click with one in the main hand. An item that would change a setting your
+  `editable` filter keeps out is refused, and a new entry then starts from its defaults.
 
 The editor never gives or takes an item. A hook is handed a copy of the stack, the click that carried an
 item is refused like every click in a menu, and the item stays on the cursor or in the hand. A hook that

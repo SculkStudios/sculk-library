@@ -3,6 +3,7 @@
 package studio.sculk.config.admin
 
 import kotlinx.coroutines.test.runTest
+import org.bukkit.Material
 import org.bukkit.entity.Player
 import org.bukkit.event.inventory.ClickType
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import studio.sculk.annotation.SculkExperimental
+import studio.sculk.config.ConfigEdit
 import studio.sculk.config.SculkConfig
 import studio.sculk.getOrThrow
 import studio.sculk.permission.PermissionCheck
@@ -89,6 +91,40 @@ class ConfigAdminPermissionTest {
     }
 
     @Test
+    fun `an item never changes a setting the filter keeps out`() = runTest {
+        val config = SculkConfig.load<RewardsFile>(directory.resolve("rewards.yml")).getOrThrow()
+        config.update(listOf(ConfigEdit.Insert("wheel[0].icon"))).getOrThrow()
+        val amount = PrizeIcon().amount
+        val hooks = EntryLooks {
+            fromItem(PrizeIcon.serializer()) { stack -> PrizeIcon(stack.type.name.lowercase(), stack.amount) }
+            fromItem(Prize.serializer()) { stack -> Prize(stack.type.name.lowercase(), stack.amount) }
+        }
+        val hidden = { path: String -> path.endsWith(".amount") || path.endsWith(".weight") }
+        val editor = EditorHarness(config, backgroundScope, editable = { !hidden(it.path) }, hooks = hooks)
+        editor.menu.click(editor.slotOf("wheel"))
+        editor.cursor = TestStack(Material.DIAMOND, amount + 1)
+        editor.menu.click(ADD)
+        editor.menu.click(BACK)
+        editor.cursor = null
+        editor.menu.click(editor.slotOf("wheel[0]"))
+        // One icon is there already and the other is not set yet; neither takes the amount of the stack.
+        for (entry in listOf("wheel[0]", "wheel[1]")) {
+            editor.menu.click(BACK)
+            editor.menu.click(editor.slotOf(entry))
+            editor.cursor = TestStack(Material.DIAMOND, amount + 1)
+            editor.menu.click(editor.slotOf("$entry.icon"))
+            assertTrue("keeps out" in editor.messages.last(), editor.messages.toString())
+            editor.cursor = TestStack(Material.EMERALD, amount)
+            editor.menu.click(editor.slotOf("$entry.icon"))
+            editor.cursor = null
+        }
+        assertEquals(2, editor.messages.size, editor.messages.toString())
+        editor.menu.click(SAVE)
+        assertEquals(List(2) { PrizeIcon("emerald", amount) }, config.value.wheel.take(2).map { it.icon })
+        assertEquals(Prize(), config.value.wheel.last(), "a new entry starts from its defaults instead")
+    }
+
+    @Test
     fun `entries move freely when the filter keeps the same setting of each one out`() = runTest {
         val config = SculkConfig.load<RewardsFile>(directory.resolve("rewards.yml")).getOrThrow()
         val editor = EditorHarness(config, backgroundScope, editable = { !it.path.endsWith(".weight") })
@@ -109,6 +145,9 @@ class ConfigAdminPermissionTest {
     }
 
     private companion object {
+        const val BACK = 45
+        const val ADD = 47
+        const val SAVE = 49
         const val ARRANGE = 51
         const val NODE = "shop.admin.config"
     }

@@ -578,8 +578,23 @@ internal class ChestEditor(
             text.tell(click.player, messages.itemRefused, "setting" to EditorPaths.label(path))
             return true
         }
+        if (overwrites(first, edit)) {
+            text.tell(click.player, messages.notChanged, "reason" to OVERWRITES)
+            return true
+        }
         if (stage(click.player, draft.changes() + first + edit, first + edit, strict = true)) click.refresh()
         return true
+    }
+
+    /** Whether [replace], after the draft and [first], would change a setting the filter keeps out, such as by an item's value for it. */
+    private fun overwrites(first: List<ConfigEdit>, replace: ConfigEdit): Boolean {
+        fun keptOut(edits: List<ConfigEdit>) = file.fields(edits).getOrNull().orEmpty()
+            .filter { EditorPaths.within(it.path, replace.path) && !editable(it) }
+        val before = keptOut(draft.all() + first)
+        val after = keptOut(draft.all() + first + replace)
+        fun values(fields: List<ConfigField>) = fields.associate { it.path to (it.current to it.fromEnvironment) }
+        // A secret never tells its value, so one kept out counts as changed.
+        return (before + after).any { it.secret } || values(before) != values(after)
     }
 
     private fun read(hook: EntryLooks.FromItem<*>, path: String, stack: ItemStack): ConfigEdit? = try {
@@ -685,12 +700,15 @@ internal class ChestEditor(
         }
     }
 
-    /** An edit that fills a new entry at [path] from the item the operator holds, when the plugin reads entries from items. */
+    /**
+     * An edit that fills a new entry at [path] from the item the operator holds, when the plugin reads entries from items;
+     * none when the item says something about a setting the filter keeps out, so the entry starts from its defaults.
+     */
     private fun prefill(player: Player, collection: ConfigCollection, path: String): List<ConfigEdit> {
         if (collection.entryShape != Shape.SECTION) return emptyList()
         val hook = hooks.itemFor(file, path) ?: return emptyList()
         val stack = host.cursor(player)?.takeUnless(::empty) ?: host.hand(player)?.takeUnless(::empty) ?: return emptyList()
-        return listOfNotNull(read(hook, path, stack))
+        return listOfNotNull(read(hook, path, stack)?.takeUnless { overwrites(listOf(ConfigEdit.Insert(path)), it) })
     }
 
     /** Asks for a new entry of a list of values and adds it once it passes the configuration's checks. */
@@ -1000,6 +1018,7 @@ internal class ChestEditor(
         const val CONFIRM_MILLIS = 3_000L
         const val TICKS_PER_SECOND = 20
         const val CROSSES = "it would move a setting this editor keeps out; edit it in the file."
+        const val OVERWRITES = "it would change a setting this editor keeps out; edit it in the file."
     }
 }
 

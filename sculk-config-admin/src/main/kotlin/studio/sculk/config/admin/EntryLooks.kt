@@ -73,6 +73,8 @@ public class EntryLooks(build: Builder.() -> Unit = {}) {
          * Builds what [serializer] reads from an item, or null when the item cannot stand for one: a new entry added
          * while the operator holds an item starts from it, and an item dropped on a setting of that type fills it in.
          * [read] is handed a copy of the stack to read; the operator keeps their item, and the editor never gives one.
+         * An item that would change a setting the editor's `editable` filter keeps out is refused, and a new entry then
+         * starts from its defaults.
          */
         public fun <E> fromItem(serializer: KSerializer<E>, read: (ItemStack) -> E?) {
             items.removeAll { it.serializer.descriptor.serialName == serializer.descriptor.serialName }
