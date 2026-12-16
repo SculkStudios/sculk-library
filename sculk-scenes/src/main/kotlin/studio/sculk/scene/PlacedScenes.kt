@@ -309,9 +309,13 @@ internal class FilePlacedScenes(
     }
 
     override fun refresh() {
-        for ((name, scene) in shown) {
-            if (!scene.isOpen || !scene.isSpawned) continue
-            val place = store.read().firstOrNull { key(it.name) == name } ?: continue
+        val spawned = shown.filterValues { it.isOpen && it.isSpawned }
+        if (spawned.isEmpty()) return
+        // A name written twice in the file is the first place's, as when they are shown.
+        val placed = HashMap<String, ScenePlace>()
+        store.read().forEach { placed.putIfAbsent(key(it.name), it) }
+        for ((name, scene) in spawned) {
+            val place = placed[name] ?: continue
             val next = spec(place) ?: continue
             if (next != scene.spec) scene.update(next).failureOrNull()?.let { onProblem(place, it) }
             scene.refresh()
