@@ -350,6 +350,9 @@ val tagged = ItemSpec.from(stack).getOrThrow().with {
 }.create()
 ```
 
+A `value` is inserted as plain text, so a player's name never becomes markup. Given a component, such as
+another item's name, it is inserted as built and keeps its own colours.
+
 `ItemComponents.of(stack)` reads a stack back through the same types a spec writes (`food`,
 `equippable`, `tool`, `attributes`, `profile`, `potion` and so on), plus `get(type)` for any of
 Paper's components and `isOverridden(type)` to tell a stack's own value from its material's default.

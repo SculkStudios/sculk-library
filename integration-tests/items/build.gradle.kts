@@ -25,6 +25,7 @@ registerServerSuite(
         "uncoloured-lore-is-gray",
         "a-name-shows-over-the-items-own",
         "values-are-plain-text",
+        "a-component-value-keeps-its-colour",
         "unbreakable",
         "hidden-parts",
         "persistent-data-survives-bytes",

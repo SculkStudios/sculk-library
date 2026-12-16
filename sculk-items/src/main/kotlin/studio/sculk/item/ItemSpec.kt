@@ -6,8 +6,11 @@ package studio.sculk.item
 import io.papermc.paper.datacomponent.DataComponentType
 import io.papermc.paper.registry.RegistryKey
 import net.kyori.adventure.key.Key
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.ComponentLike
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.Color
 import org.bukkit.Material
 import org.bukkit.attribute.AttributeModifier
@@ -142,6 +145,7 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
         val hidden: Set<TooltipPart>,
         val data: List<PdcValue<*>>,
         val values: Map<String, String>,
+        val componentValues: Map<String, Component>,
     )
 
     @OptIn(SculkExperimental::class)
@@ -202,6 +206,7 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
         hidden = builder.hidden.toSet(),
         data = builder.data.toList(),
         values = builder.values.toMap(),
+        componentValues = builder.componentValues.toMap(),
     )
 
     public val type: Material get() = state.type
@@ -335,8 +340,13 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
     public val id: Key? get() = state.id
     public val data: List<PdcValue<*>> get() = state.data
 
-    /** Values the templates read as `<key>`, inserted as plain text and never parsed. */
+    /**
+     * Values the templates read as `<key>`, never parsed: each as its text, also where a component was given,
+     * which the templates show with its own colours and style.
+     */
     public val values: Map<String, String> get() = state.values
+
+    internal val componentValues: Map<String, Component> get() = state.componentValues
 
     // Every item this one carries, at any depth: the bound on what one stack makes a client decode.
     private val nested: Int = (container + bundle + chargedProjectiles + listOfNotNull(useRemainder)).sumOf { 1 + it.nested }
@@ -432,8 +442,12 @@ public class ItemSpec private constructor(builder: ItemSpecBuilder) {
         ItemCompiler.create(this, text, if (values.isEmpty()) resolver else TagResolver.resolver(valueResolver, resolver))
 
     // The spec's own values come first: they name what this one item shows.
-    private val valueResolver: TagResolver by lazy {
-        TagResolver.resolver(values.map { (key, value) -> Placeholder.unparsed(key, value) })
+    internal val valueResolver: TagResolver by lazy {
+        TagResolver.resolver(
+            values.map { (key, value) ->
+                componentValues[key]?.let { Placeholder.component(key, it) } ?: Placeholder.unparsed(key, value)
+            },
+        )
     }
 
     /** A copy with [change] applied on top of this spec. */
@@ -695,6 +709,9 @@ public class ItemSpecBuilder internal constructor(
     internal val data = mutableListOf<PdcValue<*>>()
     internal val values = linkedMapOf<String, String>()
 
+    // The values given as components; [values] holds the plain text of each under the same key.
+    internal val componentValues = linkedMapOf<String, Component>()
+
     /** Appends lore lines, each a MiniMessage template; a line that sets no colour is gray, and none is italic unless it says so. */
     public fun lore(vararg lines: String) {
         lore += lines
@@ -814,10 +831,17 @@ public class ItemSpecBuilder internal constructor(
     /**
      * Gives the templates `<key>` as [value]'s text, unparsed, so a player's name or a price can
      * appear in [name] or [lore] without becoming markup: `name = "<primary><player>"` with
-     * `value("player", target.name)`.
+     * `value("player", target.name)`. A [ComponentLike], such as another item's name, is inserted as built.
      */
     public fun value(key: String, value: Any) {
-        values[key] = value.toString()
+        if (value is ComponentLike) {
+            val component = value.asComponent()
+            componentValues[key] = component
+            values[key] = PlainTextComponentSerializer.plainText().serialize(component)
+        } else {
+            componentValues.remove(key)
+            values[key] = value.toString()
+        }
     }
 
     /** The spec these values describe. Throws [IllegalArgumentException] for values a spec refuses, as [item] does. */
@@ -879,6 +903,7 @@ public class ItemSpecBuilder internal constructor(
             id = spec.id
             data += spec.data
             values += spec.values
+            componentValues += spec.componentValues
         }
     }
 }

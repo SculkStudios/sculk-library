@@ -151,6 +151,14 @@ class ItemsCheckPlugin : JavaPlugin() {
             val owes = head.lore().orEmpty().map(plain::serialize)
             (shown == "<red>Evil" && owes == listOf("Owes 12.5 coins")) to "name '$shown', lore $owes"
         }
+        results.verdict("a-component-value-keeps-its-colour") {
+            val blade = Component.text("Blade", NamedTextColor.RED)
+            val shown = item(Material.PAPER) {
+                name = "<item>"
+                value("item", blade)
+            }.create().getData(DataComponentTypes.ITEM_NAME)?.compact()
+            (shown == blade) to "name $shown"
+        }
         results.verdict("enchantments-and-glint") {
             val level = stack.getEnchantmentLevel(Enchantment.SHARPNESS)
             val glint = stack.getData(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE)
