@@ -110,7 +110,8 @@ public class FailureSettings(
     public companion object {
         /**
          * Values that look like credentials wherever they appear: private keys in PEM form, `password=`,
-         * `token=` and similar pairs, bearer tokens, user and password in a URL, and Discord webhook URLs.
+         * `DB_TOKEN=`, `"secret": ` and similar pairs, bearer tokens, user and password in a URL, and Discord
+         * webhook URLs.
          */
         public val DEFAULT_REDACTIONS: List<Regex> = listOf(
             // First, as a pair such as `secret=` would otherwise mask only the start of the key behind it.
@@ -120,10 +121,16 @@ public class FailureSettings(
                     """discord(?:app)?\.com(?::\d++)?/api/(?:v\d++/)?webhooks/[^\s"']++""",
             ),
             // Use the last @, allowing an empty user and raw / or @ in the password. Never cross another scheme.
-            Regex("""(?<=://)(?![^/\s:@]++:\d++[/?#])[^/\s:@?#]*+:(?>[^\s"':]|:(?!//))+(?=@)"""),
             Regex(
-                """(?i)\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)(\h*+[=:]\h*+)""" +
-                    """("(?:\\.|[^"\\\r\n])*+"|'(?:''|[^'\r\n])*+'|[^\s&;,"]++)""",
+                """(?<=://)(?![^/\s:@]++:\d++[/?#])[^/\s:@?#]*+:(?!@)""" +
+                    """(?:(?:[^\s"':@]|:(?!//))*+@(?=(?:[^\s"':@]|:(?!//))*+@))*+(?:[^\s"':@]|:(?!//))*+(?=@)""",
+            ),
+            // A word can end a longer name, as in DB_PASSWORD or accessToken, and be a quoted key, as in JSON.
+            Regex(
+                """(?i)(?:(?<![a-z0-9])|(?-i:(?<=[a-z0-9])(?=[A-Z])))""" +
+                    """(password|passwd|pwd|secret|token|webhook|(?:api|access|private|licen[sc]e)[_-]?key)""" +
+                    """(\\?["']?\h*+[=:]\h*+)""" +
+                    """(\\"(?:[^"\\\r\n]|\\[^"\r\n])*+\\"|"(?:\\.|[^"\\\r\n])*+"|'(?:''|[^'\r\n])*+'|[^\s&;,"]++)""",
             ),
             Regex("""(?i)\bbearer\h++[\w.~+/=-]++"""),
         )
@@ -133,11 +140,16 @@ public class FailureSettings(
 /** The same literal and pattern passes protect failure sinks and Doctor output. */
 @SculkInternal
 public class CredentialMask(secrets: Collection<Secret>, minimum: Int) {
-    private val values = secrets.map(Secret::reveal).filter { it.isNotEmpty() && it.length >= minimum }
+    private val values = secrets.map(Secret::reveal).flatMap { listOf(it, it.trim()) }
+        .flatMap { listOf(it, it.replace(LINE_BREAK, "\r\n")) }
+        .filter { it.isNotEmpty() && it.length >= minimum }
         .flatMap { value ->
             val form = URLEncoder.encode(value, Charsets.UTF_8)
             val uri = form.replace("+", "%20").replace("*", "%2A").replace("%7E", "~")
-            listOf(value, form, form.replace("+", "%20"), uri)
+            // As JSON and YAML write it in double and single quotes, and as a Sculk configuration writes `${`.
+            val escaped = value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+            val quoted = value.replace("'", "''")
+            listOf(value, form, form.replace("+", "%20"), uri, escaped, quoted, value.replace("${'$'}{", "${'$'}${'$'}{"))
         }.map(::normaliseEscapes).distinct().sortedByDescending { it.length }
 
     // Percent escapes are case insensitive. Keep the original spelling of everything we do not mask.
@@ -191,11 +203,14 @@ public class CredentialMask(secrets: Collection<Secret>, minimum: Int) {
         /** A private key in PEM form, over however many lines; one cut off before its end is matched as far as it goes. */
         public val PRIVATE_KEY: Regex = Regex(
             """-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----""" +
-                """(?:[\s\S]{0,16384}?-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----""" +
-                """|(?:(?:[\s"'#]|\\[nr]){0,64}+[A-Za-z0-9+/=]{16,}+){0,400}+)""",
+                // Never past the next key, so many that are cut off are not each searched to the end.
+                """(?:(?:[^-]|-(?!----(?:BEGIN|END) )){0,16384}+-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----""" +
+                """|(?:\s*+(?:Proc-Type|DEK-Info|Version|Comment):[^\r\n]*+)*+""" +
+                """(?:(?:[\s"'#]|\\++[nr]|-\h){0,64}+[A-Za-z0-9+/=]{16,}+(?!\h*+:)){0,400}+)""",
         )
 
         private val ESCAPE = Regex("%[0-9a-fA-F]{2}")
+        private val LINE_BREAK = Regex("\r?\n")
     }
 }
 
