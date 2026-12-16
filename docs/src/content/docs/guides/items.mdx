@@ -73,11 +73,14 @@ also reports a combat component the server does not have, as described under
 
 `hide(...)` takes enchantments, attributes, the unbreakable line and the dye colour, and
 `hideTooltip = true` hides the whole tooltip, your name and lore included, which suits a filler pane.
+In the creative inventory Minecraft still shows the name of such an item, and on 1.21.4 its lore.
 
 For a menu button, set `hideVanillaLines = true` instead: your name and lore stay, and the lines
 Minecraft adds go. That covers attack damage, enchantments, potion effects, armour trim and bundle
 contents. In a config it is `hide-vanilla-lines: true`. On a copy of a stack that hid its tooltip or
-its lore, the flag shows them again; `hideTooltip = true` beside it still hides everything.
+its lore, the flag shows them again; `hideTooltip = true` beside it still hides the whole tooltip.
+Adding `hide(Key.key("minecraft:lore"))` hides the lore from 1.21.5. On 1.21.4, which cannot hide lore
+alone, the lore still shows.
 
 A few items write text that Minecraft gives no way to hide:
 

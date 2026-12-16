@@ -563,13 +563,17 @@ public class ItemSpecBuilder internal constructor(
     /** Whether the item never takes durability damage. */
     public var unbreakable: Boolean = false
 
-    /** Hides the whole tooltip, name and lore included, even with [hideVanillaLines] set. */
+    /**
+     * Hides the whole tooltip, name and lore included, even with [hideVanillaLines] set. A player in the creative
+     * inventory still sees the name, and on 1.21.4 the lore.
+     */
     public var hideTooltip: Boolean = false
 
     /**
      * Hides the lines Minecraft adds below the name and around the lore: attributes, enchantments, potion effects,
      * armour trim, a bundle's contents. The name and the lore show, as a menu button wants, also on a stack read with
-     * [ItemSpec.from] that hid its tooltip or its lore; whatever else such a stack hides stays hidden.
+     * [ItemSpec.from] that hid its tooltip or its lore; whatever else such a stack hides stays hidden. Lore hidden here
+     * too, with [hide] and `minecraft:lore`, stays hidden from 1.21.5; 1.21.4 has no way to hide it alone and shows it.
      *
      * Minecraft gives no way to hide the text of a smithing template or a disc fragment from 1.21.5, or on 1.21.4 the
      * effect of an ominous bottle and, in creative mode, those of a suspicious stew. To show one of these with no line

@@ -454,14 +454,32 @@ internal class ComponentChecks(private val server: Server, private val verdict: 
             (shown && split == (if (splits) false else null)) to "tooltips $copies, split lines $split"
         }
         verdict("vanilla-lines-hide-on-a-copied-map") {
-            val map = item(Material.FILLED_MAP) {
+            val numbered = item(Material.FILLED_MAP) {
                 component(DataComponentTypes.MAP_ID, MapId.mapId(7))
                 lore("Spawn")
-            }.create()
-            val copy = ItemSpec.from(map).getOrThrow().with { hideVanillaLines = true }.create()
-            val lines = tooltip(copy)
-            val id = copy.getData(DataComponentTypes.MAP_ID)?.id()
-            (lines == listOf(plain.serialize(map.effectiveName()), "Spawn") && id == 7) to "tooltip $lines, map $id, was ${tooltip(map)}"
+            }
+            val nameless = numbered.create().apply { unsetData(DataComponentTypes.ITEM_NAME) }
+            val titled = numbered.with { writtenBook = WrittenBook("Atlas", "Sculk", listOf(Component.text("page"))) }.create()
+            val copies = listOf(numbered.create(), nameless, titled).map { map ->
+                val copy = ItemSpec.from(map).getOrThrow().with { hideVanillaLines = true }.create()
+                val name = plain.serialize(map.effectiveName())
+                Triple(name, tooltip(copy), copy.getData(DataComponentTypes.MAP_ID)?.id())
+            }
+            val kept = copies.all { (name, lines, id) -> lines == listOf(name, "Spawn").filter { it.isNotBlank() } && id == 7 }
+            (kept && copies.last().first == "Atlas") to "name, tooltip and map $copies"
+        }
+        verdict("what-still-shows-of-a-hidden-tooltip") {
+            val kit = item(Material.PAPER) {
+                name = "Kit"
+                lore("Click to equip")
+                hideVanillaLines = true
+            }
+            val silent = kit.with { hideTooltip = true }.create()
+            val loreless = kit.with { hide(Key.key("minecraft:lore")) }.create()
+            val both = listOf("Kit", "Click to equip")
+            val expected = listOf(emptyList(), if (floor) both else listOf("Kit"), if (floor) both else listOf("Kit"))
+            val shown = listOf(tooltip(silent), tooltip(silent, creative = true), tooltip(loreless))
+            (shown == expected) to "hidden, in creative and without lore $shown"
         }
         verdict("a-neutral-material-with-a-model-shows-only-its-text") {
             val shown = listOf("netherite_upgrade_smithing_template", "disc_fragment_5", "ominous_bottle").map { look ->
@@ -471,9 +489,10 @@ internal class ComponentChecks(private val server: Server, private val verdict: 
                     model = Key.key("minecraft", look)
                     hideVanillaLines = true
                 }.create()
-                icon.getData(DataComponentTypes.ITEM_MODEL) to tooltip(icon)
+                Triple(look, icon.getData(DataComponentTypes.ITEM_MODEL), tooltip(icon))
             }
-            shown.all { (model, lines) -> model?.namespace() == "minecraft" && lines == listOf("Kit", "Click to equip") } to "icons $shown"
+            shown.all { (look, model, lines) -> model == Key.key("minecraft", look) && lines == listOf("Kit", "Click to equip") } to
+                "icons $shown"
         }
         verdict("unbreakable-reads-the-same-everywhere") {
             val stack = item(Material.IRON_SWORD) { unbreakable = true }.create()

@@ -65,10 +65,11 @@ internal class LegacyItemAdapter : ItemAdapter {
         }
     }
 
-    // 1.21.4 writes a map's number under its name, whatever the map hides, unless the map has a custom name.
+    // 1.21.4 writes a map's number under its name, whatever the map hides, unless the map has a custom name. The one given
+    // is what it shows already, which another component may decide, such as a book's title, or nothing at all.
     private fun nameMap(stack: ItemStack) {
         if (!stack.hasData(DataComponentTypes.MAP_ID) || stack.hasData(DataComponentTypes.CUSTOM_NAME)) return
-        stack.getData(DataComponentTypes.ITEM_NAME)?.let { stack.setData(DataComponentTypes.CUSTOM_NAME, ItemCompiler.plainStyle(it)) }
+        stack.setData(DataComponentTypes.CUSTOM_NAME, ItemCompiler.plainStyle(stack.effectiveName()))
     }
 
     // A component with its own flag hides through it; any other has only the catch-all for the
